@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 XLNC LLC
+// XLNC AIM Deploy local app, early preview: page script written for this release.
+// Text is placed with textContent only. The key is sent once and never kept in the page.
+(function () {
+  "use strict";
+
+  var SAMPLE = "This is a placeholder sentence for the early preview. It is not a calibration text.";
+  var S = { screen: 0, cfg: null, keyOk: false, level: null, judge: null, judges: [], job: null, report: null, timer: null };
+
+  function byId(id) { return document.getElementById(id); }
+  function make(tag, text, cls) {
+    var node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = String(text); }
+    return node;
+  }
+  function empty(node) { while (node.firstChild) { node.removeChild(node.firstChild); } return node; }
+
+  function call(method, path, body) {
+    var opts = { method: method, cache: "no-store", headers: {} };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (resp) {
+      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+    });
+  }
+  function message(res) {
+    return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
+  }
+
+  function fillText() {
+    var b = S.cfg.brand, l = S.cfg.labels;
+    document.title = b.page_title;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-brand]"), function (n) { n.textContent = b[n.getAttribute("data-brand")] || ""; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-label]"), function (n) { n.textContent = l[n.getAttribute("data-label")] || ""; });
+    byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
+    byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
+    byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Failed reads are billed, shown and counted toward the cap.";
+  }
+
+  function showKey(st) {
+    S.keyOk = !!st.key_present;
+    var out = byId("keyStatus");
+    out.textContent = st.key_present ? "Key set" + (st.source === "env" ? " (from " + st.env_name + ")" : " (this session)") : "No key set";
+    out.className = st.key_present ? "ok" : "";
+    refresh();
+  }
+  byId("envCheck").addEventListener("click", function () {
+    call("POST", "/api/key/env", { name: byId("envName").value }).then(function (res) {
+      if (res.status === 200) { showKey(res.data); } else { S.keyOk = false; byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+    });
+  });
+  byId("keyUse").addEventListener("click", function () {
+    var box = byId("keyPaste");
+    var typed = box.value;
+    box.value = "";
+    call("POST", "/api/key", { key: typed }).then(function (res) {
+      typed = "";
+      if (res.status === 200) { showKey(res.data); } else { S.keyOk = false; byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+    });
+  });
+  byId("keyForget").addEventListener("click", function () {
+    byId("keyPaste").value = "";
+    call("POST", "/api/key/forget", {}).then(function (res) { S.judges = []; S.judge = null; showKey(res.data); });
+  });
+
+  function choice(text, desc, checked, disabled) {
+    var btn = make("button", null, "choice");
+    btn.type = "button";
+    btn.setAttribute("role", "radio");
+    btn.setAttribute("aria-checked", String(checked));
+    btn.appendChild(make("span", text));
+    if (desc) { btn.appendChild(make("small", " " + desc)); }
+    if (disabled) { btn.setAttribute("aria-disabled", "true"); }
+    return btn;
+  }
+  function drawLevels() {
+    var box = empty(byId("levelGrid"));
+    S.cfg.levels.forEach(function (lv) {
+      var btn = choice(lv.id, lv.selectable ? "" : S.cfg.refusals.L12_NOT_COVERED, S.level === lv.id, !lv.selectable);
+      if (lv.selectable) { btn.addEventListener("click", function () { S.level = lv.id; drawLevels(); refresh(); }); }
+      box.appendChild(btn);
+    });
+  }
+  function drawJudges() {
+    var box = empty(byId("judgeGrid"));
+    byId("judgeCaption").textContent = S.cfg.labels.reachable;
+    S.judges.forEach(function (j) {
+      var btn = choice(j.label, j.id + ", " + j.role, S.judge === j.id, false);
+      btn.addEventListener("click", function () { S.judge = j.id; drawJudges(); refresh(); });
+      box.appendChild(btn);
+    });
+  }
+  function fetchJudges() {
+    byId("judgeMsg").textContent = "";
+    call("GET", "/api/judges").then(function (res) {
+      if (res.status === 200) { S.judges = res.data.judges; } else { S.judges = []; byId("judgeMsg").textContent = message(res); }
+      drawJudges();
+      refresh();
+    });
+  }
+  function severityNumber() {
+    var v = byId("severity").value.trim();
+    if (v === "" || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v)) { return null; }
+    return Number(v);
+  }
+
+  byId("useSample").addEventListener("click", function () { byId("ratedText").value = SAMPLE; refresh(); });
+  byId("ratedText").addEventListener("input", refresh);
+  byId("severity").addEventListener("input", refresh);
+
+  function drawReview() {
+    var dl = empty(byId("reviewSummary"));
+    var picked = S.judges.filter(function (j) { return j.id === S.judge; })[0];
+    [["Level", S.level], ["Judge", picked ? picked.label : S.judge], ["Severity", byId("severity").value + " (EXAMPLE SEVERITY, no sign applied)"]].forEach(function (pair) {
+      dl.appendChild(make("dt", pair[0]));
+      dl.appendChild(make("dd", pair[1]));
+    });
+    var n = parseInt(byId("reads").value, 10);
+    if (isNaN(n)) { n = S.cfg.limits.reads_default; }
+    n = Math.min(Math.max(n, 1), S.cfg.limits.reads_max);
+    byId("runMsg").textContent = n + " calls will be made with your key.";
+  }
+  byId("reads").addEventListener("input", drawReview);
+
+  function stopPolling() {
+    if (S.timer) { clearTimeout(S.timer); S.timer = null; }
+    byId("runBtn").disabled = false;
+    byId("cancelBtn").hidden = true;
+  }
+  function poll() {
+    call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
+      if (res.status !== 200) { byId("runMsg").textContent = message(res); stopPolling(); return; }
+      var s = res.data;
+      byId("progress").value = s.calls_made;
+      byId("progressText").textContent = "Reads made: " + s.calls_made + " of " + s.reads_requested + ". Usable: " + s.reads_ok + ". Failed: " + s.reads_failed + ".";
+      if (s.status === "done") { stopPolling(); S.report = s.report; go(4); }
+      else if (s.status === "canceled") { byId("runMsg").textContent = "Run canceled after " + s.calls_made + " reads. Those reads were made with your key."; stopPolling(); }
+      else if (s.status === "failed") { byId("runMsg").textContent = s.error || "The run stopped before it finished."; stopPolling(); }
+      else { S.timer = setTimeout(poll, 400); }
+    });
+  }
+  byId("runBtn").addEventListener("click", function () {
+    var reads = byId("reads").value.trim();
+    var body = { level: S.level, judge: S.judge, severity: severityNumber(), text: byId("ratedText").value };
+    if (reads !== "") { body.reads = reads; }
+    byId("runBtn").disabled = true;
+    call("POST", "/api/run", body).then(function (res) {
+      if (res.status !== 200) { byId("runMsg").textContent = message(res); byId("runBtn").disabled = false; return; }
+      S.job = res.data.job;
+      byId("runMsg").textContent = res.data.calls_note;
+      byId("progress").max = res.data.reads_requested;
+      byId("progress").value = 0;
+      byId("progressBox").hidden = false;
+      byId("cancelBtn").hidden = false;
+      poll();
+    });
+  });
+  byId("cancelBtn").addEventListener("click", function () { if (S.job) { call("POST", "/api/cancel", { job: S.job }); } });
+
+  function line(parent, text, cls) { parent.appendChild(make("p", text, cls)); }
+  function drawReport() {
+    var r = S.report, root = empty(byId("report"));
+    var head = make("div");
+    line(head, "Early preview, not a scoring product yet.", "warnline");
+    line(head, r.labels.stub, "warnline");
+    line(head, r.labels.scoring_placeholder, "warnline");
+    line(head, r.labels.example_severity, "warnline");
+    root.appendChild(head);
+    var sc = r.score, box = make("div");
+    var value;
+    if (sc.location === null) {
+      value = sc.state === "EXTREME" ? "No location (all reads gave the same category)" : "No location (no usable reads)";
+    } else {
+      value = String(sc.location);
+    }
+    line(box, "Placeholder score (not a result): " + value, "scorevalue");
+    line(box, "Standard error: " + (sc.standard_error === null ? "not available" : String(sc.standard_error)) + " (placeholder)");
+    line(box, r.labels.se_note);
+    line(box, r.labels.stop_status);
+    line(box, r.level_claim.label);
+    line(box, r.level_claim.message);
+    root.appendChild(box);
+    var rd = make("div");
+    line(rd, "Reads requested: " + r.reads.requested + (r.reads.clamped ? " (limited to the cap of " + r.reads.cap + ")" : "") + ". Calls made: " + r.reads.calls_made + ". Usable: " + r.reads.ok + ". Failed: " + r.reads.failed + ".");
+    line(rd, r.reads.note);
+    line(rd, r.labels.one_judge);
+    root.appendChild(rd);
+    var lb = make("div");
+    [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(lb, t); });
+    root.appendChild(lb);
+    line(root, "Level " + r.level + ", judge " + r.judge + ", severity " + r.severity_entered + ". " + r.severity_sign);
+  }
+  byId("saveReport").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(S.report, null, 2)], { type: "application/json" });
+    var a = make("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "aim-deploy-preview-report.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  function ready() {
+    if (S.screen === 0) { return S.keyOk; }
+    if (S.screen === 1) { return !!S.level && !!S.judge && severityNumber() !== null; }
+    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
+    return false;
+  }
+  function refresh() {
+    Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.hidden = Number(s.getAttribute("data-screen")) !== S.screen; });
+    Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li) {
+      var on = Number(li.getAttribute("data-step")) === S.screen;
+      li.className = on ? "on" : "";
+      if (on) { li.setAttribute("aria-current", "step"); } else { li.removeAttribute("aria-current"); }
+    });
+    byId("back").disabled = S.screen === 0 || S.screen === 4;
+    byId("next").hidden = S.screen >= 3;
+    byId("next").disabled = !ready();
+  }
+  function go(n) {
+    S.screen = Math.max(0, Math.min(4, n));
+    if (S.screen === 1) { drawLevels(); fetchJudges(); }
+    if (S.screen === 3) { drawReview(); }
+    if (S.screen === 4) { drawReport(); }
+    refresh();
+    window.scrollTo(0, 0);
+    var h = document.querySelector('.screen[data-screen="' + S.screen + '"] h1');
+    if (h) { h.tabIndex = -1; h.focus(); }
+  }
+  byId("next").addEventListener("click", function () { go(S.screen + 1); });
+  byId("back").addEventListener("click", function () { go(S.screen - 1); });
+
+  call("GET", "/api/config").then(function (res) {
+    S.cfg = res.data;
+    fillText();
+    showKey(S.cfg.key);
+    refresh();
+  });
+})();

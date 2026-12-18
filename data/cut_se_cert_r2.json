@@ -1,0 +1,59 @@
+{
+  "schema": "aim.deploy.cut_se.v1",
+  "cert": {
+    "id": "item10_cut_se_cert_r2_2026-12-10",
+    "sha256": "f3bba4800582dbf0ddda14093e1b66dda2c66cb9d9b388221eb6baa60e044422",
+    "r1_sha256": "98547fc9c458c51a7919a310896b1201cc3d74bda1af049715a3b0d2e58a3d85",
+    "real_cuts_sha256": "9688a39b33eb51f6a3d2fd2161080c4078ab85e0c231f37339d31f3b74b61b3b",
+    "frame_sha256": "775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+    "record_fit_sha256": "23a2ee14fdd93a6e1db7aea269f5c384de9ea9a8050a9ced612daae6b8adce56",
+    "note": "sha256 is the SHA256SUMS file of the r2 certification folder; r1_sha256 is the SHA256SUMS file of the r1 folder."
+  },
+  "scope_label": "Exploratory linked calibration input set; cuts at L10 to L12; makes level claims at L10 and L11 only; L12 is not covered; not a credential; the renewal verdict of record (NO VERDICT) stands.",
+  "pack_wording": "Cut SEs reproduced from sealed draws by Research; refits rerun on Dec 11 and byte-identical. Not a credential.",
+  "c2t_sentence": "Cut SEs reproduced from sealed draws by Research; refits rerun on Dec 11 and byte-identical. Cut SE: combined SE of the cut (text bootstrap plus panel-composition jackknife), most likely conservative for the combined SE of (theta - cut); its size is imprecise. Mostly from one judge on the Oct 25 calibration panel. That judge is not in this release's judge pool, and its data is part of these numbers. Not a credential.",
+  "ladder": {
+    "10": {
+      "boundary": "9|10",
+      "cut": -1.33885829110746,
+      "cut_se": 0.5879,
+      "status": "TENTATIVE"
+    },
+    "11": {
+      "boundary": "10|11",
+      "cut": -0.642123378365257,
+      "cut_se": 0.4595,
+      "status": "TENTATIVE"
+    },
+    "12": {
+      "boundary": "11|12",
+      "cut": 0.359633012707497,
+      "cut_se": 0.3087,
+      "status": "EXPLORATORY"
+    }
+  },
+  "display_only": {
+    "8": {
+      "boundary": "7|8",
+      "cut": -2.33159005515219,
+      "display_cut_se": 0.4822,
+      "display_only": true,
+      "status": "EXPLORATORY"
+    },
+    "9": {
+      "boundary": "8|9",
+      "cut": -1.65368823056762,
+      "display_cut_se": 0.6288,
+      "display_only": true,
+      "status": "TENTATIVE"
+    },
+    "13": {
+      "boundary": "12|13",
+      "cut": 1.80897145818697,
+      "display_cut_se": 0.2831,
+      "display_only": true,
+      "status": "EXPLORATORY"
+    }
+  },
+  "display_only_note": "L8, L9 and L13 are shown beside the location only. Their cut SE is display only: the ladder does not use it and no claim may use it."
+}

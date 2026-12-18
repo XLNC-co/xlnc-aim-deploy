@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 XLNC LLC -->
+<!-- AIM Deploy local demo page: a short setup, then a run with AIM Deploy alone or with Harbor, or a replay of
+     recorded examples. It is served on 127.0.0.1 only by aim_harbor/ui/server.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>XLNC AIM Deploy: local demo</title>
+<link rel="icon" type="image/png" href="{{BRAND_MARK}}">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="brand"><img class="brand-logo" src="{{BRAND_LOGO}}" alt="{{BRAND_LOGO_ALT}}" width="96" height="96"><span>{{BRAND_SUBTITLE}}</span> <span class="demo-badge">Local demo</span></div>
+  <div class="local-note" role="note"><strong>Early preview, not a scoring product yet.</strong> Runs on this computer only (127.0.0.1). Keys stay in this app's memory.</div>
+</header>
+<div class="rec-banner" id="recBanner" role="note" hidden><strong>RECORDED EXAMPLE.</strong> You are viewing recorded results replayed from a file. Nothing is run and no judge is called.</div>
+
+<main>
+  <ol id="steps" class="stepper" aria-label="Steps of the setup">
+    <li data-step="1">Judge provider</li>
+    <li data-step="2">API key</li>
+    <li data-step="3">Mode</li>
+    <li data-step="4">Run</li>
+    <li data-step="5">Results</li>
+  </ol>
+
+  <!-- 0: start -->
+  <section data-screen="0" class="view" aria-labelledby="h0">
+    <h1 id="h0">Show AIM Deploy working</h1>
+    <p class="intro">AIM Deploy measures a work product, from a person, an AI or a robot, on the Model of Hierarchical Complexity (MHC) scale and states a standard error with each measure. With Harbor it also gives the plain pass rate (pass@1) of each task run.</p>
+    <div class="choices" role="group" aria-label="How to start">
+      <button type="button" class="choice" id="startLive"><span class="choice-title">Set up and run</span><span class="choice-text">A short setup: choose a judge provider and enter your key (or use fake judges, $0), then run a text or a Harbor task.</span></button>
+      <button type="button" class="choice" id="startRecorded"><span class="choice-title">Demo with recorded results (no keys)</span><span class="choice-text">Replays recorded example results from a file. Works offline. Every screen is labeled RECORDED EXAMPLE.</span></button>
+    </div>
+  </section>
+
+  <!-- 1: provider -->
+  <section data-screen="1" class="view" aria-labelledby="h1" hidden>
+    <h1 id="h1">Choose a judge provider</h1>
+    <p class="intro">AIM judges are language models reached through an OpenAI-compatible API. Your text goes only to the provider you choose. Fake judges run offline and cost nothing.</p>
+    <p class="muted" id="liveJudgeNote">Today AIM Deploy refuses every live judge call, so with an OpenAI-compatible endpoint or Venice a run ends in an error before any call is made. Choose Fake judges to see a result.</p>
+    <fieldset class="option-list" id="providerSet">
+      <legend class="visually-hidden">Judge provider</legend>
+      <label><input type="radio" name="provider" value="openai_compatible"> OpenAI-compatible endpoint (enter its base URL)</label>
+      <label><input type="radio" name="provider" value="venice"> Venice (preset base URL https://api.venice.ai/api/v1)</label>
+      <label><input type="radio" name="provider" value="fake"> Fake judges (offline test, $0)</label>
+    </fieldset>
+    <label class="field" id="baseUrlField" hidden>Base URL
+      <input id="baseUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://your-endpoint.example/v1">
+    </label>
+    <p class="muted" id="providerMsg" aria-live="polite"></p>
+  </section>
+
+  <!-- 2: key -->
+  <section data-screen="2" class="view" aria-labelledby="h2" hidden>
+    <h1 id="h2">Enter your API key</h1>
+    <div class="panel">
+      <p id="keyIntro">The key is sent once to this local app and held in its memory only. It is never written to a file, a log, a cookie or browser storage, and it is never shown again. Closing the app forgets it.</p>
+      <div id="keyForm">
+        <div class="field-row">
+          <label class="field">API key
+            <input id="keyInput" type="password" autocomplete="off" spellcheck="false" autocapitalize="off">
+          </label>
+          <button class="btn btn-secondary" id="keySave" type="button">Set key</button>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="keystate off" id="keyState" aria-live="polite">No key set</span>
+        <button class="btn btn-quiet" id="keyForget" type="button">Forget keys</button>
+      </div>
+      <p class="muted" id="keyMsg" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- 3: mode -->
+  <section data-screen="3" class="view" aria-labelledby="h3" hidden>
+    <h1 id="h3">Choose how to run</h1>
+    <div class="choices" role="radiogroup" aria-label="Mode">
+      <button type="button" class="choice" role="radio" aria-checked="false" data-mode="aim"><span class="choice-title">Run with AIM Deploy only (no Harbor)</span><span class="choice-text">Paste a text or choose a file. The performer can be a person, an AI or a robot.</span></button>
+      <button type="button" class="choice" role="radio" aria-checked="false" data-mode="harbor"><span class="choice-title">Run with Harbor</span><span class="choice-text">Run a Harbor task or dataset with the oracle agent, re-score a saved Harbor job, or import a Harbor run.</span></button>
+    </div>
+  </section>
+
+  <!-- 4: run -->
+  <section data-screen="4" class="view" aria-labelledby="h4" hidden>
+    <h1 id="h4">Run</h1>
+    <div id="runAim" hidden>
+      <div class="panel">
+        <h2>Who made the text?</h2>
+        <div class="field-row">
+          <label class="field">Performer
+            <select id="perfKind">
+              <option value="person">A person</option>
+              <option value="ai">An AI</option>
+              <option value="robot">A robot</option>
+            </select>
+          </label>
+          <label class="field">Name (optional)
+            <input id="perfName" type="text" autocomplete="off">
+          </label>
+        </div>
+        <label class="field">The text (the performer's work product)
+          <textarea id="workText" rows="9"></textarea>
+        </label>
+        <label class="field">Or load a fixture work product (the texts the fake judges hold ratings for; fake judges are test data, not a calibration)
+          <select id="fixtureSel"></select>
+        </label>
+        <label class="field">Or choose a text file
+          <input id="workFile" type="file" accept=".txt,.md,.json,.jsonl,.csv,text/plain">
+        </label>
+        <p class="muted" id="fileMsg" aria-live="polite">The file is read in this page and sent only to this local app.</p>
+        <fieldset class="field" id="sevBox">
+          <legend>Judge severities</legend>
+          <label class="radio"><input type="radio" name="sevSource" value="published" checked> Published judge severities, at level
+            <select id="sevLevel" aria-label="Level for the published judge severities"><option value="L10">L10</option><option value="L11">L11</option></select>
+          </label>
+          <table class="tbl" id="sevTable" aria-describedby="sevUnits sevTableNote">
+            <thead><tr><th scope="col">Judge</th><th scope="col">Level</th><th scope="col">Severity</th><th scope="col">Standard error</th></tr></thead>
+            <tbody id="sevRows"></tbody>
+          </table>
+          <p class="muted" id="sevUnits"></p>
+          <p class="muted" id="sevTableNote"></p>
+          <label class="radio"><input type="radio" name="sevSource" value="entered"> Enter my own severity, used for each judge (logits)
+            <input id="judgeSeverity" type="number" step="0.01" min="-3" max="3" value="0" inputmode="decimal" disabled>
+          </label>
+          <p class="muted" id="severityHelp">Positive means a harsh judge, one that rates texts lower than other judges. Negative means a lenient judge. 0 means average. Enter a value from -3 to +3.</p>
+        </fieldset>
+        <p class="muted" id="severityNote">The score comes from the open-source AIM Deploy release scorer in this repository.</p>
+        <button class="btn btn-primary" id="runText" type="button">Score this text</button>
+      </div>
+    </div>
+    <div id="runHarbor" hidden>
+      <div class="panel">
+        <h2>Run a Harbor task or dataset</h2>
+        <label class="field">Task or dataset (harbor/datasets)
+          <select id="taskSel"></select>
+        </label>
+        <p class="muted">Agent: Harbor's oracle agent (runs the task's reference solution, $0).</p>
+        <button class="btn btn-primary" id="runTask" type="button">Run with Harbor</button>
+      </div>
+      <div class="panel">
+        <h2>Re-score a saved Harbor job</h2>
+        <p class="muted">Harbor re-runs only the grader on the saved work. The agent is not run again.</p>
+        <label class="field">Saved job
+          <select id="jobSel"></select>
+        </label>
+        <button class="btn btn-secondary" id="runRegrade" type="button">Re-score</button>
+      </div>
+      <div class="panel">
+        <h2>Import a Harbor run</h2>
+        <label class="field">Saved job
+          <select id="importSel"></select>
+        </label>
+        <label class="field">Or the folder of a Harbor job on this computer
+          <input id="importPath" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/jobs/my-job">
+        </label>
+        <button class="btn btn-secondary" id="runImport" type="button">Import</button>
+      </div>
+    </div>
+    <div id="runMsg" aria-live="polite"></div>
+  </section>
+
+  <!-- 5: results -->
+  <section data-screen="5" class="view" aria-labelledby="h5" hidden>
+    <h1 id="h5">Results</h1>
+    <div id="resultBox" aria-live="polite"></div>
+    <div class="actions"><button class="btn btn-secondary" id="again" type="button">Run another</button></div>
+  </section>
+
+  <!-- recorded: replay only -->
+  <section data-screen="rec" class="view" aria-labelledby="hrec" hidden>
+    <h1 id="hrec">Recorded results <span class="rec-tag">RECORDED EXAMPLE</span></h1>
+    <p class="intro">RECORDED EXAMPLE: these results were recorded on Oct 25, 2026 and are replayed from a file. Nothing is run here and no judge is called. No key is needed.</p>
+    <div class="tabs" id="recTabs" role="tablist" aria-label="Recorded examples"></div>
+    <div class="panel">
+      <h2 id="recTitle"></h2>
+      <p class="muted">The text (a performer's own words) <span class="rec-tag">RECORDED EXAMPLE</span></p>
+      <div class="text-panel" id="recText"></div>
+      <p class="muted" id="recSrc"></p>
+    </div>
+    <div id="recResult"></div>
+  </section>
+
+  <nav class="pager" aria-label="Step navigation">
+    <button type="button" id="back" class="btn btn-quiet">Back</button>
+    <button type="button" id="next" class="btn btn-primary">Continue</button>
+  </nav>
+</main>
+<footer class="site-footer"><img class="footer-mark" src="{{BRAND_MARK}}" alt="" width="22" height="22"> {{BRAND_TRADEMARK}} Local demo; not a public service. Trial calibration. Unsigned and tentative. Not for decisions.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

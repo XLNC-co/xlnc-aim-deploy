@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""aim-deploy: one local command for the AIM Deploy Harbor integration ($0, no keys, nothing uploaded).
+
+    bin/aim-deploy ui [ARGS...]                       local demo UI (aim_harbor.ui.server:main)
+    bin/aim-deploy harbor run (--config YAML | --path DIR) [--agent A] [--job-name N] [--no-sweep]
+    bin/aim-deploy harbor sweep JOB_DIR [-o OUT.json] [--source live|recorded_example]
+    bin/aim-deploy harbor regrade SOURCE_JOB_DIR [-p TASK_OR_DATASET_DIR]... [--job-name N] [--no-sweep]
+    bin/aim-deploy harbor import JOB_DIR [--evidence OUT.jsonl] [--summary OUT.json]
+
+Runs under this repository's .venv (re-executes itself there when started with another Python). Harbor itself runs
+from .venv-harbor through aim_harbor.runner, which never passes --upload/--share.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+VENV_PY = REPO_ROOT / ".venv" / "bin" / "python"
+
+if VENV_PY.exists() and Path(sys.executable).resolve() != VENV_PY.resolve() and not os.environ.get("AIM_DEPLOY_NO_REEXEC"):
+    os.execv(str(VENV_PY), [str(VENV_PY), "-B", str(Path(__file__).resolve()), *sys.argv[1:]])
+
+sys.dont_write_bytecode = True
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+
+def _summary_path(job_dir: Path) -> Path:
+    from aim_harbor import paths
+    return paths.WORK_DIR / "summaries" / f"{Path(job_dir).name}.json"
+
+
+def _write_summary(job_dir: Path, out: str | None, source: str, kind: str | None) -> Path:
+    from aim_harbor import summary as _summary
+    s = _summary.summarize_job(job_dir, source=source, kind=kind)  # answer-key -> sweep; aim-panel -> aim_results
+    path = Path(out) if out else _summary_path(job_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(s, indent=2) + "\n", encoding="utf-8")
+    p = s["pass_at_1"]
+    print(f"pass@1: {p['value']} ({p['n_valid']} scored trials, {p['n_errored']} errored, excluded)")
+    from aim_harbor import summary
+    for perf, pa in summary.pass_at_1_by_performer(s["trials"]).items():
+        print(f"  {perf}: pass@1 {pa['value']} ({pa['n_valid']} scored, {pa['n_errored']} errored)")
+    a = s.get("aim")
+    if a:
+        print(f"AIM level on the MHC scale: {a['level']} ({a['level_status_word']}), measure {a['measure']}, "
+              f"SE {a['se']}" + (f"; error {a['error']['type']}: {a['error']['message']}" if a.get("error") else ""))
+    r = s["rasch"] or {}
+    if r:
+        print("Rasch measure (AIM Deploy inverted CAT; item locations from declared MHC levels):")
+    if r.get("error"):
+        print(f"  not available ({r['error']})")
+    for q in r.get("persons", []):
+        se = "none" if q.get("se") is None else f"{q['se']:.3f}"
+        m = "no number" if q["measure"] is None else f"{q['measure']:.3f} logits (SE {se})"
+        print(f"  {q['performer']}: {m} [{q['status']}]")
+    missing = [i["item"] for i in r.get("items", []) if i.get("status") != "used"]
+    if missing:
+        print(f"  left out, no usable declared MHC level: {', '.join(missing)}")
+    print(f"summary: {path}")
+    return path
+
+
+def cmd_ui(args, rest) -> int:
+    from aim_harbor.ui.server import main as ui_main  # Track D; imported lazily
+    return ui_main(rest) or 0
+
+
+class _AimService:
+    """Placeholder for a local AIM service. AIM judge-panel jobs (aim_harbor.release_score) need no local service, so this never starts one (it returns no env_extra); kept so older callers still work."""
+    def __init__(self, needed: bool):
+        self.needed, self.svc = False, None   # no service is ever started
+
+    def __enter__(self):
+        return None                           # no service is started (the add-on needs none)
+
+    def __exit__(self, *exc) -> None:
+        if self.svc is not None:
+            self.svc.stop()
+
+
+def _is_aim_panel_config(config) -> bool:
+    if not config:
+        return False
+    return "aim_harbor.verifier:AimVerifier" in Path(config).read_text(encoding="utf-8")
+
+
+def cmd_run(args, _rest) -> int:
+    from aim_harbor import runner
+    with _AimService(_is_aim_panel_config(args.config)) as env_extra:
+        r = runner.run_job(config=args.config, path=args.path, agent=args.agent, job_name=args.job_name,
+                           n_concurrent=args.n_concurrent, env_extra=env_extra)
+    print(f"job: {r.job_dir}\nharbor log: {r.log_path}")
+    if not args.no_sweep:
+        _write_summary(r.job_dir, None, "live", None)
+    return 0
+
+
+def cmd_sweep(args, _rest) -> int:
+    _write_summary(Path(args.job_dir), args.out, args.source, args.kind)
+    return 0
+
+
+def cmd_regrade(args, _rest) -> int:
+    from aim_harbor import runner, summary as _summary
+    from aim_harbor.ui import backend
+    src = Path(args.source_job_dir)
+    if _summary.job_kind(src)[0] == "aim_panel":
+        # Config route: `harbor job regrade` drops override_error_policy and metrics (harbor/cli/jobs.py:3315-3328).
+        import time
+        from aim_harbor import aim_results, paths
+        name = args.job_name or f"{src.name}-regrade-{time.strftime('%Y%m%d-%H%M%S')}"
+        cfg = aim_results.write_regrade_config(src, paths.jobs_dir() / "_configs" / f"{name}.yaml")
+        with _AimService(True) as env_extra:
+            r = runner.run_job(config=cfg, job_name=name, n_concurrent=args.n_concurrent, env_extra=env_extra)
+    else:
+        tps = args.task_path or backend.source_task_paths(src)   # regrade needs -p (harbor/cli/jobs.py:3203-3208)
+        r = runner.regrade_job(src, task_paths=tps, job_name=args.job_name, n_concurrent=args.n_concurrent)
+    print(f"regrade job: {r.job_dir}\nharbor log: {r.log_path}")
+    if not args.no_sweep:
+        _write_summary(r.job_dir, None, "live", "regrade")
+    return 0
+
+
+def cmd_import(args, _rest) -> int:
+    from aim_harbor import importer
+    payload = importer.import_job(args.job_dir)
+    rep = payload["report"]
+    print(f"{payload['adapter']}: {rep['n_records']} evidence rows from {rep['n_source_rows']} trials, "
+          f"{rep['n_dropped']} errored trials dropped; ok={payload['ok']}")
+    for e in payload["errors"]:
+        print("  error:", e)
+    out = Path(args.summary) if args.summary else _summary_path(Path(args.job_dir)).with_name(
+        Path(args.job_dir).name + ".import.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not payload["ok"]:
+        # A refused import writes no evidence and no summary: only an error document (never a clean-looking pass@1).
+        doc = {"error": {"type": "ImportFailed", "message": "; ".join(payload["errors"])
+                         or "the importer refused the job folder"}}
+        out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        print(f"import refused; no evidence written; error document: {out}")
+        return 1
+    if args.evidence:
+        with open(args.evidence, "w", encoding="utf-8") as fh:
+            for row in payload["rows"]:
+                fh.write(json.dumps(row) + "\n")
+        print(f"evidence: {args.evidence}")
+    out.write_text(json.dumps(payload["summary"], indent=2) + "\n", encoding="utf-8")
+    print(f"summary: {out}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="aim-deploy", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    ui = sub.add_parser("ui", help="start the local demo UI", add_help=False)
+    ui.set_defaults(func=cmd_ui)
+    hb = sub.add_parser("harbor", help="Harbor jobs: run, sweep, regrade, import")
+    hsub = hb.add_subparsers(dest="harbor_cmd", required=True)
+
+    r = hsub.add_parser("run", help="run a Harbor job (harbor run), then sweep it")
+    r.add_argument("--config", "-c")
+    r.add_argument("--path", "-p")
+    r.add_argument("--agent", "-a")
+    r.add_argument("--job-name")
+    r.add_argument("-n", "--n-concurrent", type=int)
+    r.add_argument("--no-sweep", action="store_true")
+    r.set_defaults(func=cmd_run)
+
+    s = hsub.add_parser("sweep", help="pass@1 then the Rasch measure (AIM Deploy inverted CAT) for a finished job")
+    s.add_argument("job_dir")
+    s.add_argument("-o", "--out")
+    s.add_argument("--source", choices=("live", "recorded_example"), default="live")
+    s.add_argument("--kind", choices=("answer_key", "aim_panel", "regrade"), default=None,
+                   help="default: read from the job's config.json")
+    s.set_defaults(func=cmd_sweep)
+
+    g = hsub.add_parser("regrade", help="harbor job regrade into a new job folder, then sweep it")
+    g.add_argument("source_job_dir")
+    g.add_argument("-p", "--task-path", action="append")
+    g.add_argument("--job-name")
+    g.add_argument("-n", "--n-concurrent", type=int)
+    g.add_argument("--no-sweep", action="store_true")
+    g.set_defaults(func=cmd_regrade)
+
+    i = hsub.add_parser("import", help="import a Harbor job folder as xlnc.ingest.evidence.v1 rows (standalone reader)")
+    i.add_argument("job_dir")
+    i.add_argument("--evidence")
+    i.add_argument("--summary")
+    i.set_defaults(func=cmd_import)
+    return ap
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["ui"]:
+        return cmd_ui(None, argv[1:])
+    args = build_parser().parse_args(argv)
+    return args.func(args, [])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

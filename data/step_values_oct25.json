@@ -1,0 +1,103 @@
+{
+ "categories": 9,
+ "common_steps_1_to_8": [
+  -2.04671,
+  -1.771093,
+  -3.792333,
+  -0.99548,
+  -1.971404,
+  -0.782687,
+  0.197685,
+  1.513468
+ ],
+ "judges": {
+  "deepseek-v4-1-flash-1017": {
+   "common_steps": false,
+   "scale_row": "deepseekv41flash1017oHOLDOr1",
+   "steps_own_raw": [
+    -4.427047977853474,
+    -1.236138561699411,
+    -2.458460416518167,
+    -1.3085475514406149,
+    0.143277407100733,
+    -0.6628554675465104,
+    0.9362395693697572,
+    1.2185867159123607
+   ],
+   "steps_scoring": [
+    -4.5745771104787,
+    -1.3836676943246364,
+    -2.6059895491433926,
+    -1.4560766840658403,
+    -0.004251725524492489,
+    -0.8103846001717359,
+    0.7887104367445317,
+    1.0710575832871352
+   ]
+  },
+  "mistral-small-3-2-24b-instruct": {
+   "common_steps": true,
+   "scale_row": "mistralsmall3224binstructoHOLDOr1",
+   "steps_own_raw": [
+    -2.06253244675375,
+    -1.78691556036101,
+    -3.8081550923942595,
+    -1.0113023964357613,
+    -1.9872257884447198,
+    -0.7985087797920993,
+    0.18186286484139913,
+    1.4976455615483601
+   ],
+   "steps_scoring": [
+    -1.9625384099894112,
+    -1.6869215235966712,
+    -3.7081610556299207,
+    -0.9113083596714224,
+    -1.887231751680381,
+    -0.6985147430277605,
+    0.28185690160573795,
+    1.597639598312699
+   ]
+  },
+  "z-ai-glm-5-3-flash": {
+   "common_steps": true,
+   "scale_row": "zaiglm53flashoHOLDOr1",
+   "steps_own_raw": [
+    -2.78463135965691,
+    -2.50901447326418,
+    -4.5302540052974205,
+    -1.7334013093388894,
+    -2.7093247013478994,
+    -1.5206076926953003,
+    -0.5402360480618,
+    0.7755466486452001
+   ],
+   "steps_scoring": [
+    -1.9625384099894014,
+    -1.6869215235966712,
+    -3.708161055629912,
+    -0.9113083596713807,
+    -1.8872317516803907,
+    -0.6985147430277916,
+    0.28185690160570864,
+    1.5976395983127087
+   ]
+  }
+ },
+ "label": "DRAFT. Step values of the Oct 25 linked calibration. Data only. Not a credential.",
+ "reference_intercept_note": "0.084172 is the mean judge effect of the six record panel rows. For a row with common steps, steps_scoring = common_steps_1_to_8 + 0.084172, to 1e-6.",
+ "reference_intercept_term": 0.084172,
+ "reference_location": -1.1218974179596413,
+ "schema": "aim.deploy.step_values.v1",
+ "source": {
+  "calibration_file": "CANONICAL_CALIBRATION_L713_2026-10-25.json",
+  "calibration_sha256": "775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+  "common_steps_source_sha256": "c7772d26e1f857e947015f8c1df88d0ffd2670fc0df140472c977767a94fa091",
+  "reference_file": "ref_ho1.json",
+  "reference_sha256": "4df23e48365d36606c94dca2a16a2b654d397099d7752ee62c0da7c86b0f622c"
+ },
+ "step_shape_note": "The common steps do not increase from step to step: step 3 is below step 2 and step 5 is below step 4. Scoring uses them as given.",
+ "cuts_note": "Cuts are LOC-1 on the record panel rows (params_ho1.json 23a2ee14), reference intercepts as in ref_ho1.json ref_mean; do not recompute them from the Oct 25 linked rows.",
+ "steps_per_row": 8,
+ "steps_scoring_rule": "steps_scoring = steps_own_raw - mean(steps_own_raw) + reference_location. steps_own_raw[k] = AXsi[k-1] - AXsi[k] of the Oct 25 scale row."
+}

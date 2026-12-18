@@ -1,0 +1,5 @@
+# The Harbor add-on's own environment (.venv-harbor). Harbor is pinned, not forked.
+# Install:  python3 -m venv .venv-harbor && .venv-harbor/bin/pip install -r harbor/requirements-harbor.txt
+# The AIM Deploy release itself runs in .venv (requirements.txt: numpy); the verifier calls it in a child process,
+# so Harbor's environment needs nothing else.
+harbor==0.28.0

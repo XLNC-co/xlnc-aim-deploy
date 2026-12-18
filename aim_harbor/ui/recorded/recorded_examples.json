@@ -1,0 +1,185 @@
+{
+ "label": "RECORDED EXAMPLE",
+ "provenance": {
+  "source_file": "recorded Oct 25, 2026 demo results from an earlier version of this demo page (its source file is not part of this repository)",
+  "example_sources_sha256": "03c93f685950208fce11ca826496001130fb1c4f5fb178efa25f0b4a097d6fd2",
+  "example_sources_sha256_matches_source_checksum": true,
+  "cuts_file_sha256": "8222cdd386d765d0c47ed3437d4da8b84aae456db9e0abce0e613678d249fd17",
+  "build_checks": "release cut_se.load_cut_se() gate passed and every level and status word matched the source's recorded values when this file was built (a build-script check, not an AIM gate)",
+  "note": "Recorded Oct 25, 2026 demo results. Not a live run."
+ },
+ "examples": [
+  {
+   "id": "A",
+   "title": "Benjamin Franklin, 1729: what a shortage of money does to trade and land",
+   "performer": "person (Benjamin Franklin, 1729)",
+   "text": "Secondly, Want of Money in a Country reduces the Price of that Part of its Produce which is used in Trade: Because Trade being discouraged by it as above, there is a much less Demand for that Produce. And this is another Reason why Land in such a Case will be low, especially where the Staple Commodity of the Country is the immediate Produce of the Land, because that Produce being low, fewer People find an Advantage in Husbandry, or the Improvement of Land.—On the contrary, A Plentiful Currency will occasion the Trading Produce to bear a good Price: Because Trade being encouraged and advanced by it, there will be a much greater Demand for that Produce; which will be a great Encouragement of Husbandry and Tillage, and consequently make Land more valuable, for that many People would apply themselves to Husbandry, who probably might otherwise have sought some more profitable Employment.",
+   "source_note": "From A Modest Enquiry into the Nature and Necessity of a Paper Currency (1729). Public domain.",
+   "summary": {
+    "schema": "aim_harbor.summary.v1",
+    "source": "recorded_example",
+    "kind": "aim_text",
+    "job_dir": null,
+    "pass_at_1": {
+     "value": null,
+     "n_total": 0,
+     "n_valid": 0,
+     "n_errored": 0
+    },
+    "trials": [],
+    "rasch": null,
+    "aim": {
+     "measure": -1.149978750732269,
+     "se": 0.1677322165940022,
+     "level": "L10",
+     "level_status_word": "TENTATIVE",
+     "gates": [
+      {
+       "name": "Intake",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Claims gate",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "MCpk",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Fit",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Point-measure",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Multidimensionality",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Stopping rule (95% at L_X)",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Exact-copy collapse",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Conflict quarantine",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      }
+     ],
+     "judges": [
+      {
+       "id": "Oct 25, 2026 calibration panel (21 reads, one per judge; judges not named here)",
+       "provider": "recorded (the panel included closed-weight judges)",
+       "severity_source": "Oct 25, 2026 trial calibration"
+      }
+     ],
+     "calibration_version": "Oct 25, 2026 linked calibration, sha256 775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+     "row_key": "sha:77dcb37ad254348ab89950da",
+     "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "error": null
+    },
+    "why_both": "A recorded single text has no Harbor tasks, so there is no pass rate here; in a Harbor run the pass rate (pass@1) comes first. The pass rate says how many tasks passed, and it depends on which tasks were in the set. The level on the MHC scale places the work on one ruler shared by people, AIs and robots, with a standard error. An errored trial is left out of both numbers; it is never counted as 0."
+   }
+  },
+  {
+   "id": "B",
+   "title": "Benjamin Franklin, 1729: what money is worth, and bank bills on land",
+   "performer": "person (Benjamin Franklin, 1729)",
+   "text": "Trade in general being nothing else but the Exchange of Labour for Labour, the Value of all Things is, as I have said before, most justly measured by Labour. Now suppose I put my Money into a Bank, and take out a Bill for the Value; if this Bill at the Time of my receiving it, would purchase me the Labour of one hundred Men for twenty Days; but some time after will only purchase the Labour of the same Number of Men for fifteen Days; it is plain the Bill has sunk in Value one fourth Part. Now Silver and Gold being of no permanent Value; and as this Bill is founded on Money, and therefore to be esteemed as such, it may be that the Occasion of this Fall is the increasing Plenty of Gold and Silver, by which Money is one fourth Part less valuable than before, and therefore one fourth more is given of it for the same Quantity of Labour; and if Land is not become more plentiful by some proportionate Decrease of the People, one fourth Part more of Money is given for the same Quantity of Land, whereby it appears that it would have been more profitable to me to have laid that Money out in Land which I put into the Bank, than to place it there and take a Bill for it. And it is certain that the Value of Money has been continually sinking in England for several Ages past, because it has been continually increasing in Quantity. But if Bills could be taken out of a Bank in Europe on a Land Security, it is probable the Value of such Bills would be more certain and steady, because the Number of Inhabitants continue to be near the same in those Countries from Age to Age.",
+   "source_note": "From A Modest Enquiry into the Nature and Necessity of a Paper Currency (1729). Public domain.",
+   "summary": {
+    "schema": "aim_harbor.summary.v1",
+    "source": "recorded_example",
+    "kind": "aim_text",
+    "job_dir": null,
+    "pass_at_1": {
+     "value": null,
+     "n_total": 0,
+     "n_valid": 0,
+     "n_errored": 0
+    },
+    "trials": [],
+    "rasch": null,
+    "aim": {
+     "measure": -0.3530913172275344,
+     "se": 0.1995920566123161,
+     "level": "L11",
+     "level_status_word": "EXPLORATORY",
+     "gates": [
+      {
+       "name": "Intake",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Claims gate",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "MCpk",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Fit",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Point-measure",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Multidimensionality",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Stopping rule (95% at L_X)",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Exact-copy collapse",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      },
+      {
+       "name": "Conflict quarantine",
+       "status": "not_reported",
+       "detail": "the recorded file reports none"
+      }
+     ],
+     "judges": [
+      {
+       "id": "Oct 25, 2026 calibration panel (21 reads, one per judge; judges not named here)",
+       "provider": "recorded (the panel included closed-weight judges)",
+       "severity_source": "Oct 25, 2026 trial calibration"
+      }
+     ],
+     "calibration_version": "Oct 25, 2026 linked calibration, sha256 775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+     "row_key": "sha:4bc67c81338db15a3d5b816e",
+     "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "error": null
+    },
+    "why_both": "A recorded single text has no Harbor tasks, so there is no pass rate here; in a Harbor run the pass rate (pass@1) comes first. The pass rate says how many tasks passed, and it depends on which tasks were in the set. The level on the MHC scale places the work on one ruler shared by people, AIs and robots, with a standard error. An errored trial is left out of both numbers; it is never counted as 0."
+   }
+  }
+ ]
+}

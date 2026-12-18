@@ -1,0 +1,17 @@
+{
+  "items": {
+    "q1": {
+      "answer": 10,
+      "type": "integer"
+    },
+    "q2": {
+      "answer": 8,
+      "type": "integer"
+    },
+    "q3": {
+      "answer": 81,
+      "type": "integer"
+    }
+  },
+  "task": "ak-sequence"
+}

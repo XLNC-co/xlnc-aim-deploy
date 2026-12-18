@@ -1,0 +1,52 @@
+{
+ "schema": "aim.deploy.stop_config.v1",
+ "source": "Open-pack stop config. Copied field for field from XLNC's stop config of record (sha256 a0255cfc97ae6de3bed0c7c6e77d7a740e703a75f0c4fed978acf39978acb968), whose constants come from the stop certificate CERT.md sha256 3c9a9fa7973f5c336be73202db43b646367fcb5dfc069d9a5eb3f9564143d866 (conditions C1 to C6), with two value changes: min_distinct_judges is 1 (record: 2) and certified_levels is [10, 11] (record: [10, 11, 12]), because the open pack seats no judge at L12 and refuses L12. For publication the look_schedule_source label and the review_passed and port_fix key names were reworded; every other value is the record's. XLNC's simulation study of a one-judge stop (certificate CERT.md sha256 1187ae5ca6ddec14ba8c8a86ffea283c08721431082342c2ad31567e1d97f9e8) checked the judge mistral-small-3-2-24b-instruct read alone, at L10 and at L11, in the Full setting, for a judge-by-text share of read variance of 0.5 or lower. That share is not measured (rho_e 0.5 is a placeholder), and the study assumed no bias in the estimate. A stop with fewer than two distinct judges read outside that scope is UNCERTIFIED, and no error rate is claimed for it. The Fast entry is outside XLNC's Mode 1 simulation study. The C1 test standard error (SE_test) is wired; the C6 backstop uses SE_test; the reported interval is theta +/- 2.3 x sqrt(SE_test^2 + 0.715^2). Buyer verdicts stay closed until rho_measured, the remaining wiring, and the review have passed.",
+ "modes": {
+  "fast": {
+   "confidence": 0.8,
+   "boundary_z": 1.65,
+   "boundary_source": "CERTIFIED:3c9a9fa7973f5c336be73202db43b646367fcb5dfc069d9a5eb3f9564143d866",
+   "look_every_n_steps": 1,
+   "look_schedule_source": "stop certificate C3 (2026-12-04)",
+   "min_reads": 4,
+   "min_distinct_judges": 1,
+   "max_reads": 40,
+   "certified_levels": [
+    10,
+    11
+   ],
+   "se_backstop": "SE_TEST",
+   "judge_by_text_se_enabled": true,
+   "se_backstop_logit": 0.35,
+   "buyer_verdict_unlock": {
+    "rho_measured": false,
+    "port_fix": false,
+    "review_passed": false
+   }
+  },
+  "full": {
+   "confidence": 0.95,
+   "boundary_z": 2.55,
+   "boundary_source": "CERTIFIED:3c9a9fa7973f5c336be73202db43b646367fcb5dfc069d9a5eb3f9564143d866",
+   "look_every_n_steps": 1,
+   "look_schedule_source": "stop certificate C3 (2026-12-04)",
+   "min_reads": 4,
+   "min_distinct_judges": 1,
+   "max_reads": 40,
+   "certified_levels": [
+    10,
+    11
+   ],
+   "se_backstop": "SE_TEST",
+   "judge_by_text_se_enabled": true,
+   "se_backstop_logit": 0.35,
+   "buyer_verdict_unlock": {
+    "rho_measured": false,
+    "port_fix": false,
+    "review_passed": false
+   }
+  }
+ },
+ "rho_e_file": "rho_e_placeholder_0.5.json",
+ "rho_e_sha256": "955acccefc355645e872fca1078730f441944fff4a4eb6d03d3174704edd6684"
+}

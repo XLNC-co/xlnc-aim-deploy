@@ -1,0 +1,9 @@
+# Answer-key fixture job, oracle agent only (acceptance: reward matches the key, pass@1 = 1.0).
+schema_version: 2
+n_samples: 1
+n_concurrent_trials: 3
+quiet: true
+datasets:
+  - path: harbor/datasets/answer-key-fixture
+agents:
+  - name: oracle

@@ -1,0 +1,14 @@
+{
+  "schema_version": "ATIF-v1.8",
+  "session_id": "ak-arith__SYNTH01__agent",
+  "agent": {"name": "aim-fixture-performer", "version": "1.0.0"},
+  "notes": "Synthetic ATIF fixture for the AIM Harbor importer tests. No model was called.",
+  "steps": [
+    {"step_id": 1, "source": "user", "message": "Task ID: ak-arith. Write /app/answers.json."},
+    {"step_id": 2, "source": "agent", "message": "Writing canned answers.",
+     "tool_calls": [{"tool_call_id": "call_1", "function_name": "write_file",
+                     "arguments": {"path": "/app/answers.json", "content": "{\"q1\": 42, \"q2\": 72, \"q3\": 63}"}}],
+     "observation": {"results": [{"source_call_id": "call_1", "content": "ok"}]}},
+    {"step_id": 3, "source": "agent", "message": "Done."}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "_note": "Canned answers for deterministic fixture performers (no model calls). A task value of null writes no answers file (exercises the error path); an empty string writes an empty answers file (also an error).",
+  "fixture-strong": {
+    "ak-arith": {"q1": 42, "q2": 72, "q3": 63},
+    "ak-sentiment": {"q1": "positive", "q2": "negative", "q3": "positive"},
+    "ak-units": {"q1": 2000, "q2": 180, "q3": 5000},
+    "ak-sequence": {"q1": 10, "q2": 8, "q3": 81},
+    "ak-strings": {"q1": "robhar", "q2": "AIM", "q3": 11},
+    "ak-logic": {"q1": "true", "q2": "false", "q3": "true"}
+  },
+  "fixture-mid": {
+    "ak-arith": null,
+    "ak-sentiment": {"q1": "Positive", "q2": "positive", "q3": "positive"},
+    "ak-units": {"q1": 2000, "q2": 120, "q3": 5000},
+    "ak-sequence": {"q1": 10, "q2": 8, "q3": 54},
+    "ak-strings": {"q1": "robrah", "q2": "aim", "q3": 11},
+    "ak-logic": {"q1": "true", "q2": "true", "q3": "true"}
+  },
+  "fixture-weak": {
+    "ak-arith": {"q1": 42, "q2": 81, "q3": 73},
+    "ak-sentiment": {"q1": "positive", "q2": "negative", "q3": "negative"},
+    "ak-units": "",
+    "ak-sequence": {"q1": 10, "q2": 7, "q3": 30},
+    "ak-strings": {"q1": "harbor", "q2": "Aim", "q3": 10},
+    "ak-logic": {"q1": "false", "q2": "false", "q3": "true"}
+  }
+}

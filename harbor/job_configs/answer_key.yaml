@@ -1,0 +1,18 @@
+# Answer-key fixture job (Track A): stock Harbor 0.28.0, $0, no keys, no model calls.
+# Run from the repo root via aim_harbor.runner (bin/aim-deploy harbor run --config harbor/job_configs/answer_key.yaml),
+# which sets DOCKER_CONFIG, HARBOR_TELEMETRY=0 and PYTHONPATH (aim_harbor.paths.harbor_env()) and never uploads.
+# Schema: harbor/models/job/config.py:503-580 (JobConfig); agents[].import_path + kwargs: harbor/models/trial/config.py:66-68.
+schema_version: 2
+n_samples: 1
+n_concurrent_trials: 3
+quiet: true
+datasets:
+  - path: harbor/datasets/answer-key-fixture
+agents:
+  - name: oracle
+  - import_path: aim_harbor.answer_key.fixture_agent:FixtureAgent
+    kwargs: {performer: fixture-strong}
+  - import_path: aim_harbor.answer_key.fixture_agent:FixtureAgent
+    kwargs: {performer: fixture-mid}
+  - import_path: aim_harbor.answer_key.fixture_agent:FixtureAgent
+    kwargs: {performer: fixture-weak}

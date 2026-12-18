@@ -1,0 +1,17 @@
+{
+  "items": {
+    "q1": {
+      "answer": "positive",
+      "type": "label"
+    },
+    "q2": {
+      "answer": "negative",
+      "type": "label"
+    },
+    "q3": {
+      "answer": "positive",
+      "type": "label"
+    }
+  },
+  "task": "ak-sentiment"
+}

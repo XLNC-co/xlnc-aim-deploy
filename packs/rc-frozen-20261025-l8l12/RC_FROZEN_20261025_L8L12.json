@@ -1,0 +1,212 @@
+{
+  "calibration": "rc-frozen-20261025-l8l12",
+  "cut_se": {
+    "boundaries": {
+      "10|11": {
+        "display_only": false,
+        "se_cut": 0.4595,
+        "status": "TENTATIVE"
+      },
+      "11|12": {
+        "display_only": false,
+        "se_cut": 0.3087,
+        "status": "EXPLORATORY"
+      },
+      "12|13": {
+        "display_only": true,
+        "se_cut": 0.2831,
+        "status": "EXPLORATORY"
+      },
+      "7|8": {
+        "display_only": true,
+        "se_cut": 0.4822,
+        "status": "EXPLORATORY"
+      },
+      "8|9": {
+        "display_only": true,
+        "se_cut": 0.6288,
+        "status": "TENTATIVE"
+      },
+      "9|10": {
+        "display_only": false,
+        "se_cut": 0.5879,
+        "status": "TENTATIVE"
+      }
+    },
+    "label": "Cut SEs reproduced from sealed draws by Research; refits rerun on Dec 11 and byte-identical. Cut SE: combined SE of the cut (text bootstrap plus panel-composition jackknife), most likely conservative for the combined SE of (theta - cut); its size is imprecise. Mostly from one judge on the Oct 25 calibration panel. That judge is not in this release's judge pool, and its data is part of these numbers. Not a credential.",
+    "sources_sha256": {
+      "cert_r1_sha256sums": "98547fc9c458c51a7919a310896b1201cc3d74bda1af049715a3b0d2e58a3d85",
+      "cert_r2_sha256sums": "f3bba4800582dbf0ddda14093e1b66dda2c66cb9d9b388221eb6baa60e044422",
+      "cut_file": "9688a39b33eb51f6a3d2fd2161080c4078ab85e0c231f37339d31f3b74b61b3b",
+      "record_fit": "23a2ee14fdd93a6e1db7aea269f5c384de9ea9a8050a9ced612daae6b8adce56"
+    }
+  },
+  "cuts": {
+    "10|11": {
+      "basis": "frame cert 2f357356",
+      "logit": -0.642123378365257,
+      "status": "TENTATIVE"
+    },
+    "11|12": {
+      "basis": "frame cert 2f357356",
+      "logit": 0.359633012707497,
+      "status": "EXPLORATORY"
+    },
+    "12|13": {
+      "basis": "own evidence",
+      "logit": 1.80897145818697,
+      "status": "EXPLORATORY"
+    },
+    "7|8": {
+      "basis": "own evidence",
+      "logit": -2.33159005515219,
+      "status": "EXPLORATORY"
+    },
+    "8|9": {
+      "basis": "own evidence",
+      "logit": -1.65368823056762,
+      "status": "TENTATIVE"
+    },
+    "9|10": {
+      "basis": "own evidence",
+      "logit": -1.33885829110746,
+      "status": "TENTATIVE"
+    }
+  },
+  "judge_pool": {
+    "10": [
+      "mistral-small-3-2-24b-instruct",
+      "z-ai-glm-5-3-flash",
+      "deepseek-v4-1-flash-1017"
+    ],
+    "11": [
+      "mistral-small-3-2-24b-instruct",
+      "deepseek-v4-1-flash-1017"
+    ],
+    "12": []
+  },
+  "judges": [
+    {
+      "family": "deepseek",
+      "id": "deepseek-v4-1-flash-1017",
+      "levels": {
+        "10": {
+          "pool_position": 3,
+          "tie_group": 1,
+          "use_label": "UWC [LINK,PAIR,OVER]"
+        },
+        "11": {
+          "pool_position": 2,
+          "tie_group": 0,
+          "use_label": "UWC [LINK,PAIR,OVER]"
+        }
+      }
+    },
+    {
+      "family": "mistral",
+      "id": "mistral-small-3-2-24b-instruct",
+      "levels": {
+        "10": {
+          "pool_position": 1,
+          "tie_group": 0,
+          "use_label": "use"
+        },
+        "11": {
+          "pool_position": 1,
+          "tie_group": 0,
+          "use_label": "UWC [PM]"
+        }
+      }
+    },
+    {
+      "family": "zhipu",
+      "id": "z-ai-glm-5-3-flash",
+      "levels": {
+        "10": {
+          "pool_position": 2,
+          "tie_group": 0,
+          "use_label": "UWC [PAIR,PM]"
+        }
+      }
+    }
+  ],
+  "labels": "Trial calibration, frozen Oct 25, 2026. Full L8 to L12 scale; L10 to L12 are the standard-setting levels; L8 and L9 are an exploratory zone (location and range only). Unsigned. Exploratory linked calibration input; makes level claims at L10 and L11 only; L12 is not covered; not a credential. No judge severities are published: the caller supplies them. Cut standard errors are in cut_se, each beside its cut's status word.",
+  "level_zones": {
+    "10": "standard-setting",
+    "11": "standard-setting",
+    "12": "standard-setting",
+    "8": "exploratory (location and range only)",
+    "9": "exploratory (location and range only)"
+  },
+  "levels_shown": [
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "pool_rule": "Per level, ordered by MCpk, best first; when a judge is unavailable the next one is taken. Only judges with Oct 25 patterns. Of a flagged pair only the better-fitting judge is in the pool.",
+  "pool_seating": {
+    "aliases": {},
+    "dependence_unknown_label": "dependence unknown, not independent",
+    "dependence_unknown_pairs": {
+      "10": [
+        {
+          "judges": [
+            "deepseek-v4-1-flash-1017",
+            "mistral-small-3-2-24b-instruct"
+          ],
+          "label": "dependence unknown, not independent",
+          "reason": "PAIR_TOO_THIN: dependence could not be checked (L10 n_shared_texts < 20); refused per Research ruling"
+        },
+        {
+          "judges": [
+            "deepseek-v4-1-flash-1017",
+            "z-ai-glm-5-3-flash"
+          ],
+          "label": "dependence unknown, not independent",
+          "reason": "PAIR_TOO_THIN: dependence could not be checked (L10 n_shared_texts < 20); refused per Research ruling"
+        }
+      ],
+      "11": [
+        {
+          "judges": [
+            "deepseek-v4-1-flash-1017",
+            "mistral-small-3-2-24b-instruct"
+          ],
+          "label": "dependence unknown, not independent",
+          "reason": "PAIR_TOO_THIN: dependence could not be checked (L11 n_shared_texts < 20); refused per Research ruling"
+        }
+      ],
+      "12": []
+    },
+    "seat_rules": {
+      "certified_levels": [
+        10,
+        11,
+        12
+      ],
+      "min_seated_per_order": 1,
+      "offered_levels": [
+        10,
+        11,
+        12
+      ],
+      "pcm_frame": "CANONICAL_CALIBRATION_L713_2026-10-25.json sha256 775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+      "pcm_frame_judges": [
+        "deepseek-v4-1-flash-1017",
+        "mistral-small-3-2-24b-instruct",
+        "z-ai-glm-5-3-flash"
+      ]
+    },
+    "seats_per_order": 1,
+    "tie_break": "Ties are broken on uncapped MCpk. Judges in a tie group are kept together; inside a group a judge that is also in another level's pool is taken first, then the listed order."
+  },
+  "rater_pair_terms": [],
+  "schema": "aim.deploy.rc_frozen_pack.v1",
+  "scope": "Exploratory linked calibration input set; makes level claims at L10 and L11 only; L12 is not covered; not a credential",
+  "severity_sign": "POSITIVE_SEVERE",
+  "signature": "",
+  "source_sha256": "775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+  "vintage": "L713-LINKED-20261025"
+}

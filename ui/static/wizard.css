@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 XLNC LLC */
+/* XLNC AIM Deploy local app: small additions for status text and notes. */
+#keyStatus.ok { color: #1f6b3a; font-weight: 600; }
+#tableNote { font-size: 0.95rem; color: #2d343b; }
+#judgeMsg:empty, #runMsg:empty { display: none; }
+progress { width: 100%; }

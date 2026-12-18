@@ -1,0 +1,17 @@
+{
+  "items": {
+    "q1": {
+      "answer": 2000,
+      "type": "integer"
+    },
+    "q2": {
+      "answer": 180,
+      "type": "integer"
+    },
+    "q3": {
+      "answer": 5000,
+      "type": "integer"
+    }
+  },
+  "task": "ak-units"
+}

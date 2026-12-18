@@ -1,0 +1,709 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 XLNC LLC */
+/*
+ * Stylesheet for the AIM Deploy local demo page (aim_harbor/ui).
+ *
+ * Layout of this file:
+ *   1. design tokens      5. forms and buttons      9. tabs and recorded text
+ *   2. page base          6. panels and key status  10. pager and footer
+ *   3. masthead, banners  7. judge severities       11. utilities
+ *   4. stepper, choices   8. results
+ *
+ * The color tokens repeat aim_harbor/ui/brand.py TOKENS. Blue is the only accent;
+ * green, amber and red are used for status only.
+ */
+
+/* 1. design tokens ------------------------------------------------------- */
+:root {
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-2: #F0F3F7;
+  --border: #CDD5DF;
+  --text: #12161C;
+  --text-muted: #4A5462;
+  --accent: #1D5FA8;
+  --accent-hover: #17497F;
+  --success: #0F7A3D;
+  --warning: #8A5D0A;
+  --danger: #C4383E;
+
+  --accent-tint: #E4EDF7;
+  --success-tint: #E1F2E8;
+  --warning-tint: #FFF4D6;
+  --warning-edge: #E5C97A;
+  --danger-tint: #FCEBEC;
+  --danger-edge: #EBB5B8;
+  --disabled: #A3AEBC;
+
+  --page-width: 62rem;
+  --gutter: 1.75rem;
+  --corner: 0.625rem;
+  --corner-small: 0.375rem;
+  --pill: 62rem;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --code: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* 2. page base ----------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+main {
+  width: min(100%, var(--page-width));
+  margin-inline: auto;
+  padding: 1.5rem var(--gutter) 6.5rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  margin: 1.25rem 0 0.625rem;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0 0 0.75rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 3. masthead and banners ------------------------------------------------ */
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding: 0.25rem var(--gutter);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+}
+
+.brand-logo {
+  display: block;
+  width: 6rem;
+  height: 6rem;
+}
+
+.demo-badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--pill);
+  background-color: var(--accent-tint);
+  color: var(--accent);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.local-note {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.rec-banner {
+  padding: 0.625rem var(--gutter);
+  border-bottom: 1px solid var(--warning-edge);
+  background-color: var(--warning-tint);
+  font-size: 0.875rem;
+}
+
+.rec-banner strong {
+  color: var(--warning);
+  letter-spacing: 0.04em;
+}
+
+.result .rec-banner {
+  margin-bottom: 0.875rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--warning-edge);
+  border-radius: var(--corner);
+}
+
+.rec-tag {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--warning-edge);
+  border-radius: var(--pill);
+  background-color: var(--warning-tint);
+  color: var(--warning);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+
+/* 4. stepper and choices ------------------------------------------------- */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0 0 1.75rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.stepper li {
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--pill);
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  counter-increment: step;
+}
+
+.stepper li::before {
+  content: counter(step) ". ";
+  font-weight: 600;
+}
+
+.stepper li.on {
+  background-color: var(--accent);
+  color: var(--surface);
+}
+
+.stepper li.done {
+  background-color: var(--accent-tint);
+  color: var(--text);
+}
+
+.intro {
+  max-width: 44rem;
+  margin-bottom: 1.375rem;
+  color: var(--text-muted);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+
+.choice {
+  display: block;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--text-muted);
+}
+
+.choice[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.choice-title {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.choice-text {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* 5. forms and buttons --------------------------------------------------- */
+.option-list {
+  margin: 0.625rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.option-list label {
+  display: block;
+  padding-block: 0.375rem;
+}
+
+.field {
+  display: block;
+  margin-bottom: 1.125rem;
+  font-weight: 600;
+}
+
+.field input,
+.field select,
+.field textarea {
+  display: block;
+  width: 100%;
+  margin-top: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.625rem;
+}
+
+.field-row .field {
+  flex: 1 1 16rem;
+  margin-bottom: 0;
+}
+
+.btn {
+  padding: 0.625rem 1.125rem;
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  color: var(--surface);
+}
+
+.btn-primary:hover:enabled {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  background-color: var(--disabled);
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  border-color: var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.btn-quiet {
+  background-color: transparent;
+  color: var(--text);
+}
+
+.btn-quiet:disabled {
+  visibility: hidden;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* 6. panels and key status ----------------------------------------------- */
+.panel {
+  margin-bottom: 1rem;
+  padding: 1.125rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+}
+
+.panel > h2:first-child {
+  margin-top: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.625rem;
+}
+
+.keystate {
+  display: inline-block;
+  padding: 0.1875rem 0.625rem;
+  border-radius: var(--pill);
+  background-color: var(--success-tint);
+  color: var(--success);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.keystate.off {
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+}
+
+/* 7. judge severities ---------------------------------------------------- */
+#sevBox {
+  padding: 0.625rem 0.875rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+  font-weight: 400;
+}
+
+#sevBox legend {
+  padding-inline: 0.375rem;
+  font-weight: 600;
+}
+
+#sevBox .radio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.375rem;
+}
+
+#sevBox .radio input,
+#sevBox .radio select {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+}
+
+#sevBox .radio select,
+#sevBox .radio input[type="number"] {
+  min-width: 7em;
+  padding: 0.375rem 0.625rem;
+}
+
+#sevBox .radio input[type="radio"] {
+  padding: 0;
+}
+
+#sevTable {
+  margin-block: 0.25rem 0.375rem;
+}
+
+#sevTable tr.on td {
+  background-color: var(--accent-tint);
+  font-weight: 600;
+}
+
+/* 8. results ------------------------------------------------------------- */
+.progress {
+  padding-block: 0.75rem;
+}
+
+.progress::before {
+  content: "";
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--accent);
+  animation: waiting 1.2s ease-in-out infinite;
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+@media (max-width: 52rem) {
+  .result-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.block,
+.why {
+  margin-bottom: 0.875rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background-color: var(--surface);
+}
+
+.why {
+  border-left: 3px solid var(--text);
+}
+
+.why h3 {
+  margin: 0 0 0.375rem;
+  font-size: 0.9375rem;
+}
+
+.block-h {
+  margin: 0 0 0.375rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.block h4 {
+  margin: 1rem 0 0.375rem;
+  font-size: 0.875rem;
+}
+
+.big {
+  margin-block: 0.25rem;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.big.na {
+  color: var(--text-muted);
+  font-size: 1.5rem;
+}
+
+.sub {
+  margin-block: 0.25rem 0.5rem;
+  font-size: 1.0625rem;
+}
+
+.status {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1875rem 0.5rem;
+  border: 1.5px solid var(--text-muted);
+  border-radius: var(--corner-small);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}
+
+.label-line {
+  margin-block: 0.625rem 0.25rem;
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.ruler {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-block: 0.375rem;
+}
+
+.ruler text {
+  font-family: var(--sans);
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.tbl th,
+.tbl td {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--surface-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.tbl th {
+  background-color: var(--bg);
+  font-weight: 600;
+}
+
+.tbl .row-err td {
+  background-color: var(--danger-tint);
+}
+
+.gate {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--pill);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.gate-pass {
+  background-color: var(--success-tint);
+  color: var(--success);
+}
+
+.gate-fail {
+  background-color: var(--danger-tint);
+  color: var(--danger);
+}
+
+.gate-not_reported {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+
+.err {
+  margin-block: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--danger-edge);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--corner-small);
+  background-color: var(--danger-tint);
+}
+
+.err strong {
+  margin-right: 0.375rem;
+  color: var(--danger);
+}
+
+.err-type {
+  margin-right: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--corner-small);
+  background-color: var(--danger-edge);
+  font-family: var(--code);
+  font-size: 0.75rem;
+}
+
+.err-msg {
+  overflow-wrap: anywhere;
+}
+
+.err-inline {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.missing {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.mono {
+  font-family: var(--code);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.plain {
+  margin: 0.375rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+details > summary {
+  margin-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 9. tabs and recorded text ---------------------------------------------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.tab {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--pill);
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--surface);
+}
+
+.text-panel {
+  max-height: 17.5rem;
+  overflow: auto;
+  font-size: 1rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* 10. pager and footer --------------------------------------------------- */
+.pager {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.875rem max(var(--gutter), calc((100vw - var(--page-width)) / 2 + var(--gutter)));
+  border-top: 1px solid var(--border);
+  background-color: var(--bg);
+}
+
+.site-footer {
+  width: min(100%, var(--page-width));
+  margin-inline: auto;
+  padding: 0 var(--gutter) 5.75rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.footer-mark {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-right: 0.25rem;
+  vertical-align: middle;
+}
+
+/* 11. utilities ---------------------------------------------------------- */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress::before {
+    animation: none;
+  }
+}

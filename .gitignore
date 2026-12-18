@@ -1,0 +1,9 @@
+# Local files that are never committed: the add-on's work folder (Harbor jobs, state, summaries), the virtual
+# environments, an optional local Docker config folder (.tools/docker-config, see aim_harbor/paths.py), Python and
+# pytest caches, and the scratch folder the ui/ tests write.
+.harbor-work*/
+.tools/
+.venv*
+__pycache__/
+.pytest_cache/
+ui/scratch/

@@ -1,0 +1,17 @@
+{
+  "items": {
+    "q1": {
+      "answer": "robrah",
+      "type": "exact"
+    },
+    "q2": {
+      "answer": "AIM",
+      "type": "exact"
+    },
+    "q3": {
+      "answer": 11,
+      "type": "integer"
+    }
+  },
+  "task": "ak-strings"
+}

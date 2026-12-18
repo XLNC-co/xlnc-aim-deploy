@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 XLNC LLC -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>XLNC AIM Deploy local app</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="wizard.css">
+</head>
+<body>
+<header id="topbar">
+  <p class="brandline"><span data-brand="company"></span> <span data-brand="sub"></span></p>
+  <p class="previewline" role="note"><strong data-brand="preview_badge"></strong> <span data-label="stub"></span></p>
+</header>
+
+<main>
+  <hgroup>
+    <p data-brand="header"></p>
+    <p data-brand="preview_banner"></p>
+  </hgroup>
+
+  <ol id="steps" aria-label="Steps">
+    <li data-step="0">Key</li>
+    <li data-step="1">Judges</li>
+    <li data-step="2">Text</li>
+    <li data-step="3">Review and run</li>
+    <li data-step="4">Results</li>
+  </ol>
+
+  <section class="screen" data-screen="0" aria-labelledby="h0">
+    <h1 id="h0">Your key stays on this computer</h1>
+    <p data-label="key_screen_note"></p>
+    <fieldset>
+      <legend>Use an environment variable</legend>
+      <label for="envName">Variable name</label>
+      <input id="envName" type="text" value="VENICE_API_KEY" autocomplete="off" spellcheck="false">
+      <button id="envCheck" type="button">Check the variable</button>
+    </fieldset>
+    <fieldset>
+      <legend>Or paste a key for this session</legend>
+      <label for="keyPaste">Key</label>
+      <input id="keyPaste" type="password" autocomplete="off" spellcheck="false">
+      <button id="keyUse" type="button">Use this key for this session</button>
+      <button id="keyForget" type="button">Forget keys</button>
+    </fieldset>
+    <p id="keyStatus" aria-live="polite"></p>
+  </section>
+
+  <section class="screen" data-screen="1" aria-labelledby="h1" hidden>
+    <h1 id="h1">Pick a level and a judge</h1>
+    <h2>Level</h2>
+    <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
+    <h2 id="judgeCaption"></h2>
+    <div id="judgeGrid" role="radiogroup" aria-label="Judge"></div>
+    <p id="judgeMsg" aria-live="polite"></p>
+    <p><strong data-label="example_severity"></strong></p>
+    <label for="severity">Severity for the selected judge</label>
+    <input id="severity" type="text" inputmode="decimal" autocomplete="off">
+    <p class="signline" data-label="severity_sign"></p>
+    <p data-label="plug_in"></p>
+
+    <h2 id="sevTableHead">Published judge severities</h2>
+    <table id="sevTable" aria-labelledby="sevTableHead">
+      <thead><tr><th scope="col">Judge</th><th scope="col">Level</th><th scope="col">Severity</th><th scope="col">Standard error</th></tr></thead>
+      <tbody>
+        <tr><td>mistral-small-3-2-24b-instruct</td><td>L10</td><td>-0.38602524628777257</td><td>0.12763520027636915</td></tr>
+        <tr><td>mistral-small-3-2-24b-instruct</td><td>L11</td><td>-0.15012456905383265</td><td>0.06960811320727951</td></tr>
+        <tr><td>z-ai-glm-5-3-flash</td><td>L10</td><td>-0.7356325149836026</td><td>0.12053792255592459</td></tr>
+        <tr><td>z-ai-glm-5-3-flash</td><td>L11</td><td>-1.337696615044813</td><td>0.07989398272277146</td></tr>
+        <tr><td>deepseek-v4-1-flash-1017</td><td>L10</td><td>0.5433934879687755</td><td>0.2161011324454901</td></tr>
+        <tr><td>deepseek-v4-1-flash-1017</td><td>L11</td><td>0.2230718518475754</td><td>0.24256021606078526</td></tr>
+      </tbody>
+    </table>
+    <p id="tableNote">These are the judge severities from XLNC's Oct 25, 2026 trial calibration. XLNC publishes them with this app only; the release pack itself publishes no judge severities. Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities. Each value is an estimate with a standard error, and none is a credential. The standard errors for deepseek-v4-1-flash-1017 include an added 0.19 logit allowance for linking this judge to the scale.</p>
+  </section>
+
+  <section class="screen" data-screen="2" aria-labelledby="h2" hidden>
+    <h1 id="h2">The text to rate</h1>
+    <label for="ratedText">Text</label>
+    <textarea id="ratedText" rows="8"></textarea>
+    <button id="useSample" type="button">Load the sample</button>
+    <p id="sampleNote"></p>
+    <p id="providerNote"></p>
+  </section>
+
+  <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
+    <h1 id="h3">Review and run</h1>
+    <dl id="reviewSummary"></dl>
+    <label for="reads">Reads</label>
+    <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off">
+    <p id="readsNote"></p>
+    <button id="runBtn" type="button">Run</button>
+    <button id="cancelBtn" type="button" hidden>Cancel</button>
+    <div id="progressBox" hidden>
+      <progress id="progress" value="0" max="4"></progress>
+      <p id="progressText" aria-live="polite"></p>
+    </div>
+    <p id="runMsg" aria-live="polite"></p>
+  </section>
+
+  <section class="screen" data-screen="4" aria-labelledby="h4" hidden>
+    <h1 id="h4">Results</h1>
+    <div id="report"></div>
+    <button id="saveReport" type="button">Save this report as a file</button>
+  </section>
+
+  <nav id="navbar" aria-label="Step navigation">
+    <button id="back" type="button">Back</button>
+    <button id="next" type="button">Continue</button>
+  </nav>
+  <footer><p data-brand="trademark_line"></p></footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

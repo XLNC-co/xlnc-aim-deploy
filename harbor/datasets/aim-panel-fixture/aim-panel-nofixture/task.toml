@@ -1,0 +1,22 @@
+schema_version = "1.4"
+artifacts = ["/app/work_product.txt"]
+
+[metadata]
+task_id = "aim-panel-nofixture"
+category = "aim-panel-fixture"
+expected = "error AimJudgeError"
+
+[verifier]
+timeout_sec = 600.0
+environment_mode = "separate"
+
+[verifier.environment]
+build_timeout_sec = 600.0
+# no network_mode: "no-network" makes Harbor build an egress sidecar with `docker build --file`, which fails here
+# (no buildx in the Docker config). The image is prebuilt; the AIM verifier is host-side and runs nothing in this container.
+
+[agent]
+timeout_sec = 120.0
+
+[environment]
+build_timeout_sec = 600.0

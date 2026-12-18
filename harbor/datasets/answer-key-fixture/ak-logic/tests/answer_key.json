@@ -1,0 +1,17 @@
+{
+  "items": {
+    "q1": {
+      "answer": "true",
+      "type": "label"
+    },
+    "q2": {
+      "answer": "false",
+      "type": "label"
+    },
+    "q3": {
+      "answer": "true",
+      "type": "label"
+    }
+  },
+  "task": "ak-logic"
+}

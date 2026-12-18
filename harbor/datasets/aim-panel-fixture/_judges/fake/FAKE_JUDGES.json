@@ -1,0 +1,124 @@
+{
+ "data_label": "FAKE",
+ "fixtures": {
+  "t7680ae546e5190b093b92d1280fa718567f0b374": {
+   "ratings": [
+    {
+     "category": 4,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-1"
+    },
+    {
+     "category": 4,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-2"
+    },
+    {
+     "category": 3,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-3"
+    },
+    {
+     "category": 4,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-4"
+    },
+    {
+     "category": 3,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-5"
+    },
+    {
+     "category": 4,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-6"
+    },
+    {
+     "category": 4,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-7"
+    },
+    {
+     "category": 4,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-8"
+    }
+   ],
+   "task": "aim-panel-b"
+  },
+  "ta1685df9488d823cd081b47cfb53e856d6927aa5": {
+   "ratings": [
+    {
+     "category": 5,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-1"
+    },
+    {
+     "category": 9,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-2"
+    },
+    {
+     "category": 4,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-3"
+    },
+    {
+     "category": 5,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-4"
+    }
+   ],
+   "task": "aim-panel-gatefail"
+  },
+  "tec92d5ff641a0a3fd8d29dfad7cf20ad89312edc": {
+   "ratings": [
+    {
+     "category": 5,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-1"
+    },
+    {
+     "category": 6,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-2"
+    },
+    {
+     "category": 5,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-3"
+    },
+    {
+     "category": 6,
+     "judge": "mistral-small-3-2-24b-instruct",
+     "read": "fake-read-4"
+    },
+    {
+     "category": 6,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-5"
+    },
+    {
+     "category": 5,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-6"
+    },
+    {
+     "category": 6,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-7"
+    },
+    {
+     "category": 5,
+     "judge": "z-ai-glm-5-3-flash",
+     "read": "fake-read-8"
+    }
+   ],
+   "task": "aim-panel-a"
+  }
+ },
+ "judge_ids_from": "data/step_values_oct25.json",
+ "label": "FAKE JUDGES. Hand-chosen test ratings for offline $0 runs: not a calibration, not any judge's real ratings, not a read of the text.",
+ "schema": "aim_harbor.fake_judges.v1",
+ "step_values_sha256": "e475572c862a7dd14c4069ff775f242b7fe316278721c238ac2d631dc04322b8"
+}

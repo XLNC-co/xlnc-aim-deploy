@@ -1,0 +1,9 @@
+{
+ "schema": "aim.deploy.rho_e.v1",
+ "rho_e": 0.5,
+ "measured": false,
+ "status": "CONFIG_PLACEHOLDER",
+ "source": "Placeholder, not measured. SE variant R with rho_e = 0.5, as simulated in the XLNC internal study record sha256 3c9a9fa7973f5c336be73202db43b646367fcb5dfc069d9a5eb3f9564143d866 (condition C1). A measured rho replaces this file and its sha pin.",
+ "pool_boundaries_sha256": "3a099c789a6bf62ba781e5e6b4fc651e924fcfa36c0aa9467e21f92e15cd72e8",
+ "info_floor": 1e-06
+}

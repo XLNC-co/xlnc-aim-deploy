@@ -1,0 +1,21 @@
+schema_version = "1.4"
+artifacts = ["/app/answers.json"]
+
+[metadata]
+category = "aim-answer-key-fixture"
+behavior = "classify: statement as true or false"
+n_items = 3
+mhc_level = 11.0
+
+[verifier]
+timeout_sec = 120.0
+environment_mode = "separate"
+
+[verifier.environment]
+build_timeout_sec = 600.0
+
+[agent]
+timeout_sec = 120.0
+
+[environment]
+build_timeout_sec = 600.0
