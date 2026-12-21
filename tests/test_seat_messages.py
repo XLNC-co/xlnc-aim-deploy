@@ -37,6 +37,9 @@ REMEDIES = {
     "IDENTITY_STRING_MISMATCH": ("Check which identity string your ratings were read under. If it is the string that "
                                  "has the seat, send them under that string. If it is not, leave them out."),
     "SEAT_SE_MISSING": "Leave the ratings from that judge out of this order and send it again.",
+    "SEAT_RETIRED": ("Score the order with --pack and an earlier pack in which this seat was active (the command "
+                     "python3 -B -m aim.deploy.tools.packs list prints the packs), or leave the ratings from that judge "
+                     "out."),
     "EXTREME_PATTERN": ("Report this order as not scored. No change to the form of the order gives a location for these "
                         "ratings."),
     "OUT_OF_GRID": ("Report this order as not scored. No change to the form of the order gives a location for these "
@@ -51,6 +54,8 @@ REMEDIES = {
                         "seats, unchanged."),
     "SEAT_DATA_INVALID": ("A data file in this copy is missing or has changed. Make a fresh clone of the repository and "
                           "score the order again."),
+    "PACK_UNKNOWN": ("Name a pack that the command python3 -B -m aim.deploy.tools.packs list prints as a seat pack, "
+                     "or leave --pack out to use the default pack."),
     "SCORER_UNAVAILABLE": "Run the command with a Python that has numpy.",
 }
 # Each message id with the example fields of its planned sentence and that sentence.
@@ -59,6 +64,10 @@ EXAMPLES = {
         {"identity": "deepseek-v4-pro", "not_pickable_after_utc": "2026-12-28T00:00:00Z"},
         "deepseek-v4-pro is not pickable from 2026-12-28T00:00:00Z in the published table. Ratings you already hold "
         "from it are scored here at any date."),
+    "SEAT_DEPRECATED": (
+        {"identity": "deepseek-v4-pro", "level": 10, "pack": "cal_2027_02_l8l12"},
+        "deepseek-v4-pro at L10 is deprecated in calibration pack cal_2027_02_l8l12. Its ratings are still scored, and "
+        "a later pack may retire it."),
     "CHECK_ALL": ({"n_ratings": 4, "level": 10}, "Ratings read: 4. All of them pass the scorer's checks for L10."),
     "CHECK_SOME": (
         {"n_ratings": 5, "level": 10, "n_passing": 3, "n_failing": 2, "positions": "2, 5"},
@@ -269,7 +278,7 @@ class SeatMessageTests(unittest.TestCase):
 
     def test_every_refusal_code_has_a_remedy(self):
         self.assertEqual(list(sd.REFUSALS), list(REMEDIES))
-        self.assertEqual(len(REMEDIES), 19)
+        self.assertEqual(len(REMEDIES), 21)
         for code, (_kind, _template, remedy) in sd.REFUSALS.items():
             self.assertIsInstance(remedy, str)
             self.assertTrue(remedy and remedy.endswith("."), code)
@@ -298,7 +307,7 @@ class SeatMessageTests(unittest.TestCase):
         ids = [i for group in groups for i in group]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(set(ids), set(messages.MESSAGES))
-        self.assertEqual(len(ids), 25)
+        self.assertEqual(len(ids), 26)
         with self.assertRaises(TypeError):
             messages.MESSAGES["NEW_ID"] = "x"
         with self.assertRaises(TypeError):
@@ -335,7 +344,7 @@ class SeatMessageTests(unittest.TestCase):
             self.assertIn(root, sys.stdlib_module_names, root)
         code = "import sys\nsys.modules['numpy'] = None\nimport aim.deploy.messages\nprint(len(aim.deploy.messages.MESSAGES))\n"
         out = subprocess.run([sys.executable, "-B", "-c", code], cwd=str(TREE), capture_output=True, text=True, env=ENV)
-        self.assertEqual(out.stdout.strip(), "25")
+        self.assertEqual(out.stdout.strip(), "26")
 
     def test_scoring_is_the_same_with_and_without_key_variables(self):
         marker = "marker-value-0a1b2c-not-a-key"

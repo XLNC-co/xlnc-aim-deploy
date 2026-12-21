@@ -243,7 +243,7 @@ class SeatResultBlockTests(unittest.TestCase):
         docs += [pair["result"] for pair in self.replay["pairs"]]
         refusals = [ss.refusal_document(code, calibration_version="x") for code in sd.REFUSALS]
         docs += refusals
-        self.assertEqual(len(docs), 66 + 26 + 19)
+        self.assertEqual(len(docs), 66 + 26 + 21)
         for doc in docs:
             for key, path in _keys(doc):
                 self.assertNotIn(key, FORBIDDEN_KEYS, path)

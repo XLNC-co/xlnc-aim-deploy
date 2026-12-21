@@ -42,6 +42,7 @@ PC_1 = "SEAT_PACK_INVALID: the pack or the routes file cannot be used, or the pa
 PC_2 = "POOL_RANKING_MISMATCH: at L10 the pack order is not the MCpk order of the published table."
 PK_DEP = "No dependence pair data exists for Cal-2027.01. An empty list means not measured. It does not mean independent."
 PK_ZONE = "location and range only"
+MANIFEST_NAME = "MANIFEST.json"
 RELEASE_1_PACK_SHA256 = {
     "RC_FROZEN_20261025_L8L12.json": "5ea34acd4780798a914a141f18de777a3dd829325dd955bd4c12f8dc756214a7",
     "PROVENANCE.md": "ae52f27e962e6cd34bcf4b07c3d0e5c6f85d0f4c67e155d1523a81cf153529c7",
@@ -175,9 +176,10 @@ class SeatPackTests(unittest.TestCase):
         self.assertEqual(sorted(named), sorted(p.name for p in (PACK, ROUTES, LISTING, POOL_NOTE, PROVENANCE)))
         for name, digest in named.items():
             self.assertEqual(_sha(PACK_DIR / name), digest, name)
-        self.assertEqual(sorted(p.name for p in PACK_DIR.iterdir()), sorted(list(named) + [SUMS.name]))
+        # MANIFEST.json is checked through packs/INDEX.json (tests/test_pack_index.py), not through SHA256SUMS
+        self.assertEqual(sorted(p.name for p in PACK_DIR.iterdir()), sorted(list(named) + [SUMS.name, MANIFEST_NAME]))
         # each of the six files is the published file, byte for byte, not only a file that agrees with SHA256SUMS
-        self.assertEqual(sorted(PACK_SHA256), sorted(p.name for p in PACK_DIR.iterdir()))
+        self.assertEqual(sorted(PACK_SHA256), sorted(p.name for p in PACK_DIR.iterdir() if p.name != MANIFEST_NAME))
         for name, digest in PACK_SHA256.items():
             self.assertEqual(_sha(PACK_DIR / name), digest, name)
 
@@ -455,8 +457,9 @@ class SeatPackTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), PC_1)
 
     def test_release_1_pack_bytes_unchanged(self):
-        names = sorted(p.name for p in RELEASE_1_PACK_DIR.iterdir())
+        names = sorted(p.name for p in RELEASE_1_PACK_DIR.iterdir() if p.name != MANIFEST_NAME)
         self.assertEqual(names, sorted(RELEASE_1_PACK_SHA256))
+        self.assertTrue((RELEASE_1_PACK_DIR / MANIFEST_NAME).is_file())
         for name, digest in RELEASE_1_PACK_SHA256.items():
             self.assertEqual(_sha(RELEASE_1_PACK_DIR / name), digest, name)
         for line in (RELEASE_1_PACK_DIR / "SHA256SUMS").read_text(encoding="utf-8").splitlines():

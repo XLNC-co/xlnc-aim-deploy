@@ -17,7 +17,7 @@ import types
 WARNING_PREFIX = "Warning: "
 REMEDY_PREFIX = "What to do: "
 
-WARNING_IDS = ("NOT_PICKABLE_AFTER",)
+WARNING_IDS = ("NOT_PICKABLE_AFTER", "SEAT_DEPRECATED")
 CHECK_IDS = ("CHECK_ALL", "CHECK_SOME", "CHECK_NOTE")
 REACH_ROW_IDS = ("ROW_REACH", "ROW_NO_LIST", "ROW_KEY_NOT_SET", "ROW_NOT_NEEDED", "ROW_NO_JUDGE_OF_LEVEL")
 REACH_JUDGE_IDS = ("JUDGE_REACHED", "JUDGE_REACHED_UNTIL", "JUDGE_NO_ROW", "JUDGE_KEY_NOT_SET", "JUDGE_NOT_PICKABLE",
@@ -30,6 +30,9 @@ MESSAGES = types.MappingProxyType({
     "NOT_PICKABLE_AFTER": (
         "{identity} is not pickable from {not_pickable_after_utc} in the published table. "
         "Ratings you already hold from it are scored here at any date."),
+    "SEAT_DEPRECATED": (
+        "{identity} at L{level} is deprecated in calibration pack {pack}. Its ratings are still scored, and a later "
+        "pack may retire it."),
     "CHECK_ALL": "Ratings read: {n_ratings}. All of them pass the scorer's checks for L{level}.",
     "CHECK_SOME": (
         "Ratings read: {n_ratings}. Pass the scorer's checks for L{level}: {n_passing}. "

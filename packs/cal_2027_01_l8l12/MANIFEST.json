@@ -1,0 +1,74 @@
+{
+ "schema": "aim.deploy.seat_pack_manifest.v1",
+ "pack_id": "cal_2027_01_l8l12",
+ "kind": "seat",
+ "release_label": "Cal-2027.01",
+ "release_no": 2,
+ "created": "2026-12-18",
+ "parent_pack_id": "rc-frozen-20261025-l8l12",
+ "update_method": "refit",
+ "levels": [
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "expected": {
+  "n_entries": 101,
+  "n_seatable": 69,
+  "n_scored": 66,
+  "n_refused": 3,
+  "n_identities": 20
+ },
+ "files": {
+  "step_values": {
+   "path": "data/step_values_cal_2027_01.json",
+   "sha256": "ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d",
+   "schema": "aim.deploy.step_values.v2"
+  },
+  "table": {
+   "path": "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json",
+   "sha256": "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c",
+   "schema": "xlnc.aim_deploy.published_severity_table.v3",
+   "release_no": 2
+  },
+  "pack": {
+   "path": "packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json",
+   "sha256": "19c55f62728bef9fd6ebaa53ef7d853aa4c7366efbe3648f510cf7b1eadad07d",
+   "schema": "aim.deploy.rc_frozen_pack.v1"
+  },
+  "routes": {
+   "path": "packs/cal_2027_01_l8l12/ROUTES_HOSTED.json",
+   "sha256": "e1574a9483d88b28d6eba4d9f0baddce310dfed4b5f1725721e1aea806587abe"
+  },
+  "listing_example": {
+   "path": "packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json",
+   "sha256": "0882b200d9e6aaf79ccf2424a5f4bf77d079126cdf4b0c53bae28479f23ba719"
+  },
+  "pool_note": {
+   "path": "packs/cal_2027_01_l8l12/POOL_NOTE.md",
+   "sha256": "586f22e2afa2b5b421ee71c8cc4b9dcc61f252d1baa66fae607e60eea426e32a"
+  },
+  "provenance": {
+   "path": "packs/cal_2027_01_l8l12/PROVENANCE.md",
+   "sha256": "a74814272ddcd07f53b14b575e97937d7dce2a6a00fdf9708ff0a8d255c5a181"
+  }
+ },
+ "steps_from_allowed": [
+  "oct25",
+  "cal_2027_01"
+ ],
+ "seat_status": [],
+ "bayes_update": null,
+ "calibration_version_format": "legacy-1",
+ "changelog": [
+  "Release 2: Cal-2027.01 seats for L8 to L12, refit from the Oct 25, 2026 linked calibration.",
+  "69 seatable cells of 101 records across 20 identities; 66 score and 3 are refused for a missing seat standard error.",
+  "FIXED_ROW seats keep their Oct 25 values; L12 is exploratory; there is no L13 cell."
+ ],
+ "single_family": true,
+ "not_external_validity": true,
+ "unsigned": true,
+ "not_a_credential": true
+}

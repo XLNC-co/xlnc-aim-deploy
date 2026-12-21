@@ -135,7 +135,7 @@ class SeatPickerTests(unittest.TestCase):
         shutil.copytree(TREE / "aim", root / "aim", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(TREE / "data", root / "data")
         shutil.copytree(TREE / "ui" / "severity_table", root / "ui" / "severity_table")
-        shutil.copytree(PACK_DIR, root / "packs" / PACK_DIR.name)
+        shutil.copytree(TREE / "packs", root / "packs")
         return root
 
     def _cli(self, cwd, args):

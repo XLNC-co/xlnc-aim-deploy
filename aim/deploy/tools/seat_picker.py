@@ -3,8 +3,9 @@ writes nothing.
 
 Usage (from the repo root, each flag once, each with one value):
   python3 -B -m aim.deploy.tools.seat_picker --pack PATH --routes PATH --listing PATH --level L
-      --run-end ISO_INSTANT [--seats N] [--drop MODEL_ID,MODEL_ID]
---pack is the calibration pack, --routes names each judge's provider, model id and optional removes_at, --listing is
+      --run-end ISO_INSTANT [--seats N] [--drop MODEL_ID,MODEL_ID] [--pack-id PACK_ID]
+--pack-id names a seat pack of packs/INDEX.json whose seats are read (default: the index's default pack); a seat that
+pack marks as retired is never seated. --pack is the calibration pack file, --routes names each judge's provider, model id and optional removes_at, --listing is
 a saved provider listing ({"data": [{"id": ...}]}); --drop removes model ids from it. --run-end is the latest instant
 the run could still read, with a zone. One judge is seated per level unless --seats says otherwise.
 Any other argument (including --help / -h), a repeated flag, a missing value, an `=` form or a positional argument is
@@ -29,7 +30,7 @@ EXIT_SC_ARGS = 64
 EXIT_PAUSED = 3
 SCHEMA = "aim.deploy.seat_picker.v1"
 REQUIRED = ("--pack", "--routes", "--listing", "--level", "--run-end")
-OPTIONAL = ("--seats", "--drop")
+OPTIONAL = ("--seats", "--drop", "--pack-id")
 DEFAULT_SEATS = 1
 SEAT_NOTE = ("This seating is a location-and-range seat order from a trial calibration. It makes no level claim.")
 SEATS_NOTE_TEXT = ("<asked> seats were asked for at L<level> and <seated> were seated. No other judge of the level can "
@@ -132,7 +133,7 @@ def main(argv=None) -> int:
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     try:
-        data = sd.load_seat_data()
+        data = sd.load_seat_data() if "--pack-id" not in got else sd.load_seat_data(pack_id=got["--pack-id"])
     except sd.SeatDataRefused as e:
         doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         _write(doc)
@@ -179,8 +180,11 @@ def main(argv=None) -> int:
     members = sorted((s for s in data.seats.values() if s.level == level), key=lambda s: s.rank_within_order)
     out["level_members"] = [{"identity": s.identity, "mcpk": s.mcpk, "mcpk_se": s.mcpk_se,
                              "rank": s.rank_within_order, "seat_scoring": s.seat_scoring} for s in members]
+    retired = [routes[s.identity]["model_id"] for s in members
+               if getattr(s, "status", "active") == "retired" and s.identity in routes]
     try:
-        got_seats = SPC.seat_one_level(pack, routes, PF.listing_from_file(got["--listing"], drop=got["--drop"]),
+        got_seats = SPC.seat_one_level(pack, routes,
+                                       PF.listing_from_file(got["--listing"], drop=got["--drop"] + retired),
                                        data, level=level, seats=seats, run_end=run_end)
     except JP.PoolError as exc:
         _write(dict(out, pause=exc.code, detail=exc.detail,
