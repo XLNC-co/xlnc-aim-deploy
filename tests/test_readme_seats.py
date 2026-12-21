@@ -50,7 +50,7 @@ RM_N9B = ("- The cut values in this repository belong to the Oct 25 pack and its
 RM_N21B = ("Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than "
            "rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at "
            "all 5.")
-CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 49, 50, 53, 68, 73, 75, 101)
+CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 48, 49, 50, 53, 68, 73, 75, 101)
 # sha256 of each of the first 152 lines of the release 1 README (line text without its newline, UTF-8).
 HEAD_SHA256 = (
     "6795207471f42a70739d1bd6dafd3f6d81911f1db97fcd2fd8d2433d4cf4879d",
@@ -253,7 +253,7 @@ SECTION_SHA256 = {
         "8d6aca167b53b3bf303b5efe2cfd5200ac179ef9ba99dfe5287ca2596bd8afca",
         "da98a68392c2619a415e271a6d48a3dc277ff1ebaf96d980126991694a10582a",
         "9cc2f08dd30b9744731aa20af31e999fc479cdcaeb108919f289b79a88566230",
-        "78d5da6ef29d28cbe808ec147ab3f6d3da4367eabae897eea955fe1a416d5145",
+        "c4b51404c6646e42bc39c2a6bcd719bbfd7beb148bf2ae1dddcec8d8a9c15e0c",
         "169d9592342fcb84d3de6ceb3bdae76f50cc690a29f51999d67606f2d3949551",
         "06ed7f2dbb15dcc64cdf5d41d73a10cff38c36df4bf6e829c05900880aaca8aa",
         "627f6c4005a0cbfb8a7b7d6fac43f98342ebb957c781b6ec47428b42af8c1586",
@@ -338,7 +338,8 @@ REWRITTEN_LINE_SHA256 = {
     7: "ce6895bffec81829a864084bc90240698930b22916d825b7ad4c089ed7ac3645",
     15: "0acf01b3b547a01a0dfcb40cdb64cb1b55757ce9349312b06487d023ac88c429",
     41: "7fc8f5233e4c3cb7a8ca1805032b6c26dfc0cb7803bfbed0f287153ca9ba1780",
-    47: "c5a1e5c8a430cb779894460ea2891bf4172588e64099d8efc089215269f38283",
+    47: "39f84c7ca4bdaff09a8370078e98978fae84e27a3cc908214223e01748ce9ec4",
+    48: "b52c735bf49ff8c212e2006c1528cf63922ae93901018e6e7d42e64a72dde68e",
     49: "278541290f948bcc4175015bc200a6aab8a79216aab6e27a40aa7268f2cdb73f",
     50: "55e694053a60f61bd54fdda6995ec12c0199ba0930e44c8693e5d58b9e2a1708",
     53: "6ef6e68836db85cea11e7e6085f61359a7590f96af8c1f47bcf5bc29283e09b9",
