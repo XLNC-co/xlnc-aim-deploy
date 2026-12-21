@@ -14,6 +14,16 @@ mode1_result.png was captured before the gate details on that page were reworded
 example `severity.py:216-222`) where the page now names the function that runs the check (for example
 `severity.require_caller_severities`). It was not recaptured.
 
+wizard.png was captured for release 1, before the heading of the key step was reworded and before the sentence under the "Key set" line was added. It was not recaptured.
+
+mode1.png was captured again for release 2, in the same way, and cropped at the same line.
+
+mode1.png does not show the Cal-2027.01 seats choice that release 2 added to the judge severities of that form.
+
+recorded.png was captured again for release 2, in the same way.
+
+seat_result.png was captured for release 2, in the same way.
+
 | File | Screen |
 |---|---|
 | wizard.png | Setup wizard, step 2: the API key, shown only as "Key set" once it is set |
@@ -23,3 +33,4 @@ example `severity.py:216-222`) where the page now names the function that runs t
 | results.png | Results of an imported Harbor answer-key job: pass@1 first, errored trials shown as errors, then the Rasch measures (file paths covered) |
 | recorded.png | Demo with recorded results: level on the MHC scale with its standard error, every block labeled RECORDED EXAMPLE |
 | error.png | An error shown as an error, never as 0 |
+| seat_result.png | Seat result with the fake seat judges: a location and a range from the Cal-2027.01 seats, with no pass or fail and no level |

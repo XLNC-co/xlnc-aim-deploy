@@ -40,10 +40,10 @@ R3_OLD_FILE_SHA256 = "1e54a8f282808b564c723f3d61565686c67e93d124959d6d80d1c17fd7
 
 def test_files_are_the_pinned_bytes():
     assert hashlib.sha256(ST.TABLE_FILE.read_bytes()).hexdigest() == ST.TABLE_SHA256
-    assert ST.TABLE_SHA256.startswith("c20bbba7")
+    assert ST.TABLE_SHA256.startswith("1976bc0d")
     assert hashlib.sha256(ST.NOTE_FILE.read_bytes()).hexdigest() == ST.NOTE_SHA256
-    assert ST.NOTE_SHA256.startswith("da99f23a")
-    assert json.loads(ST.TABLE_FILE.read_bytes())["schema"] == ST.TABLE_SCHEMA == "xlnc.aim_deploy.published_severity_table.v2"
+    assert ST.NOTE_SHA256.startswith("0fb84925")
+    assert json.loads(ST.TABLE_FILE.read_bytes())["schema"] == ST.TABLE_SCHEMA == "xlnc.aim_deploy.published_severity_table.v3"
     assert b"DRAFT" not in ST.TABLE_FILE.read_bytes()
     if ST.TABLE_DIR != ST._OWN_DIR:                                   # layered tree: the release's single copy
         return
@@ -186,7 +186,7 @@ def test_mode1_published_table_and_row_keys_differ_from_entered():
 
 def test_note_is_verbatim_and_status_never_reaches_the_screen():
     n = ST.note_text()
-    assert n.startswith("These are the judge severities from XLNC's Oct 25, 2026 trial calibration.")
+    assert n.startswith("These are judge values from XLNC's trial calibrations.")
     assert "\n" not in n and "none is a credential" in n
     status = json.loads(ST.TABLE_FILE.read_text())["status"]
     blob = json.dumps(ST.display_rows()) + ST.source_line(GLM, 10) + n

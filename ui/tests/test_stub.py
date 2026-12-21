@@ -371,7 +371,7 @@ class TestJudges(Base):
         lv = self.keyed()
         st, body = lv.j("GET", "/api/judges")
         self.assertEqual([j["id"] for j in body["judges"]], list(OPEN_JUDGES))
-        self.assertEqual(body["caption"], "Judges whose provider is reachable with your key")
+        self.assertEqual(body["caption"], "The three judges of this mock wizard")
         self.assertEqual(sorted(MockProvider.CANNED.keys()), sorted(OPEN_JUDGES))
 
     def test_listing_with_extra_ids_is_filtered(self):
@@ -484,7 +484,7 @@ class TestProviderAndHeaders(Base):
         for bad in ("/../aimui/keystore.py", "/aimui/keystore.py", "/%2e%2e/gate.sh", "/gate.sh"):
             st, hd, body = lv.req("GET", bad)
             self.assertEqual(st, 404, bad)
-        for good in ("/styles.css", "/wizard.css", "/app.js"):
+        for good in ("/styles.css", "/wizard.css", "/app.js", "/seats.js", "/access.js"):
             self.assertEqual(lv.req("GET", good)[0], 200)
 
     def test_env_name_rules(self):

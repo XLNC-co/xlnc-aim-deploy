@@ -6,7 +6,8 @@
   "use strict";
 
   var SAMPLE = "This is a placeholder sentence for the early preview. It is not a calibration text.";
-  var S = { screen: 0, cfg: null, keyOk: false, level: null, judge: null, judges: [], job: null, report: null, timer: null };
+  var MADE_UP_KEY = "made_up_key_not_real";
+  var S = { screen: 0, cfg: null, keyOk: false, keySource: null, madeUp: false, level: null, judge: null, judges: [], job: null, report: null, timer: null };
 
   function byId(id) { return document.getElementById(id); }
   function make(tag, text, cls) {
@@ -21,12 +22,23 @@
     var opts = { method: method, cache: "no-store", headers: {} };
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(body);
+      opts.body = typeof body === "string" ? body : JSON.stringify(body);
     }
     return fetch(path, opts).then(function (resp) {
-      return resp.json().then(function (data) { return { status: resp.status, data: data }; });
+      return resp.text().then(function (text) {
+        var data = null;
+        try { data = JSON.parse(text); } catch (err) { data = null; }
+        return { status: resp.status, data: data, text: text };
+      }).then(function (res) {
+        res.presence = resp.headers.get("X-AIM-Presence");
+        return res;
+      });
+    }, function () {
+      byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then reload this page.";
+      return new Promise(function () {});
     });
   }
+  window.aimCall = call;
   function message(res) {
     return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
   }
@@ -38,19 +50,29 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-label]"), function (n) { n.textContent = l[n.getAttribute("data-label")] || ""; });
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
-    byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Failed reads are billed, shown and counted toward the cap.";
+    byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Mock reads that fail are shown and counted toward the cap.";
   }
 
+  function keyWords(st) {
+    if (!st.key_present) {
+      return "No key set";
+    }
+    if (st.source === "env") {
+      return "Key found in the variable " + st.env_name + ". This mock wizard sends it nowhere and does not test it.";
+    }
+    return S.madeUp ? "Made-up key set (this session)" : "Key held in memory (not tested)";
+  }
   function showKey(st) {
     S.keyOk = !!st.key_present;
+    S.keySource = st.key_present ? st.source : null;
     var out = byId("keyStatus");
-    out.textContent = st.key_present ? "Key set" + (st.source === "env" ? " (from " + st.env_name + ")" : " (this session)") : "No key set";
+    out.textContent = keyWords(st);
     out.className = st.key_present ? "ok" : "";
     refresh();
   }
   byId("envCheck").addEventListener("click", function () {
     call("POST", "/api/key/env", { name: byId("envName").value }).then(function (res) {
-      if (res.status === 200) { showKey(res.data); } else { S.keyOk = false; byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyUse").addEventListener("click", function () {
@@ -59,12 +81,26 @@
     box.value = "";
     call("POST", "/api/key", { key: typed }).then(function (res) {
       typed = "";
-      if (res.status === 200) { showKey(res.data); } else { S.keyOk = false; byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = false; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+    });
+  });
+  byId("keyMadeUp").addEventListener("click", function () {
+    byId("keyPaste").value = "";
+    call("POST", "/api/key", { key: MADE_UP_KEY }).then(function (res) {
+      if (res.status === 200) { S.madeUp = true; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyForget").addEventListener("click", function () {
+    var shownBefore = S.madeUp ? null : S.keySource;
     byId("keyPaste").value = "";
-    call("POST", "/api/key/forget", {}).then(function (res) { S.judges = []; S.judge = null; showKey(res.data); });
+    call("POST", "/api/key/forget", {}).then(function (res) {
+      S.judges = []; S.judge = null; S.madeUp = false;
+      showKey(res.data);
+      if (res.data.key_present) {
+        var still = "The key in " + res.data.env_name + " is still available to this app. To remove it, unset that variable in your terminal and restart the app.";
+        byId("keyStatus").textContent = shownBefore === "session" ? "Pasted key forgotten. " + still : still;
+      }
+    });
   });
 
   function choice(text, desc, checked, disabled) {
@@ -119,10 +155,11 @@
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
-    var n = parseInt(byId("reads").value, 10);
-    if (isNaN(n)) { n = S.cfg.limits.reads_default; }
+    var entry = byId("reads").value.trim();
+    if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
+    var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);
     n = Math.min(Math.max(n, 1), S.cfg.limits.reads_max);
-    byId("runMsg").textContent = n + " calls will be made with your key.";
+    byId("runMsg").textContent = n + " mock reads will be made. Nothing leaves this computer and nothing is billed.";
   }
   byId("reads").addEventListener("input", drawReview);
 
@@ -138,7 +175,7 @@
       byId("progress").value = s.calls_made;
       byId("progressText").textContent = "Reads made: " + s.calls_made + " of " + s.reads_requested + ". Usable: " + s.reads_ok + ". Failed: " + s.reads_failed + ".";
       if (s.status === "done") { stopPolling(); S.report = s.report; go(4); }
-      else if (s.status === "canceled") { byId("runMsg").textContent = "Run canceled after " + s.calls_made + " reads. Those reads were made with your key."; stopPolling(); }
+      else if (s.status === "canceled") { byId("runMsg").textContent = "Run canceled after " + s.calls_made + " mock reads. Nothing left this computer."; stopPolling(); }
       else if (s.status === "failed") { byId("runMsg").textContent = s.error || "The run stopped before it finished."; stopPolling(); }
       else { S.timer = setTimeout(poll, 400); }
     });
@@ -211,6 +248,12 @@
     if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
     return false;
   }
+  function notReadyWords() {
+    if (S.screen === 0) { return "Set a key to continue. A made-up key works: this wizard is a mock."; }
+    if (S.screen === 1) { return "Pick a level, a judge and a severity to continue."; }
+    if (S.screen === 2) { return "Add a text to continue."; }
+    return "";
+  }
   function refresh() {
     Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.hidden = Number(s.getAttribute("data-screen")) !== S.screen; });
     Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li) {
@@ -221,6 +264,7 @@
     byId("back").disabled = S.screen === 0 || S.screen === 4;
     byId("next").hidden = S.screen >= 3;
     byId("next").disabled = !ready();
+    byId("nextWhy").textContent = byId("next").disabled && !byId("next").hidden ? notReadyWords() : "";
   }
   function go(n) {
     S.screen = Math.max(0, Math.min(4, n));

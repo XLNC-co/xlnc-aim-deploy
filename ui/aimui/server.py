@@ -2,11 +2,14 @@
 # Copyright 2026 XLNC LLC
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import STUB_VERSION
+from .access import AccessPipe
+from .access import status as access_status
 from .adapter import MockProvider, ProviderError
 from .brand import BRAND
 from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
@@ -14,6 +17,7 @@ from .keystore import KeyError_, KeyHolder
 from .labels import LABELS, REFUSALS
 from .redact import redact
 from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
+from .seats import LEVEL_TEXTS, process_pipe
 
 BIND_HOST = "127.0.0.1"
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -23,7 +27,10 @@ STATIC_FILES = {
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/wizard.css": ("wizard.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/seats.js": ("seats.js", "text/javascript; charset=utf-8"),
+    "/access.js": ("access.js", "text/javascript; charset=utf-8"),
 }
+SEAT_DOCUMENT_TYPE = "application/json"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 200000
@@ -44,11 +51,15 @@ def _no_constants(name):
 class App:
     """Holds the key, the provider and the jobs. Nothing here writes a file."""
 
-    def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None):
+    def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None):
         self.keys = keyholder if keyholder is not None else KeyHolder(environ=environ)
         self.provider = provider if provider is not None else MockProvider()
         self.log_sink = log_sink
         self.jobs = JobManager(self.provider, self.keys, self.redact)
+        self.seats = seat_pipe if seat_pipe is not None else process_pipe()
+        # The Judge access screen asks this mapping only which names it has; see access.presence.
+        self.environ = os.environ if environ is None else environ
+        self.access = access_pipe if access_pipe is not None else AccessPipe()
 
     def redact(self, text):
         return redact(text, self.keys.secrets())
@@ -139,7 +150,7 @@ class App:
             raise ApiError(400, "READS_NOT_NUMBER")
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped)
         return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped,
-                "calls_note": "%d calls will be made with your key." % reads}
+                "calls_note": "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % reads}
 
     def status(self, job_id):
         job = self.jobs.get(job_id)
@@ -152,6 +163,37 @@ class App:
             raise ApiError(404, "JOB_NOT_FOUND")
         return self.status(body.get("job"))
 
+    # ---- the seat scorer panel. None of these touches the key holder.
+    @staticmethod
+    def seat_level_text(params):
+        level = params.get("level")
+        if level not in LEVEL_TEXTS:
+            raise ApiError(400, "BAD_REQUEST")
+        return level
+
+    def seat_listing(self, params):
+        return self.seats.list_level(self.seat_level_text(params))
+
+    def seat_example(self, params):
+        raw = self.seats.example(self.seat_level_text(params))
+        if raw is None:
+            raise ApiError(404, "NOT_FOUND")
+        return raw
+
+    def seat_limits(self):
+        lines = self.seats.limits()
+        if lines is None:
+            return 404, {"message": LABELS["seat_limits_missing"]}
+        return 200, {"lines": lines}
+
+    # ---- the Judge access screen. None of these touches the key holder, and none reads a key value.
+    def access_status(self):
+        return access_status(self.environ, self.seats.status()["scoring_ready"], LEVEL_TEXTS)
+
+    def access_reach(self, body):
+        """(HTTP status, body, headers) of one reach request."""
+        return self.access.reach(body, self.environ, self.seats.candidates(), LEVEL_TEXTS, self.seats.root())
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "XLNCStub"
@@ -163,8 +205,10 @@ class Handler(BaseHTTPRequestHandler):
     def _finish(self, status):
         self.server.app.log("%s %s -> %s" % (self.command, self.path.split("?")[0], status))
 
-    def _send(self, status, payload, ctype):
+    def _send(self, status, payload, ctype, extra=None):
         self.send_response(status)
+        for name, value in sorted((extra or {}).items()):
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Content-Security-Policy", CSP)
@@ -211,6 +255,20 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "BAD_REQUEST")
         return obj
 
+    def _raw_body(self):
+        """The bytes of a seat order, unchanged. Only the size limit is checked; the order is not parsed here."""
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ApiError(400, "BAD_REQUEST")
+        if n < 0 or n > MAX_BODY:
+            raise ApiError(400, "BAD_REQUEST")
+        return self.rfile.read(n)
+
+    def _seat_answer(self, answer):
+        status, body = answer
+        return self._send(status, body, SEAT_DOCUMENT_TYPE)
+
     def do_GET(self):
         try:
             if not self._host_ok():
@@ -227,6 +285,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._json(200, app.status(params.get("job", "")))
+            if path == "/api/seats":
+                params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                return self._seat_answer(app.seat_listing(params))
+            if path == "/api/seats/status":
+                return self._json(200, app.seats.status())
+            if path == "/api/seats/example":
+                params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                return self._send(200, app.seat_example(params), SEAT_DOCUMENT_TYPE)
+            if path == "/api/seats/limits":
+                status, obj = app.seat_limits()
+                return self._json(status, obj)
+            if path == "/api/access/status":
+                return self._json(200, app.access_status())
             return self._error(404, "NOT_FOUND")
         except ApiError as e:
             return self._error(e.status, e.code)
@@ -249,6 +320,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/key/forget":
                 self._body()
                 return self._json(200, app.forget())
+            if path == "/api/seats/score":
+                return self._seat_answer(app.seats.score(self._raw_body()))
+            if path == "/api/seats/check":
+                return self._seat_answer(app.seats.check(self._raw_body()))
+            if path == "/api/access/reach":
+                status, payload, extra = app.access_reach(self._body())
+                return self._send(status, payload, SEAT_DOCUMENT_TYPE, extra)
             if path in routes:
                 return self._json(200, routes[path](self._body()))
             return self._error(404, "NOT_FOUND")

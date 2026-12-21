@@ -169,7 +169,7 @@ def build_report(job):
             "ok": job.reads_ok,
             "failed": job.reads_failed,
             "cap": READS_MAX,
-            "note": "Failed reads are billed, shown here and counted toward the cap.",
+            "note": "Mock reads that fail are shown here and counted toward the cap.",
         },
         "score": score,
         "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},

@@ -1,0 +1,292 @@
+{
+ "data_label": "FAKE",
+ "fixtures": {
+  "t7680ae546e5190b093b92d1280fa718567f0b374": {
+   "levels": {
+    "10": [
+     {
+      "category": 4,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 3,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "11": [
+     {
+      "category": 4,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 3,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "12": [
+     {
+      "category": 4,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 3,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 4,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 4,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     }
+    ],
+    "8": [
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 3,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ],
+    "9": [
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 3,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ]
+   },
+   "task": "aim-panel-b"
+  },
+  "ta1685df9488d823cd081b47cfb53e856d6927aa5": {
+   "levels": {
+    "10": [
+     {
+      "category": 5,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 9,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "11": [
+     {
+      "category": 5,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 9,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "12": [
+     {
+      "category": 5,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 9,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 4,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 5,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     }
+    ],
+    "8": [
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 9,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ],
+    "9": [
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 9,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 4,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ]
+   },
+   "task": "aim-panel-gatefail"
+  },
+  "tec92d5ff641a0a3fd8d29dfad7cf20ad89312edc": {
+   "levels": {
+    "10": [
+     {
+      "category": 5,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 6,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "11": [
+     {
+      "category": 5,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 6,
+      "identity": "mistral-small-3-2-24b-instruct"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+     }
+    ],
+    "12": [
+     {
+      "category": 5,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 6,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 6,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     },
+     {
+      "category": 5,
+      "identity": "z-ai-glm-5-3-flash@2026-12-15"
+     }
+    ],
+    "8": [
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ],
+    "9": [
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 6,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     },
+     {
+      "category": 5,
+      "identity": "nvidia-nemotron-3-5-lightning-30b-a3b"
+     }
+    ]
+   },
+   "task": "aim-panel-a"
+  }
+ },
+ "label": "FAKE SEAT JUDGES. test-only fixture",
+ "schema": "aim_harbor.fake_seat_judges.v1"
+}

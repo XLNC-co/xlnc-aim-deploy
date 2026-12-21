@@ -1,7 +1,6 @@
-# Data files of release 1: step values and cut SEs
+# Data files: step values and cut SEs
 
-`step_values_oct25.json` holds the step values of the Oct 25 linked calibration. It is data only: the aim.deploy code does not read it in this
-release (callers load it and pass the steps in, as the README example does), and it is not a credential.
+`step_values_oct25.json` holds the step values of the Oct 25 linked calibration. It is data only: the aim.deploy code does not read it (callers load it and pass the steps in, as the README example does), and it is not a credential.
 
 ## What is in the file
 
@@ -59,3 +58,13 @@ kept the record cuts, so a recompute gives different cuts (by up to 0.11 logit).
 
 `aim.deploy.ladder.decide_ladder` is internal. Its results are not release 1 output: Mode 1 results stay held until the panel offset fix lands.
 est.se_test must be SE_test with the rho_e 0.5 judge-by-text term, as in canonical Mode 1. The public scorer's plain SE is not SE_test and must not be passed as se_test.
+
+## Cal-2027.01 step values (`step_values_cal_2027_01.json`)
+
+`step_values_cal_2027_01.json` holds the step values of the 20 identities that have a Cal-2027.01 seat. `aim.deploy.seat_data` reads it and refuses it when its sha256 differs. Each identity has 8 step values and 8 `filled_in` marks. A mark that is true means that step value was filled in and not estimated from that judge's ratings.
+
+The convention is absolute. For a seat, the scoring thresholds are the steps, minus their mean, plus the seat severity (`severity_logit` of the record for that identity and level in the published table). The scorer adds no further shift. Do not use these steps with `estimate_theta_with_caller_severities` or with `reference_location`: that counts the reference location twice, about 1.12 logits.
+
+The steps are not required to increase from one step to the next. Scoring uses them as given.
+
+`seat_orders/` holds five example orders, one for each level from L8 to L12. The ratings in them are made up for the example. They are not ratings of any text.

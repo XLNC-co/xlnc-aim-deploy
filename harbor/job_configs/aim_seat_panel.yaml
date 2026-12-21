@@ -1,0 +1,44 @@
+# Seat job: stock Harbor 0.28.0, oracle agent, host-side AimSeatVerifier, $0 (FAKE SEAT JUDGES, the release's seat
+# scorer with the Cal-2027.01 seats). Each trial reports a location and a range at the level named below: no pass or
+# fail and no level. The verifier writes <trial>/verifier/seat_block.json and its only reward value, aim_seat_scored,
+# marks a scored trial; it is not a pass, and a mean of it is not a pass rate. The ratings come from
+# _judges/fake_seats/FAKE_SEAT_JUDGES.json (test data). No key, no token.
+# Run from the repo root through aim_harbor.runner (DOCKER_CONFIG, HARBOR_TELEMETRY=0, PYTHONPATH = repo root).
+# metrics: the seat metric counts trials and has no rate (Harbor would otherwise average every reward key).
+# override_error_policy: the same block as aim_panel.yaml, so an AIM error never retries the agent and is never graded.
+schema_version: 2
+n_samples: 1
+n_concurrent_trials: 1
+quiet: true
+retry:
+  max_retries: 0
+datasets:
+  - path: harbor/datasets/aim-panel-fixture
+agents:
+  - name: oracle
+verifier:
+  import_path: aim_harbor.seat_verifier:AimSeatVerifier
+  kwargs:
+    level: 10
+    artifact_relpath: app/work_product.txt
+    fixtures_dir: harbor/datasets/aim-panel-fixture/_judges/fake_seats
+    timeout_s: 300
+metrics:
+  - type: uv-script
+    kwargs:
+      script_path: aim_harbor/seat_metric.py
+override_error_policy:
+  AimError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimPreflightError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  SeverityTableError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimCredentialError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimUnreachableError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimServiceRefused: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimGateFailed: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimUndecided: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimNoEstimate: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimEmptyArtifact: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimResultInvalid: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimJudgeError: {should_retry: false, should_grade: false, has_valid_reward: false}
+  LiveJudgeNotAuthorized: {should_retry: false, should_grade: false, has_valid_reward: false}
+  AimUnexpectedError: {should_retry: false, should_grade: false, has_valid_reward: false}

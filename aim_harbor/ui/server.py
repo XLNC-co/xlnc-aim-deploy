@@ -13,8 +13,10 @@ Key rules:
 - Wizard order is enforced here, not only in the page: provider, then key (unless fake judges), then a run.
 - Long runs: POST starts a background job and returns its id; the page polls GET /api/jobs/<id>.
 - At most one Harbor job at a time from this server (concurrency guardrail).
-- Recorded example mode needs no setup, reads only aim_harbor/ui/recorded/recorded_examples.json, and every recorded
-  result carries the RECORDED EXAMPLE label (render.py).
+- Recorded example mode needs no setup, reads only aim_harbor/ui/recorded/recorded_examples.json and
+  aim_harbor/ui/recorded/recorded_seat_examples.json, and every recorded result carries the RECORDED EXAMPLE label
+  (render.py).
+- A seat request (severity source "seats") hands its level on unchecked; no provider and no key take part.
 """
 from __future__ import annotations
 
@@ -39,6 +41,7 @@ DEFAULT_PORT = 8765
 UI_DIR = Path(__file__).resolve().parent
 STATIC_DIR = UI_DIR / "static"
 RECORDED_FILE = UI_DIR / "recorded" / "recorded_examples.json"
+RECORDED_SEAT_FILE = UI_DIR / "recorded" / "recorded_seat_examples.json"
 MAX_BODY = 4 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
 VENICE_BASE_URL = "https://api.venice.ai/api/v1"
@@ -189,6 +192,15 @@ def load_recorded() -> list[dict]:
     return out
 
 
+def load_recorded_seat() -> list[dict]:
+    """Recorded seat examples, from their own file; each is shown with the RECORDED EXAMPLE label (the seat summary
+    has no recorded source, so the page is told)."""
+    data = json.loads(RECORDED_SEAT_FILE.read_text(encoding="utf-8"))
+    if data.get("label") != render.RECORDED_LABEL:
+        raise ValueError(f"{RECORDED_SEAT_FILE.name} does not carry the {render.RECORDED_LABEL} label")
+    return [{"title": ex["title"], "summary": ex["summary"]} for ex in data.get("seat_examples", [])]
+
+
 def _no_nan(x: Any) -> Any:
     if isinstance(x, float) and (x != x or x in (float("inf"), float("-inf"))):
         return None
@@ -280,12 +292,12 @@ def make_handler(app: App):
                 return None
             return obj
 
-        def _need_setup(self) -> bool:
+        def _need_setup(self, seat_request: bool = False) -> bool:
             k = app.keys
             if k.kind is None:
                 self._err(409, "SetupIncomplete", "Step 1 first: choose a judge provider.")
                 return True
-            if not k.ready():
+            if not seat_request and not k.ready():
                 self._err(409, "SetupIncomplete", "Step 2 first: enter an API key, or choose Fake judges.")
                 return True
             return False
@@ -309,17 +321,21 @@ def make_handler(app: App):
             if path == "/api/recorded":
                 try:
                     exs = load_recorded()
+                    seat_exs = load_recorded_seat()
                 except Exception as e:
                     return self._err(500, type(e).__name__, f"recorded examples could not be read: {e}")
                 return self._json(200, {"label": render.RECORDED_LABEL, "examples": [
-                    dict(ex, html=render.render_summary(ex["summary"])) for ex in exs]})
+                    dict(ex, html=render.render_summary(ex["summary"])) for ex in exs], "seat_examples": [
+                    dict(ex, html=render.render_seat_summary(ex["summary"], recorded=True)) for ex in seat_exs]})
             if path == "/api/severity_table":
                 # Buyer-visible text from the published table only: units, rows (2 decimals), help line, note.
                 from aim_harbor import release_score as _RS
                 from aim_harbor import severity_table as _ST
                 try:
+                    from aim.deploy import seat_data as _SD  # the seat levels as the base holds them
                     return self._json(200, {"units": _ST.UNITS, "rows": _ST.display_rows(), "help": _RS.SEVERITY_HELP,
-                                            "note": _ST.note_text(), "levels": [f"L{v}" for v in _ST.levels()]})
+                                            "note": _ST.note_text(), "levels": [f"L{v}" for v in _ST.levels()],
+                                            "seat_levels": list(_SD.LEVELS)})
                 except Exception as e:
                     return self._err(500, type(e).__name__, str(e))
             if path == "/api/harbor/tasks":
@@ -385,7 +401,7 @@ def make_handler(app: App):
                 k.forget()
                 return self._json(200, {"setup": k.public()})
             if path == "/api/run/text":
-                if self._need_setup():
+                if self._need_setup(seat_request=body.get("severity_source") == "seats"):
                     return
                 text = body.get("text")
                 if not isinstance(text, str) or not text.strip():
@@ -401,6 +417,13 @@ def make_handler(app: App):
                 # Judge severity the user entered (stored convention, positive = harsh): -3 to +3, refused otherwise
                 # with the form's sentence. The form field starts at 0, but a missing, blank or unreadable
                 # value (a cleared field, "1,5") is REFUSED, never scored as 0.0.
+                if body.get("severity_source") == "seats":
+                    # The Cal-2027.01 seats: the level is handed on unchecked; a level with no seat ends as an error.
+                    # No provider and no key take part.
+                    seat_level = body.get("seat_level")
+                    jid, err = app.jobs.start("seat_text",
+                                              lambda: app.backend.score_seat_text(text, performer, seat_level))
+                    return self._json(202, {"job": jid})
                 from aim_harbor import release_score as _RS
                 from aim_harbor import severity_table as _ST
                 sev_level = None

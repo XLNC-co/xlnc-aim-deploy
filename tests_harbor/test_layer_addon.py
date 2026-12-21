@@ -26,12 +26,12 @@ import layer_addon as L  # noqa: E402
 pytestmark = pytest.mark.skipif(not in_development_checkout(),
                                 reason="development checkout only: needs this repository's history and excluded files")
 
-# The release base by content: sha256 of its "<sha256>  <path>" listing (70 files), the same hash the manifest records
+# The release base by content: sha256 of its "<sha256>  <path>" listing (125 files), the same hash the manifest records
 # as base_listing_sha256 when the add-on is layered onto the release base. A development copy that drifts from the
 # release base fails here instead of passing silently.
-RELEASE_BASE_LISTING_SHA256 = "aa0e066310154efe0df3f6827c7b8ce392cb8ef0df7a196035f6ee446c7be8c9"
-BASE_PATHS = ("LICENSE", "NOTICE", "TRADEMARK.md", "requirements.txt", "README.md", "aim", "data", "packs", "tests",
-              "tools", "ui")
+RELEASE_BASE_LISTING_SHA256 = "298a7200abe1cd072bf4265d348b54d61d0cbcf6826514d5a4a65ddb4107bd24"
+BASE_PATHS = ("LICENSE", "NOTICE", "TRADEMARK.md", "requirements.txt", "README.md", "aim", "data", "docs/CERTAINTY.md",
+              "packs", "tests", "tools", "ui")
 MANIFEST_KEYS = {"schema", "base_listing_sha256", "base_files", "addon_listing_sha256", "addon_files", "readme",
                  "published_severity_table_sha256", "severity_table_copy", "note"}
 
@@ -87,7 +87,7 @@ def test_layered_tree_is_the_base_plus_the_addon_and_passes_its_tests(base, tmp_
     assert man["base_files"] == before and man["base_listing_sha256"] == L.listing_sha(before)
     assert man["base_listing_sha256"] == RELEASE_BASE_LISTING_SHA256
     assert man["addon_listing_sha256"] == L.listing_sha(man["addon_files"])
-    assert man["published_severity_table_sha256"].startswith("c20bbba7")
+    assert man["published_severity_table_sha256"].startswith("1976bc0d")
     assert all(got[f] == h for f, h in man["addon_files"].items())
     _no_commit_and_no_path((out / L.MANIFEST).read_text(), REPO, base, tmp_path)
     for e in L.excludes():                                            # development-only files are not layered

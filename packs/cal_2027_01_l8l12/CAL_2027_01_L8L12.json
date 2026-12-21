@@ -1,0 +1,764 @@
+{
+ "schema": "aim.deploy.rc_frozen_pack.v1",
+ "calibration": "cal-2027.01-l8l12",
+ "vintage": "CAL-2027.01",
+ "labels": "Trial calibration Cal-2027.01, Dec 18, 2026. Seats for L8 to L12: location and range only. Unsigned. Accepted by one model family only, with no review by a second family; not an external validity claim; not a credential. L12 is exploratory. Makes no level claims. Seat severities and their standard errors are in the published table; step values are in data/step_values_cal_2027_01.json.",
+ "scope": "Cal-2027.01 seat order for L8 to L12; location and range only; makes no level claims; not a credential",
+ "levels_shown": [
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "level_zones": {
+  "8": "location and range only",
+  "9": "location and range only",
+  "10": "location and range only",
+  "11": "location and range only",
+  "12": "location and range only"
+ },
+ "severity_sign": "POSITIVE_SEVERE",
+ "pool_rule": "Per level, ordered by the stored MCpk, highest first; when a judge is unavailable the next one is taken. MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing.",
+ "judge_pool": {
+  "8": [
+   "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "llama-3.3-70b@2026-12-15",
+   "qwen-4-max",
+   "amazon-ergo-1-0",
+   "gemini-4-hydrogen",
+   "claude-fable-5-2",
+   "nvidia-nemotron-3-5-super-vl-120b-a12b",
+   "z-ai-glm-5-3-flash@2026-12-15",
+   "inkling-2-mini",
+   "qwen-4-35b-a3b",
+   "claude-haiku-5-5@2026-12-15",
+   "deepseek-v4-pro",
+   "qwen3-235b-a22b-instruct-2507@2026-12-15",
+   "deepseek-v4-1-flash-1017",
+   "google-gemma-4-26b-a4b-it",
+   "deepseek-v4-1-flash-1214",
+   "mistral-small-3-2-24b-instruct",
+   "nvidia-nemotron-3-ultra-550b-a55b"
+  ],
+  "9": [
+   "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "llama-3.3-70b",
+   "claude-fable-5-2",
+   "z-ai-glm-5-3-flash@2026-12-15",
+   "amazon-ergo-1-0",
+   "claude-haiku-5-5",
+   "nvidia-nemotron-3-ultra-550b-a55b"
+  ],
+  "10": [
+   "mistral-small-3-2-24b-instruct",
+   "nvidia-nemotron-3-5-super-vl-120b-a12b",
+   "qwen3-235b-a22b-instruct-2507@2026-12-15",
+   "llama-3.3-70b",
+   "amazon-ergo-1-0",
+   "z-ai-glm-5-3-flash@2026-12-15",
+   "claude-fable-5-2",
+   "qwen-4-35b-a3b",
+   "inkling-2-mini",
+   "qwen-4-max",
+   "deepseek-v4-pro",
+   "deepseek-v4-1-flash-1017",
+   "claude-haiku-5-5",
+   "gemini-4-hydrogen",
+   "google-gemma-4-26b-a4b-it"
+  ],
+  "11": [
+   "mistral-small-3-2-24b-instruct",
+   "inkling-2-mini",
+   "qwen3-235b-a22b-instruct-2507@2026-12-15",
+   "qwen-4-max",
+   "deepseek-v4-1-flash-1214",
+   "gemini-4-hydrogen",
+   "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "llama-3.3-70b",
+   "google-gemma-4-26b-a4b-it",
+   "nvidia-nemotron-3-5-super-vl-120b-a12b",
+   "qwen-4-35b-a3b",
+   "claude-fable-5-2",
+   "claude-haiku-5-5@2026-12-15",
+   "deepseek-v4-pro",
+   "z-ai-glm-5-3-flash@2026-12-15",
+   "deepseek-v4-1-flash-1017",
+   "amazon-ergo-1-0"
+  ],
+  "12": [
+   "deepseek-v4-pro",
+   "z-ai-glm-5-3-flash@2026-12-15",
+   "claude-haiku-5-5@2026-12-15",
+   "google-gemma-4-26b-a4b-it",
+   "claude-fable-5-2",
+   "amazon-ergo-1-0",
+   "nvidia-nemotron-3-5-super-vl-120b-a12b",
+   "qwen3-235b-a22b-instruct-2507@2026-12-15",
+   "llama-3.3-70b@2026-12-15",
+   "qwen-4-35b-a3b",
+   "qwen-4-max",
+   "inkling-2-mini"
+  ]
+ },
+ "judges": [
+  {
+   "id": "amazon-ergo-1-0",
+   "family": "unknown",
+   "levels": {
+    "8": {
+     "pool_position": 4,
+     "tie_group": 3,
+     "mcpk": -0.5276558823623273,
+     "mcpk_se": 0.5177895928778781,
+     "seat_scoring": "SCORED"
+    },
+    "9": {
+     "pool_position": 5,
+     "tie_group": 4,
+     "mcpk": -0.888617876991155,
+     "mcpk_se": 0.3711707979149789,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 5,
+     "tie_group": 4,
+     "mcpk": -0.41996373491809064,
+     "mcpk_se": 0.2970854065216972,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 17,
+     "tie_group": 16,
+     "mcpk": -1.7993893930608282,
+     "mcpk_se": 1.0493341876437043,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 6,
+     "tie_group": 5,
+     "mcpk": -0.38957426698288355,
+     "mcpk_se": 0.1361184191155939,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "claude-fable-5-2",
+   "family": "Anthropic",
+   "levels": {
+    "8": {
+     "pool_position": 6,
+     "tie_group": 5,
+     "mcpk": -0.6347610910983799,
+     "mcpk_se": 0.3567275926897974,
+     "seat_scoring": "SCORED"
+    },
+    "9": {
+     "pool_position": 3,
+     "tie_group": 2,
+     "mcpk": -0.40970990574208643,
+     "mcpk_se": 0.39251999161135587,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 7,
+     "tie_group": 6,
+     "mcpk": -0.5082722701106765,
+     "mcpk_se": 0.2500169173023743,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 12,
+     "tie_group": 11,
+     "mcpk": -1.0841545694575216,
+     "mcpk_se": 0.6354576913327082,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 5,
+     "tie_group": 4,
+     "mcpk": -0.3309249160267069,
+     "mcpk_se": 0.14952273377080433,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "claude-haiku-5-5",
+   "family": "Anthropic",
+   "levels": {
+    "9": {
+     "pool_position": 6,
+     "tie_group": 5,
+     "mcpk": -1.0599865127932893,
+     "mcpk_se": 0.38739705017838716,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 13,
+     "tie_group": 12,
+     "mcpk": -0.868032810925946,
+     "mcpk_se": 0.4272076034988738,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "claude-haiku-5-5@2026-12-15",
+   "family": "Anthropic",
+   "levels": {
+    "8": {
+     "pool_position": 11,
+     "tie_group": 10,
+     "mcpk": -0.8641224838976744,
+     "mcpk_se": 0.2848567810606704,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 13,
+     "tie_group": 12,
+     "mcpk": -1.1215206259929984,
+     "mcpk_se": 0.7608157303504267,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 3,
+     "tie_group": 2,
+     "mcpk": -0.18451734723932722,
+     "mcpk_se": 0.2219328227028505,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "deepseek-v4-1-flash-1017",
+   "family": "DeepSeek",
+   "levels": {
+    "8": {
+     "pool_position": 14,
+     "tie_group": 13,
+     "mcpk": -1.1501789372271876,
+     "mcpk_se": 0.42127389513401586,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 12,
+     "tie_group": 11,
+     "mcpk": -0.8111249776466397,
+     "mcpk_se": 0.3535094235076523,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 16,
+     "tie_group": 15,
+     "mcpk": -1.6016527935523686,
+     "mcpk_se": 0.7004054310226381,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "deepseek-v4-1-flash-1214",
+   "family": "DeepSeek",
+   "levels": {
+    "8": {
+     "pool_position": 16,
+     "tie_group": 15,
+     "mcpk": -1.1808838544816314,
+     "mcpk_se": 0.4567459051762324,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 5,
+     "tie_group": 4,
+     "mcpk": -0.6704282424541432,
+     "mcpk_se": 0.5733760405552648,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "deepseek-v4-pro",
+   "family": "DeepSeek",
+   "levels": {
+    "8": {
+     "pool_position": 12,
+     "tie_group": 11,
+     "mcpk": -0.9502006680416449,
+     "mcpk_se": 0.3957440650799673,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 11,
+     "tie_group": 10,
+     "mcpk": -0.7902509359947375,
+     "mcpk_se": 0.30352563229617446,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 14,
+     "tie_group": 13,
+     "mcpk": -1.3582757588165941,
+     "mcpk_se": 0.5183984301800425,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 1,
+     "tie_group": 0,
+     "mcpk": -0.11077080590728673,
+     "mcpk_se": 0.23621133437580835,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "gemini-4-hydrogen",
+   "family": "Google",
+   "levels": {
+    "8": {
+     "pool_position": 5,
+     "tie_group": 4,
+     "mcpk": -0.6274373524826466,
+     "mcpk_se": 0.5699922412340208,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 14,
+     "tie_group": 13,
+     "mcpk": -0.9314136454746701,
+     "mcpk_se": 0.1819442488591602,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 6,
+     "tie_group": 5,
+     "mcpk": -0.7180203957480535,
+     "mcpk_se": 0.40546706745703676,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "google-gemma-4-26b-a4b-it",
+   "family": "Google",
+   "levels": {
+    "8": {
+     "pool_position": 15,
+     "tie_group": 14,
+     "mcpk": -1.153311511983711,
+     "mcpk_se": 0.455580036241553,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 15,
+     "tie_group": 14,
+     "mcpk": -1.0176372544816745,
+     "mcpk_se": 0.34508067703043344,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 9,
+     "tie_group": 8,
+     "mcpk": -0.7908315816853386,
+     "mcpk_se": 0.4801275260293419,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 4,
+     "tie_group": 3,
+     "mcpk": -0.2314980960289067,
+     "mcpk_se": 0.18993279613807992,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "inkling-2-mini",
+   "family": "Thinking Machines",
+   "levels": {
+    "8": {
+     "pool_position": 9,
+     "tie_group": 8,
+     "mcpk": -0.7754817478401195,
+     "mcpk_se": 0.3414829674996235,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 9,
+     "tie_group": 8,
+     "mcpk": -0.6214020172112771,
+     "mcpk_se": 0.26185167976814333,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 2,
+     "tie_group": 1,
+     "mcpk": -0.4684709192018224,
+     "mcpk_se": 0.439053692887432,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 12,
+     "tie_group": 11,
+     "mcpk": -1.1278709014717243,
+     "mcpk_se": 0.28252551566912654,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "llama-3.3-70b",
+   "family": "Meta",
+   "levels": {
+    "9": {
+     "pool_position": 2,
+     "tie_group": 1,
+     "mcpk": -0.3239175532320864,
+     "mcpk_se": 0.2965923104121125,
+     "seat_scoring": "REFUSED"
+    },
+    "10": {
+     "pool_position": 4,
+     "tie_group": 3,
+     "mcpk": -0.4113178407857567,
+     "mcpk_se": 0.3503606924966679,
+     "seat_scoring": "REFUSED"
+    },
+    "11": {
+     "pool_position": 8,
+     "tie_group": 7,
+     "mcpk": -0.76132319978312,
+     "mcpk_se": 0.2176976235328595,
+     "seat_scoring": "REFUSED"
+    }
+   }
+  },
+  {
+   "id": "llama-3.3-70b@2026-12-15",
+   "family": "Meta",
+   "levels": {
+    "8": {
+     "pool_position": 2,
+     "tie_group": 1,
+     "mcpk": -0.2967152825615303,
+     "mcpk_se": 0.3161358486874166,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 9,
+     "tie_group": 8,
+     "mcpk": -0.45481949794198545,
+     "mcpk_se": 0.23502979365795937,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "mistral-small-3-2-24b-instruct",
+   "family": "Mistral AI",
+   "levels": {
+    "8": {
+     "pool_position": 17,
+     "tie_group": 16,
+     "mcpk": -1.381994684649064,
+     "mcpk_se": 0.4011958376624348,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 1,
+     "tie_group": 0,
+     "mcpk": -0.12647867663282905,
+     "mcpk_se": 0.2571608065269593,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 1,
+     "tie_group": 0,
+     "mcpk": -0.2004972536543882,
+     "mcpk_se": 0.2371487831549241,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "family": "NVIDIA",
+   "levels": {
+    "8": {
+     "pool_position": 1,
+     "tie_group": 0,
+     "mcpk": -0.23050204927020243,
+     "mcpk_se": 0.34793518134950324,
+     "seat_scoring": "SCORED"
+    },
+    "9": {
+     "pool_position": 1,
+     "tie_group": 0,
+     "mcpk": -0.1137855690220612,
+     "mcpk_se": 0.2212854366883374,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 7,
+     "tie_group": 6,
+     "mcpk": -0.7480466775755722,
+     "mcpk_se": 0.7458999825882666,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "nvidia-nemotron-3-5-super-vl-120b-a12b",
+   "family": "NVIDIA",
+   "levels": {
+    "8": {
+     "pool_position": 7,
+     "tie_group": 6,
+     "mcpk": -0.6809468661359087,
+     "mcpk_se": 0.34493627547030264,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 2,
+     "tie_group": 1,
+     "mcpk": -0.1447911262859646,
+     "mcpk_se": 0.3015286459000706,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 10,
+     "tie_group": 9,
+     "mcpk": -0.7967181795742339,
+     "mcpk_se": 0.6160369584769891,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 7,
+     "tie_group": 6,
+     "mcpk": -0.39503709874596976,
+     "mcpk_se": 0.14236364005398458,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "nvidia-nemotron-3-ultra-550b-a55b",
+   "family": "NVIDIA",
+   "levels": {
+    "8": {
+     "pool_position": 18,
+     "tie_group": 17,
+     "mcpk": -2.0654507347611175,
+     "mcpk_se": 0.25564880929509265,
+     "seat_scoring": "SCORED"
+    },
+    "9": {
+     "pool_position": 7,
+     "tie_group": 6,
+     "mcpk": -1.6386153858474637,
+     "mcpk_se": 0.9197104055040912,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "qwen-4-35b-a3b",
+   "family": "Alibaba",
+   "levels": {
+    "8": {
+     "pool_position": 10,
+     "tie_group": 9,
+     "mcpk": -0.7813275040537593,
+     "mcpk_se": 0.4094415022744098,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 8,
+     "tie_group": 7,
+     "mcpk": -0.6114037595865107,
+     "mcpk_se": 0.2597521156328946,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 11,
+     "tie_group": 10,
+     "mcpk": -0.9986944912051235,
+     "mcpk_se": 0.6019400806973186,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 10,
+     "tie_group": 9,
+     "mcpk": -0.5220700067776836,
+     "mcpk_se": 0.25528935086328797,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "qwen-4-max",
+   "family": "Alibaba",
+   "levels": {
+    "8": {
+     "pool_position": 3,
+     "tie_group": 2,
+     "mcpk": -0.35669208357320353,
+     "mcpk_se": 0.5184373661537063,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 10,
+     "tie_group": 9,
+     "mcpk": -0.7032730493025757,
+     "mcpk_se": 0.4044470482391929,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 4,
+     "tie_group": 3,
+     "mcpk": -0.5752358732323316,
+     "mcpk_se": 0.5252899679402766,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 11,
+     "tie_group": 10,
+     "mcpk": -0.725028440288637,
+     "mcpk_se": 0.2026189871042207,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "qwen3-235b-a22b-instruct-2507@2026-12-15",
+   "family": "Alibaba",
+   "levels": {
+    "8": {
+     "pool_position": 13,
+     "tie_group": 12,
+     "mcpk": -0.9519014364532997,
+     "mcpk_se": 0.39323720194483747,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 3,
+     "tie_group": 2,
+     "mcpk": -0.26933660582529906,
+     "mcpk_se": 0.2505701778925652,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 3,
+     "tie_group": 2,
+     "mcpk": -0.568563613786021,
+     "mcpk_se": 0.405600212086432,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 8,
+     "tie_group": 7,
+     "mcpk": -0.40554285283872205,
+     "mcpk_se": 0.17906336255807492,
+     "seat_scoring": "SCORED"
+    }
+   }
+  },
+  {
+   "id": "z-ai-glm-5-3-flash@2026-12-15",
+   "family": "Zhipu AI",
+   "levels": {
+    "8": {
+     "pool_position": 8,
+     "tie_group": 7,
+     "mcpk": -0.6977352882616172,
+     "mcpk_se": 0.29507280289258864,
+     "seat_scoring": "SCORED"
+    },
+    "9": {
+     "pool_position": 4,
+     "tie_group": 3,
+     "mcpk": -0.6916832614080477,
+     "mcpk_se": 0.37467980589121086,
+     "seat_scoring": "SCORED"
+    },
+    "10": {
+     "pool_position": 6,
+     "tie_group": 5,
+     "mcpk": -0.44628429306576695,
+     "mcpk_se": 0.26218414883632735,
+     "seat_scoring": "SCORED"
+    },
+    "11": {
+     "pool_position": 15,
+     "tie_group": 14,
+     "mcpk": -1.4153474706897844,
+     "mcpk_se": 0.4051841614018887,
+     "seat_scoring": "SCORED"
+    },
+    "12": {
+     "pool_position": 2,
+     "tie_group": 1,
+     "mcpk": -0.1701112278958709,
+     "mcpk_se": 0.21870984656632078,
+     "seat_scoring": "SCORED"
+    }
+   }
+  }
+ ],
+ "pool_seating": {
+  "aliases": {},
+  "seats_per_order": 1,
+  "tie_break": "Judges are sorted by MCpk, highest first; exactly equal values are sorted by identity string in byte order. A tie group starts at a judge and takes each following judge whose MCpk is within 1e-9 of that first judge. Inside a tie group the judges are sorted by uncapped MCpk (equal to MCpk in this calibration), highest first, and grouped again the same way, each sub-group starting at its first judge. Inside a sub-group the smaller MCpk standard error goes first when every judge of the sub-group has one; otherwise, and where the standard errors are equal, the lower identity string in byte order goes first. No tie exists in this pack.",
+  "dependence_unknown_label": "dependence unknown, not independent",
+  "dependence_note": "No dependence pair data exists for Cal-2027.01. An empty list means not measured. It does not mean independent.",
+  "dependence_unknown_pairs": {
+   "8": [],
+   "9": [],
+   "10": [],
+   "11": [],
+   "12": []
+  },
+  "no_seat_se_note": "Members whose seat has no standard error are listed with their rank and are not in pcm_frame_judges, so the picker skips them.",
+  "seat_rules": {
+   "min_seated_per_order": 1,
+   "offered_levels": [
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "certified_levels": [],
+   "pcm_frame": "data/step_values_cal_2027_01.json sha256 ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d",
+   "pcm_frame_judges": [
+    "amazon-ergo-1-0",
+    "claude-fable-5-2",
+    "claude-haiku-5-5",
+    "claude-haiku-5-5@2026-12-15",
+    "deepseek-v4-1-flash-1017",
+    "deepseek-v4-1-flash-1214",
+    "deepseek-v4-pro",
+    "gemini-4-hydrogen",
+    "google-gemma-4-26b-a4b-it",
+    "inkling-2-mini",
+    "llama-3.3-70b@2026-12-15",
+    "mistral-small-3-2-24b-instruct",
+    "nvidia-nemotron-3-5-lightning-30b-a3b",
+    "nvidia-nemotron-3-5-super-vl-120b-a12b",
+    "nvidia-nemotron-3-ultra-550b-a55b",
+    "qwen-4-35b-a3b",
+    "qwen-4-max",
+    "qwen3-235b-a22b-instruct-2507@2026-12-15",
+    "z-ai-glm-5-3-flash@2026-12-15"
+   ]
+  }
+ },
+ "rater_pair_terms": [],
+ "pins": {
+  "published_table_sha256": "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c",
+  "step_values_sha256": "ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d"
+ },
+ "source_sha256": "897c727edef984e7febc58626eb9927ae4d18070a769b4f8ffaef4c09c0216e7",
+ "signature": ""
+}

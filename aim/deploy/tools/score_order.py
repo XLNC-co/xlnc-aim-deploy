@@ -1,0 +1,182 @@
+"""Score one seat order with the Cal-2027.01 seats, check one, or list the seats of one level. Local files only.
+
+Usage (each flag once):
+  python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text]
+  python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text]
+  python3 -B -m aim.deploy.tools.score_order --list-level L
+--order - reads the order from standard input. The json format prints one JSON document on standard output for a
+result and for a refusal alike. The exit status is 0 for a result, the refusal's exit_status for a refusal (3, 4, 5 or
+70) and 64 for refused arguments, in which case nothing is printed on standard output and nothing is read.
+"""
+from __future__ import annotations
+
+import sys
+
+EXIT_SC_ARGS = 64
+_VALUE_FLAGS = ("--order", "--format", "--list-level")
+_SWITCHES = ("--dry-run",)
+_FORMATS = ("json", "text")
+
+
+def _refuse(msg: str) -> int:
+    sys.stderr.write(f"score_order refused (SC-ARGS): {msg}. Exit {EXIT_SC_ARGS}; nothing was read.\n")
+    return EXIT_SC_ARGS
+
+
+def parse(argv):
+    """Returns (dict, None) or (None, refusal message)."""
+    from aim.deploy.seat_data import LEVELS
+    got, i = {}, 0
+    while i < len(argv):
+        a = argv[i]
+        if a not in _VALUE_FLAGS + _SWITCHES:
+            return None, f"unknown argument {a!r} (no --help; see the module docstring)"
+        if a in got:
+            return None, f"{a} given twice"
+        if a in _SWITCHES:
+            got[a] = True
+            i += 1
+            continue
+        if i + 1 >= len(argv) or argv[i + 1].startswith("--") or argv[i + 1] == "":
+            return None, f"{a} needs exactly one value"
+        got[a] = argv[i + 1]
+        i += 2
+    if "--list-level" in got:
+        for other in ("--order", "--dry-run", "--format"):
+            if other in got:
+                return None, f"--list-level cannot be combined with {other}"
+        if got["--list-level"] not in [str(level) for level in LEVELS]:
+            return None, "--list-level must be one of " + ", ".join(str(level) for level in LEVELS)
+        got["--list-level"] = int(got["--list-level"])
+        return got, None
+    if "--order" not in got:
+        return None, "missing ['--order']"
+    got.setdefault("--format", "json")
+    if got["--format"] not in _FORMATS:
+        return None, "--format must be json or text"
+    return got, None
+
+
+def _read_order(path: str):
+    """The bytes of the order, or None when the file cannot be opened."""
+    if path == "-":
+        return sys.stdin.buffer.read()
+    try:
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _text_lines(document) -> list:
+    from aim.deploy import messages
+    if document.get("scored"):
+        return [messages.WARNING_PREFIX + w["text"] for w in document["warnings"]] + list(document["block_lines"])
+    refusal = document["refusal"]
+    return [refusal["message"], messages.REMEDY_PREFIX + refusal["remedy"]]
+
+
+def _check_lines(document) -> list:
+    from aim.deploy import messages
+    from aim.deploy import seat_scoring
+    if document.get("schema") != seat_scoring.CHECK_SCHEMA:
+        return _text_lines(document)
+    lines = [document["summary"]]
+    for entry in document["ratings"]:
+        if entry["refusal"] is not None:
+            lines += [entry["refusal"]["message"], messages.REMEDY_PREFIX + entry["refusal"]["remedy"]]
+    for refusal in document["order_checks"]:
+        lines += [refusal["message"], messages.REMEDY_PREFIX + refusal["remedy"]]
+    lines.append(document["note"])
+    return lines
+
+
+def _write_text(lines) -> None:
+    """Writes the lines on standard output; a character the output cannot encode is written as a backslash escape."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    sys.stdout.write(("\n".join(lines) + "\n").encode(encoding, "backslashreplace").decode(encoding))
+
+
+def _check_exit(document) -> int:
+    from aim.deploy import seat_scoring
+    if document.get("schema") == seat_scoring.CHECK_SCHEMA:
+        return 3 if document["would_be_refused"] else 0
+    return seat_scoring.exit_status_of(document)
+
+
+def _list_level(level: int):
+    from aim.deploy import seat_data as sd
+    from aim.deploy import seat_scoring
+    try:
+        data = sd.load_seat_data()
+    except sd.SeatDataRefused as e:
+        doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
+        return seat_scoring.dumps_document(doc), seat_scoring.exit_status_of(doc)
+    seats = sorted((s for (_i, lv), s in data.seats.items() if lv == level), key=lambda s: s.rank_within_order)
+    doc = {
+        "schema": "aim.deploy.seat_list.v1",
+        "calibration_version": data.calibration_version,
+        "order_schema": seat_scoring.ORDER_SCHEMA,
+        "level": level,
+        "mcpk_note": data.mcpk_note,
+        "tag_glosses": dict(data.tag_glosses),
+        "seats": [{"identity": s.identity, "mcpk": s.mcpk, "mcpk_se": s.mcpk_se,
+                   "rank_within_order": s.rank_within_order, "rank_after_hosting_cutoffs": s.rank_after_hosting_cutoffs,
+                   "tags": list(s.tags), "seat_scoring": s.seat_scoring, "seat_refusal": s.seat_refusal,
+                   "seat_se": s.severity_se, "not_pickable_after_utc": s.not_pickable_after_utc,
+                   "family_group": s.family_group} for s in seats],
+    }
+    return seat_scoring.dumps_document(doc), 0
+
+
+def _run(got) -> int:
+    from aim.deploy import seat_scoring
+    if "--list-level" in got:
+        out, status = _list_level(got["--list-level"])
+        sys.stdout.write(out)
+        return status
+    raw = _read_order(got["--order"])
+    if raw is None:
+        from aim.deploy import seat_data as sd
+        try:
+            version = sd.load_seat_data().calibration_version
+        except sd.SeatDataRefused as e:
+            doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
+        else:
+            doc = seat_scoring.refusal_document("ORDER_UNREADABLE", calibration_version=version)
+        dry = got.get("--dry-run", False)
+    else:
+        dry = got.get("--dry-run", False)
+        doc = (seat_scoring.check_order_document(raw) if dry else seat_scoring.score_order_document(raw))
+    if got["--format"] == "text":
+        _write_text(_check_lines(doc) if dry else _text_lines(doc))
+    else:
+        sys.stdout.write(seat_scoring.dumps_document(doc))
+    return _check_exit(doc) if dry else seat_scoring.exit_status_of(doc)
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    got, err = parse(argv)
+    if err:
+        return _refuse(err)
+    try:
+        return _run(got)
+    except Exception as e:  # no traceback: the fixed INTERNAL_ERROR document, and one line on standard error
+        from aim.deploy import seat_scoring
+        doc = seat_scoring.refusal_document("INTERNAL_ERROR")
+        try:
+            from aim.deploy import seat_data as sd
+            doc["calibration_version"] = sd.load_seat_data().calibration_version
+        except Exception:
+            pass
+        sys.stderr.write(type(e).__name__ + ": " + " ".join(str(e).split()) + "\n")
+        if got.get("--format") == "text":
+            _write_text(_text_lines(doc))
+        else:
+            sys.stdout.write(seat_scoring.dumps_document(doc))
+        return seat_scoring.exit_status_of(doc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

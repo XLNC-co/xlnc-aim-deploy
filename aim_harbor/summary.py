@@ -262,10 +262,11 @@ def validate_summary(s: Any) -> None:
 # ---------------------------------------------------------------------------------------------------------------
 
 def job_kind(job_dir) -> tuple[str, bool]:
-    """(``"aim_panel"`` | ``"answer_key"``, is_regrade) from the job's own config.json.
+    """(``"seat_panel"`` | ``"aim_panel"`` | ``"answer_key"``, is_regrade) from the job's own config.json.
 
     An AIM judge-panel job names the host-side verifier in ``verifier.import_path``
     (harbor/models/trial/config.py:359-391); a regrade job lists ``source_jobs`` (harbor/models/job/config.py:331-346).
+    A seat job names the seat verifier (``:AimSeatVerifier``); that rule is tested first.
     """
     import json
     from pathlib import Path
@@ -273,7 +274,10 @@ def job_kind(job_dir) -> tuple[str, bool]:
     cfg_path = Path(job_dir) / "config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
     imp = str(((cfg.get("verifier") or {}).get("import_path")) or "")
-    kind = "aim_panel" if imp.endswith(":AimVerifier") else "answer_key"
+    if imp.endswith(":AimSeatVerifier"):
+        kind = "seat_panel"
+    else:
+        kind = "aim_panel" if imp.endswith(":AimVerifier") else "answer_key"
     return kind, bool(cfg.get("source_jobs"))
 
 
@@ -283,8 +287,13 @@ def summarize_job(job_dir, *, source: str = "live", kind: Optional[str] = None) 
     Answer-key jobs go through Track A's sweep (pass@1 + the Rasch measure from the AIM Deploy inverted-CAT
     engine with declared MHC item levels, aim_harbor/icat.py); AIM judge-panel jobs through
     Track B's ``aim_results.summary_from_job``. Both outputs are checked here against this module's validator too.
+    A seat job returns its own document instead (schema ``aim_harbor.seat_summary.v1``,
+    ``seat_results.seat_summary_from_job``), which never passes through this module's validator.
     """
     jk, is_regrade = job_kind(job_dir)
+    if jk == "seat_panel":
+        from aim_harbor import seat_results
+        return seat_results.seat_summary_from_job(job_dir)
     out_kind = kind or ("regrade" if is_regrade else jk)
     if jk == "aim_panel":
         from aim_harbor import aim_results

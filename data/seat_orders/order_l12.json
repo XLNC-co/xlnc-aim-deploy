@@ -1,0 +1,22 @@
+{
+ "schema": "aim.deploy.seat_order.v1",
+ "level": 12,
+ "ratings": [
+  {
+   "identity": "z-ai-glm-5-3-flash@2026-12-15",
+   "category": 6
+  },
+  {
+   "identity": "z-ai-glm-5-3-flash@2026-12-15",
+   "category": 7
+  },
+  {
+   "identity": "z-ai-glm-5-3-flash@2026-12-15",
+   "category": 6
+  },
+  {
+   "identity": "z-ai-glm-5-3-flash@2026-12-15",
+   "category": 7
+  }
+ ]
+}

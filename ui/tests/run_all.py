@@ -1,10 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Entry point. Run it with the command in ui/README.md (Tests), from the ui/ folder."""
+import shutil
 import sys
+import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_access  # noqa: E402
+import test_seats  # noqa: E402
 import test_stub  # noqa: E402
+import test_wizard_text  # noqa: E402
 
-sys.exit(test_stub.main())
+TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access)
+
+
+def main():
+    test_stub.bring_up_loopback()
+    made = [p for p in (test_stub.TESTTMP.parent, test_stub.TESTTMP) if not p.exists()]
+    suite = unittest.TestSuite()
+    for module in TEST_MODULES:
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
+    res = test_stub.Result()
+    try:
+        suite.run(res)
+    finally:
+        for p in reversed(made):
+            shutil.rmtree(str(p), ignore_errors=True)
+    bad = len(res.failures) + len(res.errors)
+    print("TOTAL %d PASS %d FAIL %d" % (res.testsRun, res.testsRun - bad, bad))
+    return 0 if bad == 0 else 1
+
+
+sys.exit(main())

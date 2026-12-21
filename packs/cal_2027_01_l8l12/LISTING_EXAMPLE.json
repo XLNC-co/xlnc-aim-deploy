@@ -1,0 +1,59 @@
+{
+ "note": "`LISTING_EXAMPLE.json` is a made-up provider listing for the example command. It is not a statement that any provider lists these models.",
+ "data": [
+  {
+   "id": "amazon-ergo-1-0"
+  },
+  {
+   "id": "claude-fable-5-2"
+  },
+  {
+   "id": "claude-haiku-5-5"
+  },
+  {
+   "id": "deepseek-v4-1-flash-1017"
+  },
+  {
+   "id": "deepseek-v4-1-flash-1214"
+  },
+  {
+   "id": "deepseek-v4-pro"
+  },
+  {
+   "id": "gemini-4-hydrogen"
+  },
+  {
+   "id": "google-gemma-4-26b-a4b-it"
+  },
+  {
+   "id": "inkling-2-mini"
+  },
+  {
+   "id": "llama-3.3-70b"
+  },
+  {
+   "id": "mistral-small-3-2-24b-instruct"
+  },
+  {
+   "id": "nvidia-nemotron-3-5-lightning-30b-a3b"
+  },
+  {
+   "id": "nvidia-nemotron-3-5-super-vl-120b-a12b"
+  },
+  {
+   "id": "nvidia-nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "id": "qwen-4-35b-a3b"
+  },
+  {
+   "id": "qwen-4-max"
+  },
+  {
+   "id": "qwen3-235b-a22b-instruct-2507"
+  },
+  {
+   "id": "z-ai-glm-5-3-flash"
+  }
+ ]
+}

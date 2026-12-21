@@ -18,10 +18,80 @@
 </header>
 
 <main>
+  <p id="pageMsg" role="alert"></p>
   <hgroup>
     <p data-brand="header"></p>
     <p data-brand="preview_banner"></p>
   </hgroup>
+
+  <section id="seatPanel" aria-labelledby="seatHeading">
+    <h2 id="seatHeading" data-label="seat_heading"></h2>
+    <p id="seatNoKey" data-label="seat_no_key"></p>
+    <p id="seatStatus" aria-live="polite"></p>
+    <p id="seatIntro" data-label="seat_intro"></p>
+    <p id="seatVsWizard" data-label="seat_vs_wizard"></p>
+    <p><button id="seatLimitsLead" type="button"></button></p>
+    <div id="seatLimitsLeadText" aria-live="polite"></div>
+    <select id="seatLevel" aria-labelledby="seatHeading">
+      <option value="8">L8</option>
+      <option value="9">L9</option>
+      <option value="10">L10</option>
+      <option value="11">L11</option>
+      <option value="12">L12</option>
+    </select>
+    <p id="seatChoose" data-label="seat_choose_level"></p>
+    <div id="seatListMsg" aria-live="polite"></div>
+    <table id="seatTable" aria-labelledby="seatHeading">
+      <thead><tr id="seatTableHead"></tr></thead>
+      <tbody id="seatTableBody"></tbody>
+    </table>
+    <p id="seatMcpkNote"></p>
+    <ul id="seatTagGlosses"></ul>
+    <p id="seatNotListed" data-label="seat_not_listed"></p>
+    <p id="seatRatingsHelp" data-label="seat_ratings_help"></p>
+    <textarea id="seatRatings" rows="6" aria-labelledby="seatRatingsHelp"></textarea>
+    <p><button id="seatExample" type="button" data-label="seat_example_button"></button> <span id="seatExampleNote" data-label="seat_example_note"></span></p>
+    <p><button id="seatScore" type="button" data-label="seat_score_button" disabled></button></p>
+    <div id="seatResult" aria-live="polite"></div>
+  </section>
+
+  <section id="accessScreen" aria-labelledby="accessHeading">
+    <h2 id="accessHeading" data-label="access_heading"></h2>
+    <p id="accessNotReady" data-label="access_not_ready" hidden></p>
+    <p id="accessIntro" data-label="access_intro"></p>
+    <p id="accessWays" data-label="access_ways"></p>
+    <h3 id="accessWayOne" data-label="access_way_one"></h3>
+    <p id="accessService" data-label="access_service"></p>
+    <p id="accessWayOneNote" data-label="access_way_one_note" hidden></p>
+    <h3 id="accessWayMore" data-label="access_way_more"></h3>
+    <p id="accessWayMoreNote" data-label="access_way_more_note"></p>
+    <h3 id="accessWayNone" data-label="access_way_none"></h3>
+    <p id="accessWayNoneNote" data-label="access_way_none_note" hidden></p>
+    <p id="accessWayNoneOff" data-label="access_way_none_off" hidden></p>
+    <p id="accessAsk" hidden>
+      <select id="accessLevel" aria-labelledby="accessHeading">
+        <option value="" data-label="access_choose_level"></option>
+      </select>
+      <label id="accessAsOfHelp" for="accessAsOf" data-label="access_as_of"></label>
+      <input id="accessAsOf" type="text" autocomplete="off" spellcheck="false">
+    </p>
+    <table id="accessRows" aria-labelledby="accessHeading">
+      <thead><tr id="accessRowsHead"></tr></thead>
+      <tbody id="accessRowsBody"></tbody>
+    </table>
+    <p id="accessListHelp" data-label="access_list_help"></p>
+    <p id="accessListingNote" data-label="access_listing_note"></p>
+    <p><button id="accessAddRow" type="button" data-label="access_add_row"></button></p>
+    <p><button id="accessShow" type="button" data-label="access_show" disabled hidden></button></p>
+    <div id="accessFormMsg" aria-live="polite"></div>
+    <div id="accessResult" aria-live="polite"></div>
+    <table id="accessJudges" aria-labelledby="accessHeading">
+      <thead><tr id="accessJudgesHead"></tr></thead>
+      <tbody id="accessJudgesBody"></tbody>
+    </table>
+    <p id="accessMcpkNote"></p>
+    <p id="accessCannotTell" data-label="access_cannot_tell"></p>
+  </section>
 
   <ol id="steps" aria-label="Steps">
     <li data-step="0">Key</li>
@@ -32,8 +102,9 @@
   </ol>
 
   <section class="screen" data-screen="0" aria-labelledby="h0">
-    <h1 id="h0">Your key stays on this computer</h1>
+    <h1 id="h0">Mock wizard: the key is not used</h1>
     <p data-label="key_screen_note"></p>
+    <p id="accessPointer" data-label="access_pointer" hidden></p>
     <fieldset>
       <legend>Use an environment variable</legend>
       <label for="envName">Variable name</label>
@@ -45,6 +116,7 @@
       <label for="keyPaste">Key</label>
       <input id="keyPaste" type="password" autocomplete="off" spellcheck="false">
       <button id="keyUse" type="button">Use this key for this session</button>
+      <button id="keyMadeUp" type="button">Use a made-up key</button>
       <button id="keyForget" type="button">Forget keys</button>
     </fieldset>
     <p id="keyStatus" aria-live="polite"></p>
@@ -63,7 +135,7 @@
     <p class="signline" data-label="severity_sign"></p>
     <p data-label="plug_in"></p>
 
-    <h2 id="sevTableHead">Published judge severities</h2>
+    <h2 id="sevTableHead">Published judge severities: the six release 1 rows</h2>
     <table id="sevTable" aria-labelledby="sevTableHead">
       <thead><tr><th scope="col">Judge</th><th scope="col">Level</th><th scope="col">Severity</th><th scope="col">Standard error</th></tr></thead>
       <tbody>
@@ -75,7 +147,7 @@
         <tr><td>deepseek-v4-1-flash-1017</td><td>L11</td><td>0.2230718518475754</td><td>0.24256021606078526</td></tr>
       </tbody>
     </table>
-    <p id="tableNote">These are the judge severities from XLNC's Oct 25, 2026 trial calibration. XLNC publishes them with this app only; the release pack itself publishes no judge severities. Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities. Each value is an estimate with a standard error, and none is a credential. The standard errors for deepseek-v4-1-flash-1017 include an added 0.19 logit allowance for linking this judge to the scale.</p>
+    <p id="tableNote">These are the six release 1 rows: judge severities from XLNC's Oct 25, 2026 trial calibration. The Oct 25 pack itself publishes no judge severities. Positive means a harsh judge. The release 1 entry point takes the negative of this value; the wizard's placeholder score does not use severities, and the seat scorer never scores with these rows. Each value is an estimate with a standard error, and none is a credential. The standard errors for deepseek-v4-1-flash-1017 include an added 0.19 logit allowance for linking this judge to the scale.</p>
   </section>
 
   <section class="screen" data-screen="2" aria-labelledby="h2" hidden>
@@ -111,9 +183,12 @@
   <nav id="navbar" aria-label="Step navigation">
     <button id="back" type="button">Back</button>
     <button id="next" type="button">Continue</button>
+    <span id="nextWhy" aria-live="polite"></span>
   </nav>
   <footer><p data-brand="trademark_line"></p></footer>
 </main>
 <script src="app.js"></script>
+<script src="seats.js"></script>
+<script src="access.js"></script>
 </body>
 </html>

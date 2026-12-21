@@ -139,7 +139,8 @@ def test_runtime_modules_name_no_export_import():
     (`aim.deploy...`) and shipped add-on modules (`aim_harbor...` that exist in this tree and are not development-only);
     no other AIM package."""
     runtime = ["sweep.py", "icat.py", "importer.py", "summary.py", "paths.py", "runner.py", "ui/backend.py",
-               "ui/render.py", "ui/server.py"]
+               "ui/render.py", "ui/server.py", "seat_child.py", "seat_score.py", "seat_results.py", "seat_verifier.py",
+               "seat_metric.py"]
     dev_only = _dev_only()
     root = paths.REPO_ROOT
     for rel in runtime:

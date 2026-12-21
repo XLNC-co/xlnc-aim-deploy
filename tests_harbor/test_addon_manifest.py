@@ -126,6 +126,7 @@ def check_tree(root: Path, tmp_path: Path, skip: set) -> None:
                           if "from harbor." in (root / f).read_text() or "import harbor" in (root / f).read_text())
     plain = sorted(f[:-3].replace("/", ".") for f in mods if f[:-3].replace("/", ".") not in needs_harbor)
     assert "aim_harbor.verifier" in needs_harbor
+    assert "aim_harbor.seat_verifier" in needs_harbor
     code = "import importlib,sys\nfor m in sys.argv[1:]: importlib.import_module(m)\nprint('ok', len(sys.argv)-1)"
     for interp, group in ((py, plain), (str(paths.harbor_python()), needs_harbor)):
         r = subprocess.run([interp, "-B", "-c", code, *group], cwd=root, env=env, capture_output=True, text=True)

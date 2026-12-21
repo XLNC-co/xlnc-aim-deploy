@@ -1,0 +1,3 @@
+These scripts recompute the numbers in docs/CERTAINTY.md from the files in this repository. A script that draws at random uses a fixed seed. Run one with `python3 -B tools/certainty/<name>.py`; it prints its numbers and compares them with `expected_numbers.json`. Two sections of the document need files that are not in this repository; their scripts are not here, and the document says so beside those numbers.
+
+`reference_model.R` is a second implementation of the model, in base R. It prints the category probabilities of every seatable record and does not read `expected_numbers.json`. Its option `--engine` compares them with a file of the Python scorer's probabilities, and no script in this repository writes that file.

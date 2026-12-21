@@ -64,9 +64,11 @@ Copy `override_error_policy` from `harbor/job_configs/aim_panel.yaml` as well: i
 error never retries the agent and is never graded 0. Run Harbor from the repo root with `PYTHONPATH` set to it
 (`bin/aim-deploy harbor run --config ...` does this).
 
+A job that uses `aim_harbor.seat_verifier:AimSeatVerifier` scores each trial's fixture ratings with the Cal-2027.01 seats at the level the job config names. It writes `seat_block.json`, which holds the seat scorer's result document unchanged: the location, the standard error, the range and the label lines. It writes no pass or fail reward and no level. Its only reward value, `aim_seat_scored`, marks a scored trial; it is not a pass, and a mean of it is not a pass rate. A refusal by the scorer ends the trial as an error, never as a number. The release 1 verifier and its waypoint reward are unchanged.
+
 ## Judge severities
 
-The add-on scores with the six scoring rows r3 of the published severity table (sha256 c20bbba7...). In this
+The release 1 verifier (`AimVerifier`) scores with the six scoring rows r3 of the published severity table (sha256 1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c). In this
 repository the table is `ui/severity_table/PUBLISHED_SEVERITY_TABLE.json`, its one copy. `aim_harbor/severity_table.py`
 also supports a fallback copy under `aim_harbor/severity_table/` for a tree that ships no `ui/` table; that fallback is
 not used in this repository. The rows are the
@@ -75,8 +77,8 @@ deepseek-v4-1-flash-1017 at L10 and L11, in logits on the Oct 25, 2026 linked ca
 unchanged from the earlier table r3. The same file also publishes the Cal-2027.01 calibration records (single-family
 certified, L12 exploratory, no L13 cell), each with its release label and its OVERFIT and EXPLORATORY tags. Those
 records are self-certified by one model family: single-family certified, not an external validity claim, and not a
-credential. The add-on does not score with them. Positive means a harsh
-judge; the add-on passes the negative of the value to the scorer. A changed file, a judge without a row or a level
+credential. The release 1 verifier (`AimVerifier`) does not score with them. The seat verifier (`AimSeatVerifier`) scores with the seatable ones that have a seat standard error, and it reports a location and a range only. Positive means a harsh
+judge; the add-on passes the negative of the value to the scorer. For the release 1 verifier, a changed file, a judge without a row or a level
 other than L10 or L11 is refused, never defaulted. To use your own estimates instead, give `severities` as a mapping
 `{judge id: value}`.
 
@@ -145,7 +147,8 @@ on the development checkout's committed copy of the release tree (pinned by its 
 - **One app, one Harbor view.** The release's `ui/` stays the main AIM Deploy app (an early preview; see its README) and is
   never touched by the layering. The add-on's page (`bin/aim-deploy ui`, `aim_harbor/ui/`) is the Harbor view: jobs,
   regrades and recorded results. They live in separate folders and do not share files.
-- **One severity table.** This repository ships the published table at `ui/severity_table/` (sha256 c20bbba7...,
-  note da99f23a...), so the layering step did not add the add-on's own `aim_harbor/severity_table/` folder and the
+- **One severity table.** This repository ships the published table at `ui/severity_table/` (sha256
+  1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c, note
+  0fb849256b570e5fd2cda5971d358102763eef4fcb1f9c7283f9428317d43e65), so the layering step did not add the add-on's own `aim_harbor/severity_table/` folder and the
   add-on reads `ui/severity_table/`, checked against the pinned sha256. A different table there is refused at
   layering with LAYER_TABLE_DIFFERS. The manifest records which copy is used (`severity_table_copy`).

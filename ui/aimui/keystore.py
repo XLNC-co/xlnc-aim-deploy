@@ -41,10 +41,10 @@ class KeyHolder:
     def set_env_name(self, name):
         if not isinstance(name, str) or not _ENV_NAME_RE.match(name):
             raise KeyError_("ENV_NAME_INVALID")
+        if not looks_like_key(self._environ.get(name)):
+            raise KeyError_("ENV_NOT_SET")
         with self._lock:
             self._env_name = name
-        if self._env_value() is None:
-            raise KeyError_("ENV_NOT_SET")
 
     def forget(self):
         """Forget keys button: drops the session key and goes back to the default variable name."""

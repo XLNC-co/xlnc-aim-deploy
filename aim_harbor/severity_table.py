@@ -6,12 +6,15 @@ The table file holds two parts:
     this app scores with.
   - "calibrations": the Cal-2027.01 calibration records, each with its release label and its OVERFIT and EXPLORATORY
     tags; the section's own "c7" sentence states their status (single-family certified, which is not an external
-    validity claim). They are published data. This app does NOT score with them: load_table() reads "rows" only, and
-    calibration_records() returns the records for reading and tests only.
+    validity claim). They are published data. This module and the release 1 path of the add-on do not score with
+    them: load_table() reads "rows" only, and calibration_records() returns the records for reading and tests only.
+    The seat path (aim_harbor/seat_score.py) scores with the seatable records through the seat scorer of the release,
+    which reads the table itself; nothing in this module is used for it.
 
-Where the files are: in this repository, ui/severity_table/. Each file is pinned by sha256 and refused if it differs:
-  ui/severity_table/PUBLISHED_SEVERITY_TABLE.json  c20bbba7...  the scoring rows r3 plus the Cal-2027.01 records
-  ui/severity_table/TABLE_NOTE.txt                 da99f23a...  the note shown under the table, verbatim
+Where the files are: in this repository, ui/severity_table/. Each file is pinned by its full sha256 (TABLE_SHA256 and
+NOTE_SHA256 below) and refused if it differs:
+  ui/severity_table/PUBLISHED_SEVERITY_TABLE.json  the scoring rows r3 plus the Cal-2027.01 records
+  ui/severity_table/TABLE_NOTE.txt                 the note shown under the table, verbatim
 A fallback the code supports, not used in this repository: a tree that ships no ui/ table can carry the same two
 pinned files in aim_harbor/severity_table/ (the table named PUBLISHED_SEVERITY_TABLE_r3.json there), and when that
 folder holds the table the code reads it. The same sha256 pins apply to either location.
@@ -47,9 +50,9 @@ else:
     TABLE_DIR = _RELEASE_DIR
     TABLE_FILE = TABLE_DIR / "PUBLISHED_SEVERITY_TABLE.json"
 NOTE_FILE = TABLE_DIR / "TABLE_NOTE.txt"
-TABLE_SHA256 = "c20bbba7fbcc940dcbdc838be5fde050f2becb2415041d0a04e09ff4a717a072"
-NOTE_SHA256 = "da99f23a23179dd6a82b2031d0be3e9d26f2e06d36b7c343fdc7854cc7aac958"
-TABLE_SCHEMA = "xlnc.aim_deploy.published_severity_table.v2"
+TABLE_SHA256 = "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c"
+NOTE_SHA256 = "0fb849256b570e5fd2cda5971d358102763eef4fcb1f9c7283f9428317d43e65"
+TABLE_SCHEMA = "xlnc.aim_deploy.published_severity_table.v3"
 TABLE_ID = "r3"                           # names the six scoring rows, unchanged since table r3 (in result text)
 SOURCE_NAME = "published_table_r3"        # the verifier kwarg value that selects this table (in job configs and row keys)
 UNITS = "logits on the Oct 25, 2026 linked calibration scale"     # verbatim; checked against the file

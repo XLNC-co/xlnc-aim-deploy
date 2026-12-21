@@ -1,10 +1,10 @@
 # XLNC AIM Deploy
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 1, an early preview.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2, an early preview.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
-> Status of this release. Early preview, not a scoring product yet. The calibration in this repository is a trial calibration, frozen Oct 25, 2026. It is unsigned. It is not a credential. Results from it are tentative.
+> Status of this release. Early preview, not a scoring product yet. The calibrations in this repository are trial calibrations: one frozen Oct 25, 2026, and Cal-2027.01 of Dec 18, 2026. They are unsigned. They are not a credential. Results from them are tentative. Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of uncertainty; read the limits in [docs/CERTAINTY.md](docs/CERTAINTY.md#limits) first.
 
 Patent pending. A U.S. provisional patent application was filed on November 23, 2026, on systems and methods for credentialed, cost-aware measurement with machine-learning judge models.
 
@@ -12,7 +12,7 @@ XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 
 ## Get started
 
-Clone the repository and run the example from the top of the clone.
+Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.
 
 ```
 git clone https://github.com/XLNC-co/xlnc-aim-deploy.git
@@ -38,19 +38,19 @@ python3 -B -m unittest discover -s tests
 
 AIM Deploy scores AI output on one ruler, the Model of Hierarchical Complexity (MHC) scale, from the ratings of LLM judges. It states a standard error with each estimate.
 
-This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, and the Oct 25 calibration pack.
+This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12).
 
 You can read every file, run the tests and run the engine on your own compute. Nothing in the engine calls an XLNC server.
 
 ## The MHC scale
 
-The levels of the MHC scale are orders of hierarchical complexity. This release shows levels L8 to L13. L13 is shown beside the location only, and no claim is made at it.
+The levels of the MHC scale are orders of hierarchical complexity. The Oct 25 pack shows levels L8 to L13. L13 is shown beside the location only, and no claim is made at it.
 
-- Levels 10 to 12 are the ones this release treats as standard-setting.
-- L8 and L9 are a zone for location and range only. The pack calls this zone "exploratory (location and range only)".
+- Levels 10 to 12 are the ones the Oct 25 pack treats as standard-setting.
+- In the Oct 25 pack, L8 and L9 are a zone for location and range only. The pack calls this zone "exploratory (location and range only)". A Cal-2027.01 seat result is a location and a range only at every level.
 - Every cut carries a working status word, "TENTATIVE" or "EXPLORATORY". The words are never final. A claim at a level carries the weaker label of its two bounding cuts.
 
-## The trial calibration
+## The Oct 25 trial calibration
 
 The pack is in `packs/rc-frozen-20261025-l8l12/`. Its label reads:
 
@@ -65,14 +65,14 @@ If you show a result from this release to anyone, show this line beside it: `Tri
 ## What is not in this repository
 
 - Sealed item banks and hold-out items. They stay sealed so that no model can learn them from public data.
-- Live calibration updates. The published table in `ui/severity_table/` carries the Cal-2027.01 calibration records for reading only; nothing in this release scores with them (self-certified by one model family; not an external validity claim; not a credential; L12 exploratory; no L13 cell).
+- Live calibration updates. The published table in `ui/severity_table/` carries the Cal-2027.01 calibration records as they stood on Dec 18, 2026; the seat scorer described below scores with the seatable ones that have a seat standard error, and nothing in this repository updates them (self-certified by one model family; not an external validity claim; not a credential; L12 exploratory; no L13 cell).
 - Person-level values. Bank items. Demo modules.
 
 ## Score a real text
 
-The public entry point for scoring is `aim.deploy.severity.estimate_theta_with_caller_severities`. It takes ratings and your judge severities. Each rating is a tuple of (judge, item steps, category). It refuses to score, with a plain reason, when you supply no ratings. It also refuses when you supply no severities, or no severity for a judge in the ratings. It has no default severity.
+The release 1 entry point for scoring with your own severities is `aim.deploy.severity.estimate_theta_with_caller_severities`. It takes ratings and your judge severities. Each rating is a tuple of (judge, item steps, category). It refuses to score, with a plain reason, when you supply no ratings. It also refuses when you supply no severities, or no severity for a judge in the ratings. It has no default severity. To score with the published Cal-2027.01 seats, use the seat scorer under "Score with the Cal-2027.01 seats" below.
 
-The step values for each judge are in `data/step_values_oct25.json`. Use the `steps_scoring` list of the judge row. The file holds the step rows of the three judges this release publishes. The pool file says which ones can be seated.
+The step values for this entry point are in `data/step_values_oct25.json`. Use the `steps_scoring` list of the judge row. The file holds the step rows of the three judges of the Oct 25 pack. The Oct 25 pool file says which ones can be seated. The Cal-2027.01 step values are in a different file with a different convention; never mix the two.
 
 You can score ratings from any number of judges by supplying their step values and severities.
 
@@ -98,7 +98,7 @@ The call returns the location, its standard error and the method name, with the 
 Trial calibration. Unsigned and tentative. Not for decisions.
 ```
 
-The severity above is a placeholder for the example. It is not a calibration value. The severity you pass to `estimate_theta_with_caller_severities` is lambda, and a positive lambda means a lenient judge: one that rates texts higher than other judges. The scorer subtracts lambda from the judge's step values (`aim/deploy/severity.py`, `shifted_steps`), so for the same ratings a positive lambda gives a lower score. XLNC stores judge severities with the opposite sign: the pack's `severity_sign` is `POSITIVE_SEVERE`, so a positive stored value means a harsh judge, one that rates texts lower. To use a stored value, pass its negative: lambda = -(stored severity). For example, a stored severity of -1.34 (a lenient judge) is passed as lambda = 1.34.
+The severity above is a placeholder for the example. It is not a calibration value. The severity you pass to `estimate_theta_with_caller_severities` is lambda, and a positive lambda means a lenient judge: one that rates texts higher than other judges. The scorer subtracts lambda from the judge's step values (`aim/deploy/severity.py`, `shifted_steps`), so for the same ratings a positive lambda gives a lower score. XLNC stores judge severities with the opposite sign: the pack's `severity_sign` is `POSITIVE_SEVERE`, so a positive stored value means a harsh judge, one that rates texts lower. To use a stored value, pass its negative: lambda = -(stored severity). For example, a stored severity of -1.34 (a lenient judge) is passed as lambda = 1.34. This sign rule is for values you pass to `estimate_theta_with_caller_severities`. The Cal-2027.01 seat values are absolute locations: the seat scorer reads them itself, and you never negate them or pass them to this entry point.
 
 The scorer's plain standard error is not the standard error the stop rule needs. See "Mode 1 and the ladder" below.
 
@@ -153,7 +153,7 @@ est.se_test must be SE_test with the rho_e 0.5 judge-by-text term, as in canonic
 
 ## The judge picker
 
-The picker seats judges from the pack's per-level judge pool. The rule, in plain words: at the level of the current estimate, pick the judge with the highest MCpk. Use only judges that have Oct 25 patterns. Judges that the pool rule excludes by name are out. If the picked judge is unavailable, fail over to the next one in that level's order. In this repository you give the level with `--levels`, and the picker returns the judge for that level. When a seated judge is unavailable it is retired for the run and the next-ranked member of that level is promoted. `deepseek-v4-1-flash-1017` is the exception. It is in the pool at L10 and L11, but it is seated only at launch, and only if every judge above it in that level's order is unavailable then. It is never promoted during a run, because its dependence on some judges above it is unknown (labeled "dependence unknown, not independent"). If the judges above it are gone, the run pauses with `POOL_EXHAUSTED`. Of a flagged pair (two judges whose rating errors move together), only the better-fitting judge, the one with the higher MCpk, is in the pool. One judge is seated per level unless `--seats` says otherwise.
+The release 1 picker seats judges from the Oct 25 pack's per-level judge pool. The rule, in plain words: at the level of the current estimate, pick the judge with the highest MCpk. Use only judges that have Oct 25 patterns. Judges that the pool rule excludes by name are out. If the picked judge is unavailable, fail over to the next one in that level's order. In this repository you give the level with `--levels`, and the picker returns the judge for that level. When a seated judge is unavailable it is retired for the run and the next-ranked member of that level is promoted. `deepseek-v4-1-flash-1017` is the exception. It is in the pool at L10 and L11, but it is seated only at launch, and only if every judge above it in that level's order is unavailable then. It is never promoted during a run, because its dependence on some judges above it is unknown (labeled "dependence unknown, not independent"). If the judges above it are gone, the run pauses with `POOL_EXHAUSTED`. Of a flagged pair (two judges whose rating errors move together), only the better-fitting judge, the one with the higher MCpk, is in the pool. One judge is seated per level unless `--seats` says otherwise.
 
 The pool file is the source of truth for which judges can be seated, in which order, at each level:
 
@@ -161,7 +161,7 @@ The pool file is the source of truth for which judges can be seated, in which or
 packs/rc-frozen-20261025-l8l12/RC_FROZEN_20261025_L8L12.json
 ```
 
-Its `judge_pool` field lists the judges for each level. In this pack, L10 lists three judges, L11 lists two, and L12 lists none. Its `pool_rule` field states the rule. This release names no fixed set of judges beyond that file.
+Its `judge_pool` field lists the judges for each level. In this pack, L10 lists three judges, L11 lists two, and L12 lists none. Its `pool_rule` field states the rule. Release 1 names no fixed set of judges beyond that file. The Cal-2027.01 pack, described below, is a separate file with its own pool.
 
 ```
 python3 -m aim.deploy.tools.pool_seating --pack packs/rc-frozen-20261025-l8l12/RC_FROZEN_20261025_L8L12.json \
@@ -177,6 +177,177 @@ Run the picker for one level at a time. With this pool, a request for levels 10 
 - 0: a seating was printed.
 - 3: the rule paused or refused (`POOL_EXHAUSTED`, `POOL_INVALID`, or a level that is not offered).
 - 64: the arguments were refused. Nothing was read.
+
+## Where to start, and keys
+
+If you hold ratings and want a location and a range, start the main app with `ui/start.sh`. Its seat scorer panel needs no key. The command under "Score with the Cal-2027.01 seats" does the same from a terminal.
+
+To call the scorer from your own program, see "Call the seat scorer from another program".
+
+No key is needed to score ratings you hold. This release makes no live judge call, so no key is sent to any service. The Judge access screen of the main app keeps no key value; it shows which judges the keys you have would reach, from the lists you give. A key you paste into the mock wizard is held in memory for the session, is never saved to disk, and does not leave this computer.
+
+To check an order before you score it, add `--dry-run` to the command: it names each rating the scorer would refuse and scores nothing.
+
+A refusal ends with a line that starts with "What to do:". A result can start with a line that starts with "Warning:", for a judge that is not pickable from a date in the published table; ratings you already hold from that judge still score.
+
+To see which judges a set of keys would reach, from lists you give, run `python3 -B -m aim.deploy.tools.judge_access --help`. That command makes no call and reads no key value.
+
+## Score with the Cal-2027.01 seats
+
+Release 2 of this repository adds a second way to score: with the published Cal-2027.01 seats. A seat is one judge identity at one level. It has eight step values, a seat severity and the standard error of that severity. You bring the ratings. Nothing here calls a judge.
+
+An order is a JSON file. It names one level from 8 to 12 and lists the ratings. Each rating names its judge by the exact identity string and gives a category, a whole number from 0 to 8. Five example orders are in `data/seat_orders/`, one for each level.
+
+```
+python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
+```
+
+It prints:
+
+```
+Trial calibration. Unsigned and tentative. Not for decisions.
+Calibration records: Cal-2027.01. The full release label is in the published table.
+This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.
+Location: -0.862 logits on the Oct 25, 2026 linked calibration scale
+Standard error: 0.427
+Range: -1.717 to -0.007 (location plus or minus 2 standard errors). It is a range, not a bound.
+This standard error is the engine's standard error widened by each judge's seat standard error. It is not the standard error the stopping test uses.
+It leaves out the link terms, any dependence between judges or between ratings of one text, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger.
+Level: L10, the level the caller named. This result makes no level claim.
+Judges used. MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
+- mistral-small-3-2-24b-instruct: 4 ratings, weight 1.000, MCpk -0.126 (SE 0.257), rank 1 of 15 at L10, seat severity -1.222, seat SE 0.055, tags FIXED_ROW DRIFT_UNRESOLVED ptmea_below_0_2, not pickable from: none set
+FIXED_ROW: the seat of mistral-small-3-2-24b-instruct is its Oct 25 value (-1.222), kept unchanged. This calibration's own estimate for it at this level is -1.464, a difference of -0.242. The seat standard error (0.055) was not estimated to include that difference, and the standard error above does not include it.
+These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on your own assumption that they match.
+Limits of these numbers and the meaning of each tag: docs/CERTAINTY.md, sections "Limits" and "Tags".
+```
+
+Run the same command with `order_l8.json`, `order_l9.json`, `order_l11.json` and `order_l12.json` for the other four levels. Without `--format text` the tool prints the result as one JSON document, which holds the same lines under `block_lines`.
+
+- The location is in logits on the scale of the Oct 25, 2026 linked calibration.
+- The standard error is the engine's standard error widened by the standard error of each judge's seat severity. It is not the standard error the stopping test uses. It leaves out the link terms, any dependence between judges or between ratings of one text, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger.
+- The range is the location plus or minus 2 standard errors. It is a range, not a bound.
+- The level is the level you named. The scorer never takes a level from the estimate, and a result from a seat makes no level claim. If you do not know the level of a text, this repository has no rule for you.
+- The cut values in this repository belong to the Oct 25 pack and its Mode 1 rules. They were not set for seat results. Do not compare a seat location with them to name a level.
+- MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. Every seatable MCpk in the table is negative. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
+- These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on your own assumption that they match.
+- The tags at the end of each judge line come from the calibration's own records. Each one is explained under "Tags" below and in [docs/CERTAINTY.md](docs/CERTAINTY.md#tags).
+
+The identity string must be exact. Some models have two identity strings, one with a date suffix, and only one of them has a seat at a given level. For example `llama-3.3-70b@2026-12-15` has a seat at L8 and L12, and `llama-3.3-70b` at L9, L10 and L11. If you give the other string, the scorer refuses and names the string that has the seat. It does not guess which one your ratings came from.
+
+Three seats have no seat standard error: `llama-3.3-70b` at L9, L10 and L11. The table lists them with their rank. The scorer refuses an order that uses one (`SEAT_SE_MISSING`), and the picker skips them.
+
+Never mix the two conventions. `data/step_values_oct25.json` and the six rows at the top of the published table belong to the release 1 entry point. The Cal-2027.01 values are absolute locations and are read only by the seat scorer. Loading a Cal-2027.01 value the release 1 way moves every result by about 1.12 logits. The seat scorer refuses the release 1 step file.
+
+The scorer has no date check: it scores ratings you already hold from any seat, at any date. The picker has one. It needs `--run-end` with a zone, and it does not seat a judge whose "not pickable from" instant is at or before the run end. Each judge line of a result prints that instant in UTC.
+
+### Tags
+
+A result can print these tags. The same lines are in the published table under `tag_glosses`, and the JSON result carries the ones it uses.
+
+- `FIXED_ROW`: the seat is the judge's Oct 25 value, kept unchanged; this calibration's own estimate for the judge is a different number.
+- `OVERFIT`: infit or outfit is below 0.7. The ratings were more predictable than the model expects, which can make a standard error look smaller than it is. The size of that effect was not measured.
+- `EXPLORATORY`: the record is at L12, and the calibration marks every L12 record as exploratory.
+- `STEPS_UNIDENTIFIED`: one or more of the identity's step values were filled in and not estimated; the step file marks which.
+- `LINK_UNSTABLE`: the calibration flagged the identity's link to the scale as unstable.
+- `NO_DRIFT_BASELINE`: the identity or the cell is new in this calibration, so there is no earlier value to compare it with. Its first later check becomes its baseline.
+- `DRIFT_UNRESOLVED`: this calibration's own estimate at this level differs by less than 0.5 logits from an estimate for the same level made with the same procedure from Oct 25 reads of the judge (not the kept Oct 25 value), but the size of that difference plus 1.96 times the combined standard error of the two estimates is 0.5 logits or more. Drift is neither shown nor excluded.
+- `NO_DRIFT_BASELINE (descriptive: DRIFT_UNRESOLVED)`: no baseline, as for NO_DRIFT_BASELINE. The calibration also notes, as a description only, that a comparison with an earlier value would read DRIFT_UNRESOLVED.
+- `n_reads_below_30`: fewer than 30 reads went into the record.
+- `ptmea_below_0_2`: the point-measure correlation of the record is below 0.2.
+- `near_deterministic`: infit and outfit are both below 0.2. The ratings hardly vary around what the model expects.
+
+Each refusal has a code, a kind and a plain message. The kinds are `order` (the order cannot be scored as given), `no_estimate` (the ratings give no location inside the scoring grid), `data` (a data file was refused), `environment` (this Python cannot run the scorer) and `internal` (a failed internal check or an unexpected error).
+
+| code | kind | message (values in angle brackets are filled in) |
+|---|---|---|
+| `NO_RATINGS` | order | `NO_RATINGS: the order has no ratings to score.` |
+| `ORDER_MALFORMED` | order | `ORDER_MALFORMED: the order does not have the shape of a seat order (a JSON object with the keys schema, level and ratings): <detail>.` |
+| `ORDER_UNREADABLE` | order | `ORDER_UNREADABLE: the order file could not be read as UTF-8 text. Nothing was scored.` |
+| `DUPLICATE_RATING` | order | `DUPLICATE_RATING: rating_id <repr> appears more than once.` |
+| `CATEGORY_INVALID` | order | `CATEGORY_INVALID: rating <n> has category <repr>; a category is a whole number from 0 to 8.` |
+| `LEVEL_OUT_OF_RANGE` | order | `LEVEL_OUT_OF_RANGE: level <repr> is not one of 8, 9, 10, 11, 12.` |
+| `SECOND_LEVEL` | order | `SECOND_LEVEL: one order is scored at one level; this order names levels <a> and <b>.` |
+| `IDENTITY_UNKNOWN` | order | `IDENTITY_UNKNOWN: <repr> is not an identity of the Cal-2027.01 records.` |
+| `IDENTITY_NOT_SEATABLE` | order | `IDENTITY_NOT_SEATABLE: <identity> has no seat at L<level>.` |
+| `IDENTITY_STRING_MISMATCH` | order | `IDENTITY_STRING_MISMATCH: at L<level> the seat for this model is <repr right>, not <repr given>. Ratings read under one string are not scored under the other.` |
+| `SEAT_SE_MISSING` | order | `SEAT_SE_MISSING: <identity> at L<level> has no seat standard error in the Cal-2027.01 records, so no standard error can be stated for this order. Nothing is scored.` |
+| `EXTREME_PATTERN` | no_estimate | `EXTREME_PATTERN: every rating is in the lowest category, or every rating is in the highest. Such ratings give no finite location estimate. Nothing is reported.` |
+| `OUT_OF_GRID` | no_estimate | `OUT_OF_GRID: the location estimate lies outside the scoring grid (-6 to 6 logits). Nothing is reported.` |
+| `SE_CHECK_FAILED` | internal | `SE_CHECK_FAILED: the per-judge information does not reproduce the engine's standard error. Nothing is reported.` |
+| `INTERNAL_ERROR` | internal | `INTERNAL_ERROR: the scorer stopped on an unexpected error. Nothing is reported.` |
+| `SEAT_DATA_PIN_MISMATCH` | data | `SEAT_DATA_PIN_MISMATCH: <file> does not have the sha256 this code expects. Nothing is scored.` |
+| `SEAT_DATA_MIXED` | data | `SEAT_DATA_MIXED: this is a release 1 step file (it has steps_scoring or reference_location). Cal-2027.01 seats are absolute locations and are never scored with it.` or `SEAT_DATA_MIXED: these are the six release 1 rows. Cal-2027.01 seats are read from the calibration records only.` |
+| `SEAT_DATA_INVALID` | data | `SEAT_DATA_INVALID: the step file and the published table do not describe the same seats.` |
+| `SCORER_UNAVAILABLE` | environment | `SCORER_UNAVAILABLE: the seat scorer needs a Python that has numpy. Nothing was scored.` |
+
+### Exit codes
+
+- 0: a result was printed.
+- 3: the order was refused. The refusal code and a plain reason were printed. Nothing was scored.
+- 4: a data file was refused (changed, missing or mixed). Nothing was scored.
+- 5: the engine could not be loaded, for example because numpy is missing. Nothing was scored.
+- 64: the arguments were refused. Nothing was read.
+- 70: the scorer stopped on a failed internal check or an unexpected error. Nothing was scored.
+
+## Call the seat scorer from another program
+
+Another program calls the seat scorer by running one command. It writes one order as JSON to standard input, or names an order file, and it reads one result as JSON from standard output:
+
+```
+python3 -B -m aim.deploy.tools.score_order --order -
+```
+
+The command prints exactly one JSON document on standard output, for a result and for a refusal alike, and nothing else. In a result the key `scored` is true and `block_lines` holds the lines shown above. In a refusal `scored` is false and `refusal` holds the code, a plain message and a kind. The exit status is 0 for a result; 3, 4, 5 or 70 for a refusal, as listed under "Exit codes" above; and 64 when the arguments were refused, in which case nothing is printed on standard output.
+
+To run it from another directory, set PYTHONPATH to the folder of your clone and give the full path of the order file.
+
+A Python program can import the function behind the command instead: `aim.deploy.seat_scoring.score_order_document` takes the order as text and returns the same document. It does not raise for a refusal.
+
+The scorer scores ratings that the caller supplies. It makes no judge call, and it needs no key and no network.
+
+Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order. It is written to serve as the parameters of a function tool in OpenAI's function calling, in xAI's Grok function calling and in Anthropic tool use: your program gives the model that schema, runs the command when the model asks for the tool, and returns the result document as the tool's output. No adapter for these hosts ships in this repository.
+
+Model Context Protocol. A Model Context Protocol client that can run shell commands, such as Claude Code, needs no adapter: it can run the command above through its shell. A typed tool server is a small wrapper that you write around the command; none ships here. Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
+
+Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need; no scorer for it ships here.
+
+A harness does not fit, by design, when it needs a pass or fail flag or a score from 0 to 1 for every sample. Do not turn a location into such a flag or score, do not average locations from orders of different levels, and do not report a refusal as 0 or as a fail.
+
+What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts, Claude Code and other Model Context Protocol clients, and Inspect AI were not run.
+
+## The Cal-2027.01 judge picker
+
+The Cal-2027.01 pack is in `packs/cal_2027_01_l8l12/`. It lists the seatable judges of each level from L8 to L12 in MCpk order, highest MCpk first, with the MCpk numbers. It holds no cut values and makes no level claims. It lists no dependence pairs, because none were measured; that does not mean the judges are independent.
+
+Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at all 5.
+
+```
+python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json --routes packs/cal_2027_01_l8l12/ROUTES_HOSTED.json --listing packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json --level 10 --run-end 2026-12-19T00:00:00Z
+```
+
+The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
+
+## The six release 1 cells
+
+Release 1 published six severity rows: three judges at L10 and L11. They stay in the published table, unchanged, as release 1 rows. The seat scorer does not score with them. For four of the six cells the Cal-2027.01 seat has the same identity string and a different value. To compare, subtract the release 1 reference location (-1.1219) from the seat severity:
+
+```
+| judge | level | release 1 row | Cal-2027.01 seat minus the reference location | difference |
+| mistral-small-3-2-24b-instruct | L10 | -0.386 | -0.100 | +0.286 |
+| mistral-small-3-2-24b-instruct | L11 | -0.150 | -0.100 | +0.050 |
+| deepseek-v4-1-flash-1017 | L10 | +0.543 | +0.080 | -0.464 |
+| deepseek-v4-1-flash-1017 | L11 | +0.223 | -0.296 | -0.519 |
+```
+
+In the published table, `release_no` 1 and 2 number calibrations (the Oct 25 linked calibration and Cal-2027.01), not releases of this repository. A FIXED_ROW seat keeps a judge's Oct 25 all-level value; it is not one of the six release 1 rows, which are per-level values.
+
+The two `z-ai-glm-5-3-flash` rows have no Cal-2027.01 seat. The seated identity is `z-ai-glm-5-3-flash@2026-12-15`, a different identity string with its own step values (L10: -0.736 in release 1, -0.081 for the seated identity, a difference of +0.654; L11: -1.338, -0.020, +1.318). Ratings read under one string are not scored under the other.
+
+The step values of `deepseek-v4-1-flash-1017` also differ between the two files. For `mistral-small-3-2-24b-instruct` the step shape is the same, and its seat is one value for all levels where release 1 had one value per level.
+
+## Sentences that describe release 1
+
+Some release 1 files are kept byte for byte, so that their checksums still hold: `data/cut_se_cert_r2.json`, the files in `data/stop_config/`, `data/step_values_oct25.json`, the folder `packs/rc-frozen-20261025-l8l12/`, `aim/deploy/cut_se.py`, `aim/deploy/ladder.py` and `tools/derive_rc_frozen_cut.py`. Sentences inside them describe release 1. Where one of them says "this release", "the pool" or "the judge pool", it means release 1 and the Oct 25 pack. For example, the Oct 25 pack's label says that no judge severities are published, and the cut SE text says that one judge "is not in this release's judge pool". That judge is in neither pack.
 
 ## Run the tests
 
@@ -201,7 +372,7 @@ To ask, email matt@xlnc.co with the subject "Request a calibration". Please incl
 
 ## License
 
-The code, data files and the Oct 25 trial calibration pack in this repository are released under the Apache License, Version 2.0. The license text is in `LICENSE`. Trademarks are not licensed; see NOTICE and TRADEMARK.md.
+The code, data files and the two trial calibration packs in this repository are released under the Apache License, Version 2.0. The license text is in `LICENSE`. Trademarks are not licensed; see NOTICE and TRADEMARK.md.
 
 ## Contact
 
@@ -231,15 +402,17 @@ the one copy in this repository, checked against its sha256 before every use. Th
 calibration of Oct 25, 2026 for mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017, at
 L10 and L11 only. The same file also lists the Cal-2027.01 calibration records (single-family certified, L12
 exploratory, no L13 cell). Those records are self-certified by one model family: single-family certified, not an
-external validity claim, and not a credential. The add-on does not score with them. The shipped job configs say `severities: published_table_r3` and use
+external validity claim, and not a credential. The release 1 verifier (`AimVerifier`) does not score with them. The seat verifier (`AimSeatVerifier`) scores with the seatable ones that have a seat standard error, and it reports a location and a range only. The release 1 judge-panel job configs (`aim_panel.yaml` and `aim_panel_regrade.yaml`) say `severities: published_table_r3` and use
 the task's waypoint as the level; any other level, or a judge with no row, is refused with NO_PUBLISHED_SEVERITY,
 never defaulted. You can still enter your own value instead (the page's severity field, where a blank field is
 refused, never read as 0, or a mapping in the job config's `severities`). See `harbor/MODULE.md` for the add-on's
 parts and install. The scorer holds
-its level claims (`aim/deploy/ladder.py`), so a task's reward is whether the level band of the measure is at or above
+its level claims (`aim/deploy/ladder.py`), so a release 1 judge-panel task's reward is whether the level band of the measure is at or above
 the chosen level, every gate shows NOT REPORTED, and the standard error shown is the scorer's plain one, not the
-stopping test's (`data/README.md`). A task's Harbor reward is only that pass flag; the measure, standard error and
-level are in the trial's `verifier/aim_block.json`. The answer-key tasks, the Rasch measure,
+stopping test's (`data/README.md`). Such a task's Harbor reward is only that pass flag; the measure, standard error and
+level are in the trial's `verifier/aim_block.json`. A seat job (`harbor/job_configs/aim_seat_panel.yaml`) has no
+waypoint and no pass flag: each trial reports a location and a range, and its only reward value, `aim_seat_scored`,
+marks a scored trial; it is not a pass (see `harbor/MODULE.md`). The answer-key tasks, the Rasch measure,
 regrade, import and the recorded demo run in full.
 
 One command, from the repo root:
@@ -318,23 +491,26 @@ Start it:
 Then open the address it prints (http://127.0.0.1:8765/ unless that port is taken, in which case it picks a free
 port and says so). Stop it with Ctrl-C; the app forgets any key when it stops.
 
+To watch results with no key, choose "Demo with recorded results". Scoring with the fake judges runs the release scorer in this repository's .venv, which needs numpy.
+
 ### What you can do
 
-- **Demo with recorded results (no keys).** Replays two recorded results (Oct 25, 2026 calibration panel, two
-  paragraphs by Benjamin Franklin, 1729). Every screen and every result is labeled RECORDED EXAMPLE. Nothing is run and
-  no judge is called.
+- **Demo with recorded results (no keys).** Replays three recorded results: two from the Oct 25, 2026 calibration
+  panel (two paragraphs by Benjamin Franklin, 1729) and one seat example on the Cal-2027.01 seats. Every screen and
+  every result is labeled RECORDED EXAMPLE. Nothing is run and no judge is called.
 - **Set up and run.** A short wizard:
   1. Choose a judge provider: an OpenAI-compatible endpoint (enter its base URL), Venice (preset base URL
      https://api.venice.ai/api/v1), or **Fake judges (offline test, $0)**.
   2. Enter your API key (not needed for fake judges). The page shows only "Key set". "Forget keys" clears it.
   3. Choose a mode:
      - **Run with AIM Deploy only (no Harbor):** paste a text or choose a file. The performer can be a person, an AI or
-       a robot. Fake judges can score the fixture work products listed on that screen; any other text needs real
+       a robot. Fake judges hold ratings for the fixture work products that the list on that screen marks "ratings held"; any other text needs real
        judges, which AIM Deploy refuses today (see "Your key"). **Judge severities** start on the published
        judge severities: choose L10 or L11 and the page shows the six rows of table r3 with the chosen level
        highlighted; the result shows "Severity: published table r3, L11 (...)" for each judge. Or choose **Enter my
        own severity**: a value from -3 to +3 (positive means a harsh judge; 0 means average), shown as "Severity: a
        value you entered".
+       Or choose **Cal-2027.01 seats** and a level from 8 to 12: the result is a location and a range only, with no level claim.
      - **Run with Harbor:** run a task or dataset from `harbor/datasets` with Harbor's oracle agent, **re-score a saved
        Harbor job** (Harbor re-runs only the grader; the agent is not run again), or **import a Harbor run**.
        Harbor runs with the AIM judge panel use the fake judges only; with a live provider chosen they are refused
@@ -343,6 +519,9 @@ port and says so). Stop it with Ctrl-C; the app forgets any key when it stops.
   4. Results. Long runs continue in the background; the page checks every second.
 
 ### Reading the results
+
+A result on the Cal-2027.01 seats has no pass rate, level, status word, ruler or gate: it shows a location and a range
+only. The rest of this section is about the other results.
 
 The pass rate (pass@1) comes first, then the level on the MHC scale with its
 standard error, the level's status word, a ruler, each gate's result, and which judges produced the reads. Every
@@ -360,7 +539,7 @@ is shown as NOT REPORTED, never as passed. The level comes from the release's ow
 ### Your key
 
 The key is sent once to the local app and held only in its memory. It is never written to a file, log, TOML, YAML,
-cookie, URL or browser storage, and never sent back to the page. It goes only to the judge provider you chose. The page
+cookie, URL or browser storage, and never sent back to the page. It would go only to the judge provider you chose; today this app sends it to no judge service. The page
 loads nothing from the internet (Content-Security-Policy `connect-src 'self'`) and sends no telemetry. Today AIM Deploy
 refuses live judge calls, so a real key is refused before any call is made, and the result shows that refusal as an error.
 
@@ -385,6 +564,8 @@ sha256 in `brand.py` and checked by `tests_harbor/test_brand.py`. The marks are 
 ![Demo with recorded results: the level on the MHC scale with its standard error, labeled RECORDED EXAMPLE](docs/screenshots/recorded.png)
 
 ![An error shown as an error, never as 0](docs/screenshots/error.png)
+
+![Seat result with the fake seat judges: a location and a range from the Cal-2027.01 seats, with no pass or fail and no level](docs/screenshots/seat_result.png)
 
 ### Tests
 

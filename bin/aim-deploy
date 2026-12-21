@@ -40,6 +40,14 @@ def _write_summary(job_dir: Path, out: str | None, source: str, kind: str | None
     path = Path(out) if out else _summary_path(job_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(s, indent=2) + "\n", encoding="utf-8")
+    from aim_harbor import seat_results
+    if s.get("schema") == seat_results.SEAT_SUMMARY_SCHEMA:
+        # A seat job: the three counts and no rate (each trial's location and range are in its seat block).
+        c = s["counts"]
+        print(f"seat results: {c['n_seat_scored']} of {c['n_total']} trials scored, {c['n_errored']} errored. "
+              f"Location and range only; no pass rate.")
+        print(f"summary: {path}")
+        return path
     p = s["pass_at_1"]
     print(f"pass@1: {p['value']} ({p['n_valid']} scored trials, {p['n_errored']} errored, excluded)")
     from aim_harbor import summary
@@ -89,6 +97,16 @@ def _is_aim_panel_config(config) -> bool:
     return "aim_harbor.verifier:AimVerifier" in Path(config).read_text(encoding="utf-8")
 
 
+SEAT_REGRADE_REFUSED = "regrade refused: a seat job has no reward to regrade."
+
+
+def _is_seat_panel_config(config) -> bool:
+    """True for a seat job's config (a job YAML or a job folder's config.json) that names the seat verifier."""
+    if not config or not Path(config).is_file():
+        return False
+    return "aim_harbor.seat_verifier:AimSeatVerifier" in Path(config).read_text(encoding="utf-8")
+
+
 def cmd_run(args, _rest) -> int:
     from aim_harbor import runner
     with _AimService(_is_aim_panel_config(args.config)) as env_extra:
@@ -109,6 +127,9 @@ def cmd_regrade(args, _rest) -> int:
     from aim_harbor import runner, summary as _summary
     from aim_harbor.ui import backend
     src = Path(args.source_job_dir)
+    if _summary.job_kind(src)[0] == "seat_panel" or _is_seat_panel_config(src / "config.json"):
+        print(SEAT_REGRADE_REFUSED, file=sys.stderr)
+        return 2
     if _summary.job_kind(src)[0] == "aim_panel":
         # Config route: `harbor job regrade` drops override_error_policy and metrics (harbor/cli/jobs.py:3315-3328).
         import time

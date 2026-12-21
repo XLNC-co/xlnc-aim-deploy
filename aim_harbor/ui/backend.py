@@ -17,6 +17,9 @@ Interfaces used (first name found wins; checked against the files as written):
            A text with no fake-judge fixture is an error (shown as such), never a 0. The severity comes from the
            scoring rows of the published table at the chosen level (L10 or L11), or is the value the user entered
            (stored convention, positive = harsh, -3 to +3). There is no default: a missing value is refused.
+           A third source, the Cal-2027.01 seats, does not go through score_text: score_seat_text scores the text
+           through the seat path (aim_harbor/seat_score.py, FAKE SEAT JUDGES) and returns a seat summary
+           (aim_harbor/seat_results.py) with a location and a range only.
 - Track A  aim_harbor.runner.run_job(*, path, agent, jobs_dir) / regrade_job(src, *, jobs_dir) -> HarborRun(.job_dir)
            (runner.run_job, runner.regrade_job); then aim_harbor.summary.summarize_job | summarize | build_summary | from_job_dir(job_dir)
            builds the summary.
@@ -85,7 +88,18 @@ def _call(fn: Callable, primary: Any, primary_names: Sequence[str], opts: dict) 
 
 
 def _is_summary(x: Any) -> bool:
-    return isinstance(x, dict) and x.get("schema") == SCHEMA
+    return isinstance(x, dict) and (x.get("schema") == SCHEMA or _is_seat_summary(x))
+
+
+def _is_seat_summary(x: Any) -> bool:
+    """A seat summary (aim_harbor/seat_results.py); the seat path is imported only when asked."""
+    if not isinstance(x, dict) or x.get("schema") == SCHEMA:
+        return False
+    try:
+        from aim_harbor import seat_results
+    except ImportError:
+        return False
+    return x.get("schema") == seat_results.SEAT_SUMMARY_SCHEMA
 
 
 def _is_aim_block(x: Any) -> bool:
@@ -112,6 +126,11 @@ def wrap_aim_block(aim: dict, performer: str = "") -> dict:
 
 
 def _as_summary(result: Any) -> dict:
+    if _is_seat_summary(result):
+        # A seat summary is checked by its own validator and keeps its source (job or seat_text).
+        from aim_harbor import seat_results
+        seat_results.validate_seat_summary(result)
+        return result
     if _is_summary(result):
         return _live(result)
     if isinstance(result, dict) and result.get("error") and set(result) <= {"error"}:
@@ -122,7 +141,7 @@ def _as_summary(result: Any) -> dict:
         if err:
             return error(err["error"]["type"], err["error"]["message"] + f" (the Harbor job folder is {job_dir})")
         out = _call(fn, Path(job_dir), ("job_dir", "path"), {})
-        return _live(out) if _is_summary(out) else error("SchemaError", "summary builder returned no summary dict")
+        return _as_summary(out) if _is_summary(out) else error("SchemaError", "summary builder returned no summary dict")
     return error("SchemaError", f"backend returned {type(result).__name__}, not a {SCHEMA} summary")
 
 
@@ -173,6 +192,25 @@ def score_text(text: str, performer: str, performer_kind: str, judge: Optional[d
         if _is_aim_block(res):
             return wrap_aim_block(res, f"{performer} ({performer_kind})")
         return _as_summary(res)
+    return _guard(go)
+
+
+def fake_seat_judges_dir() -> Path:
+    """The FAKE SEAT JUDGES fixture the seat path reads (test data, not ratings of any text by any judge)."""
+    return paths.REPO_ROOT / "harbor" / "datasets" / "aim-panel-fixture" / "_judges" / "fake_seats"
+
+
+def score_seat_text(text: str, performer: str, level: Any) -> dict:
+    """One text scored with the Cal-2027.01 seats at the level the user chose: a seat summary with a location and a
+    range only, or an error. The level is handed on unchecked; a level with no seat ends as an error, never as a
+    result. No provider and no key take part (the judge choice of step 1 is not passed)."""
+    def go():
+        from aim_harbor import contract, seat_results, seat_score
+        try:
+            block = seat_score.score_seat_text(text.encode("utf-8"), level=level, fixtures_dir=fake_seat_judges_dir())
+        except contract.AimError as e:
+            return error(type(e).__name__, str(e))
+        return _as_summary(seat_results.seat_summary_for_text(block, performer=performer))
     return _guard(go)
 
 
@@ -229,10 +267,23 @@ def _is_aim_panel_job(job_dir: Path) -> bool:
         return False
 
 
+SEAT_REGRADE_REFUSED = "regrade refused: a seat job has no reward to regrade."
+
+
+def _is_seat_panel_job(job_dir: Path) -> bool:
+    try:
+        from aim_harbor import summary
+        return summary.job_kind(job_dir)[0] == "seat_panel"
+    except Exception:
+        return False
+
+
 def regrade(job_dir: Path, judge: Optional[dict]) -> dict:
     """Re-score a saved job with no agent re-run. AIM judge-panel jobs use the config route
     (aim_results.write_regrade_config): the CLI regrade drops the error policy and metrics (harbor/cli/jobs.py:3315-3328)."""
     def go():
+        if _is_seat_panel_job(job_dir):
+            return error("RegradeRefused", SEAT_REGRADE_REFUSED)
         if _is_aim_panel_job(job_dir):
             refused = _live_judge_refusal(judge)
             if refused:
@@ -303,13 +354,22 @@ def task_path(task_id: str) -> Optional[Path]:
 
 
 def fixture_texts() -> list[dict]:
-    """Work products of the aim-panel fixture tasks: the texts the fake judges (_judges/fake) hold ratings for."""
+    """Work products of the aim-panel fixture tasks. The fake judges (_judges/fake) hold ratings for the ones whose
+    `ratings_held` is true; any other text ends in an error."""
     root = harbor_datasets_dir() / "aim-panel-fixture"
     out = []
     if not root.is_dir():
         return out
+    lookup, _ = _find(("aim_harbor.release_score", ("fake_ratings",)))
     for wp in sorted(root.glob("*/solution/work_product.txt")):
-        out.append({"id": wp.parent.parent.name, "text": wp.read_text(encoding="utf-8")})
+        text = wp.read_text(encoding="utf-8")
+        held = lookup is not None
+        if held:
+            try:
+                lookup(text.encode("utf-8"), fake_judges_dir())
+            except Exception:
+                held = False
+        out.append({"id": wp.parent.parent.name, "text": text, "ratings_held": held})
     return out
 
 

@@ -7,6 +7,10 @@
 (function () {
   "use strict";
   var state = { step: 0, mode: null, setup: null, recorded: false, polling: null };
+  var APP_GONE = "This page cannot reach the app. It may have stopped. Start it again, then reload this page.";
+  var KEY_CLEARED = "The provider changed, so the key you set for the previous provider was cleared.";
+  var RATINGS_HELD = "(ratings held)";
+  var NO_RATINGS = "(no ratings: shows an error)";
 
   // Small DOM helpers: look up by id, build a text-only node, empty a node.
   function byId(id) {
@@ -28,7 +32,7 @@
     return fetch(path, opt).then(function (r) {
       return r.json().then(function (j) { return { ok: r.ok, status: r.status, data: j }; },
         function () { return { ok: false, status: r.status, data: { error: { type: "BadResponse", message: "HTTP " + r.status } } }; });
-    }, function (e) { return { ok: false, status: 0, data: { error: { type: "NetworkError", message: String(e) } } }; });
+    }, function () { return { ok: false, status: 0, data: { error: { type: "NetworkError", message: APP_GONE } } }; });
   }
 
   function errBox(error, what) {
@@ -90,10 +94,13 @@
     if (sel.value === "openai_compatible" && !byId("baseUrl").value.trim()) { say("providerMsg", "Enter the base URL."); state.setup = Object.assign({}, state.setup, { provider: null }); update(); return; }
     var body = { kind: sel.value };
     if (sel.value === "openai_compatible") body.base_url = byId("baseUrl").value.trim();
+    var keyWasSet = !!(state.setup && state.setup.key_set);
     api("POST", "/api/setup/provider", body).then(function (r) {
+      byId("keyClearedMsg").textContent = "";
       if (!r.ok) { state.setup = Object.assign({}, state.setup, { provider: null }); say("providerMsg", r.data.error, true); update(); return; }
       state.setup = r.data.setup;
       say("providerMsg", "Provider set: " + state.setup.provider_label + (state.setup.base_url ? " (" + state.setup.base_url + ")" : ""));
+      if (keyWasSet && !state.setup.key_set) { byId("keyClearedMsg").textContent = KEY_CLEARED; }
       update();
     });
   }
@@ -109,6 +116,7 @@
     ks.textContent = s.key_set ? "Key set" : (s.needs_key ? "No key set" : "No key needed");
     ks.className = "keystate" + (s.key_set || !s.needs_key ? "" : " off");
     byId("keyForget").hidden = !s.needs_key;
+    byId("keyUse").hidden = !s.needs_key;
   }
   function saveKey() {
     var inp = byId("keyInput");
@@ -125,6 +133,7 @@
     byId("keyInput").value = "";
     api("POST", "/api/setup/forget", {}).then(function (r) {
       if (r.ok) { state.setup = r.data.setup; say("keyMsg", "Keys forgotten."); renderKey(); update(); }
+      else if (r.status === 0) { say("keyMsg", APP_GONE); }
     });
   }
 
@@ -152,7 +161,8 @@
       api("GET", "/api/fixture_texts").then(function (r) {
         state.fixtures = (r.data && r.data.texts) || [];
         var sel = byId("fixtureSel");
-        fillSelect(sel, state.fixtures, function (t) { return t.id; }, "No fixture texts found");
+        fillSelect(sel, state.fixtures, function (t) { return t.id + " " + (t.ratings_held === true ? RATINGS_HELD : NO_RATINGS); }, r.status === 0 ? "" : "No fixture texts found");
+        if (r.status === 0) { say("runMsg", APP_GONE); }
         if (state.fixtures.length) {
           var o = make("option", null, "(choose a fixture text)"); o.value = ""; sel.insertBefore(o, sel.firstChild); sel.value = "";
         }
@@ -160,13 +170,15 @@
     }
     if (state.mode === "harbor") {
       api("GET", "/api/harbor/tasks").then(function (r) {
-        fillSelect(byId("taskSel"), (r.data && r.data.tasks) || [], function (t) { return t.id + (t.kind === "dataset" ? " (dataset, " + t.n_tasks + " tasks)" : " (task)"); }, "No tasks found in harbor/datasets");
+        fillSelect(byId("taskSel"), (r.data && r.data.tasks) || [], function (t) { return t.id + (t.kind === "dataset" ? " (dataset, " + t.n_tasks + " tasks)" : " (task)"); }, r.status === 0 ? "" : "No tasks found in harbor/datasets");
+        if (r.status === 0) { say("runMsg", APP_GONE); }
       });
       api("GET", "/api/harbor/jobs").then(function (r) {
         var jobs = (r.data && r.data.jobs) || [];
         var lab = function (j) { return j.id + (j.finished ? "" : " (not finished)"); };
-        fillSelect(byId("jobSel"), jobs, lab, "No saved jobs yet");
-        fillSelect(byId("importSel"), jobs, lab, "No saved jobs yet");
+        fillSelect(byId("jobSel"), jobs, lab, r.status === 0 ? "" : "No saved jobs yet");
+        fillSelect(byId("importSel"), jobs, lab, r.status === 0 ? "" : "No saved jobs yet");
+        if (r.status === 0) { say("runMsg", APP_GONE); }
       });
     }
   }
@@ -210,9 +222,10 @@
     api("GET", "/api/recorded").then(function (r) {
       var tabs = byId("recTabs"); wipe(tabs);
       if (!r.ok) { byId("recResult").appendChild(errBox(r.data.error, "Recorded examples")); return; }
-      var exs = r.data.examples;
+      // The recorded seat examples come after the release 1 examples; each has a title and a summary only.
+      var exs = r.data.examples.concat(r.data.seat_examples || []);
       exs.forEach(function (ex, i) {
-        var b = make("button", "tab", "Text " + ex.id + " (RECORDED EXAMPLE)");
+        var b = make("button", "tab", (ex.id ? "Text " + ex.id : ex.title) + " (RECORDED EXAMPLE)");
         b.type = "button"; b.setAttribute("role", "tab");
         b.addEventListener("click", function () { showRecorded(exs, i); });
         tabs.appendChild(b);
@@ -225,7 +238,9 @@
     Array.prototype.forEach.call(byId("recTabs").children, function (b, j) { b.setAttribute("aria-selected", String(j === i)); });
     byId("recTitle").textContent = ex.title + " (RECORDED EXAMPLE)";
     byId("recText").textContent = ex.text || "";
-    byId("recSrc").textContent = (ex.source_note || "") + " Performer: " + (ex.performer || "") + ".";
+    // A recorded seat example carries no text: its text lines are hidden rather than shown empty.
+    byId("recText").hidden = !ex.text; byId("recText").previousElementSibling.hidden = !ex.text;
+    byId("recSrc").textContent = (ex.source_note || "") + (ex.performer ? " Performer: " + ex.performer + "." : "");
     byId("recResult").innerHTML = ex.html;   // server-rendered; carries the RECORDED EXAMPLE label
   }
 
@@ -247,10 +262,16 @@
   });
   byId("fixtureSel").addEventListener("change", function () {
     var id = byId("fixtureSel").value;
-    (state.fixtures || []).forEach(function (t) { if (t.id === id) { byId("workText").value = t.text; state.fileName = "fixture:" + t.id; byId("perfKind").value = "ai"; } });
+    (state.fixtures || []).forEach(function (t) {
+      if (t.id === id) {
+        byId("workText").value = t.text; state.fileName = "fixture:" + t.id;
+        var perf = byId("perfKind"); perf.value = "ai";
+        byId("fileMsg").textContent = "Loaded fixture " + t.id + ". The performer was set to " + perf.options[perf.selectedIndex].text + ".";
+      }
+    });
   });
   byId("workFile").addEventListener("change", function (e) { readFile(e.target.files[0]); });
-  // Judge severities: the published table's scoring rows r3 (default) or one value the user enters for each judge.
+  // Judge severities: the published table's scoring rows r3 (default), the Cal-2027.01 seats at a level the server lists, or one value the user enters for each judge.
   function sevSource() {
     var r = document.querySelector('input[name="sevSource"]:checked');
     return r ? r.value : "published";
@@ -266,12 +287,19 @@
     });
   }
   function toggleSev() {
-    var pub = sevSource() === "published";
-    byId("judgeSeverity").disabled = pub; byId("sevLevel").disabled = !pub;
+    var src = sevSource();
+    byId("judgeSeverity").disabled = src !== "entered"; byId("sevLevel").disabled = src !== "published";
+    byId("seatLevel").disabled = src !== "seats";
+  }
+  // The seat levels come from the server (seat_levels, read from the release); none is typed in this page.
+  function fillSeatLevels(levels) {
+    var sel = byId("seatLevel"); wipe(sel);
+    (levels || []).forEach(function (v) { var o = make("option", null, "L" + v); o.value = String(v); sel.appendChild(o); });
   }
   api("GET", "/api/severity_table").then(function (r) {
     if (!r.ok) { byId("sevTableNote").appendChild(errBox(r.data.error, "Published judge severities")); return; }
     state.sevTable = r.data;
+    fillSeatLevels(r.data.seat_levels);
     byId("sevUnits").textContent = "Units: " + r.data.units + ".";
     byId("sevTableNote").textContent = r.data.note;
     showSevRows();
@@ -282,6 +310,7 @@
   byId("runText").addEventListener("click", function () {
     var body = { text: byId("workText").value, performer_kind: byId("perfKind").value, performer: byId("perfName").value, source_name: state.fileName || "" };
     if (sevSource() === "published") { body.severity_source = "published"; body.severity_level = byId("sevLevel").value; }
+    else if (sevSource() === "seats") { body.severity_source = "seats"; body.seat_level = Number(byId("seatLevel").value); }
     else { body.severity = byId("judgeSeverity").value; }
     startRun("/api/run/text", body);
   });

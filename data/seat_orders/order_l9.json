@@ -1,0 +1,22 @@
+{
+ "schema": "aim.deploy.seat_order.v1",
+ "level": 9,
+ "ratings": [
+  {
+   "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "category": 4
+  },
+  {
+   "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "category": 4
+  },
+  {
+   "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "category": 5
+  },
+  {
+   "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
+   "category": 4
+  }
+ ]
+}

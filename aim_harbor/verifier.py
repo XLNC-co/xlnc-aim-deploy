@@ -29,7 +29,7 @@ reward: 1 when the release cut-mapping level of the measure is at or above the w
 release's level test is held, so the level_claim gate is NOT REPORTED; release_score.waypoint_reward).
 Rewards: only {reward, aim_scored}; the numbers live in <trial>/verifier/aim_block.json.
 Severity: verifier kwarg `severities`: "published_table_r3" (the shipped job configs) takes each judge's severity from
-the scoring rows r3 of the published table (sha256 c20bbba7...; in this repository
+the scoring rows r3 of the published table (sha256 1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c; in this repository
 ui/severity_table/PUBLISHED_SEVERITY_TABLE.json, see aim_harbor/severity_table.py; its Cal-2027.01 calibration
 records are not used) at `severity_level`, default the waypoint; the table covers L10 and L11, and any other level or judge is
 refused (NO_PUBLISHED_SEVERITY), never defaulted. Or a mapping {judge id: your own value, positive = harsh}.

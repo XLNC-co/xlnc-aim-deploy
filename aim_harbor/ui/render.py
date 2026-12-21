@@ -385,6 +385,8 @@ def rasch_beside_block(s: dict, recorded: bool) -> str:
 # ------------------------------------------------------------------------------------------------ whole result
 def render_summary(s: Any) -> str:
     """The results view for one summary. Never raises: a malformed summary renders as an error box."""
+    if isinstance(s, dict) and s.get("schema") != SCHEMA and s.get("schema") == _seat_summary_schema():
+        return render_seat_summary(s)
     if isinstance(s, dict) and s.get("error") and s.get("schema") != SCHEMA:
         return '<div class="result">' + err_html(s["error"], "Run") + "</div>"
     if not isinstance(s, dict) or s.get("schema") != SCHEMA:
@@ -403,3 +405,113 @@ def render_summary(s: Any) -> str:
             + (f'<p>{_rec_tag(True)}</p>' if recorded else "") + "</aside></div>")
     return ('<div class="result' + (" recorded" if recorded else "") + '">' + banner + meta + main +
             trials_html(s, recorded) + rasch_html(s, recorded) + "</div>")
+
+
+# ------------------------------------------------------------------------------------------------ seat result
+# A seat summary (aim_harbor/seat_results.py) has its own page: a location and a range for each scored trial, the
+# base's block lines as given, and no pass block, no rate, no level word and no ruler.
+SEAT_HEADING = "Location and range from Cal-2027.01 seats"
+SEAT_PLAIN = ("This trial was scored with Cal-2027.01 seats. It reports a location and a range only. It carries no pass "
+              "or fail and no level. The value `aim_seat_scored` marks a scored trial; it is not a pass and not a rate.")
+SEAT_REWARD_WORDS = "not reported for seat results"
+SEAT_NO_PROVIDER = ("Seat scoring uses no provider. Your provider choice and key are not used for this result.")
+SEAT_STATUS_WORDS = {"seat_scored": "scored", "error": "error"}
+
+
+def _seat_summary_schema() -> Optional[str]:
+    try:
+        from aim_harbor import seat_results  # the seat path; imported only when a summary is shown
+    except Exception:
+        return None
+    return seat_results.SEAT_SUMMARY_SCHEMA
+
+
+def _seat_heading(text: str, recorded: bool, tag: str = "h3") -> str:
+    """A heading of the seat page; a recorded example has the words RECORDED EXAMPLE before it."""
+    lead = (_rec_tag(True) + " ") if recorded else ""
+    return f'<{tag} class="block-h">{lead}{esc(text)}</{tag}>'
+
+
+def _seat_numbers(seat: Any):
+    """Location, standard error and range as text, read from the seat block's result; None where there is none."""
+    res = seat.get("result") if isinstance(seat, dict) else None
+    if not isinstance(res, dict) or res.get("scored") is not True:
+        return None, None, None
+    loc, se, lo, hi = num(res.get("location"), 3), num(res.get("se"), 3), num(res.get("range_low"), 3), num(
+        res.get("range_high"), 3)
+    rng = f"{lo} to {hi}" if lo is not None and hi is not None else None
+    return loc, se, rng
+
+
+def _seat_lines(seat: Any, warning_prefix: str, remedy_prefix: str) -> str:
+    """The base document's own lines: each warning above the block lines, the block lines as given, and for a refusal
+    its message with the remedy line under it."""
+    res = seat.get("result") if isinstance(seat, dict) else None
+    if not isinstance(res, dict):
+        return ""
+    out = []
+    for w in res.get("warnings") or []:
+        text = w.get("text") if isinstance(w, dict) else w
+        out.append(f'<p class="warn" data-field="warning">{esc(warning_prefix + str(text))}</p>')
+    lines = res.get("block_lines") or []
+    if lines:
+        out.append('<div class="block-lines">' + "".join(f'<p class="block-line">{esc(line)}</p>' for line in lines)
+                   + "</div>")
+    ref = res.get("refusal")
+    if isinstance(ref, dict):
+        out.append(err_html({"type": ref.get("code") or "Error", "message": ref.get("message") or ""}, "Seat scorer"))
+        if ref.get("remedy"):
+            out.append(f'<p class="remedy" data-field="remedy">{esc(remedy_prefix + str(ref["remedy"]))}</p>')
+    return "".join(out)
+
+
+def render_seat_summary(summary: Any, *, recorded: bool = False) -> str:
+    """The results view for one seat summary. Never raises: a malformed summary renders as an error box.
+
+    `recorded` is set by the caller for a recorded example (the seat summary has no source of that name)."""
+    try:
+        from aim.deploy import messages as M  # the base's two prefixes; no literal here
+        from aim_harbor import seat_results as SR
+        SR.validate_seat_summary(summary)
+        warning_prefix, remedy_prefix = M.WARNING_PREFIX, M.REMEDY_PREFIX
+    except Exception as e:
+        return '<div class="result">' + err_html({"type": "SchemaError", "message": "The result does not follow the "
+                                                 "summary schema " + str(_seat_summary_schema()) + f" ({e})"},
+                                                 "Result") + "</div>"
+    banner = (f'<div class="rec-banner" role="note"><strong>{RECORDED_LABEL}.</strong> Recorded results replayed from a '
+              'file. Nothing was run and no judge was called.</div>') if recorded else ""
+    meta = (f'<p class="muted"><span class="mono">{esc(summary.get("job_dir"))}</span></p>'
+            if summary.get("job_dir") else "")
+    rows, details = [], []
+    for t in summary["trials"]:
+        seat = t.get("seat")
+        loc, se, rng = _seat_numbers(seat)
+        errored = t.get("status") == "error"
+        cls = ' class="row-err"' if errored else ""
+        status = _err_cell() if errored else esc(SEAT_STATUS_WORDS.get(t.get("status"), t.get("status")))
+        rows.append(f'<tr{cls}><td class="mono">{esc(t.get("trial"))}</td><td>{esc(t.get("task"))}</td>'
+                    f'<td>{esc(t.get("performer"))}</td><td data-field="status">{status}</td>'
+                    f'<td data-field="location">{esc(loc) if loc is not None else _missing()}</td>'
+                    f'<td data-field="se">{esc(se) if se is not None else _missing()}</td>'
+                    f'<td data-field="range">{esc(rng) if rng is not None else _missing()}</td>'
+                    f'<td data-field="reward">{_missing(SEAT_REWARD_WORDS)}</td></tr>')
+        # The summary's own seat block (one text) also carries a refusal; a job row carries the message and its remedy.
+        shown = seat if seat is not None else summary.get("seat")
+        body = _seat_lines(shown, warning_prefix, remedy_prefix)
+        if errored and not (isinstance(shown, dict) and isinstance(shown.get("result"), dict)
+                            and isinstance(shown["result"].get("refusal"), dict)):
+            body += err_html(t.get("error") or "", "Trial")
+            if t.get("remedy"):
+                body += f'<p class="remedy" data-field="remedy">{esc(remedy_prefix + str(t["remedy"]))}</p>'
+        details.append(f'<section class="block wide seat-trial" aria-label="Seat block">'
+                       f'{_seat_heading("Trial " + str(t.get("trial")), recorded, "h4")}{body}</section>')
+    table = ('<table class="tbl"><thead><tr><th scope="col">Trial</th><th scope="col">Task</th>'
+             '<th scope="col">Performer</th><th scope="col">Status</th><th scope="col">Location</th>'
+             '<th scope="col">Standard error</th><th scope="col">Range</th><th scope="col">Reward</th></tr></thead>'
+             "<tbody>" + "".join(rows) + "</tbody></table>")
+    main = (f'<section class="block wide" aria-label="Seat result">{_seat_heading(SEAT_HEADING, recorded)}'
+            f'<p>{esc(SEAT_PLAIN)}</p><p class="muted" data-field="no-provider">{esc(SEAT_NO_PROVIDER)}</p>'
+            f'{table}</section>')
+    note = f'<p class="muted" data-field="note">{esc(summary.get("note"))}</p>'
+    return ('<div class="result seat' + (" recorded" if recorded else "") + '">' + banner + meta + main +
+            "".join(details) + note + "</div>")

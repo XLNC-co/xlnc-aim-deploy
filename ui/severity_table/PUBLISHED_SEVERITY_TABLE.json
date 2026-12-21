@@ -1,6 +1,6 @@
 {
- "schema": "xlnc.aim_deploy.published_severity_table.v2",
- "status": "Early preview, not a scoring product yet. Calibration records published with this app. Each of the six scoring rows is an estimate with a standard error. Some Cal-2027.01 records carry no standard error. No value is a credential.",
+ "schema": "xlnc.aim_deploy.published_severity_table.v3",
+ "status": "Early preview, not a scoring product yet. Calibration records published with this app. Each of the six release 1 rows is an estimate with a standard error. A seatable Cal-2027.01 record that has a seat standard error can be scored by the seat scorer; three seatable records carry none and are refused. No value is a credential.",
  "sign": "POSITIVE_SEVERE: a positive severity means a harsh judge (rates texts lower). To pass a value to estimate_theta_with_caller_severities, use lambda = -severity.",
  "units": "logits on the Oct 25, 2026 linked calibration scale",
  "buyer_copy_fields": [
@@ -62,8 +62,27 @@
   "schema": "xlnc.aim.calibration_public.v1",
   "not_external_validity": true,
   "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
-  "scoring_use": "Of the values in this file, this app scores only with the six Oct 25 rows above (L10 and L11). The Cal-2027.01 records below are published calibration records; this app does not score with them and never substitutes a record value for a scoring row. The six rows are the Oct 25 per-level values, unchanged, even where a Cal-2027.01 record flags drift for the same judge (for example z-ai-glm-5-3-flash at L10 and L11) or gives a last-use date for the same judge (for example deepseek-v4-1-flash-1017 at L10 and L11).",
-  "values_note": "The top-level sign rule and the 'lambda = -severity' instruction apply to the six scoring rows only. The Cal-2027.01 record values are printed as the release stores them, in logits; do not negate them and do not mix them with the six rows. In a FIXED_ROW record, severity_logit is the judge's unchanged Oct 25 all-level value, which the release keeps, and cal_2027_01_estimate_logit is this release's own new estimate, shown for the drift check only. In every other record the two are equal.",
+  "scoring_use": "The six rows at the top of this file are release 1 rows: the Oct 25 per-level values for L10 and L11, unchanged. They are for the release 1 entry point (estimate_theta_with_caller_severities) only, and the seat scorer never scores with them. The seat scorer scores with the Cal-2027.01 records below whose seat_scoring field reads SCORED, one level per order. It never substitutes a release 1 row for a record or a record for a release 1 row.",
+  "values_note": "The top-level sign rule and the 'lambda = -severity' instruction apply to the six release 1 rows only. The Cal-2027.01 record values are absolute locations in logits, printed as the calibration stores them; do not negate them, do not pass them to the release 1 entry point, and do not mix them with the six rows or with the release 1 step file. In a FIXED_ROW record, severity_logit is the judge's unchanged Oct 25 all-level value, which is the seat, and cal_2027_01_estimate_logit is this calibration's own new estimate; the seat standard error does not include the difference between the two. In every other record the two are equal.",
+  "seat_note": "A seat is one identity at one level: the step values in data/step_values_cal_2027_01.json, the record's severity_logit and its severity_se_logit. seat_scoring reads SCORED when the record is seatable and has a seat standard error, REFUSED when it is seatable and has none (seat_refusal then reads SEAT_SE_MISSING), and NOT_SEATABLE otherwise.",
+  "mcpk_note": "MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. Every seatable MCpk in this file is negative. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. rank_within_order is the MCpk order among the seatable records of a level, highest MCpk first. rank_after_hosting_cutoffs is the same order among the seatable records that have no not_pickable_after instant. This MCpk does not include a check of whether a judge's ratings measure more than one thing.",
+  "family_group_note": "family_group is the name of the company behind the model family of the identity, or 'unknown' when the family is not known. Identities with the same family_group belong to one model family, and the picker never seats two of them in one order. The value 'unknown' is treated as a family of its own.",
+  "describes_note": "These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on the user's own assumption that they match.",
+  "tags_note": "placement_tags carries two tags of the calibration's own record, unchanged: STEPS_UNIDENTIFIED (one or more of the identity's step values were filled in and not estimated; the step file marks which) and LINK_UNSTABLE (the calibration flagged the identity's link to the scale as unstable). tag_glosses gives one plain line for every tag string a seat result can print.",
+  "tag_glosses": {
+   "FIXED_ROW": "FIXED_ROW: the seat is the judge's Oct 25 value, kept unchanged; this calibration's own estimate for the judge is a different number.",
+   "OVERFIT": "OVERFIT: infit or outfit is below 0.7. The ratings were more predictable than the model expects, which can make a standard error look smaller than it is. The size of that effect was not measured.",
+   "EXPLORATORY": "EXPLORATORY: the record is at L12, and the calibration marks every L12 record as exploratory.",
+   "STEPS_UNIDENTIFIED": "STEPS_UNIDENTIFIED: one or more of the identity's step values were filled in and not estimated; the step file marks which.",
+   "LINK_UNSTABLE": "LINK_UNSTABLE: the calibration flagged the identity's link to the scale as unstable.",
+   "NO_DRIFT_BASELINE": "NO_DRIFT_BASELINE: the identity or the cell is new in this calibration, so there is no earlier value to compare it with. Its first later check becomes its baseline.",
+   "DRIFT_UNRESOLVED": "DRIFT_UNRESOLVED: this calibration's own estimate at this level differs by less than 0.5 logits from an estimate for the same level made with the same procedure from Oct 25 reads of the judge (not the kept Oct 25 value), but the size of that difference plus 1.96 times the combined standard error of the two estimates is 0.5 logits or more. Drift is neither shown nor excluded.",
+   "NO_DRIFT_BASELINE (descriptive: DRIFT_UNRESOLVED)": "NO_DRIFT_BASELINE (descriptive: DRIFT_UNRESOLVED): no baseline, as for NO_DRIFT_BASELINE. The calibration also notes, as a description only, that a comparison with an earlier value would read DRIFT_UNRESOLVED.",
+   "n_reads_below_30": "n_reads_below_30: fewer than 30 reads went into the record.",
+   "ptmea_below_0_2": "ptmea_below_0_2: the point-measure correlation of the record is below 0.2.",
+   "near_deterministic": "near_deterministic: infit and outfit are both below 0.2. The ratings hardly vary around what the model expects."
+  },
+  "numbering_note": "In this file, release_no 1 and 2 number calibrations: the Oct 25 linked calibration and Cal-2027.01. They are not the release numbers of this repository.",
   "releases": [
    {
     "release_no": 1,
@@ -104,7 +123,9 @@
      "single_family": true,
      "not_external_validity": true,
      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
-     "release_label": "Cal-2027.01"
+     "release_label": "Cal-2027.01",
+     "n_seat_scored": 66,
+     "n_seat_refused": 3
     },
     "rows": [
      {
@@ -134,7 +155,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5177895928778781,
+      "rank_within_order": 4,
+      "rank_after_hosting_cutoffs": 4,
+      "family_group": "unknown",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "amazon-ergo-1-0",
@@ -163,7 +193,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3711707979149789,
+      "rank_within_order": 5,
+      "rank_after_hosting_cutoffs": 5,
+      "family_group": "unknown",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "amazon-ergo-1-0",
@@ -192,7 +231,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2970854065216972,
+      "rank_within_order": 5,
+      "rank_after_hosting_cutoffs": 5,
+      "family_group": "unknown",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "amazon-ergo-1-0",
@@ -221,7 +269,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 1.0493341876437043,
+      "rank_within_order": 17,
+      "rank_after_hosting_cutoffs": 15,
+      "family_group": "unknown",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "amazon-ergo-1-0",
@@ -250,7 +307,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.1361184191155939,
+      "rank_within_order": 6,
+      "rank_after_hosting_cutoffs": 5,
+      "family_group": "unknown",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-fable-5-2",
@@ -279,7 +345,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3567275926897974,
+      "rank_within_order": 6,
+      "rank_after_hosting_cutoffs": 6,
+      "family_group": "Anthropic",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-fable-5-2",
@@ -308,7 +383,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.39251999161135587,
+      "rank_within_order": 3,
+      "rank_after_hosting_cutoffs": 3,
+      "family_group": "Anthropic",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-fable-5-2",
@@ -337,7 +421,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2500169173023743,
+      "rank_within_order": 7,
+      "rank_after_hosting_cutoffs": 7,
+      "family_group": "Anthropic",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-fable-5-2",
@@ -366,7 +459,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.6354576913327082,
+      "rank_within_order": 12,
+      "rank_after_hosting_cutoffs": 12,
+      "family_group": "Anthropic",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-fable-5-2",
@@ -395,7 +497,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.14952273377080433,
+      "rank_within_order": 5,
+      "rank_after_hosting_cutoffs": 4,
+      "family_group": "Anthropic",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5",
@@ -426,7 +537,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.25299013905544954,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5",
@@ -455,7 +573,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.38739705017838716,
+      "rank_within_order": 6,
+      "rank_after_hosting_cutoffs": 6,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5",
@@ -484,7 +609,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4272076034988738,
+      "rank_within_order": 13,
+      "rank_after_hosting_cutoffs": 11,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5",
@@ -515,7 +647,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.6640842975028666,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5",
@@ -546,7 +685,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.20713049595466232,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5@2026-12-15",
@@ -575,7 +721,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2848567810606704,
+      "rank_within_order": 11,
+      "rank_after_hosting_cutoffs": 11,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5@2026-12-15",
@@ -604,7 +757,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.7608157303504267,
+      "rank_within_order": 13,
+      "rank_after_hosting_cutoffs": 13,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "claude-haiku-5-5@2026-12-15",
@@ -633,7 +793,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2219328227028505,
+      "rank_within_order": 3,
+      "rank_after_hosting_cutoffs": 2,
+      "family_group": "Anthropic",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash",
@@ -664,7 +831,14 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": null,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash",
@@ -695,7 +869,14 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.40129775701608617,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1017",
@@ -724,7 +905,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.42127389513401586,
+      "rank_within_order": 14,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1017",
@@ -755,7 +943,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.38450535143302367,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1017",
@@ -784,7 +979,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3535094235076523,
+      "rank_within_order": 12,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1017",
@@ -813,7 +1015,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.7004054310226381,
+      "rank_within_order": 16,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1017",
@@ -844,7 +1053,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23437010354342716,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1214",
@@ -873,7 +1089,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4567459051762324,
+      "rank_within_order": 16,
+      "rank_after_hosting_cutoffs": 14,
+      "family_group": "DeepSeek",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1214",
@@ -904,7 +1129,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3505561701164351,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1214",
@@ -935,7 +1167,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.36688673519306403,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1214",
@@ -964,7 +1203,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5733760405552648,
+      "rank_within_order": 5,
+      "rank_after_hosting_cutoffs": 5,
+      "family_group": "DeepSeek",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-1-flash-1214",
@@ -995,7 +1243,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2536187825578732,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-flash-0731",
@@ -1026,7 +1281,14 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": null,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-flash-0731",
@@ -1057,7 +1319,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.6828673562889681,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-pro",
@@ -1086,7 +1355,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3957440650799673,
+      "rank_within_order": 12,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-pro",
@@ -1117,7 +1393,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3203071996953532,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-pro",
@@ -1146,7 +1429,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.30352563229617446,
+      "rank_within_order": 11,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-pro",
@@ -1175,7 +1465,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5183984301800425,
+      "rank_within_order": 14,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "deepseek-v4-pro",
@@ -1204,7 +1501,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23621133437580835,
+      "rank_within_order": 1,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "DeepSeek",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "gemini-4-hydrogen",
@@ -1233,7 +1537,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5699922412340208,
+      "rank_within_order": 5,
+      "rank_after_hosting_cutoffs": 5,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "gemini-4-hydrogen",
@@ -1264,7 +1578,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.24331480139484388,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Google",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "gemini-4-hydrogen",
@@ -1293,7 +1614,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.1819442488591602,
+      "rank_within_order": 14,
+      "rank_after_hosting_cutoffs": 12,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "gemini-4-hydrogen",
@@ -1322,7 +1653,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.40546706745703676,
+      "rank_within_order": 6,
+      "rank_after_hosting_cutoffs": 6,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "gemini-4-hydrogen",
@@ -1355,7 +1696,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23577736986197073,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Google",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "google-gemma-4-26b-a4b-it",
@@ -1384,7 +1732,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.455580036241553,
+      "rank_within_order": 15,
+      "rank_after_hosting_cutoffs": 13,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "google-gemma-4-26b-a4b-it",
@@ -1415,7 +1773,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.24236626811419545,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Google",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "google-gemma-4-26b-a4b-it",
@@ -1444,7 +1809,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.34508067703043344,
+      "rank_within_order": 15,
+      "rank_after_hosting_cutoffs": 13,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "google-gemma-4-26b-a4b-it",
@@ -1473,7 +1848,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4801275260293419,
+      "rank_within_order": 9,
+      "rank_after_hosting_cutoffs": 9,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "google-gemma-4-26b-a4b-it",
@@ -1502,7 +1887,17 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.18993279613807992,
+      "rank_within_order": 4,
+      "rank_after_hosting_cutoffs": 3,
+      "family_group": "Google",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED",
+       "LINK_UNSTABLE"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "inkling-2-mini",
@@ -1531,7 +1926,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3414829674996235,
+      "rank_within_order": 9,
+      "rank_after_hosting_cutoffs": 9,
+      "family_group": "Thinking Machines",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "inkling-2-mini",
@@ -1562,7 +1964,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23401224911346685,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Thinking Machines",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "inkling-2-mini",
@@ -1591,7 +2000,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.26185167976814333,
+      "rank_within_order": 9,
+      "rank_after_hosting_cutoffs": 9,
+      "family_group": "Thinking Machines",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "inkling-2-mini",
@@ -1620,7 +2036,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.439053692887432,
+      "rank_within_order": 2,
+      "rank_after_hosting_cutoffs": 2,
+      "family_group": "Thinking Machines",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "inkling-2-mini",
@@ -1649,7 +2072,14 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.28252551566912654,
+      "rank_within_order": 12,
+      "rank_after_hosting_cutoffs": 11,
+      "family_group": "Thinking Machines",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "llama-3.3-70b",
@@ -1680,7 +2110,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2863583413072012,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Meta",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "llama-3.3-70b",
@@ -1709,7 +2146,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2965923104121125,
+      "rank_within_order": 2,
+      "rank_after_hosting_cutoffs": 2,
+      "family_group": "Meta",
+      "placement_tags": [],
+      "seat_scoring": "REFUSED",
+      "seat_refusal": "SEAT_SE_MISSING"
      },
      {
       "identity": "llama-3.3-70b",
@@ -1738,7 +2182,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3503606924966679,
+      "rank_within_order": 4,
+      "rank_after_hosting_cutoffs": 4,
+      "family_group": "Meta",
+      "placement_tags": [],
+      "seat_scoring": "REFUSED",
+      "seat_refusal": "SEAT_SE_MISSING"
      },
      {
       "identity": "llama-3.3-70b",
@@ -1767,7 +2218,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2176976235328595,
+      "rank_within_order": 8,
+      "rank_after_hosting_cutoffs": 8,
+      "family_group": "Meta",
+      "placement_tags": [],
+      "seat_scoring": "REFUSED",
+      "seat_refusal": "SEAT_SE_MISSING"
      },
      {
       "identity": "llama-3.3-70b",
@@ -1798,7 +2256,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2383359511793988,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Meta",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "llama-3.3-70b@2026-12-15",
@@ -1827,7 +2292,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3161358486874166,
+      "rank_within_order": 2,
+      "rank_after_hosting_cutoffs": 2,
+      "family_group": "Meta",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "llama-3.3-70b@2026-12-15",
@@ -1856,7 +2330,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23502979365795937,
+      "rank_within_order": 9,
+      "rank_after_hosting_cutoffs": 8,
+      "family_group": "Meta",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "mistral-small-3-2-24b-instruct",
@@ -1885,7 +2368,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4011958376624348,
+      "rank_within_order": 17,
+      "rank_after_hosting_cutoffs": 15,
+      "family_group": "Mistral AI",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "mistral-small-3-2-24b-instruct",
@@ -1916,7 +2406,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.1930589864718149,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Mistral AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "mistral-small-3-2-24b-instruct",
@@ -1945,7 +2442,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2571608065269593,
+      "rank_within_order": 1,
+      "rank_after_hosting_cutoffs": 1,
+      "family_group": "Mistral AI",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "mistral-small-3-2-24b-instruct",
@@ -1974,7 +2478,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2371487831549241,
+      "rank_within_order": 1,
+      "rank_after_hosting_cutoffs": 1,
+      "family_group": "Mistral AI",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "mistral-small-3-2-24b-instruct",
@@ -2006,7 +2517,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3091074000324784,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Mistral AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
@@ -2035,7 +2553,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.34793518134950324,
+      "rank_within_order": 1,
+      "rank_after_hosting_cutoffs": 1,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
@@ -2064,7 +2589,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2212854366883374,
+      "rank_within_order": 1,
+      "rank_after_hosting_cutoffs": 1,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
@@ -2095,7 +2627,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.19088561107902235,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
@@ -2124,7 +2663,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.7458999825882666,
+      "rank_within_order": 7,
+      "rank_after_hosting_cutoffs": 7,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-lightning-30b-a3b",
@@ -2157,7 +2703,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.22529491974639435,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b",
@@ -2186,7 +2739,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.34493627547030264,
+      "rank_within_order": 7,
+      "rank_after_hosting_cutoffs": 7,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b",
@@ -2217,7 +2777,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3545862127330138,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b",
@@ -2246,7 +2813,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3015286459000706,
+      "rank_within_order": 2,
+      "rank_after_hosting_cutoffs": 2,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b",
@@ -2275,7 +2849,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.6160369584769891,
+      "rank_within_order": 10,
+      "rank_after_hosting_cutoffs": 10,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-5-super-vl-120b-a12b",
@@ -2304,7 +2885,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.14236364005398458,
+      "rank_within_order": 7,
+      "rank_after_hosting_cutoffs": 6,
+      "family_group": "NVIDIA",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-ultra-550b-a55b",
@@ -2333,7 +2921,16 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.25564880929509265,
+      "rank_within_order": 18,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "NVIDIA",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "nvidia-nemotron-3-ultra-550b-a55b",
@@ -2362,7 +2959,16 @@
        "near_deterministic": true
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.9197104055040912,
+      "rank_within_order": 7,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "NVIDIA",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-35b-a3b",
@@ -2391,7 +2997,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4094415022744098,
+      "rank_within_order": 10,
+      "rank_after_hosting_cutoffs": 10,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-35b-a3b",
@@ -2422,7 +3037,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2915049841972393,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-35b-a3b",
@@ -2451,7 +3073,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2597521156328946,
+      "rank_within_order": 8,
+      "rank_after_hosting_cutoffs": 8,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-35b-a3b",
@@ -2480,7 +3111,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.6019400806973186,
+      "rank_within_order": 11,
+      "rank_after_hosting_cutoffs": 11,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-35b-a3b",
@@ -2509,7 +3149,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.25528935086328797,
+      "rank_within_order": 10,
+      "rank_after_hosting_cutoffs": 9,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-max",
@@ -2538,7 +3187,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5184373661537063,
+      "rank_within_order": 3,
+      "rank_after_hosting_cutoffs": 3,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-max",
@@ -2569,7 +3227,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3197350078613178,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-max",
@@ -2598,7 +3263,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4044470482391929,
+      "rank_within_order": 10,
+      "rank_after_hosting_cutoffs": 10,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-max",
@@ -2627,7 +3301,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.5252899679402766,
+      "rank_within_order": 4,
+      "rank_after_hosting_cutoffs": 4,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen-4-max",
@@ -2656,7 +3339,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2026189871042207,
+      "rank_within_order": 11,
+      "rank_after_hosting_cutoffs": 10,
+      "family_group": "Alibaba",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen3-235b-a22b-instruct-2507@2026-12-15",
@@ -2685,7 +3377,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.39323720194483747,
+      "rank_within_order": 13,
+      "rank_after_hosting_cutoffs": 12,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen3-235b-a22b-instruct-2507@2026-12-15",
@@ -2716,7 +3415,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.3666874553833643,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "qwen3-235b-a22b-instruct-2507@2026-12-15",
@@ -2745,7 +3451,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.2505701778925652,
+      "rank_within_order": 3,
+      "rank_after_hosting_cutoffs": 3,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen3-235b-a22b-instruct-2507@2026-12-15",
@@ -2774,7 +3487,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.405600212086432,
+      "rank_within_order": 3,
+      "rank_after_hosting_cutoffs": 3,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "qwen3-235b-a22b-instruct-2507@2026-12-15",
@@ -2803,7 +3523,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.17906336255807492,
+      "rank_within_order": 8,
+      "rank_after_hosting_cutoffs": 7,
+      "family_group": "Alibaba",
+      "placement_tags": [],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash",
@@ -2836,7 +3563,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.23526640715274352,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Zhipu AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash",
@@ -2869,7 +3603,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.27376406756979305,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Zhipu AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash",
@@ -2902,7 +3643,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.17497094886100154,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Zhipu AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash",
@@ -2933,7 +3681,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.26716555163529904,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Zhipu AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash",
@@ -2964,7 +3719,14 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.21839556688703576,
+      "rank_within_order": null,
+      "rank_after_hosting_cutoffs": null,
+      "family_group": "Zhipu AI",
+      "placement_tags": [],
+      "seat_scoring": "NOT_SEATABLE",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash@2026-12-15",
@@ -2993,7 +3755,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.29507280289258864,
+      "rank_within_order": 8,
+      "rank_after_hosting_cutoffs": 8,
+      "family_group": "Zhipu AI",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash@2026-12-15",
@@ -3022,7 +3793,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.37467980589121086,
+      "rank_within_order": 4,
+      "rank_after_hosting_cutoffs": 4,
+      "family_group": "Zhipu AI",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash@2026-12-15",
@@ -3051,7 +3831,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.26218414883632735,
+      "rank_within_order": 6,
+      "rank_after_hosting_cutoffs": 6,
+      "family_group": "Zhipu AI",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash@2026-12-15",
@@ -3080,7 +3869,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.4051841614018887,
+      "rank_within_order": 15,
+      "rank_after_hosting_cutoffs": 14,
+      "family_group": "Zhipu AI",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      },
      {
       "identity": "z-ai-glm-5-3-flash@2026-12-15",
@@ -3109,7 +3907,16 @@
        "near_deterministic": false
       },
       "single_family": true,
-      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell"
+      "c7": "single-family (Claude) certified; L12 EXPLORATORY; no L13 cell",
+      "mcpk_se": 0.21870984656632078,
+      "rank_within_order": 2,
+      "rank_after_hosting_cutoffs": 1,
+      "family_group": "Zhipu AI",
+      "placement_tags": [
+       "STEPS_UNIDENTIFIED"
+      ],
+      "seat_scoring": "SCORED",
+      "seat_refusal": null
      }
     ],
     "fixed_row_locators": [
