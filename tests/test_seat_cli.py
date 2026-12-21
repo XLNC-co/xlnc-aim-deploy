@@ -20,11 +20,13 @@ from aim.deploy.tools import score_order      # noqa: E402
 
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
 NOTE_SENTENCES = {
-    "se_note": ("This standard error is the engine's standard error widened by each judge's seat standard error. It is "
-                "not the standard error the stopping test uses. It leaves out the link terms, any dependence between "
-                "judges or between ratings of one text, the uncertainty of the step values, the effect that the OVERFIT "
-                "tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true "
-                "uncertainty can be larger."),
+    "se_note": ('This standard error is corrected for local dependence: several ratings of one text by one judge '
+                'count as repeat calls of one prompt unless the order declares distinct items, ratings of one text by '
+                'different judges may move together, and the calibration errors of estimated seats are correlated. It '
+                'is not the standard error the stopping test uses. It leaves out the link terms, the uncertainty of '
+                'the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and '
+                "this calibration's own estimate, so the true uncertainty can be larger. The standard error that "
+                'treats every rating and every judge as independent is given beside it as se_independence.'),
     "claim_note": ("This calibration was accepted by one model family only, with no review by a second model family. "
                    "That is not an external validity claim and not a credential. This result makes no level claim."),
     "mcpk_note": ("MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the form "
@@ -209,7 +211,7 @@ class SeatCliTests(unittest.TestCase):
         self.assertEqual(refusal_schema["required"], list(ss.REFUSAL_KEYS))
         self.assertIn("null", refusal_schema["type"])
         self.assertEqual(set(ss.RESULT_JSON_SCHEMA["properties"]), set(ss.RESULT_KEYS))
-        self.assertEqual(len(ss.RESULT_KEYS), 29)
+        self.assertEqual(len(ss.RESULT_KEYS), 30)
         self.assertEqual(len(ss.REFUSAL_KEYS), 10)
         self.assertEqual(list(ss.RESULT_KEYS), sorted(ss.RESULT_KEYS))
         result = json.loads(_cli(["--order", str(_example_path(10))])[1])

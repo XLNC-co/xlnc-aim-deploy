@@ -51,7 +51,8 @@ ORDER_JSON_SCHEMA = {
 RESULT_KEYS = ("block_lines", "calibration_version", "claim_note", "describes_note", "filled_step_notes",
                "fixed_row_notes", "judges", "level_named_by_caller", "limits_note", "location", "mcpk_note", "method",
                "n_ratings", "range_high", "range_low", "range_words", "refusal", "release_label", "result_label",
-               "schema", "scored", "se", "se_engine", "se_note", "step_values_sha256", "table_sha256", "tag_glosses",
+               "schema", "scored", "se", "se_engine", "se_independence", "se_note", "step_values_sha256",
+               "table_sha256", "tag_glosses",
                "units", "warnings")
 REFUSAL_KEYS = ("code", "message", "kind", "exit_status", "position", "level_named_by_caller", "given_identity",
                 "expected_identity", "file", "remedy")
@@ -102,6 +103,7 @@ RESULT_JSON_SCHEMA = {
         "location": _NUM_OR_NULL,
         "se": _NUM_OR_NULL,
         "se_engine": _NUM_OR_NULL,
+        "se_independence": _NUM_OR_NULL,
         "range_low": _NUM_OR_NULL,
         "range_high": _NUM_OR_NULL,
         "n_ratings": _INT_OR_NULL,
@@ -129,11 +131,27 @@ _METHOD = "seat_thresholds_pinned_engine_widen_se"
 _SINGLE_FAMILY = ("This calibration was accepted by one model family only, with no review by a second model family. "
                   "That is not an external validity claim and not a credential.")
 _NO_LEVEL_CLAIM = "This result makes no level claim."
-_SE_SENTENCE = ("This standard error is the engine's standard error widened by each judge's seat standard error. It is "
-                "not the standard error the stopping test uses.")
-_SE_LEAVES_OUT = ("It leaves out the link terms, any dependence between judges or between ratings of one text, the "
-                  "uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a "
-                  "FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger.")
+_SE_SENTENCE = ("This standard error is corrected for local dependence: several ratings of one text by one judge count as "
+                "repeat calls of one prompt unless the order declares distinct items, ratings of one text by different "
+                "judges may move together, and the calibration errors of estimated seats are correlated. It is not the "
+                "standard error the stopping test uses.")
+_SE_LEAVES_OUT = ("It leaves out the link terms, the uncertainty of the step values, the effect that the OVERFIT tag marks, "
+                  "and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can "
+                  "be larger. The standard error that treats every rating and every judge as independent is given "
+                  "beside it as se_independence.")
+
+# Local-dependence parameters, conservative values measured on the Cal-2027.01 reads.
+# rho_w: repeat calls of one prompt by one judge on one text. Distinct items, declared by the order, use 0.
+RHO_W_REPEAT_CALLS = 0.974
+RATINGS_ARE_REPEAT_CALLS = "repeat_calls"
+RATINGS_ARE_DISTINCT_ITEMS = "distinct_items"
+RATINGS_ARE_VALUES = (RATINGS_ARE_REPEAT_CALLS, RATINGS_ARE_DISTINCT_ITEMS)
+# rho_b: 95% upper bounds of the residual correlation (Yen's Q3) between judges on the same text, by level.
+RHO_B_CROSS_FAMILY = {8: 0.251, 9: 0.326, 10: 0.146, 11: 0.061, 12: 0.337}
+RHO_B_SAME_FAMILY = 0.295
+# rho_cal: correlation of the calibration errors of two estimated seats, by level. A FIXED_ROW seat is independent.
+RHO_CAL = {8: 0.200, 9: 0.784, 10: 0.507, 11: 0.661, 12: 0.440}
+
 _JUDGES_USED = "Judges used. "
 _MCPK_SENTENCES = ("MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the "
                    "form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not "
@@ -210,6 +228,7 @@ class SeatResult:
     step_values_sha256: str
     tag_glosses: Mapping
     result_label: str
+    se_independence: float = float("nan")
 
     def fixed_row_notes(self) -> list:
         return [("FIXED_ROW: the seat of %s is its Oct 25 value (%+.3f), kept unchanged. This calibration's own "
@@ -270,6 +289,7 @@ class SeatResult:
             "location": self.location,
             "se": self.se,
             "se_engine": self.se_engine,
+            "se_independence": self.se_independence,
             "range_low": self.range_low,
             "range_high": self.range_high,
             "n_ratings": self.n_ratings,
@@ -443,8 +463,10 @@ def _read_top(doc):
         if key not in doc:
             _raise(_malformed(sd._MALFORMED_KEY_MISSING, {"repr": sd._echo(key)}))
     for key in doc:
-        if key not in ("schema", "level", "ratings"):
+        if key not in ("schema", "level", "ratings", "ratings_are"):
             _raise(_malformed(sd._MALFORMED_KEY_UNKNOWN, {"repr": sd._echo(key)}))
+    if "ratings_are" in doc and doc["ratings_are"] not in RATINGS_ARE_VALUES:
+        _raise(_malformed(sd._MALFORMED_KEY_UNKNOWN, {"repr": sd._echo(doc["ratings_are"])}))
     if doc["schema"] != ORDER_SCHEMA:
         _raise(_malformed(sd._MALFORMED_SCHEMA))
     if not isinstance(doc["ratings"], list):
@@ -647,7 +669,51 @@ def _information(engine, grid, thresholds, theta) -> float:
     return engine._fisher_information(grid, np.asarray(thresholds, dtype=float), theta)
 
 
-def _score(level, ratings, rating_levels, data, from_objects: bool) -> SeatResult:
+def rho_b_for(level: int, family_a: str, family_b: str) -> float:
+    """The conservative residual correlation between two different judges on one text at this level."""
+    cross = RHO_B_CROSS_FAMILY[level]
+    if family_a == family_b:
+        return max(RHO_B_SAME_FAMILY, cross)
+    return cross
+
+
+def corrected_engine_variance(level, info, counts, families, rho_w: float) -> float:
+    """Variance of the location from the ratings, with repeat-call dependence rho_w inside each judge and residual
+    dependence rho_b between judges. info: total information of each judge; counts: its number of ratings.
+    With rho_w = rho_b = 0 this is 1 / sum(info)."""
+    ids = list(info)
+    total = sum(info[i] for i in ids)
+    var = 0.0
+    for i in ids:
+        var += info[i] * (1.0 + (counts[i] - 1) * rho_w)
+    for a_i, i in enumerate(ids):
+        for j in ids[a_i + 1:]:
+            rho = rho_b_for(level, families[i], families[j])
+            var += 2.0 * rho * math.sqrt(counts[i] * info[i]) * math.sqrt(counts[j] * info[j])
+    return var / (total * total)
+
+
+def corrected_seat_variance(level, info, seats) -> float:
+    """Variance added by the seat standard errors, with calibration-error correlation rho_cal between two estimated
+    seats. A FIXED_ROW seat is independent of every other seat. With rho_cal = 0 this is the sum of
+    (weight * seat SE)^2."""
+    ids = list(info)
+    total = sum(info[i] for i in ids)
+    var = 0.0
+    for i in ids:
+        w = info[i] / total
+        var += (w * seats[i].severity_se) ** 2
+    for a_i, i in enumerate(ids):
+        for j in ids[a_i + 1:]:
+            if seats[i].role == "FIXED_ROW" or seats[j].role == "FIXED_ROW":
+                continue
+            wi, wj = info[i] / total, info[j] / total
+            var += 2.0 * RHO_CAL[level] * wi * wj * seats[i].severity_se * seats[j].severity_se
+    return var
+
+
+def _score(level, ratings, rating_levels, data, from_objects: bool,
+           ratings_are: str = RATINGS_ARE_REPEAT_CALLS) -> SeatResult:
     rows = _steps_0_to_7(level, ratings, rating_levels, data, from_objects)
     import numpy as np  # noqa: F401  (a Python without numpy stops here: SCORER_UNAVAILABLE)
     from aim.deploy import severity
@@ -669,7 +735,12 @@ def _score(level, ratings, rating_levels, data, from_objects: bool) -> SeatResul
     total = sum(info.values())
     if not (total > 0.0) or abs(1.0 / math.sqrt(total) - se) > _SE_CHECK_TOL:
         _raise({"code": "SE_CHECK_FAILED", "level_named_by_caller": level})
-    se_reported = float(severity.widen_se(se, info, {i: seats[i].severity_se for i in seats}))
+    se_independence = float(severity.widen_se(se, info, {i: seats[i].severity_se for i in seats}))
+    rho_w = 0.0 if ratings_are == RATINGS_ARE_DISTINCT_ITEMS else RHO_W_REPEAT_CALLS
+    families = {i: seats[i].family_group for i in seats}
+    se_reported = math.sqrt(corrected_engine_variance(level, info, counts, families, rho_w)
+                            + corrected_seat_variance(level, info, seats))
+    se_reported = max(se_reported, se_independence)
     judges = []
     for identity, seat in seats.items():
         judges.append(JudgeUse(
@@ -690,7 +761,8 @@ def _score(level, ratings, rating_levels, data, from_objects: bool) -> SeatResul
         range_low=theta - 2.0 * se_reported, range_high=theta + 2.0 * se_reported, n_ratings=len(rows),
         judges=tuple(judges), units=data.units, release_label=data.release_label,
         calibration_version=data.calibration_version, table_sha256=data.table_sha256,
-        step_values_sha256=data.step_values_sha256, tag_glosses=glosses, result_label=severity.RESULT_LABEL)
+        step_values_sha256=data.step_values_sha256, tag_glosses=glosses, result_label=severity.RESULT_LABEL,
+        se_independence=se_independence)
 
 
 def parse_order(text: str) -> tuple:
@@ -710,17 +782,26 @@ def _parse_text(text: str) -> tuple:
     return level, [(r[0], r[1], r[2]) for r in rows], [r[3] for r in rows]
 
 
-def score_order(level, ratings, *, data=None) -> SeatResult:
+def _ratings_are_ok(ratings_are) -> str:
+    if ratings_are not in RATINGS_ARE_VALUES:
+        raise ValueError("ratings_are must be 'repeat_calls' or 'distinct_items'")
+    return ratings_are
+
+
+def score_order(level, ratings, *, data=None, ratings_are=RATINGS_ARE_REPEAT_CALLS) -> SeatResult:
     """Score (identity, category) pairs or (identity, category, rating_id) triples at one level. Raises SeatRefusal
-    for a refused order and SeatDataRefused for a refused data file."""
+    for a refused order and SeatDataRefused for a refused data file. ratings_are is 'repeat_calls' (the default:
+    several ratings of one text by one judge are repeat calls of one prompt) or 'distinct_items'."""
     data = sd.load_seat_data() if data is None else data
-    return _score(level, ratings, None, data, False)
+    return _score(level, ratings, None, data, False, _ratings_are_ok(ratings_are))
 
 
 def score_order_text(text: str, *, data=None) -> SeatResult:
     data = sd.load_seat_data() if data is None else data
+    doc = _loads(text)
     level, ratings, levels = _parse_text(text)
-    return _score(level, ratings, levels, data, False)
+    ratings_are = doc.get("ratings_are", RATINGS_ARE_REPEAT_CALLS) if isinstance(doc, Mapping) else RATINGS_ARE_REPEAT_CALLS
+    return _score(level, ratings, levels, data, False, ratings_are)
 
 
 def _decode(order):
@@ -759,7 +840,9 @@ def score_order_document(order, *, data=None) -> dict:
         try:
             decoded = _decode(order)
             level, raw = _read(decoded)
-            return _score(level, raw, None, data, True).to_dict()
+            top = _loads(decoded) if isinstance(decoded, str) else decoded
+            ratings_are = top.get("ratings_are", RATINGS_ARE_REPEAT_CALLS)
+            return _score(level, raw, None, data, True, ratings_are).to_dict()
         except SeatRefusal as e:
             return _document_of_refusal(e, data)
         except ImportError:

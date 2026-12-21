@@ -1,5 +1,5 @@
 """Tests of docs/REDUCING_UNCERTAINTY.md: the page exists and README.md and docs/CERTAINTY.md link to it, every number in
-its two tables is recomputed with the picker and the seat scorer of this repository, it keeps one judge at L10 and L11,
+its tables is recomputed with the picker and the seat scorer of this repository, it recommends three judges from different family groups,
 it states the limits that stay in place, and it holds no barred word, private path or money sign.
 Standard library unittest only (the scorer needs numpy, as for every seat test); no network, no clock, no key."""
 import hashlib
@@ -29,9 +29,10 @@ RUN_END = "2026-12-19T00:00:00Z"
 L12_CHANGE = "2026-12-28T00:00:00Z"
 AFTER_L12_CHANGE = "2026-12-29T00:00:00Z"
 PATTERN = (4, 5)
-TWO_SEAT_LEVELS = (8, 9, 12)
-ONE_SEAT_LEVELS = (10, 11)
-HEADER = "| Level | 1 judge, 4 ratings (default) | 1 judge, 8 ratings | 2 judges, 4 ratings | 2 judges, 8 ratings | Use |"
+FIXED_ROW_LEVELS = (10, 11)
+JUDGE_COUNTS = (1, 2, 3, 4, 5)
+RECOMMENDED = 3
+HEADER = "| Level | 1 judge | 2 judges | 3 judges | 4 judges | 5 judges |"
 # sha256 of the lower-case words this page may not hold (vendor, tool, internal and personal names, and one word the
 # project does not use); stored as digests so the tree does not spell them out.
 BARRED_WORD_SHA256 = frozenset((
@@ -86,22 +87,35 @@ def _seated(level, run_end, seats):
     out = subprocess.run(args, cwd=str(TREE), capture_output=True, env=ENV)
     assert out.returncode == 0, out.stderr.decode("utf-8")
     doc = json.loads(out.stdout.decode("utf-8"))
-    assert doc["seats_seated"] == seats, doc["seats_seated"]
-    return doc["order_status"][str(level)]["seated"]
+    return doc["seats_seated"], doc["order_status"][str(level)]["seated"]
 
 
-def _result(level, judges, n_ratings):
-    per_judge = n_ratings // len(judges)
+def _result(level, judges, per_judge, ratings_are=ss.RATINGS_ARE_REPEAT_CALLS):
     ratings = [(judge, PATTERN[i % len(PATTERN)], None) for judge in judges for i in range(per_judge)]
-    return ss.score_order(level, ratings)
+    return ss.score_order(level, ratings, ratings_are=ratings_are)
 
 
-def _row(level, run_end):
-    one, two = _seated(level, run_end, 1), _seated(level, run_end, 2)
-    values = [_result(level, one, 4).se, _result(level, one, 8).se, _result(level, two, 4).se,
-              _result(level, two, 8).se]
-    use = "2 judges, 8 ratings" if level in TWO_SEAT_LEVELS else "1 judge, 8 ratings"
-    return ["L%d" % level] + ["%.3f" % v for v in values] + [use], values
+NOT_SEATED = "not seated"
+
+
+def _rows(run_end, field):
+    """One row per level: the field ("se" or "se_independence") for 1 to 5 judges, 4 ratings from each judge."""
+    rows = []
+    for level in sd.LEVELS:
+        cells = ["L%d" % level]
+        for k in JUDGE_COUNTS:
+            n, judges = _seated(level, run_end, k)
+            cells.append(NOT_SEATED if n < k else "%.3f" % getattr(_result(level, judges, 4), field))
+        rows.append(cells)
+    return rows
+
+
+def _l12_after(field="se"):
+    cells = ["L12"]
+    for k in JUDGE_COUNTS:
+        n, judges = _seated(12, AFTER_L12_CHANGE, k)
+        cells.append(NOT_SEATED if n < k else "%.3f" % getattr(_result(12, judges, 4), field))
+    return [cells]
 
 
 class ReducingUncertaintyDocTests(unittest.TestCase):
@@ -115,7 +129,7 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         readme = README.read_text(encoding="utf-8")
         picker = readme[readme.index("## The Cal-2027.01 judge picker"):readme.index("## The six release 1 cells")]
         self.assertIn("[docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md)", picker)
-        self.assertIn("--seats 2", picker)
+        self.assertIn("--seats 3", picker)
         certainty = CERTAINTY.read_text(encoding="utf-8")
         part = certainty[certainty.index("## Where the standard error comes from"):
                          certainty.index("## Simulation: the model checked against itself")]
@@ -138,75 +152,105 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         self.assertEqual(found, [1])
         self.assertIn("is 1 in ", _doc())
 
-    def test_main_table_equals_the_scorer(self):
+    def test_main_tables_equal_the_scorer(self):
         tables = _tables(_doc(), HEADER)
-        self.assertEqual(len(tables), 2)
-        expected = [_row(level, RUN_END)[0] for level in sd.LEVELS]
-        self.assertEqual(tables[0], expected)
+        self.assertEqual(len(tables), 3)
+        self.assertEqual(tables[0], _rows(RUN_END, "se"))
+        self.assertEqual(tables[1], _rows(RUN_END, "se_independence"))
+        for level_row in tables[0] + tables[1]:
+            if level_row[0] == "L9":
+                self.assertEqual(level_row[5], NOT_SEATED)
+                self.assertEqual(_seated(9, RUN_END, 5)[0], 4)
+        for corrected, naive in zip(tables[0], tables[1]):
+            for a, b in zip(corrected[1:], naive[1:]):
+                if a != NOT_SEATED:
+                    self.assertGreaterEqual(float(a), float(b))
 
     def test_l12_table_after_the_cutoff_equals_the_scorer(self):
         tables = _tables(_doc(), HEADER)
-        self.assertEqual(tables[1], [_row(12, AFTER_L12_CHANGE)[0]])
-        self.assertNotEqual(_seated(12, RUN_END, 1), _seated(12, AFTER_L12_CHANGE, 1))
+        self.assertEqual(tables[2], _l12_after())
+        self.assertNotEqual(_seated(12, RUN_END, 1)[1], _seated(12, AFTER_L12_CHANGE, 1)[1])
         rank_one = next(s for (i, lv), s in self.data.seats.items() if lv == 12 and s.rank_within_order == 1)
         self.assertEqual(seat_checks.table_instants_utc(
             {"calibrations": {"releases": [None, {"rows": [{"not_pickable_after": rank_one.not_pickable_after}]}]}}),
             [L12_CHANGE])
         self.assertIn("From %s the rank 1 judge at L12 is no longer pickable" % L12_CHANGE, _doc())
 
-    def test_recommendation_is_the_smallest_standard_error_of_8_ratings(self):
+    def test_recommendation_adds_judges_and_repeats_barely_help(self):
+        text = _doc()
         for level in sd.LEVELS:
-            _cells, (one4, one8, two4, two8) = _row(level, RUN_END)
-            self.assertLess(one8, one4)
-            if level in TWO_SEAT_LEVELS:
-                self.assertLess(two4, one4, level)
-                self.assertLess(two8, one8, level)
-            else:
-                self.assertGreater(two4, one4, level)
-                self.assertGreater(two8, one8, level)
+            one = _result(level, _seated(level, RUN_END, 1)[1], 4)
+            two = _result(level, _seated(level, RUN_END, 2)[1], 4)
+            three = _result(level, _seated(level, RUN_END, RECOMMENDED)[1], 4)
+            self.assertLess(two.se, one.se, level)
+            self.assertLess(three.se, two.se, level)
+            one8 = _result(level, _seated(level, RUN_END, 1)[1], 8)
+            self.assertLess(one.se - one8.se, 0.002, level)
+            self.assertGreater(one.se - one8.se, 0.0, level)
+            self.assertGreater(one.se_independence - one8.se_independence, 0.05, level)
+        # At 4 and 5 judges the gains are smaller than from 2 to 3, and at L11 the value grows.
+        for level in (8, 10, 12):
+            values = [_result(level, _seated(level, RUN_END, k)[1], 4).se for k in JUDGE_COUNTS]
+            self.assertLess(values[2] - values[3], values[1] - values[2], level)
+            self.assertLess(values[3] - values[4], values[1] - values[2], level)
+        l11 = [_result(11, _seated(11, RUN_END, k)[1], 4).se for k in JUDGE_COUNTS]
+        self.assertEqual(min(range(5), key=lambda i: l11[i]), 2)
+        self.assertGreater(l11[3], l11[2])
+        self.assertGreater(l11[4], l11[3])
+        self.assertIn("at L11 the corrected standard error is smallest with 3 judges", text.lower().replace(
+            "at l11 the corrected", "at L11 the corrected"))
+
+    def test_repeat_sentence_numbers(self):
+        text = _doc()
+        eight, four, naive = [], [], []
+        for level in sd.LEVELS:
+            judges = _seated(level, RUN_END, 1)[1]
+            four.append("%.3f" % _result(level, judges, 4).se)
+            eight.append("%.3f" % _result(level, judges, 8).se)
+            naive.append(("%.3f" % _result(level, judges, 4).se_independence,
+                          "%.3f" % _result(level, judges, 8).se_independence))
+        self.assertIn("is " + ", ".join("%s at L%d" % (v, l) for v, l in zip(eight[:-1], sd.LEVELS)) + " and %s at L12" % eight[-1], text)
+        self.assertIn("against " + ", ".join(four[:-1]) + " and " + four[-1] + " with 4 ratings", text)
+        self.assertIn("from %s to %s at L8" % naive[0], text)
+        for level in sd.LEVELS:
+            judges = _seated(level, RUN_END, 1)[1]
+            distinct = _result(level, judges, 4, ss.RATINGS_ARE_DISTINCT_ITEMS)
+            self.assertEqual(distinct.se, distinct.se_independence)
 
     def test_short_version_table(self):
         rows = _tables(_doc(), "| Level | Judges to seat | Ratings per text |")
         self.assertEqual(len(rows), 1)
         for cells in rows[0]:
-            level = int(cells[0][1:])
-            if level in TWO_SEAT_LEVELS:
-                self.assertEqual(cells[1:], ["2, from different family groups (`--seats 2`)", "8, 4 from each judge"])
-            else:
-                self.assertEqual(cells[1:], ["1, the default (`--seats 1` or no `--seats`)", "8 from the one judge"])
+            self.assertEqual(cells[1:], ["3, from different family groups (`--seats 3`)", "12, 4 from each judge"])
         self.assertEqual([int(c[0][1:]) for c in rows[0]], list(sd.LEVELS))
 
-    def test_one_judge_at_l10_and_l11(self):
+    def test_two_judges_at_l10_and_l11(self):
         text = _doc()
-        self.assertIn("Do not seat two judges at L10 or L11.", text)
-        for level in ONE_SEAT_LEVELS:
-            first, second = _seated(level, RUN_END, 2)
+        for level in FIXED_ROW_LEVELS:
+            _n, (first, second) = _seated(level, RUN_END, 2)
             rank_one = self.data.seats[(first, level)]
             self.assertEqual(rank_one.role, "FIXED_ROW")
             self.assertIn("%.3f" % rank_one.severity_se, text)
             self.assertIn("%.3f" % self.data.seats[(second, level)].severity_se, text)
             self.assertIn("%.3f" % (rank_one.own_estimate - rank_one.severity), text)
-            _cells, (one4, _one8, two4, _two8) = _row(level, RUN_END)
-            self.assertIn("from %.3f to %.3f at L%d" % (one4, two4, level), text)
+        one10 = _result(10, _seated(10, RUN_END, 1)[1], 4).se
+        two10 = _result(10, _seated(10, RUN_END, 2)[1], 4).se
+        three10 = _result(10, _seated(10, RUN_END, 3)[1], 4).se
+        self.assertIn("corrected standard error of %.3f, against %.3f for one judge" % (two10, one10), text)
+        self.assertIn("the third judge brings it to %.3f" % three10, text)
+        one11 = _result(11, _seated(11, RUN_END, 1)[1], 4).se
+        two11 = _result(11, _seated(11, RUN_END, 2)[1], 4).se
+        three11 = _result(11, _seated(11, RUN_END, 3)[1], 4).se
+        self.assertIn("from %.3f to %.3f, and three to %.3f" % (one11, two11, three11), text)
 
-    def test_two_judges_are_of_different_family_groups(self):
-        for level in TWO_SEAT_LEVELS:
-            for run_end in (RUN_END, AFTER_L12_CHANGE):
-                first, second = _seated(level, run_end, 2)
-                self.assertNotEqual(self.data.seats[(first, level)].family_group,
-                                    self.data.seats[(second, level)].family_group)
-
-    def test_engine_part_ranges(self):
-        text = _doc()
-        four, eight = [], []
+    def test_seated_judges_are_of_different_family_groups(self):
         for level in sd.LEVELS:
-            judges = _seated(level, RUN_END, 1)
-            four.append(_result(level, judges, 4).se_engine)
-            eight.append(_result(level, judges, 8).se_engine)
-        self.assertEqual(("%.2f" % min(four), "%.2f" % max(four)), ("0.38", "0.40"))
-        self.assertEqual(("%.2f" % min(eight), "%.2f" % max(eight)), ("0.27", "0.28"))
-        self.assertIn("about 0.38 to 0.40", text)
-        self.assertIn("about 0.27 to 0.28", text)
+            for run_end in (RUN_END, AFTER_L12_CHANGE):
+                for k in JUDGE_COUNTS:
+                    n, judges = _seated(level, run_end, k)
+                    families = [self.data.seats[(j, level)].family_group for j in judges]
+                    self.assertEqual(len(set(families)), len(families), (level, run_end, k))
+                    self.assertEqual(n, len(judges))
 
     def test_cutoffs_and_seat_counts_match_the_certainty_doc(self):
         text = _doc()
@@ -219,11 +263,13 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
 
     def test_limits_stay_in_place(self):
         text = _doc()
-        for words in ("Judge independence is not measured.", "upper bound on the gain until dependence is measured",
+        for words in ("The correlations are conservative estimates.", "0.974",
                       "Mode 1 results stay held", "The L11 ceiling stays: no level above L11 is claimed.",
                       "No live judge calls are made.", "A result is not a credential."):
             self.assertIn(words, text)
-        self.assertIn("No dependence between judges was measured", CERTAINTY.read_text(encoding="utf-8"))
+        self.assertIn("corrected for local dependence", CERTAINTY.read_text(encoding="utf-8"))
+        self.assertNotIn("No dependence between judges was measured", CERTAINTY.read_text(encoding="utf-8"))
+        self.assertNotIn("1 judge, 8 ratings", s_doc := _doc())
 
     def test_no_barred_word_private_path_or_money_sign(self):
         text = _doc()
