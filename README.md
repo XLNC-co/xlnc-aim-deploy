@@ -327,6 +327,8 @@ python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_l8l12/CAL_20
 
 The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
 
+To narrow the range of a seat result, seat two judges with `--seats 2` at L8, L9 and L12, and collect 8 ratings per text; at L10 and L11 keep one judge and collect 8 ratings. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md).
+
 ## The six release 1 cells
 
 Release 1 published six severity rows: three judges at L10 and L11. They stay in the published table, unchanged, as release 1 rows. The seat scorer does not score with them. For four of the six cells the Cal-2027.01 seat has the same identity string and a different value. To compare, subtract the release 1 reference location (-1.1219) from the seat severity:

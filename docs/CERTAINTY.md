@@ -237,6 +237,8 @@ The five example orders in `data/seat_orders/`, scored as the README scores them
 
 For the example orders the table also gives the standard error in the form the release 1 stopping test uses, with its judge-by-text value of 0.5. It is larger than the reported standard error in each case. The value 0.5 is a placeholder, not an estimate.
 
+How the reported standard error changes when two judges are seated at L8, L9 and L12, and when a text gets 8 ratings, is in [docs/REDUCING_UNCERTAINTY.md](REDUCING_UNCERTAINTY.md).
+
 ## Simulation: the model checked against itself
 
 These ratings were made by the same model that scores them. This check can show a coding error. It cannot show that a severity, a step value or the scale is right for real texts. It is not validation.
