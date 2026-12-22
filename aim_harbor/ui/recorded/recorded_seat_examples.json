@@ -25,7 +25,7 @@
        "schema": "aim_harbor.seat_block.v1",
        "result": {
         "block_lines": [
-         "Trial calibration. Unsigned and tentative. Not for decisions.",
+         "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
          "Calibration records: Cal-2027.01 band-9 offset only candidate r5. The full release label is in the published table.",
          "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
          "Location: -0.106 logits on the Oct 25, 2026 linked calibration scale",
@@ -109,7 +109,7 @@
         "range_words": "It is a range, not a bound.",
         "refusal": null,
         "release_label": "Cal-2027.01 band-9 offset only candidate r5",
-        "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+        "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
         "schema": "aim.deploy.seat_result.v1",
         "scored": true,
         "se": 0.6378247736595685,
@@ -138,7 +138,7 @@
      "schema": "aim_harbor.seat_block.v1",
      "result": {
       "block_lines": [
-       "Trial calibration. Unsigned and tentative. Not for decisions.",
+       "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
        "Calibration records: Cal-2027.01 band-9 offset only candidate r5. The full release label is in the published table.",
        "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
        "Location: -0.106 logits on the Oct 25, 2026 linked calibration scale",
@@ -222,7 +222,7 @@
       "range_words": "It is a range, not a bound.",
       "refusal": null,
       "release_label": "Cal-2027.01 band-9 offset only candidate r5",
-      "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+      "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
       "schema": "aim.deploy.seat_result.v1",
       "scored": true,
       "se": 0.6378247736595685,

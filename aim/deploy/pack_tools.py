@@ -425,8 +425,28 @@ def verify(root=None, pack_id: Optional[str] = None) -> dict:
                 out[pid] = problems + [e.message]
                 continue
             problems += _check_pack_files(root, manifest, data)
+        problems += _signature_problems(root, pid, manifest)
         out[pid] = problems
     return out
+
+
+def _signature_problems(root: Path, pack_id: str, manifest: Mapping) -> list:
+    """Invalid signatures are problems. Unsigned community packs and expired signed packs are not."""
+    from aim.deploy.pack_signature import PackSignatureError, pack_status
+    try:
+        pack_status(root / "packs" / pack_id, manifest)
+    except PackSignatureError as exc:
+        return [exc.message]
+    return []
+
+
+def pack_commercial_status(root, pack_id: str) -> dict:
+    """Status document of one pack, after the chain has been checked."""
+    root = _root(root)
+    from aim.deploy.pack_signature import pack_status
+    entry = PI.index_entry(PI.read_index(root), pack_id)
+    manifest, _sha = PI.read_manifest(root, entry)
+    return pack_status(root / "packs" / pack_id, manifest)
 
 
 def _check_pack_files(root: Path, manifest: Mapping, data) -> list:

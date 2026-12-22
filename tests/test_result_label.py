@@ -1,4 +1,4 @@
-"""Result label: the public score carries "Trial calibration. Unsigned and tentative. Not for decisions."
+"""Result label: the public score carries "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
 Standard library unittest only. Run from the tree root: python3 -B -m unittest discover -s tests
 """
 import hashlib
@@ -17,8 +17,8 @@ from aim.deploy import ladder as LD           # noqa: E402
 from aim.deploy import sequential_test as SQ  # noqa: E402
 from aim.deploy import severity as SV         # noqa: E402
 
-LABEL = "Trial calibration. Unsigned and tentative. Not for decisions."
-LABEL_BYTES = b"Trial calibration. Unsigned and tentative. Not for decisions."
+LABEL = "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
+LABEL_BYTES = b"COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
 
 STEPS = json.loads((TREE / "data" / "step_values_oct25.json").read_text())["judges"]
 JUDGE = "mistral-small-3-2-24b-instruct"
@@ -55,7 +55,7 @@ class ResultLabel(unittest.TestCase):
         res = score(cats, sev)
         self.assertEqual(str(res).encode("utf-8"),
                          b"-0.9338885790739966 0.46744289823548063 mle\n"
-                         b"Trial calibration. Unsigned and tentative. Not for decisions.")
+                         b"COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).")
         for name, (cats, sev, _) in CASES.items():
             res = score(cats, sev)
             lines = str(res).split("\n")
@@ -75,7 +75,7 @@ class ResultLabel(unittest.TestCase):
             print(result)
         self.assertEqual(buf.getvalue().encode("utf-8"),
                          b"-0.9338885790739966 0.46744289823548063 mle\n"
-                         b"Trial calibration. Unsigned and tentative. Not for decisions.\n")
+                         b"COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).\n")
         self.assertEqual((theta, se, method), (-0.9338885790739966, 0.46744289823548063, "mle"))
 
     def test_scores_unpack_and_compare_as_the_plain_tuple(self):

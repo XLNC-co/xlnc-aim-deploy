@@ -146,7 +146,8 @@ class OpenPackEndToEnd(unittest.TestCase):
         self.assertIn(said, pack["labels"])
         self.assertIn(said, pack["scope"])
         self.assertIn(said, CSE.SCOPE_LABEL)
-        self.assertIn('"' + pack["labels"] + '"', readme)
+        self.assertIn(said, readme)
+        self.assertIn("Calibration pack, frozen Oct 25, 2026.", readme)
         self.assertIn("It makes level claims at L10 and L11 only. L12 is not covered.", readme)
         self.assertIn("the open pack makes level claims at L10 and L11. L12 is not covered.", note)
         for text in (pack["labels"], pack["scope"], readme, note, CSE.SCOPE_LABEL):

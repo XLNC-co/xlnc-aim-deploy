@@ -50,7 +50,7 @@ RM_N9B = ("- The cut values in this repository belong to the Oct 25 pack and its
 RM_N21B = ("Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than "
            "rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at "
            "all 5.")
-CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 48, 49, 50, 53, 68, 73, 75, 101)
+CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 48, 49, 50, 53, 58, 61, 63, 68, 73, 75, 98, 101)
 # sha256 of each of the first 152 lines of the release 1 README (line text without its newline, UTF-8).
 HEAD_SHA256 = (
     "6795207471f42a70739d1bd6dafd3f6d81911f1db97fcd2fd8d2433d4cf4879d",
@@ -216,7 +216,7 @@ CALLER_SHA256 = (
     "ef086b4b89b9bf3ba3452d69e8343067f49bfeff347565009d095245f8cd819f",
     "d30dbb73fb6769716347e67235af95c534b0434ca6c1a20093b5ab87e8579ae1",
     "8d422aa05e67a9547d6c0fe1047ceed7f93c88d6fa1a78784ff6767eb9df64fc",
-    "77523be03c9650c81b395d6abca2a4a39725afe24236edc580e6b829de376055",
+    "466d0ea590174bab2b018f5821fbdc33ad67b71e93318c1a262a38439ae7ecac",
     "20fd68447b17929561666a4773b3d42b0d59a35cfcc8355d526063e1fcfda20a",
     "3d90f9c64ed8074b738866ebc6a3f7ebf3771c17158562cd598af67e84819942",
     "ea7a8b320c2e2a25ce6cd8dd46775e55905b734ecfc4aa452e0a7a7230b3c801",
@@ -234,7 +234,7 @@ SECTION_SHA256 = {
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "bad4e08db9231875bc1c17177507f263506585770586c2a7c44152af35cd34ba",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
-        "cfc9e28b6d67b5cae403e4e2a0d8e3b94e0a2c2579abb4037da4dada20c3351f",
+        "0ed234fa2652b2e0188dd36659c6428b15f5cf6849a4c045f5e7f691ff0acdb0",
         "c87969dbb268026d608da6f3539b07677cfc5b286a7757b29efc85b22be1165f",
         "aa5be2b7227eb6f0597f8c30bacc1a44914efca34bf8dffb9246efdbcafdeaaa",
         "73080d850636836fee07b4dd9f4806196a10acbcbe8f401ec23c6011ae16f248",
@@ -339,23 +339,27 @@ SECTION_SHA256 = {
     ),
 }
 REWRITTEN_LINE_SHA256 = {
-    3: "19f2bf4a9d74a0931d6bf2bc6dcc7868d11eb7db656c533acd4ce32c442c1b53",
-    7: "ce6895bffec81829a864084bc90240698930b22916d825b7ad4c089ed7ac3645",
+    3: "770b6fd2b030f57008632af451a525ca7b176e3f8d54d54de63ef988c957e2d1",
+    7: "dad759410db49987a859af11873ad8a39544c35503e2732e7175f598a7a72bb1",
     15: "0acf01b3b547a01a0dfcb40cdb64cb1b55757ce9349312b06487d023ac88c429",
-    41: "7fc8f5233e4c3cb7a8ca1805032b6c26dfc0cb7803bfbed0f287153ca9ba1780",
+    41: "9bf03a96c8a7afa464c11b099fcb0b63a4294eff449fdd2a19d6f5eb35763bee",
     47: "39f84c7ca4bdaff09a8370078e98978fae84e27a3cc908214223e01748ce9ec4",
     48: "b52c735bf49ff8c212e2006c1528cf63922ae93901018e6e7d42e64a72dde68e",
     49: "278541290f948bcc4175015bc200a6aab8a79216aab6e27a40aa7268f2cdb73f",
     50: "55e694053a60f61bd54fdda6995ec12c0199ba0930e44c8693e5d58b9e2a1708",
-    53: "6ef6e68836db85cea11e7e6085f61359a7590f96af8c1f47bcf5bc29283e09b9",
+    53: "fe58734adc3ca0785bfec9144654e85e10e232a0487d35d32157b5f6c01b7772",
+    58: "5ca349cdcc83dad8037fbae9d24fd67150a262aeee07d26b13b8241ec2dae3e3",
+    61: "c856627d82b61453dbba033bb91ec70637197db58dc3373ca6d91ee3f31ad19a",
+    63: "0d21f9221fdc7560666711d892c1706e4ec7620bf30dfbe7c8f76bc1a9e11fab",
     68: "ec3f540cd05994df9fe031ce01838ce622fb09643887339b9489cfafc5630954",
     73: "eaeec2af9209f1075591c1f7f20d55d97e2f458855418effc27f5c847a37a223",
     75: "3a52fbecba1e7d01db93ecac9fc08cf658b99bee5474357336aa3f826ab3e273",
+    98: "0ed234fa2652b2e0188dd36659c6428b15f5cf6849a4c045f5e7f691ff0acdb0",
     101: "76b003b6582f971802968910bf25f4f994cf6cb36314ccc36fcead5a079e9c50",
     156: "73b6341927e8862646db61d2f1bebf0d578a0883f1b4bf855c5d5fc8cdc727d9",
     164: "92aa8896f5b00162faed58587a7107db1acb4f5cdf7aeb8cf211212d255962c0",
 }
-LICENSE_LINE_SHA256 = "4ee440ee49ea64d8c6a053a1c6cf385607b807396d79d7b4b175f3f1309eb06b"
+LICENSE_LINE_SHA256 = "8e25ae538067d64fb983eaf8e4728b2ecf8567a61ad9d6c434a86f6a0cab110e"
 RELEASE_1_HEADING = "## Sentences that describe release 1"
 CELLS_HEADER = "| judge | level | release 1 row | Cal-2027.01 seat minus the reference location | difference |"
 # sha256 of the lower-case names of hosting services and model vendors; the keys block may name none of them.
@@ -462,7 +466,7 @@ class ReadmeSeatTests(unittest.TestCase):
 
     def test_status_line_links_to_limits(self):
         line = _lines()[6]
-        self.assertTrue(line.startswith("> Status of this release. Early preview, not a scoring product yet."))
+        self.assertTrue(line.startswith("> Status of this release. AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box."))
         self.assertIn("[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)", line)
         self.assertIn("Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of "
                       "uncertainty", line)

@@ -53,7 +53,7 @@ JUDGE_LINE = "{rank}. {identity}: {text}"
 
 # The pause document is the one the seat picker command prints for the same pause.
 PICKER_SCHEMA = "aim.deploy.seat_picker.v1"
-SEAT_NOTE = "This seating is a location-and-range seat order from a trial calibration. It makes no level claim."
+SEAT_NOTE = "This seating is a location-and-range seat order from a calibration pack. It makes no level claim."
 
 HELP_LINES = (
     "Shows which judges of one level the keys you have would reach, from the lists you give. It makes no call, reads no key value and scores nothing.",

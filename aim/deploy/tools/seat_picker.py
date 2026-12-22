@@ -32,7 +32,7 @@ SCHEMA = "aim.deploy.seat_picker.v1"
 REQUIRED = ("--pack", "--routes", "--listing", "--level", "--run-end")
 OPTIONAL = ("--seats", "--drop", "--pack-id")
 DEFAULT_SEATS = 1
-SEAT_NOTE = ("This seating is a location-and-range seat order from a trial calibration. It makes no level claim.")
+SEAT_NOTE = ("This seating is a location-and-range seat order from a calibration pack. It makes no level claim.")
 SEATS_NOTE_TEXT = ("<asked> seats were asked for at L<level> and <seated> were seated. No other judge of the level can "
                    "be seated under the family rule, the cutoffs and the listing.")
 ARGS_REFUSED_TEXT = "seat_picker refused (SC-ARGS): {msg}. Exit 64; nothing was read."

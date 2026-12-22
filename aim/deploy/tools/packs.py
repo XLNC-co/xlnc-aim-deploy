@@ -20,7 +20,9 @@ packs/INDEX.json, and it puts every file back when a check after its write fails
 from __future__ import annotations
 
 import json
+import os
 import sys
+from pathlib import Path
 
 EXIT_OK, EXIT_CHECK, EXIT_ARGS = 0, 4, 64
 COMMANDS = ("list", "show", "verify", "diff", "replay", "ingest", "update", "status")
@@ -43,7 +45,8 @@ def parse(argv):
     if not argv or argv[0] not in COMMANDS:
         raise ValueError("the first argument must be one of " + ", ".join(COMMANDS))
     command, rest = argv[0], argv[1:]
-    values = ("--root",) + (_UPDATE_VALUES if command == "update" else ())
+    extra = ("--public-key",) if command in ("verify", "ingest") else ()
+    values = ("--root",) + extra + (_UPDATE_VALUES if command == "update" else ())
     lists = _UPDATE_LISTS if command == "update" else ()
     switches = {"verify": ("--all",), "replay": ("--all",), "ingest": ("--make-default",)}.get(command, ())
     pos, opts, i = [], {k: [] for k in lists}, 0
@@ -120,8 +123,26 @@ def _run(command, pos, opts) -> int:
         _write(doc)
         return EXIT_OK
     if command == "verify":
+        if opts.get("--public-key"):
+            os.environ["XLNC_PACK_PUBLIC_KEY"] = opts["--public-key"]
         got = PT.verify(rootp, pos[0] if pos else None)
-        _write({"schema": "aim.deploy.seat_pack_verify.v1", "packs": got, "ok": not any(got.values())})
+        statuses = {}
+        ids = list(got) if pos or opts.get("--all") or not pos else list(got)
+        from aim.deploy import pack_index as PI2
+        try:
+            index = PI2.read_index(rootp)
+            want = [e["pack_id"] for e in index["packs"]] if not pos else pos
+        except PI2.PackChainError:
+            want = list(got)
+        for pid in want:
+            if pid == "index":
+                continue
+            try:
+                statuses[pid] = PT.pack_commercial_status(rootp, pid)
+            except Exception:
+                statuses[pid] = {"status": None, "notice": None}
+        _write({"schema": "aim.deploy.seat_pack_verify.v1", "packs": got, "ok": not any(got.values()),
+                "commercial_status": statuses})
         return EXIT_OK if not any(got.values()) else EXIT_CHECK
     if command == "replay":
         got = PT.replay(rootp, pos[0] if pos else None)
@@ -131,7 +152,15 @@ def _run(command, pos, opts) -> int:
         _write(PT.diff(rootp, pos[0], pos[1]))
         return EXIT_OK
     if command == "ingest":
-        _write(dict(PT.ingest(rootp, pos[0], make_default=bool(opts.get("--make-default"))), ok=True))
+        if opts.get("--public-key"):
+            os.environ["XLNC_PACK_PUBLIC_KEY"] = opts["--public-key"]
+        ingested = PT.ingest(rootp, pos[0], make_default=bool(opts.get("--make-default")))
+        pack_id = ingested.get("pack_id") or Path(pos[0]).name
+        try:
+            status = PT.pack_commercial_status(rootp, pack_id)
+        except Exception:
+            status = None
+        _write(dict(ingested, ok=True, commercial_status=status))
         return EXIT_OK
     if command == "status":
         _write(dict(PT.set_status(rootp, pos[0], pos[1]), ok=True))

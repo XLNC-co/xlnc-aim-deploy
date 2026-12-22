@@ -271,7 +271,7 @@ def test_ui_server_serves_the_table_and_scores_with_it():
         d = direct(RS.fake_ratings(text_of("aim-panel-a"))["ratings"], {j: -v for j, v in sev.items()})
         assert a["error"] is None and abs(a["measure"] - d[0]) <= 1e-9
         assert "Severity: published table r3, L11 (-1.34 logits, standard error 0.08;" in h
-        assert "Trial calibration. Unsigned and tentative. Not for decisions." in h
+        assert "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)." in h
     finally:
         srv.shutdown()
         srv.server_close()

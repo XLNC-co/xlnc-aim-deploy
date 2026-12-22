@@ -2,7 +2,7 @@
 # Copyright 2026 XLNC LLC
 """Venice adapter: a MOCK provider with canned replies, and a live BYOK provider.
 
-The live provider uses aim.deploy.live.venice and aim.deploy.live.rating. The rating prompt is supplied
+The live provider uses aim.deploy.live.venice and aim.deploy.live.rating. The default rating prompt is the built-in MHC scale; a custom prompt may still be supplied
 at runtime. parse_category remains the mock placeholder: a reply counts only if it is a whole number 0 to 8.
 """
 import sys
@@ -119,7 +119,8 @@ class VeniceProvider(Provider):
             raise ProviderError("No key was supplied.")
         pair = prompt if prompt is not None else self.prompt
         if not pair:
-            raise ProviderError("A prompt file is required for a live read.")
+            from aim.deploy.live.rating import load_prompt
+            pair = load_prompt(None)
         sys_prompt, user_template = pair
         use_surfaces = surfaces if surfaces is not None else (self.surfaces or load_surfaces())
         use_model = model or self.routes.get(judge) or judge

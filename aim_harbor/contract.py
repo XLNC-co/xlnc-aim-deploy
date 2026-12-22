@@ -18,7 +18,10 @@ import re
 from pathlib import Path
 from typing import Optional
 
-TRIAL_LABEL = "Trial calibration. Unsigned and tentative. Not for decisions."
+TRIAL_LABEL = (
+    "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional "
+    "scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
+)
 STATE_ENV = "AIM_HARBOR_AIM_STATE"
 JUDGE_BASE_URL_ENV = "AIM_HARBOR_JUDGE_BASE_URL"
 JUDGE_KEY_ENV = "AIM_HARBOR_JUDGE_API_KEY"

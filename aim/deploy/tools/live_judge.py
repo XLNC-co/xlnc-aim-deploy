@@ -2,13 +2,14 @@
 --dry-run this command refuses and makes zero network calls.
 
 Usage:
-  python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE --prompt FILE
-      [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
-  python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE --prompt FILE [...]
+  python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE
+      [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
+  python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
 The key is read from VENICE_API_KEY. It is never written to disk, logged, or placed in the order file.
-The prompt file is supplied by the operator at runtime. This command ships no rubric text.
+Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.
+--prompt FILE overrides that default and accepts both JSON prompt schemas.
 """
 from __future__ import annotations
 
@@ -125,13 +126,14 @@ def _load_texts(got) -> list:
 def _help() -> str:
     return "\n".join((
         "Opt-in live judge calls. Without --live and without --dry-run this command refuses and makes no network call.",
-        "python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --prompt PROMPT.txt --out ORDER.json",
+        "python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json",
         "--dry-run validates the inputs, pack and surfaces, builds the requests, and prints the exact call count with zero network calls.",
         "--max-calls N refuses before any request when the planned call count is above N.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
         "--score prints the calibrated seat score of that order.",
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
-        "The prompt file is supplied at runtime. This repository ships no rating prompt.",
+        "Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.",
+        "--prompt FILE overrides the default. JSON may use system/user or system_prompt/user_template.",
     )) + "\n"
 
 
@@ -162,8 +164,6 @@ def _run(argv) -> int:
     judges = [j for j in got["--judges"].split(",") if j]
     if not judges:
         return _args("--judges needs at least one identity")
-    if "--prompt" not in got:
-        return _args("missing --prompt")
     reads = 1
     if "--reads" in got:
         reads = _reads(got["--reads"])
@@ -176,7 +176,7 @@ def _run(argv) -> int:
             return _args("--max-calls must be a whole number")
     try:
         texts = _load_texts(got)
-        sys_prompt, user_template = load_prompt(got["--prompt"])
+        sys_prompt, user_template = load_prompt(got.get("--prompt"))
         pack_id, manifest, _index = load_pack_manifest(got.get("--pack"))
         routes = load_routes(manifest)
         surfaces = load_surfaces(got.get("--surfaces"), manifest)

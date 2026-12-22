@@ -793,7 +793,8 @@ def _score(level, ratings, rating_levels, data, from_objects: bool,
         range_low=theta - 2.0 * se_reported, range_high=theta + 2.0 * se_reported, n_ratings=len(rows),
         judges=tuple(judges), units=data.units, release_label=data.release_label,
         calibration_version=data.calibration_version, table_sha256=data.table_sha256,
-        step_values_sha256=data.step_values_sha256, tag_glosses=glosses, result_label=severity.RESULT_LABEL,
+        step_values_sha256=data.step_values_sha256, tag_glosses=glosses,
+        result_label=(data.pack_status_notice or severity.RESULT_LABEL),
         se_independence=se_independence,
         extra_warnings=tuple(deprecation_warnings(list(seats.values()), data)))
 

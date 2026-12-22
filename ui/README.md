@@ -2,9 +2,7 @@
 <!-- Copyright 2026 XLNC LLC -->
 # XLNC AIM Deploy local app
 
-**Early preview, not a scoring product yet.**
-
-This folder holds an early preview of a local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
+This folder holds the local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
 
 ## What is in this folder
 
@@ -50,7 +48,7 @@ The tests remove the scratch files they create (`scratch/testtmp/`), so the fold
 
 The key comes from an environment variable or is pasted for the session. It is held in memory only, never saved to disk and never shown again.
 
-The mock demo wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer. Live mode sends the key only to the allowed judge host, and only when you run a live read. Supply a prompt file at runtime; this repository stores no rating prompt.
+The mock demo wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer. Live mode sends the key only to the allowed judge host, and only when you run a live read. Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt; a prompt file or pasted prompt overrides that default.
 
 The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This screen makes no live judge call.
 

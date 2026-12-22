@@ -72,7 +72,7 @@ class MhcScaleDocTests(unittest.TestCase):
 
     def test_readme_links_the_page_from_the_scale_section_and_the_seat_section(self):
         readme = README.read_text(encoding="utf-8")
-        scale = readme[readme.index("## The MHC scale"):readme.index("## The Oct 25 trial calibration")]
+        scale = readme[readme.index("## The MHC scale"):readme.index("## The Oct 25 calibration")]
         self.assertIn(LINK, scale)
         level_lines = [line for line in readme.split("\n") if line.startswith("- The level is the level you named.")]
         self.assertEqual(len(level_lines), 1)
@@ -97,7 +97,7 @@ class MhcScaleDocTests(unittest.TestCase):
     def test_limits_stay_in_place(self):
         text = _doc()
         for words in ("Mode 1 results stay held", "above L11", "not a level claim", "No result is scored\nat L13",
-                      "no result is a credential", "No live judge calls are made"):
+                      "no result is a credential", "Live judge calls are opt-in BYOK"):
             self.assertIn(words, text)
 
     def test_cut_values_left_out(self):

@@ -97,7 +97,7 @@ def summary_with_error():
                 "gates": [{"name": "fit", "status": "not_reported", "detail": None},
                           {"name": "weird", "status": "unknown-status", "detail": None}],
                 "judges": [], "calibration_version": None, "row_key": None,
-                "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+                "trial_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
                 "error": {"type": "AimUnscorableError", "message": "undecided waypoint"}},
         "why_both": None,
     }
@@ -354,7 +354,7 @@ def test_aim_block_is_wrapped_and_only_signature_kwargs_are_passed(monkeypatch, 
         seen.update(text=text, env=environ, fx=fixtures_dir)
         return {"measure": 0.5, "se": 0.3, "level": "L11", "level_status_word": "EXPLORATORY", "gates": [],
                 "judges": [], "calibration_version": "v", "row_key": "r",
-                "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.", "error": None}
+                "trial_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).", "error": None}
     mod.score_text = score_text
     monkeypatch.setitem(sys.modules, mod.__name__, mod)
     monkeypatch.setattr(real_backend, "SCORE_TEXT", (mod.__name__, ("score_text",)))
@@ -376,7 +376,7 @@ def test_results_order_mhc_words_label_and_why_both(client):
     h = js["examples"][0]["html"]
     i_pass, i_level = h.index("Pass rate (pass@1)"), h.index("Model of Hierarchical Complexity (MHC) scale")
     assert i_pass < i_level < h.index("the MHC scale")
-    assert "Why both numbers" in h and "Trial calibration. Unsigned and tentative. Not for decisions." in h
+    assert "Why both numbers" in h and "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)." in h
     assert "Gates" in h and "Judges (provenance)" in h and "NOT REPORTED" in h
     assert "standard error" in h
 
@@ -448,10 +448,10 @@ def test_no_banned_words_in_any_ui_asset(client):
 
 def test_page_and_readme_say_early_preview(client):
     html = client.get("/")[3]
-    assert "Early preview, not a scoring product yet." in html
+    assert "AIM Deploy local app." in html
     readme = (paths.REPO_ROOT / "README.md").read_text(encoding="utf-8")
     section = readme[readme.index("\n## AIM Deploy on Harbor\n"):]
-    assert "Early preview, not a scoring product yet." in section
+    assert "AIM Deploy local app." in section
 
 
 # ------------------------------------------------------------------------------------------------ long runs

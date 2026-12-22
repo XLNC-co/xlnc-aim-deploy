@@ -81,9 +81,10 @@ A category is one judge's reading of one text. It is not a level claim: a rating
 of 6 does not mean the text is at L11. The scorer combines all the ratings, with
 each judge's step values and seat severity, into one location in logits.
 
-This repository does not publish the items, the rating prompt or the full
-scoring rubric that the judges used. Ratings must already be in these
-categories, made the way the calibration's judges made them.
+This repository publishes a built-in public MHC developmental-order rating
+prompt for live judge calls. It does not publish the calibration items or the
+exact prompt and settings the calibration judges used. Ratings scored from
+held files must already be in these categories.
 
 ## How a seat result relates to the scale
 
@@ -105,5 +106,5 @@ categories, made the way the calibration's judges made them.
 ## Limits that stay in place
 
 Mode 1 results stay held. Level claims stay held, and no order claims a level
-above L11. Results are from trial calibrations: unsigned, tentative, and not for
-decisions. No live judge calls are made, and no result is a credential.
+above L11. Bundled calibrations are COMMUNITY / UNSIGNED unless a signature is
+present. Live judge calls are opt-in BYOK, and no result is a credential.

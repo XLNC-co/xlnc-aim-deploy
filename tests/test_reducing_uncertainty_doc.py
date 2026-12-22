@@ -272,7 +272,7 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         text = _doc()
         for words in ("The correlations are conservative estimates.", "0.974",
                       "Mode 1 results stay held", "The L11 ceiling stays: no level above L11 is claimed.",
-                      "No live judge calls are made.", "A result is not a credential."):
+                      "Live BYOK calls are opt-in.", "A result is not a credential."):
             self.assertIn(words, text)
         self.assertIn("corrected for local dependence", CERTAINTY.read_text(encoding="utf-8"))
         self.assertNotIn("No dependence between judges was measured", CERTAINTY.read_text(encoding="utf-8"))

@@ -8,7 +8,7 @@ each pack with the sha256 of its MANIFEST.json, and the manifest lists the sha25
 release of the table to read, the levels, the expected counts and the status of any retired or deprecated seat
 (aim/deploy/pack_index.py). This module reads those files, checks every byte against that chain and builds the seats.
 It imports the standard library only, so a caller with no numpy can read the refusal table, the kinds and the exit
-statuses here. It reads no environment variable and no working directory, and no clock.
+statuses here. Signature verification may read XLNC_PACK_PUBLIC_KEY. It reads no working directory.
 """
 
 from __future__ import annotations
@@ -320,6 +320,8 @@ class SeatData:
     parent_pack_id: Optional[str] = None
     rho_cal_by_level: Optional[dict] = None
     seat_status: tuple = ()
+    pack_commercial_status: str = "COMMUNITY / UNSIGNED"
+    pack_status_notice: str = ""
 
 
 def repo_root() -> Path:
@@ -570,11 +572,24 @@ def _load(root: Optional[Path], step_path: Optional[Path], table_path: Optional[
         raise SeatDataRefused("SEAT_DATA_PIN_MISMATCH", table_file)
     table = _parse(table_raw, table_file)
     try:
-        return _build(step_doc, table, step_sha, table_sha, manifest, msha)
+        data = _build(step_doc, table, step_sha, table_sha, manifest, msha)
     except SeatDataRefused:
         raise
     except (KeyError, TypeError, IndexError, AttributeError, ValueError):
         raise SeatDataRefused("SEAT_DATA_INVALID", None) from None
+    return _with_pack_status(root, manifest, data)
+
+
+def _with_pack_status(root: Path, manifest: Mapping, data: SeatData) -> SeatData:
+    """Attach commercial/freshness status. An invalid signature refuses the pack."""
+    from dataclasses import replace
+    from aim.deploy.pack_signature import PackSignatureError, pack_status
+    pack_dir = Path(root) / "packs" / manifest["pack_id"]
+    try:
+        status = pack_status(pack_dir, manifest)
+    except PackSignatureError as exc:
+        raise SeatDataRefused("SEAT_DATA_INVALID", str(pack_dir / "SIGNATURE.json")) from exc
+    return replace(data, pack_commercial_status=status["status"], pack_status_notice=status["notice"])
 
 
 _STORE = {}
