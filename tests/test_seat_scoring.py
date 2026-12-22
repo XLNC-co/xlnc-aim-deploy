@@ -80,7 +80,8 @@ class SeatScoringTests(unittest.TestCase):
 
     def test_vectors_se_reported_within_1e_9(self):
         for row, doc in self._scored():
-            self.assertLessEqual(abs(doc["se"] - row["se_reported"]), TOL)
+            self.assertLessEqual(abs(doc["se_independence"] - row["se_reported"]), TOL)
+            self.assertGreaterEqual(doc["se"], doc["se_independence"] - TOL)
 
     def test_vectors_refusals_have_the_stated_code(self):
         refused = 0
@@ -150,7 +151,8 @@ class SeatScoringTests(unittest.TestCase):
         for _row, doc in self._scored():
             info = {j["identity"]: j["information"] for j in doc["judges"]}
             seat_se = {j["identity"]: j["seat_se"] for j in doc["judges"]}
-            self.assertEqual(doc["se"], severity.widen_se(doc["se_engine"], info, seat_se))
+            self.assertEqual(doc["se_independence"], severity.widen_se(doc["se_engine"], info, seat_se))
+            self.assertGreaterEqual(doc["se"], doc["se_independence"])
             self.assertGreaterEqual(doc["se"], doc["se_engine"])
 
     def test_one_judge_se_is_root_sum_of_squares(self):
@@ -160,7 +162,7 @@ class SeatScoringTests(unittest.TestCase):
                 n += 1
                 (j,) = doc["judges"]
                 self.assertEqual(j["weight"], 1.0)
-                self.assertLessEqual(abs(doc["se"] - math.sqrt(doc["se_engine"] ** 2 + j["seat_se"] ** 2)), 1e-12)
+                self.assertLessEqual(abs(doc["se_independence"] - math.sqrt(doc["se_engine"] ** 2 + j["seat_se"] ** 2)), 1e-12)
         self.assertGreater(n, 0)
 
     def test_two_judge_weights_sum_to_one(self):
