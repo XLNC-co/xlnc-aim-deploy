@@ -33,10 +33,10 @@ KEYS_BLOCK = (
     "If you hold ratings and want a location and a range, start the main app with `ui/start.sh`. Its seat scorer panel "
     "needs no key. The command under \"Score with the Cal-2027.01 seats\" does the same from a terminal.",
     "To call the scorer from your own program, see \"Call the seat scorer from another program\".",
-    "No key is needed to score ratings you hold. This release makes no live judge call, so no key is sent to any "
-    "service. The Judge access screen of the main app keeps no key value; it shows which judges the keys you have would "
-    "reach, from the lists you give. A key you paste into the mock wizard is held in memory for the session, is never "
-    "saved to disk, and does not leave this computer.",
+    "No key is needed to score ratings you hold. Default offline scoring remains $0. Live judge calls are opt-in BYOK "
+    "with a key in the environment or pasted in the local wizard. The Judge access screen of the main app keeps no key "
+    "value; it shows which judges the keys you have would reach, from the lists you give. A key you paste into the "
+    "wizard is held in memory for the session, is never saved to disk, and is sent only when you run a live read.",
     "To check an order before you score it, add `--dry-run` to the command: it names each rating the scorer would "
     "refuse and scores nothing.",
     "A refusal ends with a line that starts with \"What to do:\". A result can start with a line that starts with "

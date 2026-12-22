@@ -48,13 +48,13 @@ STORAGE_WORDS = ("localStorage", "sessionStorage", "document.cookie", "indexedDB
 
 PLANNED = {
     "intro": "Score ratings you hold with the Cal-2027.01 seats. One level per order. Location and range only: no level claim.",
-    "vs_wizard": "The wizard below is still a mock: mock judges and a placeholder score. The seat scorer on this page is the repository's seat scorer, run on ratings you paste.",
+    "vs_wizard": "The wizard below can run mock demo reads or opt-in live BYOK reads. The seat scorer on this page is the repository's seat scorer, run on ratings you paste.",
     "python_hint": "The seat scorer needs a Python that has numpy. Set AIM_UI_SCORER_PYTHON to one, or start the app from one.",
     "not_started": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",
     "stub": "Early preview, not a scoring product yet. The wizard uses mock judges and a placeholder score, and nothing the wizard shows is a measurement. The seat scorer panel gives a location and a range from pasted ratings; read the limits first.",
     "readme_panel": "The seat scorer panel lists the Cal-2027.01 judges of each level with MCpk, rank and tags, and gives a location and a range for ratings you paste for one level. It runs the repository's seat scorer in a child process. The limits of those numbers and the meaning of each tag are in docs/CERTAINTY.md, sections \"Limits\" and \"Tags\".",
-    "readme_intro": "This folder holds an early preview of a local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard uses mock judges with made-up replies, and the wizard's score is a placeholder: a plain mean of the 0 to 8 categories. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.",
-    "readme_judges": "The wizard offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.",
+    "readme_intro": "This folder holds an early preview of a local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.",
+    "readme_judges": "Mock demo mode offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. Live mode lists the judges of L8 to L12 from the active pack. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.",
     "readme_numpy": "The seat scorer panel also needs numpy in some Python. If none is found the panel says so when the page loads, and scoring is off. The judge list and the mock wizard still work. To turn scoring on, start the app with AIM_UI_SCORER_PYTHON set to the path of a Python that has numpy.",
     "readme_no_key": "The seat scorer panel needs no key.",
     "readme_example": "An example of starting the app with a Python that has numpy, from the `ui` folder: `AIM_UI_SCORER_PYTHON=/path/to/python3 ./start.sh`. The path is made up; put the path of your own Python in its place.",
@@ -1055,7 +1055,7 @@ class TestSeatPanel(Base):
         run_all = (Path(__file__).resolve().parent / "run_all.py").read_text(encoding="utf-8")
         self.assertIn("import test_seats  # noqa: E402", run_all)
         self.assertEqual(re.findall(r"^TEST_MODULES = \(([^)]*)\)$", run_all, re.M),
-                         ["test_stub, test_wizard_text, test_seats, test_access"])
+                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard"])
         self.assertIn("for module in TEST_MODULES:", run_all)
 
 

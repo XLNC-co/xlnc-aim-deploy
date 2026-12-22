@@ -47,8 +47,8 @@ BARRED_PHRASES = ("was skipped", "was set aside", "was used", "is sent", "is cal
 SUFFIXES = ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 # Length and sha256 of three list sentences held by digest: the service sentence of the screen (it names the hosting
 # service, which this file never names), the keys line of the root README and the help line on a saved listing.
-SERVICE_SHA256 = (153, "4f94bdafe7ceedc208735f026575fd677ed9fbef72ceed48f1a4b1463199fa48")
-ROOT_KEYS_LINE_SHA256 = (384, "2c80d4da4a4367d563ed46a2e4319243ec862f1f54df0b07e74ea4a4551066c6")
+SERVICE_SHA256 = (148, "7b21df40658bfd8a4ea6c46232608e0f8d5fc20db86edd2477f4d62e4bb0fdfa")
+ROOT_KEYS_LINE_SHA256 = (445, "01f516c61a080f1bea421e76deabefffbe416f9b506e1490b55ed677bf299eee")
 LISTING_HELP_SHA256 = (339, "1a84fca83db83581c6920c34c8c0181da2bf89ca2bca583b347ef38873f6f793")
 # The lines of ui/ that hold the hosting service's name, counted for each file: the label of the screen and the two
 # release 1 files that have it.
@@ -57,7 +57,7 @@ SERVICE_WORD_LINES = {"aimui/labels.py": 1, "aimui/adapter.py": 2, "tests/test_s
 PLANNED = {
     "heading": "Judge access",
     "not_ready": "This screen cannot show reach: no Python with numpy was found. To turn reach on, stop the app and start it again with AIM_UI_SCORER_PYTHON set to the path of a Python that has numpy.",
-    "intro": "Live judge calls are off in this release. Nothing on this screen sends a text or a key off this computer. This screen is told only whether a variable is set, and it never reads, asks for or keeps a key value.",
+    "intro": "This screen makes no live judge call. Nothing on this screen sends a text or a key off this computer. This screen is told only whether a variable is set, and it never reads, asks for or keeps a key value.",
     "ways": "No key is needed to score ratings you hold. There are three ways to start.",
     "way_one": "One key (simplest)",
     "way_one_note": "This screen shows which judges that key would reach, from the list you give.",
@@ -80,12 +80,12 @@ PLANNED = {
     "name_help": "A variable name, not a key: the form AIM_<NAME>_API_KEY. Never type a key here.",
     "show": "Show what these keys would reach",
     "judges_head": "Order | Judge | Reach",
-    "cannot_tell": "This release makes no call, so this app cannot tell whether a key works, whether it has run out, or whether a service still lists a model.",
+    "cannot_tell": "This screen makes no call, so it cannot tell whether a key works, whether it has run out, or whether a service still lists a model.",
     "not_started": "The reach command could not be started or returned no document. Nothing was looked up.",
     "pointer": "The Judge access screen shows which judges your keys would reach.",
     "choose_level": "Choose a level",
     "bad_time": "That text cannot be used as a time, so nothing was looked up. Type an instant with a zone, for example 2026-12-19T00:00:00Z.",
-    "readme_screen": "The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This release makes no live judge call.",
+    "readme_screen": "The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This screen makes no live judge call.",
     "readme_help": "The form of a saved listing file is in the help of the reach command: `python3 -B -m aim.deploy.tools.judge_access --help`, run from the top of the clone. A relative path that you type on the screen is taken from the top of the clone.",
     "readme_command": "env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 AIM_UI_SCORER_PYTHON=/path/to/python3 \"$(command -v python3)\" -B tests/run_all.py",
     "readme_command_offline": "env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 AIM_UI_SCORER_PYTHON=/path/to/python3 unshare -rn \"$(command -v python3)\" -B tests/run_all.py",

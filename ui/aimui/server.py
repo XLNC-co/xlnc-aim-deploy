@@ -10,7 +10,7 @@ from pathlib import Path
 from . import STUB_VERSION
 from .access import AccessPipe
 from .access import status as access_status
-from .adapter import MockProvider, ProviderError
+from .adapter import MockProvider, ProviderError, VeniceProvider
 from .brand import BRAND
 from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
 from .keystore import KeyError_, KeyHolder
@@ -55,11 +55,15 @@ class App:
         self.keys = keyholder if keyholder is not None else KeyHolder(environ=environ)
         self.provider = provider if provider is not None else MockProvider()
         self.log_sink = log_sink
-        self.jobs = JobManager(self.provider, self.keys, self.redact)
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
+        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats)
         # The Judge access screen asks this mapping only which names it has; see access.presence.
         self.environ = os.environ if environ is None else environ
         self.access = access_pipe if access_pipe is not None else AccessPipe()
+        self.prompt_pair = None
+        self.surfaces = None
+        self.routes = {}
+        self.live_mode = not bool(self.provider.is_mock)
 
     def redact(self, text):
         return redact(text, self.keys.secrets())
@@ -78,11 +82,18 @@ class App:
             "brand": BRAND,
             "key": self.keys.status(),
             "limits": {"reads_default": READS_DEFAULT, "reads_max": READS_MAX, "text_max_chars": MAX_TEXT_CHARS},
-            "levels": [dict(l) for l in LEVELS],
+            "levels": self._levels(),
             "labels": LABELS,
             "refusals": {"L12_NOT_COVERED": REFUSALS["L12_NOT_COVERED"], "LEVEL_HELD": REFUSALS["LEVEL_HELD"]},
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
+            "live": bool(self.live_mode),
+            "pack_levels": [int(n) for n in LEVEL_TEXTS],
         }
+
+    def _levels(self):
+        if self.provider.is_mock:
+            return [dict(l) for l in LEVELS]
+        return [{"id": "L" + n, "selectable": True} for n in LEVEL_TEXTS]
 
     def require_key(self):
         if not self.keys.status()["key_present"]:
@@ -96,12 +107,39 @@ class App:
             raise ApiError(503, "LISTING_FAILED")
         return reachable_open_judges(listing)
 
-    def judges(self):
+    def judges(self, params=None):
+        if not self.provider.is_mock:
+            return self._live_judges(params or {})
         ids = self.reachable()
         return {
             "caption": LABELS["reachable"],
             "judges": [{"id": j, "label": JUDGE_INFO[j]["label"], "role": JUDGE_INFO[j]["role"]} for j in ids],
         }
+
+    def _live_judges(self, params):
+        self.require_key()
+        level_text = params.get("level") or "10"
+        if isinstance(level_text, str) and level_text[:1] in ("L", "l"):
+            level_text = level_text[1:]
+        if level_text not in LEVEL_TEXTS:
+            raise ApiError(400, "LEVEL_UNKNOWN")
+        status, raw = self.seats.list_level(level_text)
+        if status != 200:
+            raise ApiError(503, "LISTING_FAILED")
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            raise ApiError(503, "LISTING_FAILED")
+        seats = doc.get("seats") if isinstance(doc, dict) else None
+        if not isinstance(seats, list):
+            raise ApiError(503, "LISTING_FAILED")
+        judges = []
+        for seat in seats:
+            if not isinstance(seat, dict) or not isinstance(seat.get("identity"), str):
+                continue
+            ident = seat["identity"]
+            judges.append({"id": ident, "label": ident, "role": "seat"})
+        return {"caption": LABELS["reachable_live"], "judges": judges, "level": int(level_text)}
 
     def set_key(self, body):
         try:
@@ -121,7 +159,87 @@ class App:
         self.keys.forget()
         return self.keys.status()
 
+    def set_mode(self, body):
+        demo = body.get("demo")
+        if demo is True:
+            self.provider = MockProvider()
+            self.live_mode = False
+        elif demo is False:
+            self.provider = VeniceProvider()
+            self.live_mode = True
+        else:
+            raise ApiError(400, "BAD_REQUEST")
+        self.jobs.set_provider(self.provider)
+        return {"provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)}, "live": self.live_mode}
+
+    def _prompt_pair(self, body):
+        prompt = body.get("prompt")
+        path = body.get("prompt_path")
+        if isinstance(prompt, str) and prompt.strip():
+            try:
+                doc = json.loads(prompt)
+            except ValueError:
+                doc = None
+            if isinstance(doc, dict) and isinstance(doc.get("system"), str):
+                user = doc.get("user") if isinstance(doc.get("user"), str) and doc.get("user") else "{text}"
+                return doc["system"], user
+            return prompt, "{text}"
+        if isinstance(path, str) and path.strip():
+            from aim.deploy.live.rating import load_prompt
+            try:
+                return load_prompt(path)
+            except (OSError, UnicodeDecodeError, ValueError):
+                raise ApiError(400, "PROMPT_MISSING")
+        raise ApiError(400, "PROMPT_MISSING")
+
+    def _live_run(self, body):
+        self.require_key()
+        level = body.get("level")
+        level_text = str(level)
+        if level_text[:1] in ("L", "l"):
+            level_num = level_text[1:]
+        else:
+            level_num = level_text
+        if level_num not in LEVEL_TEXTS:
+            raise ApiError(400, "LEVEL_UNKNOWN")
+        listed = self._live_judges({"level": level_num})
+        allowed = {j["id"] for j in listed["judges"]}
+        judges = body.get("judges")
+        if judges is None and isinstance(body.get("judge"), str):
+            judges = [body.get("judge")]
+        if not isinstance(judges, list) or not judges or not all(isinstance(j, str) for j in judges):
+            raise ApiError(400, "JUDGE_NOT_IN_PACK")
+        for judge in judges:
+            if judge not in allowed:
+                raise ApiError(400, "JUDGE_NOT_IN_PACK")
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ApiError(400, "TEXT_EMPTY")
+        if len(text) > MAX_TEXT_CHARS:
+            raise ApiError(400, "TEXT_TOO_LONG")
+        try:
+            reads, clamped = clamp_reads(body.get("reads"))
+        except ValueError:
+            raise ApiError(400, "READS_NOT_NUMBER")
+        prompt = self._prompt_pair(body)
+        from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
+        try:
+            _pid, manifest, _index = load_pack_manifest(body.get("pack"))
+            routes = load_routes(manifest)
+            surfaces = load_surfaces(body.get("surfaces_path"), manifest)
+        except Exception:
+            raise ApiError(400, "BAD_REQUEST")
+        models = {ident: model_id_for(ident, routes) for ident in judges}
+        job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
+                              clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
+                              surfaces=surfaces)
+        n = reads * len(judges)
+        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped,
+                "calls_note": "%d live reads will be made with your key." % n}
+
     def run(self, body):
+        if not self.provider.is_mock:
+            return self._live_run(body)
         self.require_key()
         level = body.get("level")
         if level == "L12":
@@ -281,7 +399,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/config":
                 return self._json(200, app.config())
             if path == "/api/judges":
-                return self._json(200, app.judges())
+                params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                return self._json(200, app.judges(params))
             if path == "/api/status":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._json(200, app.status(params.get("job", "")))
@@ -316,6 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/key/env": app.set_env,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
+                "/api/mode": app.set_mode,
             }
             if path == "/api/key/forget":
                 self._body()

@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
-"""Venice adapter interface, a MOCK provider with canned replies, and the live adapter left unbuilt.
+"""Venice adapter: a MOCK provider with canned replies, and a live BYOK provider.
 
-The rating prompt, the reply-to-category parse rule, per-judge max_tokens and
-temperature, and the failure threshold are not set in this preview. parse_category below is a PLACEHOLDER: a reply
-counts only if it is a whole number 0 to 8; anything else is a failed read. Nobody invents a recode.
+The live provider uses aim.deploy.live.venice and aim.deploy.live.rating. The rating prompt is supplied
+at runtime. parse_category remains the mock placeholder: a reply counts only if it is a whole number 0 to 8.
 """
+import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
 ALLOWED_HOST = "api.venice.ai"  # the key is sent only over HTTPS, and only to this host
 BASE_URL = "https://api.venice.ai/api/v1"
+
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
 
 
 class ProviderError(Exception):
@@ -22,7 +27,7 @@ def host_allowed(url):
 
 
 def parse_category(reply):
-    """PLACEHOLDER parse. Returns an int 0..8 or None for a failed read."""
+    """PLACEHOLDER parse for the mock. Returns an int 0..8 or None for a failed read."""
     if not isinstance(reply, str):
         return None
     s = reply.strip()
@@ -86,16 +91,46 @@ class MockProvider(Provider):
 
 
 class VeniceProvider(Provider):
-    """The real HTTP call. UNIMPLEMENTED in this stub, behind the --live flag (make_provider(live=True)).
-    Not built yet: Bearer header, POST BASE_URL + "/chat/completions", 120 s timeout,
-    host allowlist check, redacted errors. The keyless model listing GET BASE_URL + "/models?type=text"."""
+    """Live BYOK calls. clef-api uses /api/v1/decisions; every other judge uses /api/v1/chat/completions."""
     name = "venice"
+    is_mock = False
+
+    def __init__(self, transport=None, surfaces=None, prompt=None, routes=None):
+        self.transport = transport
+        self.surfaces = surfaces
+        self.prompt = prompt
+        self.routes = routes or {}
 
     def list_models(self):
-        raise NotImplementedError("The live listing is not built in this stub.")
+        from aim.deploy.live.rating import list_level_identities
+        seen = []
+        from .seats import LEVEL_TEXTS
+        for level_text in LEVEL_TEXTS:
+            level = int(level_text)
+            for ident in list_level_identities(level):
+                if ident not in seen:
+                    seen.append(ident)
+        return seen
 
-    def complete(self, *, judge, text, key, read_index):
-        raise NotImplementedError("The live provider call is not built in this stub.")
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+        from aim.deploy.live.rating import load_surfaces, rate_one
+        from aim.deploy.live.venice import LiveError, redact_key
+        if not key:
+            raise ProviderError("No key was supplied.")
+        pair = prompt if prompt is not None else self.prompt
+        if not pair:
+            raise ProviderError("A prompt file is required for a live read.")
+        sys_prompt, user_template = pair
+        use_surfaces = surfaces if surfaces is not None else (self.surfaces or load_surfaces())
+        use_model = model or self.routes.get(judge) or judge
+        try:
+            got = rate_one(
+                identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=use_surfaces, transport=self.transport,
+            )
+        except LiveError as exc:
+            raise ProviderError(redact_key(exc.message, key)) from None
+        return str(got["category"])
 
 
 def make_provider(live=False, **mock_kwargs):

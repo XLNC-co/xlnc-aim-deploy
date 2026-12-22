@@ -4,7 +4,7 @@
 
 **Early preview, not a scoring product yet.**
 
-This folder holds an early preview of a local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard uses mock judges with made-up replies, and the wizard's score is a placeholder: a plain mean of the 0 to 8 categories. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
+This folder holds an early preview of a local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
 
 ## What is in this folder
 
@@ -50,15 +50,15 @@ The tests remove the scratch files they create (`scratch/testtmp/`), so the fold
 
 The key comes from an environment variable or is pasted for the session. It is held in memory only, never saved to disk and never shown again.
 
-The mock wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer.
+The mock demo wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer. Live mode sends the key only to the allowed judge host, and only when you run a live read. Supply a prompt file at runtime; this repository stores no rating prompt.
 
-The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This release makes no live judge call.
+The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This screen makes no live judge call.
 
 The form of a saved listing file is in the help of the reach command: `python3 -B -m aim.deploy.tools.judge_access --help`, run from the top of the clone. A relative path that you type on the screen is taken from the top of the clone.
 
 ## Judges
 
-The wizard offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.
+Mock demo mode offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. Live mode lists the judges of L8 to L12 from the active pack. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.
 
 ## Severity sign
 
@@ -66,6 +66,6 @@ Positive means a harsh judge. The scorer takes the negative of this value; this 
 
 ## Limits of this preview
 
-- The provider is a mock. Nothing is sent anywhere, and live provider calls are not built.
-- The wizard's score is a placeholder and is labeled as one.
+- Mock demo mode uses a mock provider. Nothing is sent anywhere. Live BYOK calls are opt-in.
+- The mock wizard's score is a placeholder and is labeled as one. Live reads score with the calibrated seats.
 - Level claims are held. In the Oct 25 pack L12 is not covered. A seat result makes no level claim.
