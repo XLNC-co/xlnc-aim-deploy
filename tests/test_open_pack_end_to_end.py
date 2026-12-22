@@ -585,17 +585,28 @@ class OneJudgeStopLook(unittest.TestCase):
 
     def test_the_readme_lines_with_the_confidence_wording_are_word_for_word(self):
         # the README's confidence wording: the plain-words lead-in and the two stopping-setting lines, word for word
+        # anchored on the line text, not on fixed line indexes
         readme = (TREE / "README.md").read_text(encoding="utf-8").splitlines()
-        self.assertTrue(readme[120].endswith("Its rule, in plain words:"))
+        lead = [l for l in readme if l.endswith("Its rule, in plain words:")]
+        self.assertEqual(len(lead), 1)
+        self.assertTrue(lead[0].startswith("\x60aim/deploy/sequential_test.py\x60 holds the one-sided stop rule"))
         self.assertNotIn("Its rule text reads:", "\n".join(readme))
-        self.assertEqual([l for l in readme if l.startswith("One-sided test: the sample is above or below the standard.")], ["One-sided test: the sample is above or below the standard. The 80% setting uses boundary 1.65 and the 95% setting uses boundary 2.55."])   # by text
-        self.assertEqual([l for l in readme if "are the two stopping settings. They differ only in the boundary." in l], ["The 80% setting and the 95% setting are the two stopping settings. They differ only in the boundary. In the code and the stop config files they are the modes \x60fast\x60 and \x60full\x60."])   # by text
-        self.assertEqual([l for l in readme if l.startswith("Mode 1 reports the highest level the texts clear in the ")], ["Mode 1 reports the highest level the texts clear in the 95% one-sided stopping test. It is in the code and its results are held. These two lines come from \x60data/README.md\x60:"])   # by text
-        self.assertEqual(readme[150], "- NOT_SHOWN means not shown to meet the level's cut. It is never \"below\".")   # moved down one line by the certified_levels bullet
-        self.assertTrue(readme[129].startswith("The 80% and 95% are the names of the two modes, as the code words them."))
-        self.assertTrue(readme[145].startswith("- The range is theta +/- 2.3 x sqrt(SE_test^2 + 0.715^2)."))
-        for n in (121, 124, 125, 134, 143, 151):   # 150 moved to 151 by the certified_levels bullet
-            self.assertNotIn("confidence", readme[n - 1].lower(), n)
+        one_sided = [l for l in readme if l.startswith("One-sided test: the sample is above or below the standard.")]
+        self.assertEqual(one_sided, ["One-sided test: the sample is above or below the standard. The 80% setting uses boundary 1.65 and the 95% setting uses boundary 2.55."])   # by text
+        stopping = [l for l in readme if "are the two stopping settings. They differ only in the boundary." in l]
+        self.assertEqual(stopping, ["The 80% setting and the 95% setting are the two stopping settings. They differ only in the boundary. In the code and the stop config files they are the modes \x60fast\x60 and \x60full\x60."])   # by text
+        mode1 = [l for l in readme if l.startswith("Mode 1 reports the highest level the texts clear in the ")]
+        self.assertEqual(mode1, ["Mode 1 reports the highest level the texts clear in the 95% one-sided stopping test. It is in the code and its results are held. These two lines come from \x60data/README.md\x60:"])   # by text
+        not_shown = [l for l in readme if l.startswith("- NOT_SHOWN means not shown to meet the level's cut.")]
+        self.assertEqual(not_shown, ["- NOT_SHOWN means not shown to meet the level's cut. It is never \"below\"."])
+        names = [l for l in readme if l.startswith("The 80% and 95% are the names of the two modes, as the code words them.")]
+        self.assertEqual(len(names), 1)
+        ranges = [l for l in readme if l.startswith("- The range is theta +/- 2.3 x sqrt(SE_test^2 + 0.715^2).")]
+        self.assertEqual(len(ranges), 1)
+        claims = [l for l in readme if l.startswith("- Mode 1 reports the highest MHC level, L10 or L11")]
+        self.assertEqual(len(claims), 1)
+        for line in (lead[0], one_sided[0], stopping[0], mode1[0], claims[0], not_shown[0]):
+            self.assertNotIn("confidence", line.lower(), line)
 
 
 class CandidateWordingGuard(unittest.TestCase):

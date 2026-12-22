@@ -26,6 +26,11 @@ CALLER_HEADING = "## Call the seat scorer from another program"
 PICKER_HEADING = "## The Cal-2027.01 judge picker"
 CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
+GET_STARTED_HEADING = "## Get started"
+# sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
+GET_STARTED_ONWARD_SHA256 = "8a86218c302b6f028524f992ff3a556c5ff267f7ce3b023fd7e6bfb11d5b37c5"
+LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
+SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
 RM_15 = ("Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key "
          "is needed: see \"Score with the Cal-2027.01 seats\" below.")
 KEYS_BLOCK = (
@@ -465,11 +470,20 @@ class ReadmeSeatTests(unittest.TestCase):
             self.assertEqual(doc["level_named_by_caller"], level)
 
     def test_status_line_links_to_limits(self):
-        line = _lines()[6]
-        self.assertTrue(line.startswith("> Status of this release. AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box."))
-        self.assertIn("[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)", line)
-        self.assertIn("Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of "
-                      "uncertainty", line)
+        # anchored on the refreshed top, not on a fixed line index
+        lines = _lines()
+        self.assertEqual(lines.count(GET_STARTED_HEADING), 1)
+        top_lines = lines[:lines.index(GET_STARTED_HEADING)]
+        top = "\n".join(top_lines)
+        limits = [line for line in top_lines if LIMITS_LINK in line]
+        self.assertEqual(len(limits), 1)
+        line = limits[0]
+        self.assertIn(LIMITS_LINK, line)
+        self.assertIn("Each result names what its standard error leaves out", line)
+        self.assertIn("COMMUNITY / UNSIGNED", line)
+        self.assertIn("not a credential", line)
+        self.assertIn(SCALE_READY, top)
+        self.assertEqual(_readme().count(LIMITS_LINK), 1)
 
     def test_six_cell_numbers_match_the_data(self):
         section = _section(CELLS_HEADING)
@@ -557,24 +571,26 @@ class ReadmeSeatTests(unittest.TestCase):
         self.assertEqual(_section_digests(PICKER_HEADING), list(SECTION_SHA256["picker"]))
 
     def test_nothing_changed_at_or_above_line_152_except_the_listed_lines(self):
+        # anchored on the Get started body and the rewritten line text, not on fixed line indexes
         lines = _lines()
-        self.assertGreaterEqual(len(lines), 152)
-        self.assertEqual(len(HEAD_SHA256), 152)
-        for number in range(1, 153):
-            got = _sha(lines[number - 1])
-            if number in CHANGED_HEAD_LINES:
-                self.assertNotEqual(got, HEAD_SHA256[number - 1], number)
-            else:
-                self.assertEqual(got, HEAD_SHA256[number - 1], number)
-        self.assertEqual(lines[14], RM_15)
-        # Each release 1 line rewritten for release 2 holds its new text: the listed lines above, lines 156 and 164
-        # of the picker section, the license line, and the section on sentences that describe release 1.
+        text = _readme()
+        self.assertEqual(lines.count(GET_STARTED_HEADING), 1)
+        self.assertEqual(_sha(text[text.index(GET_STARTED_HEADING):]), GET_STARTED_ONWARD_SHA256)
+        self.assertEqual(lines.count(RM_15), 1)
+        self.assertGreater(lines.index(RM_15), lines.index(GET_STARTED_HEADING))
+        # Each release 1 line rewritten for release 2 holds its new text. Line 7 was the old status line; the
+        # refreshed top is held by test_status_line_links_to_limits. The other rewritten lines stay word for word.
         self.assertEqual(sorted(REWRITTEN_LINE_SHA256), sorted(CHANGED_HEAD_LINES + (156, 164)))
+        present = [_sha(line) for line in lines]
         for number, digest in REWRITTEN_LINE_SHA256.items():
-            self.assertEqual(_sha(lines[number - 1]), digest, number)
+            if number == 7:
+                self.assertNotIn(digest, present, number)
+                continue
+            self.assertIn(digest, present, number)
         license_lines = [line for line in lines if line.startswith("The code, data files and ")]
         self.assertEqual([_sha(line) for line in license_lines], [LICENSE_LINE_SHA256])
         self.assertEqual(_section_digests(RELEASE_1_HEADING), list(SECTION_SHA256["release_1"]))
+        self.assertEqual(len(HEAD_SHA256), 152)
 
     def test_forbidden_readme_strings_absent(self):
         text = _readme()
@@ -630,10 +646,11 @@ class ReadmeSeatTests(unittest.TestCase):
         self.assertEqual(lines[start - 2], "- 64: the arguments were refused. Nothing was read.")
         self.assertEqual(lines[start - 6], "### Exit codes")
         self.assertLess(lines.index("## The judge picker"), start)
-        self.assertEqual(lines[14], RM_15)
+        self.assertEqual(lines.count(RM_15), 1)
+        self.assertGreater(lines.index(RM_15), lines.index(GET_STARTED_HEADING))
         quoted = re.findall(r'"([^"]+)"', RM_15)
         self.assertEqual(quoted, [SEAT_HEADING[len("## "):]])
-        self.assertGreater(lines.index(SEAT_HEADING), 14)
+        self.assertGreater(lines.index(SEAT_HEADING), lines.index(RM_15))
         self.assertEqual(lines.count(SEAT_HEADING), 1)
 
     def test_keys_block_names_no_hosting_service(self):
