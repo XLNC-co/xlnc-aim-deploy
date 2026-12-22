@@ -1,6 +1,6 @@
 # Reducing the uncertainty of a seat result
 
-This page is for anyone who scores ratings with the Cal-2027.01 seats (see "Score with the Cal-2027.01 seats" in the README) and wants a narrower range for one text. It changes nothing in the calibration: no step value, seat severity, seat standard error or default changes. It only says how many judges to seat and how many ratings of the text to collect. The numbers below are for the pack `cal_2027_01_b9offset_only_r4`, which publishes rho_cal_by_level. The default pack does not publish that field, so an order with two or more estimated seats on the default pack is refused with RHO_CAL_MISSING.
+This page is for anyone who scores ratings with the Cal-2027.01 seats (see "Score with the Cal-2027.01 seats" in the README) and wants a narrower range for one text. It changes nothing in the calibration: no step value, seat severity, seat standard error or default changes. It only says how many judges to seat and how many ratings of the text to collect. The numbers below are for the pack `cal_2027_01_b9offset_only_r4`, which publishes rho_cal_by_level. That pack is the default. An order with two or more estimated seats on `cal_2027_01_l8l12` is refused with RHO_CAL_MISSING, because that pack does not publish the field.
 
 ## The short version
 
@@ -12,7 +12,7 @@ This page is for anyone who scores ratings with the Cal-2027.01 seats (see "Scor
 | L11 | 3, from different family groups (`--seats 3`) | 12, 4 from each judge |
 | L12 | 3, from different family groups (`--seats 3`) | 12, 4 from each judge |
 
-The default stays one judge per order (`seats_per_order` is 1 in `packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json` and in `packs/cal_2027_01_b9offset_only_r4/PACK.json`). Seating more judges is a choice you make for each run. Score a multi-judge order with `--pack cal_2027_01_b9offset_only_r4`.
+The default stays one judge per order (`seats_per_order` is 1 in `packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json` and in `packs/cal_2027_01_b9offset_only_r4/PACK.json`). Seating more judges is a choice you make for each run. Score a multi-judge order with the default pack, or name `--pack cal_2027_01_b9offset_only_r4`.
 
 Repeating the same prompt does not buy much certainty. Several ratings of one text by one judge are repeat calls of one prompt, and repeat calls are strongly correlated (0.974). Going from 4 to 8 ratings from one judge lowers the corrected standard error by about 0.001 to 0.002. Adding judges from other family groups is what buys certainty: the gain is largest from 1 to 2 and from 2 to 3 judges, and at 4 and 5 judges the returns diminish, because judges from different family groups are still positively correlated.
 

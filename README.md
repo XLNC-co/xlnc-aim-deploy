@@ -206,7 +206,7 @@ It prints:
 
 ```
 Trial calibration. Unsigned and tentative. Not for decisions.
-Calibration records: Cal-2027.01. The full release label is in the published table.
+Calibration records: Cal-2027.01 band-9 offset only candidate r4. The full release label is in the published table.
 This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.
 Location: -0.862 logits on the Oct 25, 2026 linked calibration scale
 Standard error: 0.841
@@ -216,7 +216,7 @@ It leaves out the link terms, the uncertainty of the step values, the effect tha
 Level: L10, the level the caller named. This result makes no level claim.
 Judges used. MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
 - mistral-small-3-2-24b-instruct: 4 ratings, weight 1.000, MCpk -0.126 (SE 0.257), rank 1 of 15 at L10, seat severity -1.222, seat SE 0.055, tags FIXED_ROW DRIFT_UNRESOLVED ptmea_below_0_2, not pickable from: none set
-FIXED_ROW: the seat of mistral-small-3-2-24b-instruct is its Oct 25 value (-1.222), kept unchanged. This calibration's own estimate for it at this level is -1.464, a difference of -0.242. The seat standard error (0.055) was not estimated to include that difference, and the standard error above does not include it.
+FIXED_ROW: the seat of mistral-small-3-2-24b-instruct is its Oct 25 value (-1.222), kept unchanged. This calibration's own estimate for it at this level is -1.502, a difference of -0.280. The seat standard error (0.055) was not estimated to include that difference, and the standard error above does not include it.
 These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on your own assumption that they match.
 Limits of these numbers and the meaning of each tag: docs/CERTAINTY.md, sections "Limits" and "Tags".
 ```
@@ -255,6 +255,7 @@ A result can print these tags. The same lines are in the published table under `
 - `n_reads_below_30`: fewer than 30 reads went into the record.
 - `ptmea_below_0_2`: the point-measure correlation of the record is below 0.2.
 - `near_deterministic`: infit and outfit are both below 0.2. The ratings hardly vary around what the model expects.
+- `NO_DRIFT_BASELINE (descriptive: DRIFT)`: no baseline, as for NO_DRIFT_BASELINE. The calibration also notes, as a description only, that a comparison with an earlier value would read DRIFT.
 
 Each refusal has a code, a kind and a plain message. The kinds are `order` (the order cannot be scored as given), `no_estimate` (the ratings give no location inside the scoring grid), `data` (a data file was refused), `environment` (this Python cannot run the scorer) and `internal` (a failed internal check or an unexpected error).
 
@@ -320,17 +321,17 @@ What was run for this release: the command and the Harbor add-on, by the tests i
 
 ## The Cal-2027.01 judge picker
 
-The Cal-2027.01 pack is in `packs/cal_2027_01_l8l12/`. It lists the seatable judges of each level from L8 to L12 in MCpk order, highest MCpk first, with the MCpk numbers. It holds no cut values and makes no level claims. It lists no dependence pairs, because none were measured; that does not mean the judges are independent.
+The default Cal-2027.01 pack is in `packs/cal_2027_01_b9offset_only_r4/`. The earlier pack `cal_2027_01_l8l12` stays in `packs/cal_2027_01_l8l12/`. Each lists the seatable judges of each level from L8 to L12 in MCpk order, highest MCpk first, with the MCpk numbers. Neither holds cut values or makes level claims. Neither lists dependence pairs, because none were measured; that does not mean the judges are independent.
 
 Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at all 5.
 
 ```
-python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json --routes packs/cal_2027_01_l8l12/ROUTES_HOSTED.json --listing packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json --level 10 --run-end 2026-12-19T00:00:00Z
+python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_b9offset_only_r4/PACK.json --routes packs/cal_2027_01_b9offset_only_r4/ROUTES_HOSTED.json --listing packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json --pack-id cal_2027_01_b9offset_only_r4 --level 10 --run-end 2026-12-19T00:00:00Z
 ```
 
 The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
 
-To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Score that order with a pack whose manifest publishes rho_cal_by_level, such as `cal_2027_01_b9offset_only_r4`; the default pack refuses an order with two or more estimated seats with RHO_CAL_MISSING. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md). A comparison of two targets scored by the same seats is in [docs/SAME_PANEL_COMPARISON.md](docs/SAME_PANEL_COMPARISON.md).
+To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Score that order with the default pack `cal_2027_01_b9offset_only_r4`, whose manifest publishes rho_cal_by_level. The pack `cal_2027_01_l8l12` refuses an order with two or more estimated seats with RHO_CAL_MISSING. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md). A comparison of two targets scored by the same seats is in [docs/SAME_PANEL_COMPARISON.md](docs/SAME_PANEL_COMPARISON.md).
 
 ## The six release 1 cells
 
@@ -340,13 +341,13 @@ Release 1 published six severity rows: three judges at L10 and L11. They stay in
 | judge | level | release 1 row | Cal-2027.01 seat minus the reference location | difference |
 | mistral-small-3-2-24b-instruct | L10 | -0.386 | -0.100 | +0.286 |
 | mistral-small-3-2-24b-instruct | L11 | -0.150 | -0.100 | +0.050 |
-| deepseek-v4-1-flash-1017 | L10 | +0.543 | +0.080 | -0.464 |
-| deepseek-v4-1-flash-1017 | L11 | +0.223 | -0.296 | -0.519 |
+| deepseek-v4-1-flash-1017 | L10 | +0.543 | +0.032 | -0.512 |
+| deepseek-v4-1-flash-1017 | L11 | +0.223 | -0.305 | -0.528 |
 ```
 
 In the published table, `release_no` 1 and 2 number calibrations (the Oct 25 linked calibration and Cal-2027.01), not releases of this repository. A FIXED_ROW seat keeps a judge's Oct 25 all-level value; it is not one of the six release 1 rows, which are per-level values.
 
-The two `z-ai-glm-5-3-flash` rows have no Cal-2027.01 seat. The seated identity is `z-ai-glm-5-3-flash@2026-12-15`, a different identity string with its own step values (L10: -0.736 in release 1, -0.081 for the seated identity, a difference of +0.654; L11: -1.338, -0.020, +1.318). Ratings read under one string are not scored under the other.
+The two `z-ai-glm-5-3-flash` rows have no Cal-2027.01 seat. The seated identity is `z-ai-glm-5-3-flash@2026-12-15`, a different identity string with its own step values (L10: -0.736 in release 1, -0.685 for the seated identity, a difference of +0.050; L11: -1.338, -0.606, +0.732). Ratings read under one string are not scored under the other.
 
 The step values of `deepseek-v4-1-flash-1017` also differ between the two files. For `mistral-small-3-2-24b-instruct` the step shape is the same, and its seat is one value for all levels where release 1 had one value per level.
 

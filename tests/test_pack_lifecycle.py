@@ -28,7 +28,7 @@ RETIRED = "deepseek-v4-pro"
 DEPRECATED = "qwen-4-max"
 UPDATED = ("amazon-ergo-1-0", 8)
 ADDED = "zz-synthetic-judge-1"
-INDEX_SHA256 = "41a566f1316398ab5422afbf48ddee99293ba41e10da1bcd72c92e3be17da731"
+INDEX_SHA256 = "f3ccda5bfc4ea5e83c34b9e1e538bc70da0e36b74ef2b48a086223f52484c6fe"
 R4 = "cal_2027_01_b9offset_only_r4"
 
 
@@ -86,7 +86,7 @@ class SecondPackTests(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.root = _copy_tree(Path(cls.tmp.name) / "tree")
         cls.code_before = _code_digests(cls.root)
-        data = sd.load_seat_data(cls.root)
+        data = sd.load_seat_data(cls.root, pack_id=OLD)
         seat = data.seats[UPDATED]
         est = {"schema": PT.ESTIMATES_SCHEMA,
                "frame": {"step_values_sha256": data.step_values_sha256, "release_label": data.release_label},
@@ -115,10 +115,11 @@ class SecondPackTests(unittest.TestCase):
         self.assertNotEqual(doc["index_sha256"], INDEX_SHA256)
         listing = json.loads(_run(self.root, "aim.deploy.tools.packs", "list")[1])
         self.assertEqual([(p["pack_id"], p["status"], p["default"]) for p in listing["packs"]],
-                         [("rc-frozen-20261025-l8l12", "active", False), (OLD, "superseded", False),
-                          (R4, "active", False), (NEW, "active", True)])
+                         [("rc-frozen-20261025-l8l12", "active", False), (OLD, "active", False),
+                          (R4, "superseded", False), (NEW, "active", True)])
         # the files of the old pack are unchanged byte for byte
-        for rel in ("packs/%s/MANIFEST.json" % OLD, sd.TABLE_FILE, sd.STEP_FILE, "tests/seat_replay.json"):
+        for rel in ("packs/%s/MANIFEST.json" % OLD, "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json",
+                    "data/step_values_cal_2027_01.json", "tests/replay/cal_2027_01_l8l12.json"):
             self.assertEqual((self.root / rel).read_bytes(), (TREE / rel).read_bytes(), rel)
         log = (self.root / PT.CHANGELOG_FILE).read_text(encoding="utf-8")
         self.assertLess(log.index("## " + NEW), log.index("## " + OLD))
@@ -132,7 +133,7 @@ class SecondPackTests(unittest.TestCase):
             self.assertEqual((status, err), (0, ""), out)
             self.assertTrue(json.loads(out)["ok"])
         replay = json.loads((self.root / "tests" / "replay" / (NEW + ".json")).read_text(encoding="utf-8"))
-        old = json.loads((self.root / "tests" / "seat_replay.json").read_text(encoding="utf-8"))
+        old = json.loads((self.root / "tests" / "replay" / "cal_2027_01_l8l12.json").read_text(encoding="utf-8"))
         self.assertEqual([p["order_text"] for p in replay["pairs"]], [p["order_text"] for p in old["pairs"]])
         self.assertEqual(len(replay["pairs"]), 26)
         for new_pair, old_pair in zip(replay["pairs"], old["pairs"]):
@@ -144,7 +145,7 @@ class SecondPackTests(unittest.TestCase):
                 self.assertEqual(dict(a, calibration_version=None), dict(b, calibration_version=None), old_pair["name"])
 
     def test_old_results_replay_byte_for_byte_under_the_old_pack(self):
-        old = json.loads((self.root / "tests" / "seat_replay.json").read_text(encoding="utf-8"))
+        old = json.loads((self.root / "tests" / "replay" / "cal_2027_01_l8l12.json").read_text(encoding="utf-8"))
         for pair in old["pairs"]:
             status, out, err = _run(self.root, "aim.deploy.tools.score_order", "--order", "-", "--pack", OLD,
                                     stdin=pair["order_text"])
@@ -167,14 +168,15 @@ class SecondPackTests(unittest.TestCase):
         status, out, _err = _run(self.root, "aim.deploy.tools.score_order", "--list-level", "10")
         self.assertEqual(json.loads(out)["calibration_version"], doc["calibration_version"])
         status, out, _err = _run(self.root, "aim.deploy.tools.score_order", "--list-level", "10", "--pack", OLD)
-        self.assertEqual(json.loads(out)["calibration_version"], sd.load_seat_data().calibration_version)
+        self.assertEqual(json.loads(out)["calibration_version"],
+                         sd.load_seat_data(pack_id=OLD).calibration_version)
 
     def test_an_updated_seat_scores_with_the_posterior(self):
         order = _order(UPDATED[1], [(UPDATED[0], 3), (UPDATED[0], 4), (UPDATED[0], 4)])
         new = json.loads(_run(self.root, "aim.deploy.tools.score_order", "--order", "-", stdin=order)[1])
         old = json.loads(_run(self.root, "aim.deploy.tools.score_order", "--order", "-", "--pack", OLD,
                               stdin=order)[1])
-        seat = sd.load_seat_data().seats[UPDATED]
+        seat = sd.load_seat_data(pack_id=OLD).seats[UPDATED]
         post = PT.posterior(seat.severity, seat.severity_se, seat.severity + 0.1, 0.30)
         self.assertEqual((new["judges"][0]["seat_severity"], new["judges"][0]["seat_se"]),
                          (post["severity"], post["se"]))
@@ -317,15 +319,15 @@ class IngestTests(unittest.TestCase):
         pid = "cal_add_l8l12"
         folder = self.root / "packs" / pid
         folder.mkdir()
-        _i, _e, m, _s = PI.load_chain(self.root)
-        steps = json.loads((self.root / sd.STEP_FILE).read_text(encoding="utf-8"))
+        _i, _e, m, _s = PI.load_chain(self.root, OLD)
+        steps = json.loads((self.root / "data" / "step_values_cal_2027_01.json").read_text(encoding="utf-8"))
         template = "amazon-ergo-1-0"
         steps["identities"][ADDED] = copy.deepcopy(steps["identities"][template])
         steps["identities"] = dict(sorted(steps["identities"].items()))
         step_text = PT.dumps(steps)
         (folder / "STEP_VALUES.json").write_text(step_text, encoding="utf-8")
         step_sha = hashlib.sha256(step_text.encode("utf-8")).hexdigest()
-        table = json.loads((self.root / sd.TABLE_FILE).read_text(encoding="utf-8"))
+        table = json.loads((self.root / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json").read_text(encoding="utf-8"))
         rel = copy.deepcopy(table["calibrations"]["releases"][1])
         rows = rel["rows"]
         row = copy.deepcopy([r for r in rows if (r["identity"], r["order"]) == (template, 11)][0])

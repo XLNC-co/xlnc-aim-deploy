@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from aim.deploy import pack_index  # noqa: E402
 from aim.deploy import seat_data  # noqa: E402
 from aim.deploy import seat_scoring  # noqa: E402
 
@@ -110,9 +111,13 @@ def table() -> dict:
 
 
 def records(tab=None) -> list:
-    """The Cal-2027.01 records of the published table."""
+    """The records of the default pack's release of the published table."""
     tab = table() if tab is None else tab
-    return tab["calibrations"]["releases"][1]["rows"]
+    release_no = pack_index.load_chain(seat_data.repo_root())[2]["files"]["table"]["release_no"]
+    found = [r for r in tab["calibrations"]["releases"] if r.get("release_no") == release_no]
+    if len(found) != 1:
+        raise SetupError(NOT_HELD)
+    return found[0]["rows"]
 
 
 def seatable(tab=None) -> list:

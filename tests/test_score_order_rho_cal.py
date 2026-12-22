@@ -64,10 +64,12 @@ class ScoreOrderRhoCalTests(unittest.TestCase):
     def setUpClass(cls):
         cls.default = sd.load_seat_data()
         cls.r4 = sd.load_seat_data(pack_id=R4)
+        cls.l8 = sd.load_seat_data(pack_id="cal_2027_01_l8l12")
 
     def test_r4_manifest_publishes_rho_cal_by_level(self):
         self.assertEqual(self.r4.rho_cal_by_level, RHO3)
-        self.assertIsNone(self.default.rho_cal_by_level)
+        self.assertEqual(self.default.rho_cal_by_level, RHO3)
+        self.assertIsNone(self.l8.rho_cal_by_level)
 
     def test_score_order_uses_manifest_rho_cal_and_succeeds(self):
         for level in sd.LEVELS:
@@ -84,15 +86,15 @@ class ScoreOrderRhoCalTests(unittest.TestCase):
                                sum((info[i] / sum(info.values()) * seats[i].severity_se) ** 2 for i in info))
 
     def test_missing_rho_cal_by_level_refuses_typed(self):
-        pair = _estimated_pair(self.default, 8)
+        pair = _estimated_pair(self.l8, 8)
         with self.assertRaises(ss.SeatRefusal) as caught:
-            ss.score_order(8, _ratings(pair), data=self.default)
+            ss.score_order(8, _ratings(pair), data=self.l8)
         self.assertEqual(caught.exception.code, "RHO_CAL_MISSING")
         self.assertTrue(caught.exception.message.startswith("RHO_CAL_MISSING: "))
         doc = ss.score_order_document(
             json.dumps({"schema": ss.ORDER_SCHEMA, "level": 8,
                         "ratings": [{"identity": i, "category": 4} for i in pair]}),
-            data=self.default)
+            data=self.l8)
         self.assertFalse(doc["scored"])
         self.assertEqual(doc["refusal"]["code"], "RHO_CAL_MISSING")
         self.assertEqual(doc["refusal"]["kind"], "order")

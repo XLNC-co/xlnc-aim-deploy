@@ -109,7 +109,7 @@ class SeatDryRunTests(unittest.TestCase):
         return check
 
     def test_dry_run_agrees_with_score_order_on_every_vector(self):
-        self.assertEqual(len(self.vector_texts), 1981)
+        self.assertEqual(len(self.vector_texts), 2691)
         for i, text in enumerate(self.vector_texts):
             self.assertEqual(self._agree(text, i)["schema"], ss.CHECK_SCHEMA)
         none_passing = set()

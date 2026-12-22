@@ -6,13 +6,13 @@ Each comparison below uses only the rating patterns that both sides score. The n
 
 ## Limits
 
-Every seatable MCpk is negative; the MCpk gap between rank 1 and rank 2 is smaller than rank 1's own MCpk standard error at 4 of the 5 levels and smaller than the standard error of the gap at all 5; 58 of the 69 seatable cells carry the OVERFIT tag; and one model family signed the calibration off, with no review by a second model family.
+Every seatable MCpk is negative; the MCpk gap between rank 1 and rank 2 is smaller than rank 1's own MCpk standard error at 4 of the 5 levels and smaller than the standard error of the gap at all 5; 66 of the 80 seatable cells carry the OVERFIT tag; and one model family signed the calibration off, with no review by a second model family.
 
 In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is.
 
-13 seatable cells have fewer than 30 reads, among them every L12 cell, and 11 have a point-measure correlation below 0.2; four rank 1 cells are among them: `nvidia-nemotron-3-5-lightning-30b-a3b` at L9 and `mistral-small-3-2-24b-instruct` at L10 and L11 (point-measure correlation below 0.2), and `deepseek-v4-pro` at L12 (fewer than 30 reads).
+13 seatable cells have fewer than 30 reads, among them every L12 cell, and 9 have a point-measure correlation below 0.2; three rank 1 cells are among them: `mistral-small-3-2-24b-instruct` at L10 and L11 (point-measure correlation below 0.2), and `deepseek-v4-pro` at L12 (fewer than 30 reads).
 
-For 10 identities (36 seatable cells) one or more step values were filled in and not estimated.
+For 10 identities (41 seatable cells) one or more step values were filled in and not estimated.
 
 No independent party has checked these numbers, and there is no external validity evidence.
 
@@ -24,13 +24,13 @@ The fit, the admission of each cell and its MCpk used one set of step values, an
 
 This MCpk does not include a check of whether a judge's ratings measure more than one thing.
 
-Three identities stop being pickable in December 2026 (from 2026-12-23T00:00:00Z, 2026-12-28T00:00:00Z and 2026-12-29T00:00:00Z); from the last instant the picker can seat 15, 5, 12, 14 and 11 judges at L8 to L12.
+Three identities stop being pickable in December 2026 (from 2026-12-23T00:00:00Z, 2026-12-28T00:00:00Z and 2026-12-29T00:00:00Z); from the last instant the picker can seat 15, 14, 12, 14 and 11 judges at L8 to L12.
 
 The dependence between judges on one text and the correlation of the calibration errors of estimated seats were measured on later reads of this calibration. The reported standard error corrects for both with conservative values, as the section "Where the standard error comes from" says.
 
-Three seatable cells have no seat standard error and are refused: `llama-3.3-70b` at L9 (rank 2), L10 (rank 4) and L11 (rank 8).
+Three seatable cells have no seat standard error and are refused: `llama-3.3-70b` at L9 (rank 9), L10 (rank 4) and L11 (rank 7).
 
-Three further checks named in the calibration's own record were still pending on Dec 18, 2026, and the 15 cells of the three identities added that day (`claude-fable-5-2`, `qwen-4-max` and `gemini-4-hydrogen`; 12 of the 15 are seatable) were not checked from their raw reads.
+Three further checks named in the calibration's own record were still pending on Dec 18, 2026, and the 15 cells of the three identities added that day (`claude-fable-5-2`, `qwen-4-max` and `gemini-4-hydrogen`; 14 of the 15 are seatable) were not checked from their raw reads.
 
 The 0.084 frame link term and the 0.19 link allowance are not part of the reported standard error; the section "Where the standard error comes from" shows what each would add.
 
@@ -54,20 +54,25 @@ Pattern set P27, seed 20261219: (0,1,2,3), (4,4,4,4), (4,5,4,5), (2,6,3,5,4,4), 
 
 | level | rank | judge | patterns both sides score | left out: EXTREME_PATTERN | left out: OUT_OF_GRID | left out: refused seat | largest absolute location difference, over the patterns both sides score | mean absolute location difference, over the patterns both sides score |
 |---|---|---|---|---|---|---|---|---|
-| L8 | 2 | `llama-3.3-70b@2026-12-15` | 26 | 0 | 1 | 0 | 1.582 | 0.163 |
-| L8 | 3 | `qwen-4-max` | 26 | 0 | 1 | 0 | 2.745 | 0.237 |
+| L8 | 2 | `qwen-4-max` | 26 | 0 | 1 | 0 | 2.745 | 0.237 |
+| L8 | 3 | `llama-3.3-70b@2026-12-15` | 26 | 0 | 1 | 0 | 1.582 | 0.163 |
 | L8 | 4 | `amazon-ergo-1-0` | 26 | 0 | 1 | 0 | 2.726 | 0.217 |
 | L8 | 5 | `gemini-4-hydrogen` | 26 | 0 | 1 | 0 | 2.301 | 0.319 |
 | L8 | 6 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
-| L8 | 8 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
+| L8 | 9 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
 | L8 | 10 | `qwen-4-35b-a3b` | 25 | 0 | 2 | 0 | 0.788 | 0.116 |
-| L8 | 15 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
+| L8 | 14 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
 | L8 | 16 | `deepseek-v4-1-flash-1214` | 25 | 0 | 2 | 0 | 0.831 | 0.127 |
 | L8 | 18 | `nvidia-nemotron-3-ultra-550b-a55b` | 27 | 0 | 0 | 0 | 1.608 | 0.474 |
-| L9 | 3 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
-| L9 | 4 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
-| L9 | 5 | `amazon-ergo-1-0` | 25 | 0 | 2 | 0 | 0.776 | 0.116 |
-| L9 | 7 | `nvidia-nemotron-3-ultra-550b-a55b` | 27 | 0 | 0 | 0 | 1.608 | 0.474 |
+| L9 | 3 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
+| L9 | 5 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
+| L9 | 8 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
+| L9 | 10 | `gemini-4-hydrogen` | 26 | 0 | 1 | 0 | 2.301 | 0.319 |
+| L9 | 12 | `deepseek-v4-1-flash-1214` | 25 | 0 | 2 | 0 | 0.831 | 0.127 |
+| L9 | 13 | `amazon-ergo-1-0` | 25 | 0 | 2 | 0 | 0.776 | 0.116 |
+| L9 | 14 | `qwen-4-max` | 26 | 0 | 1 | 0 | 2.745 | 0.237 |
+| L9 | 16 | `nvidia-nemotron-3-ultra-550b-a55b` | 27 | 0 | 0 | 0 | 1.608 | 0.474 |
+| L9 | 18 | `qwen-4-35b-a3b` | 25 | 0 | 2 | 0 | 0.788 | 0.116 |
 | L10 | 5 | `amazon-ergo-1-0` | 25 | 0 | 2 | 0 | 0.776 | 0.116 |
 | L10 | 6 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
 | L10 | 7 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
@@ -75,12 +80,12 @@ Pattern set P27, seed 20261219: (0,1,2,3), (4,4,4,4), (4,5,4,5), (2,6,3,5,4,4), 
 | L10 | 10 | `qwen-4-max` | 26 | 0 | 1 | 0 | 2.745 | 0.237 |
 | L10 | 14 | `gemini-4-hydrogen` | 26 | 0 | 1 | 0 | 2.301 | 0.319 |
 | L10 | 15 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
-| L11 | 4 | `qwen-4-max` | 25 | 0 | 2 | 0 | 0.856 | 0.136 |
+| L11 | 3 | `qwen-4-max` | 25 | 0 | 2 | 0 | 0.856 | 0.136 |
 | L11 | 5 | `deepseek-v4-1-flash-1214` | 25 | 0 | 2 | 0 | 0.831 | 0.127 |
-| L11 | 6 | `gemini-4-hydrogen` | 25 | 0 | 2 | 0 | 0.992 | 0.240 |
-| L11 | 9 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
+| L11 | 8 | `gemini-4-hydrogen` | 25 | 0 | 2 | 0 | 0.992 | 0.240 |
+| L11 | 10 | `google-gemma-4-26b-a4b-it` | 25 | 0 | 2 | 0 | 0.752 | 0.113 |
 | L11 | 11 | `qwen-4-35b-a3b` | 25 | 0 | 2 | 0 | 0.788 | 0.116 |
-| L11 | 12 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
+| L11 | 13 | `claude-fable-5-2` | 26 | 0 | 1 | 0 | 2.490 | 0.206 |
 | L11 | 15 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
 | L11 | 17 | `amazon-ergo-1-0` | 25 | 0 | 2 | 0 | 0.776 | 0.116 |
 | L12 | 2 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | 0.725 | 0.115 |
@@ -99,47 +104,45 @@ This section compares the two severity values only. It does not score ratings un
 
 | level | rank | judge | seat severity | seat SE | this calibration's own estimate | difference (own estimate minus seat) | difference smaller than the seat SE |
 |---|---|---|---|---|---|---|---|
-| L8 | 17 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.310 | -0.088 | no |
-| L9 | 2 | `llama-3.3-70b` | -1.413 | none | -1.391 | +0.022 | no seat SE |
-| L9 | 6 | `claude-haiku-5-5` | -0.860 | 0.058 | -0.814 | +0.045 | yes |
-| L10 | 1 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.464 | -0.242 | no |
-| L10 | 4 | `llama-3.3-70b` | -1.413 | none | -1.534 | -0.121 | no seat SE |
-| L10 | 13 | `claude-haiku-5-5` | -0.860 | 0.058 | -0.842 | +0.018 | yes |
-| L11 | 1 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.513 | -0.291 | no |
-| L11 | 8 | `llama-3.3-70b` | -1.413 | none | -1.487 | -0.074 | no seat SE |
+| L8 | 17 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.346 | -0.124 | no |
+| L9 | 1 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.128 | +0.094 | no |
+| L9 | 9 | `llama-3.3-70b` | -1.413 | none | -1.095 | +0.318 | no seat SE |
+| L10 | 1 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.502 | -0.280 | no |
+| L10 | 4 | `llama-3.3-70b` | -1.413 | none | -1.575 | -0.162 | no seat SE |
+| L10 | 13 | `claude-haiku-5-5` | -0.860 | 0.058 | -0.855 | +0.005 | yes |
+| L11 | 1 | `mistral-small-3-2-24b-instruct` | -1.222 | 0.055 | -1.516 | -0.294 | no |
+| L11 | 7 | `llama-3.3-70b` | -1.413 | none | -1.499 | -0.085 | no seat SE |
 
 For the judge that also has release 1 rows at these levels, each release 1 row is put on the seat's footing by adding the release 1 reference location (-1.122):
 
 | level | rank | judge | release 1 row | release 1 row plus the reference location | seat severity | this calibration's own estimate |
 |---|---|---|---|---|---|---|
-| L10 | 1 | `mistral-small-3-2-24b-instruct` | -0.386 | -1.508 | -1.222 | -1.464 |
-| L11 | 1 | `mistral-small-3-2-24b-instruct` | -0.150 | -1.272 | -1.222 | -1.513 |
+| L10 | 1 | `mistral-small-3-2-24b-instruct` | -0.386 | -1.508 | -1.222 | -1.502 |
+| L11 | 1 | `mistral-small-3-2-24b-instruct` | -0.150 | -1.272 | -1.222 | -1.516 |
 
 ## Rank 1 versus rank 2
 
-A seat with no seat standard error is not scored, so it has no location here. At L9 rank 2 is such a seat; rank 1 is compared with rank 3, the next seat that is scored.
+A seat with no seat standard error is not scored, so it has no location here. Rank 1 is compared with the next seat that is scored.
 
 Pattern set P27, seed 20261219: (0,1,2,3), (4,4,4,4), (4,5,4,5), (2,6,3,5,4,4), (8,7,8,6), (0,0,0,1) and (8,8,8,7), and 20 patterns of four ratings drawn with `random.Random(20261219)`, one `randint(0, 8)` for each rating: (5,8,8,5), (8,2,2,3), (5,7,2,7), (7,8,1,5), (8,2,6,4), (3,7,4,5), (1,3,7,3), (7,1,0,0), (6,1,3,6), (7,5,8,1), (7,1,4,8), (5,8,5,7), (0,2,8,1), (1,0,0,1), (0,6,3,0), (7,4,6,0), (6,2,4,4), (0,7,8,3), (6,1,1,0) and (2,5,4,8).
 
 | level | rank 1 judge | compared rank | compared judge | patterns both sides score | left out: EXTREME_PATTERN | left out: OUT_OF_GRID | left out: refused seat | mean location of rank 1, over the patterns both sides score | mean location of the compared rank, over the patterns both sides score | largest absolute location difference, over the patterns both sides score | mean absolute location difference, over the patterns both sides score | mean reported SE of rank 1, over the patterns both sides score | mean reported SE of the compared rank, over the patterns both sides score | largest absolute difference in reported SE, over the patterns both sides score | mean absolute difference in reported SE, over the patterns both sides score |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| L8 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 2 | `llama-3.3-70b@2026-12-15` | 27 | 0 | 0 | 0 | -1.250 | -1.360 | 0.442 | 0.146 | 1.040 | 1.008 | 0.518 | 0.074 |
-| L9 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 3 | `claude-fable-5-2` | 27 | 0 | 0 | 0 | -1.627 | -1.236 | 0.871 | 0.401 | 1.024 | 0.963 | 0.505 | 0.091 |
-| L10 | `mistral-small-3-2-24b-instruct` | 2 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 27 | 0 | 0 | 0 | -1.329 | -0.744 | 1.056 | 0.757 | 0.873 | 1.143 | 0.682 | 0.317 |
-| L11 | `mistral-small-3-2-24b-instruct` | 2 | `inkling-2-mini` | 26 | 0 | 1 | 0 | -1.235 | -1.287 | 1.750 | 0.354 | 0.843 | 1.124 | 0.864 | 0.281 |
-| L12 | `deepseek-v4-pro` | 2 | `z-ai-glm-5-3-flash@2026-12-15` | 27 | 0 | 0 | 0 | -1.145 | -1.796 | 1.719 | 0.871 | 1.127 | 1.007 | 0.670 | 0.160 |
+| L8 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 2 | `qwen-4-max` | 26 | 0 | 1 | 0 | -1.148 | -0.789 | 1.931 | 0.600 | 0.904 | 1.047 | 0.608 | 0.143 |
+| L9 | `mistral-small-3-2-24b-instruct` | 2 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 27 | 0 | 0 | 0 | -1.329 | -1.022 | 0.634 | 0.415 | 0.873 | 0.936 | 0.312 | 0.135 |
+| L10 | `mistral-small-3-2-24b-instruct` | 2 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 27 | 0 | 0 | 0 | -1.329 | -0.793 | 1.007 | 0.723 | 0.873 | 0.994 | 0.616 | 0.226 |
+| L11 | `mistral-small-3-2-24b-instruct` | 2 | `inkling-2-mini` | 26 | 0 | 1 | 0 | -1.235 | -1.296 | 1.759 | 0.352 | 0.843 | 1.031 | 0.814 | 0.203 |
+| L12 | `deepseek-v4-pro` | 2 | `z-ai-glm-5-3-flash@2026-12-15` | 25 | 0 | 2 | 0 | -0.777 | -1.699 | 1.098 | 0.922 | 1.006 | 1.004 | 0.191 | 0.064 |
 
-| level | rank | judge | seat |
-|---|---|---|---|
-| L9 | 2 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |
+The seats `llama-3.3-70b` at L9 (rank 9), L10 (rank 4) and L11 (rank 7) are refused, SEAT_SE_MISSING, no location.
 
 | level | rank 1 MCpk | rank 2 MCpk | MCpk gap | rank 1 MCpk SE | rank 2 MCpk SE | MCpk SE of the gap | gap smaller than rank 1's MCpk SE | gap smaller than the MCpk SE of the gap |
 |---|---|---|---|---|---|---|---|---|
-| L8 | -0.231 | -0.297 | 0.066 | 0.348 | 0.316 | 0.470 | yes | yes |
-| L9 | -0.114 | -0.324 | 0.210 | 0.221 | 0.297 | 0.370 | yes | yes |
-| L10 | -0.126 | -0.145 | 0.018 | 0.257 | 0.302 | 0.396 | yes | yes |
-| L11 | -0.200 | -0.468 | 0.268 | 0.237 | 0.439 | 0.499 | no | yes |
-| L12 | -0.111 | -0.170 | 0.059 | 0.236 | 0.219 | 0.322 | yes | yes |
+| L8 | -0.240 | -0.291 | 0.051 | 0.338 | 0.496 | 0.600 | yes | yes |
+| L9 | -0.096 | -0.255 | 0.159 | 0.226 | 0.439 | 0.494 | yes | yes |
+| L10 | -0.126 | -0.141 | 0.015 | 0.257 | 0.294 | 0.391 | yes | yes |
+| L11 | -0.200 | -0.539 | 0.338 | 0.237 | 0.456 | 0.514 | no | yes |
+| L12 | -0.114 | -0.183 | 0.070 | 0.238 | 0.218 | 0.323 | yes | yes |
 
 MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing.
 
@@ -153,89 +156,100 @@ The reported standard error is corrected for local dependence. Several ratings o
 
 Variance share is 1 - (engine SE / reported SE)^2, the part of the reported variance that comes from the seat standard errors. SE share is 1 - engine SE / reported SE, the part of the reported standard error itself. The columns with 0.084 or 0.19 add that term to the reported standard error in quadrature.
 
-Pattern (4,5,4,5) at each of the 66 scored seats; the 3 seats with no seat standard error are refused. Nothing is drawn, so no seed is needed.
+Pattern (4,5,4,5) at each of the 77 scored seats; the 3 seats with no seat standard error are refused. Nothing is drawn, so no seed is needed.
 
 | level | rank | judge | engine SE | seat SE | reported SE | variance share | SE share | reported SE with 0.084 added | reported SE with 0.19 added |
 |---|---|---|---|---|---|---|---|---|---|
-| L8 | 1 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.478 | 0.921 | 0.814 | 0.568 | 0.925 | 0.941 |
-| L8 | 2 | `llama-3.3-70b@2026-12-15` | 0.405 | 0.473 | 0.930 | 0.811 | 0.565 | 0.934 | 0.950 |
-| L8 | 3 | `qwen-4-max` | 0.427 | 0.517 | 0.990 | 0.814 | 0.569 | 0.994 | 1.008 |
-| L8 | 4 | `amazon-ergo-1-0` | 0.416 | 0.419 | 0.925 | 0.797 | 0.550 | 0.929 | 0.944 |
-| L8 | 5 | `gemini-4-hydrogen` | 0.472 | 0.682 | 1.157 | 0.834 | 0.592 | 1.160 | 1.172 |
-| L8 | 6 | `claude-fable-5-2` | 0.414 | 0.409 | 0.916 | 0.796 | 0.548 | 0.920 | 0.936 |
-| L8 | 7 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.557 | 0.941 | 0.834 | 0.593 | 0.945 | 0.960 |
-| L8 | 8 | `z-ai-glm-5-3-flash@2026-12-15` | 0.380 | 0.451 | 0.878 | 0.812 | 0.567 | 0.882 | 0.898 |
-| L8 | 9 | `inkling-2-mini` | 0.391 | 0.527 | 0.936 | 0.826 | 0.583 | 0.939 | 0.955 |
-| L8 | 10 | `qwen-4-35b-a3b` | 0.391 | 0.484 | 0.914 | 0.816 | 0.572 | 0.918 | 0.933 |
-| L8 | 11 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.300 | 0.936 | 0.771 | 0.522 | 0.940 | 0.955 |
-| L8 | 12 | `deepseek-v4-pro` | 0.384 | 0.457 | 0.888 | 0.813 | 0.567 | 0.892 | 0.908 |
-| L8 | 13 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.273 | 0.813 | 0.774 | 0.524 | 0.817 | 0.835 |
-| L8 | 14 | `deepseek-v4-1-flash-1017` | 0.432 | 0.499 | 0.990 | 0.810 | 0.564 | 0.994 | 1.008 |
-| L8 | 15 | `google-gemma-4-26b-a4b-it` | 0.397 | 0.558 | 0.964 | 0.830 | 0.588 | 0.968 | 0.983 |
-| L8 | 16 | `deepseek-v4-1-flash-1214` | 0.413 | 0.772 | 1.125 | 0.865 | 0.633 | 1.128 | 1.141 |
+| L8 | 1 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.241 | 0.824 | 0.767 | 0.517 | 0.828 | 0.846 |
+| L8 | 2 | `qwen-4-max` | 0.430 | 0.202 | 0.875 | 0.759 | 0.509 | 0.879 | 0.895 |
+| L8 | 3 | `llama-3.3-70b@2026-12-15` | 0.406 | 0.355 | 0.880 | 0.787 | 0.538 | 0.884 | 0.900 |
+| L8 | 4 | `amazon-ergo-1-0` | 0.420 | 0.118 | 0.839 | 0.750 | 0.500 | 0.844 | 0.861 |
+| L8 | 5 | `gemini-4-hydrogen` | 0.474 | 0.343 | 0.999 | 0.775 | 0.526 | 1.002 | 1.017 |
+| L8 | 6 | `claude-fable-5-2` | 0.417 | 0.145 | 0.839 | 0.753 | 0.503 | 0.843 | 0.860 |
+| L8 | 7 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.319 | 0.823 | 0.783 | 0.535 | 0.828 | 0.845 |
+| L8 | 8 | `inkling-2-mini` | 0.391 | 0.381 | 0.862 | 0.795 | 0.547 | 0.866 | 0.883 |
+| L8 | 9 | `z-ai-glm-5-3-flash@2026-12-15` | 0.390 | 0.383 | 0.863 | 0.795 | 0.547 | 0.867 | 0.883 |
+| L8 | 10 | `qwen-4-35b-a3b` | 0.395 | 0.219 | 0.812 | 0.764 | 0.514 | 0.817 | 0.834 |
+| L8 | 11 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.241 | 0.802 | 0.768 | 0.518 | 0.807 | 0.825 |
+| L8 | 12 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.197 | 0.908 | 0.757 | 0.507 | 0.912 | 0.928 |
+| L8 | 13 | `deepseek-v4-pro` | 0.384 | 0.369 | 0.846 | 0.793 | 0.546 | 0.850 | 0.867 |
+| L8 | 14 | `google-gemma-4-26b-a4b-it` | 0.404 | 0.371 | 0.882 | 0.790 | 0.542 | 0.886 | 0.902 |
+| L8 | 15 | `deepseek-v4-1-flash-1017` | 0.432 | 0.394 | 0.942 | 0.790 | 0.541 | 0.945 | 0.961 |
+| L8 | 16 | `deepseek-v4-1-flash-1214` | 0.416 | 0.559 | 0.997 | 0.825 | 0.582 | 1.000 | 1.015 |
 | L8 | 17 | `mistral-small-3-2-24b-instruct` | 0.376 | 0.055 | 0.747 | 0.746 | 0.496 | 0.751 | 0.770 |
-| L8 | 18 | `nvidia-nemotron-3-ultra-550b-a55b` | 0.326 | 0.728 | 0.973 | 0.888 | 0.665 | 0.976 | 0.991 |
-| L9 | 1 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.445 | 0.905 | 0.807 | 0.560 | 0.909 | 0.925 |
-| L9 | 2 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |  |  |  |  |  |  |
-| L9 | 3 | `claude-fable-5-2` | 0.414 | 0.391 | 0.908 | 0.792 | 0.544 | 0.912 | 0.928 |
-| L9 | 4 | `z-ai-glm-5-3-flash@2026-12-15` | 0.380 | 0.443 | 0.874 | 0.811 | 0.565 | 0.878 | 0.894 |
-| L9 | 5 | `amazon-ergo-1-0` | 0.416 | 0.398 | 0.915 | 0.793 | 0.545 | 0.919 | 0.935 |
-| L9 | 6 | `claude-haiku-5-5` | 0.376 | 0.058 | 0.747 | 0.747 | 0.497 | 0.751 | 0.771 |
-| L9 | 7 | `nvidia-nemotron-3-ultra-550b-a55b` | 0.326 | 0.459 | 0.792 | 0.831 | 0.589 | 0.796 | 0.814 |
+| L8 | 18 | `nvidia-nemotron-3-ultra-550b-a55b` | 0.345 | 0.569 | 0.890 | 0.849 | 0.612 | 0.894 | 0.910 |
+| L9 | 1 | `mistral-small-3-2-24b-instruct` | 0.376 | 0.055 | 0.747 | 0.746 | 0.496 | 0.751 | 0.770 |
+| L9 | 2 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.264 | 0.810 | 0.772 | 0.523 | 0.814 | 0.832 |
+| L9 | 3 | `z-ai-glm-5-3-flash@2026-12-15` | 0.390 | 0.375 | 0.860 | 0.794 | 0.546 | 0.864 | 0.880 |
+| L9 | 4 | `inkling-2-mini` | 0.391 | 0.358 | 0.852 | 0.790 | 0.542 | 0.856 | 0.873 |
+| L9 | 5 | `claude-fable-5-2` | 0.417 | 0.134 | 0.837 | 0.752 | 0.502 | 0.841 | 0.859 |
+| L9 | 6 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.235 | 0.822 | 0.766 | 0.516 | 0.827 | 0.844 |
+| L9 | 7 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.212 | 0.912 | 0.759 | 0.509 | 0.916 | 0.932 |
+| L9 | 8 | `google-gemma-4-26b-a4b-it` | 0.404 | 0.377 | 0.884 | 0.791 | 0.543 | 0.888 | 0.904 |
+| L9 | 9 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |  |  |  |  |  |  |
+| L9 | 10 | `gemini-4-hydrogen` | 0.474 | 0.319 | 0.991 | 0.771 | 0.522 | 0.994 | 1.009 |
+| L9 | 11 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.302 | 0.817 | 0.780 | 0.531 | 0.821 | 0.839 |
+| L9 | 12 | `deepseek-v4-1-flash-1214` | 0.416 | 0.527 | 0.979 | 0.819 | 0.574 | 0.982 | 0.997 |
+| L9 | 13 | `amazon-ergo-1-0` | 0.420 | 0.113 | 0.839 | 0.750 | 0.500 | 0.843 | 0.860 |
+| L9 | 14 | `qwen-4-max` | 0.430 | 0.189 | 0.872 | 0.757 | 0.507 | 0.876 | 0.892 |
+| L9 | 15 | `deepseek-v4-1-flash-1017` | 0.432 | 0.396 | 0.943 | 0.790 | 0.542 | 0.946 | 0.962 |
+| L9 | 16 | `nvidia-nemotron-3-ultra-550b-a55b` | 0.345 | 0.267 | 0.734 | 0.779 | 0.530 | 0.739 | 0.758 |
+| L9 | 17 | `deepseek-v4-pro` | 0.384 | 0.368 | 0.845 | 0.793 | 0.545 | 0.850 | 0.867 |
+| L9 | 18 | `qwen-4-35b-a3b` | 0.395 | 0.211 | 0.810 | 0.762 | 0.512 | 0.815 | 0.832 |
 | L10 | 1 | `mistral-small-3-2-24b-instruct` | 0.376 | 0.055 | 0.747 | 0.746 | 0.496 | 0.751 | 0.770 |
-| L10 | 2 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.677 | 1.017 | 0.858 | 0.623 | 1.020 | 1.034 |
-| L10 | 3 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.321 | 0.830 | 0.783 | 0.534 | 0.834 | 0.851 |
+| L10 | 2 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.394 | 0.855 | 0.799 | 0.552 | 0.859 | 0.876 |
+| L10 | 3 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.286 | 0.817 | 0.776 | 0.527 | 0.821 | 0.839 |
 | L10 | 4 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |  |  |  |  |  |  |
-| L10 | 5 | `amazon-ergo-1-0` | 0.416 | 0.469 | 0.949 | 0.807 | 0.561 | 0.953 | 0.968 |
-| L10 | 6 | `z-ai-glm-5-3-flash@2026-12-15` | 0.380 | 0.450 | 0.878 | 0.812 | 0.567 | 0.882 | 0.898 |
-| L10 | 7 | `claude-fable-5-2` | 0.414 | 0.462 | 0.941 | 0.807 | 0.560 | 0.945 | 0.960 |
-| L10 | 8 | `qwen-4-35b-a3b` | 0.391 | 0.556 | 0.954 | 0.832 | 0.590 | 0.957 | 0.972 |
-| L10 | 9 | `inkling-2-mini` | 0.391 | 0.629 | 0.997 | 0.847 | 0.608 | 1.001 | 1.015 |
-| L10 | 10 | `qwen-4-max` | 0.427 | 0.583 | 1.027 | 0.827 | 0.584 | 1.030 | 1.044 |
-| L10 | 11 | `deepseek-v4-pro` | 0.384 | 0.522 | 0.923 | 0.826 | 0.583 | 0.926 | 0.942 |
-| L10 | 12 | `deepseek-v4-1-flash-1017` | 0.432 | 0.553 | 1.018 | 0.820 | 0.576 | 1.022 | 1.036 |
+| L10 | 5 | `amazon-ergo-1-0` | 0.420 | 0.108 | 0.838 | 0.749 | 0.499 | 0.842 | 0.859 |
+| L10 | 6 | `z-ai-glm-5-3-flash@2026-12-15` | 0.390 | 0.380 | 0.862 | 0.795 | 0.547 | 0.866 | 0.882 |
+| L10 | 7 | `claude-fable-5-2` | 0.417 | 0.149 | 0.840 | 0.753 | 0.503 | 0.844 | 0.861 |
+| L10 | 8 | `qwen-4-35b-a3b` | 0.395 | 0.263 | 0.825 | 0.771 | 0.521 | 0.830 | 0.847 |
+| L10 | 9 | `inkling-2-mini` | 0.391 | 0.451 | 0.895 | 0.810 | 0.564 | 0.899 | 0.915 |
+| L10 | 10 | `qwen-4-max` | 0.430 | 0.195 | 0.873 | 0.758 | 0.508 | 0.877 | 0.894 |
+| L10 | 11 | `deepseek-v4-pro` | 0.384 | 0.423 | 0.871 | 0.805 | 0.559 | 0.875 | 0.891 |
+| L10 | 12 | `deepseek-v4-1-flash-1017` | 0.432 | 0.435 | 0.960 | 0.798 | 0.550 | 0.964 | 0.979 |
 | L10 | 13 | `claude-haiku-5-5` | 0.376 | 0.058 | 0.747 | 0.747 | 0.497 | 0.751 | 0.771 |
-| L10 | 14 | `gemini-4-hydrogen` | 0.472 | 0.778 | 1.216 | 0.849 | 0.612 | 1.219 | 1.231 |
-| L10 | 15 | `google-gemma-4-26b-a4b-it` | 0.397 | 0.612 | 0.997 | 0.841 | 0.602 | 1.001 | 1.015 |
+| L10 | 14 | `gemini-4-hydrogen` | 0.474 | 0.385 | 1.014 | 0.782 | 0.533 | 1.017 | 1.032 |
+| L10 | 15 | `google-gemma-4-26b-a4b-it` | 0.404 | 0.418 | 0.902 | 0.800 | 0.553 | 0.906 | 0.922 |
 | L11 | 1 | `mistral-small-3-2-24b-instruct` | 0.376 | 0.055 | 0.747 | 0.746 | 0.496 | 0.751 | 0.770 |
-| L11 | 2 | `inkling-2-mini` | 0.391 | 0.632 | 0.999 | 0.847 | 0.609 | 1.002 | 1.016 |
-| L11 | 3 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.313 | 0.827 | 0.782 | 0.533 | 0.831 | 0.849 |
-| L11 | 4 | `qwen-4-max` | 0.427 | 0.590 | 1.030 | 0.829 | 0.586 | 1.034 | 1.048 |
-| L11 | 5 | `deepseek-v4-1-flash-1214` | 0.413 | 0.908 | 1.222 | 0.886 | 0.662 | 1.225 | 1.237 |
-| L11 | 6 | `gemini-4-hydrogen` | 0.472 | 0.766 | 1.209 | 0.848 | 0.610 | 1.211 | 1.223 |
-| L11 | 7 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.585 | 0.981 | 0.836 | 0.595 | 0.985 | 0.999 |
-| L11 | 8 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |  |  |  |  |  |  |
-| L11 | 9 | `google-gemma-4-26b-a4b-it` | 0.397 | 0.618 | 1.000 | 0.842 | 0.603 | 1.004 | 1.018 |
-| L11 | 10 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.666 | 1.010 | 0.856 | 0.621 | 1.013 | 1.028 |
-| L11 | 11 | `qwen-4-35b-a3b` | 0.391 | 0.552 | 0.952 | 0.831 | 0.589 | 0.955 | 0.970 |
-| L11 | 12 | `claude-fable-5-2` | 0.414 | 0.452 | 0.936 | 0.804 | 0.558 | 0.940 | 0.955 |
-| L11 | 13 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.315 | 0.941 | 0.774 | 0.524 | 0.945 | 0.960 |
-| L11 | 14 | `deepseek-v4-pro` | 0.384 | 0.519 | 0.921 | 0.826 | 0.583 | 0.925 | 0.941 |
-| L11 | 15 | `z-ai-glm-5-3-flash@2026-12-15` | 0.380 | 0.492 | 0.900 | 0.821 | 0.577 | 0.904 | 0.919 |
-| L11 | 16 | `deepseek-v4-1-flash-1017` | 0.432 | 0.570 | 1.028 | 0.823 | 0.580 | 1.031 | 1.045 |
-| L11 | 17 | `amazon-ergo-1-0` | 0.416 | 0.467 | 0.947 | 0.807 | 0.561 | 0.951 | 0.966 |
-| L12 | 1 | `deepseek-v4-pro` | 0.384 | 0.562 | 0.946 | 0.835 | 0.594 | 0.950 | 0.965 |
-| L12 | 2 | `z-ai-glm-5-3-flash@2026-12-15` | 0.380 | 0.503 | 0.906 | 0.824 | 0.580 | 0.910 | 0.925 |
-| L12 | 3 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.312 | 0.940 | 0.773 | 0.524 | 0.944 | 0.959 |
-| L12 | 4 | `google-gemma-4-26b-a4b-it` | 0.397 | 0.624 | 1.004 | 0.843 | 0.604 | 1.007 | 1.022 |
-| L12 | 5 | `claude-fable-5-2` | 0.414 | 0.537 | 0.980 | 0.822 | 0.578 | 0.984 | 0.999 |
-| L12 | 6 | `amazon-ergo-1-0` | 0.416 | 0.543 | 0.987 | 0.822 | 0.578 | 0.991 | 1.005 |
-| L12 | 7 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.737 | 1.058 | 0.869 | 0.638 | 1.061 | 1.075 |
-| L12 | 8 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.341 | 0.838 | 0.787 | 0.539 | 0.842 | 0.859 |
-| L12 | 9 | `llama-3.3-70b@2026-12-15` | 0.405 | 0.525 | 0.958 | 0.822 | 0.578 | 0.962 | 0.977 |
-| L12 | 10 | `qwen-4-35b-a3b` | 0.391 | 0.581 | 0.969 | 0.837 | 0.596 | 0.973 | 0.987 |
-| L12 | 11 | `qwen-4-max` | 0.427 | 0.640 | 1.060 | 0.838 | 0.598 | 1.063 | 1.077 |
-| L12 | 12 | `inkling-2-mini` | 0.391 | 0.653 | 1.012 | 0.851 | 0.614 | 1.016 | 1.030 |
+| L11 | 2 | `inkling-2-mini` | 0.391 | 0.454 | 0.897 | 0.810 | 0.565 | 0.901 | 0.917 |
+| L11 | 3 | `qwen-4-max` | 0.430 | 0.211 | 0.877 | 0.760 | 0.510 | 0.881 | 0.897 |
+| L11 | 4 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.276 | 0.814 | 0.774 | 0.525 | 0.818 | 0.835 |
+| L11 | 5 | `deepseek-v4-1-flash-1214` | 0.416 | 0.665 | 1.059 | 0.845 | 0.607 | 1.063 | 1.076 |
+| L11 | 6 | `nvidia-nemotron-3-5-lightning-30b-a3b` | 0.398 | 0.299 | 0.843 | 0.777 | 0.528 | 0.847 | 0.864 |
+| L11 | 7 | `llama-3.3-70b` | refused, SEAT_SE_MISSING, no location |  |  |  |  |  |  |
+| L11 | 8 | `gemini-4-hydrogen` | 0.474 | 0.395 | 1.018 | 0.783 | 0.535 | 1.021 | 1.035 |
+| L11 | 9 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.376 | 0.847 | 0.795 | 0.547 | 0.851 | 0.868 |
+| L11 | 10 | `google-gemma-4-26b-a4b-it` | 0.404 | 0.422 | 0.904 | 0.801 | 0.553 | 0.908 | 0.924 |
+| L11 | 11 | `qwen-4-35b-a3b` | 0.395 | 0.254 | 0.823 | 0.769 | 0.520 | 0.827 | 0.844 |
+| L11 | 12 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.206 | 0.910 | 0.758 | 0.508 | 0.914 | 0.930 |
+| L11 | 13 | `claude-fable-5-2` | 0.417 | 0.110 | 0.834 | 0.750 | 0.500 | 0.838 | 0.855 |
+| L11 | 14 | `deepseek-v4-pro` | 0.384 | 0.417 | 0.868 | 0.804 | 0.557 | 0.872 | 0.888 |
+| L11 | 15 | `z-ai-glm-5-3-flash@2026-12-15` | 0.390 | 0.433 | 0.886 | 0.806 | 0.559 | 0.890 | 0.906 |
+| L11 | 16 | `deepseek-v4-1-flash-1017` | 0.432 | 0.447 | 0.965 | 0.800 | 0.552 | 0.969 | 0.983 |
+| L11 | 17 | `amazon-ergo-1-0` | 0.420 | 0.094 | 0.836 | 0.748 | 0.498 | 0.841 | 0.858 |
+| L12 | 1 | `deepseek-v4-pro` | 0.384 | 0.476 | 0.898 | 0.817 | 0.572 | 0.901 | 0.917 |
+| L12 | 2 | `z-ai-glm-5-3-flash@2026-12-15` | 0.390 | 0.443 | 0.891 | 0.808 | 0.562 | 0.895 | 0.911 |
+| L12 | 3 | `claude-haiku-5-5@2026-12-15` | 0.448 | 0.215 | 0.913 | 0.759 | 0.509 | 0.916 | 0.932 |
+| L12 | 4 | `google-gemma-4-26b-a4b-it` | 0.404 | 0.443 | 0.914 | 0.805 | 0.558 | 0.918 | 0.933 |
+| L12 | 5 | `claude-fable-5-2` | 0.417 | 0.310 | 0.883 | 0.776 | 0.527 | 0.887 | 0.903 |
+| L12 | 6 | `amazon-ergo-1-0` | 0.420 | 0.292 | 0.881 | 0.773 | 0.524 | 0.885 | 0.901 |
+| L12 | 7 | `nvidia-nemotron-3-5-super-vl-120b-a12b` | 0.383 | 0.489 | 0.903 | 0.820 | 0.575 | 0.906 | 0.922 |
+| L12 | 8 | `qwen3-235b-a22b-instruct-2507@2026-12-15` | 0.386 | 0.309 | 0.825 | 0.781 | 0.532 | 0.830 | 0.847 |
+| L12 | 9 | `llama-3.3-70b@2026-12-15` | 0.406 | 0.407 | 0.902 | 0.797 | 0.549 | 0.906 | 0.922 |
+| L12 | 10 | `qwen-4-35b-a3b` | 0.395 | 0.312 | 0.842 | 0.780 | 0.531 | 0.846 | 0.863 |
+| L12 | 11 | `qwen-4-max` | 0.430 | 0.323 | 0.910 | 0.777 | 0.528 | 0.914 | 0.930 |
+| L12 | 12 | `inkling-2-mini` | 0.391 | 0.482 | 0.912 | 0.816 | 0.572 | 0.915 | 0.931 |
 
 The five example orders in `data/seat_orders/`, scored as the README scores them:
 
 | order | level | judge | location | engine SE | seat SE | reported SE | variance share | SE share | reported SE with 0.084 added | reported SE with 0.19 added | stopping-test form, judge-by-text value 0 | stopping-test form, judge-by-text value 0.5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| order_l8.json | L8 | `nvidia-nemotron-3-5-lightning-30b-a3b` | -1.746 | 0.443 | 0.478 | 0.999 | 0.803 | 0.557 | 1.002 | 1.017 | 0.651 | 0.848 |
-| order_l9.json | L9 | `nvidia-nemotron-3-5-lightning-30b-a3b` | -1.509 | 0.427 | 0.445 | 0.956 | 0.800 | 0.553 | 0.959 | 0.974 | 0.617 | 0.809 |
+| order_l8.json | L8 | `nvidia-nemotron-3-5-lightning-30b-a3b` | -1.764 | 0.443 | 0.241 | 0.910 | 0.763 | 0.513 | 0.914 | 0.929 | 0.504 | 0.741 |
+| order_l9.json | L9 | `nvidia-nemotron-3-5-lightning-30b-a3b` | -1.196 | 0.427 | 0.235 | 0.878 | 0.763 | 0.514 | 0.882 | 0.898 | 0.488 | 0.715 |
 | order_l10.json | L10 | `mistral-small-3-2-24b-instruct` | -0.862 | 0.424 | 0.055 | 0.841 | 0.746 | 0.496 | 0.846 | 0.863 | 0.427 | 0.673 |
 | order_l11.json | L11 | `mistral-small-3-2-24b-instruct` | -0.463 | 0.471 | 0.055 | 0.935 | 0.746 | 0.496 | 0.939 | 0.954 | 0.474 | 0.747 |
-| order_l12.json | L12 | `z-ai-glm-5-3-flash@2026-12-15` | -0.360 | 0.507 | 0.503 | 1.122 | 0.796 | 0.549 | 1.125 | 1.138 | 0.714 | 0.946 |
+| order_l12.json | L12 | `z-ai-glm-5-3-flash@2026-12-15` | -0.323 | 0.507 | 0.443 | 1.097 | 0.787 | 0.538 | 1.100 | 1.113 | 0.673 | 0.915 |
 
 For the example orders the table also gives the standard error in the form the release 1 stopping test uses, with its judge-by-text value of 0.5. It is smaller than the reported standard error, which is corrected for local dependence, in each case. The value 0.5 is a placeholder, not an estimate.
 
@@ -251,28 +265,28 @@ True locations -3, -2, -1, 0, 1, 2 and 3. For each scored seat and each true loc
 
 | level | scored seats | draws | bias | root mean square error | share of draws refused |
 |---|---|---|---|---|---|
-| L8 | 18 | 252000 | -0.036 | 0.520 | 0.132 |
-| L9 | 6 | 84000 | -0.057 | 0.547 | 0.157 |
-| L10 | 14 | 196000 | -0.039 | 0.517 | 0.125 |
-| L11 | 16 | 224000 | -0.056 | 0.531 | 0.145 |
-| L12 | 12 | 168000 | -0.078 | 0.551 | 0.199 |
+| L8 | 18 | 252000 | -0.071 | 0.605 | 0.110 |
+| L9 | 17 | 238000 | -0.064 | 0.592 | 0.107 |
+| L10 | 14 | 196000 | -0.052 | 0.545 | 0.114 |
+| L11 | 16 | 224000 | -0.063 | 0.551 | 0.137 |
+| L12 | 12 | 168000 | -0.080 | 0.561 | 0.192 |
 
 First stress run: each draw is made with a severity drawn from a normal distribution whose mean is the seat severity and whose standard deviation is the seat standard error, and it is scored with the seat. Seed 20261219.
 
 | level | scored seats | draws | bias | root mean square error | share of draws refused |
 |---|---|---|---|---|---|
-| L8 | 18 | 252000 | -0.043 | 0.704 | 0.143 |
-| L9 | 6 | 84000 | -0.068 | 0.658 | 0.164 |
-| L10 | 14 | 196000 | -0.052 | 0.717 | 0.136 |
-| L11 | 16 | 224000 | -0.080 | 0.751 | 0.158 |
-| L12 | 12 | 168000 | -0.118 | 0.765 | 0.205 |
+| L8 | 18 | 252000 | -0.079 | 0.691 | 0.113 |
+| L9 | 17 | 238000 | -0.072 | 0.663 | 0.109 |
+| L10 | 14 | 196000 | -0.065 | 0.631 | 0.116 |
+| L11 | 16 | 224000 | -0.077 | 0.652 | 0.141 |
+| L12 | 12 | 168000 | -0.100 | 0.678 | 0.194 |
 
 Second stress run: for the seats of the identities with a filled-in step, each draw is made with the step values and the shift that the fit used, and it is scored with the seat. Seed 20261219.
 
 | level | scored seats | draws | bias | root mean square error | share of draws refused |
 |---|---|---|---|---|---|
 | L8 | 10 | 140000 | +0.169 | 0.627 | 0.098 |
-| L9 | 4 | 56000 | +0.116 | 0.594 | 0.174 |
+| L9 | 9 | 126000 | +0.116 | 0.594 | 0.174 |
 | L10 | 7 | 98000 | +0.098 | 0.564 | 0.106 |
 | L11 | 8 | 112000 | +0.047 | 0.560 | 0.119 |
 | L12 | 7 | 98000 | +0.001 | 0.561 | 0.203 |
@@ -294,3 +308,4 @@ Each tag a result can print, as the calibration's own records define it. The sam
 - `n_reads_below_30`: fewer than 30 reads went into the record.
 - `ptmea_below_0_2`: the point-measure correlation of the record is below 0.2.
 - `near_deterministic`: infit and outfit are both below 0.2. The ratings hardly vary around what the model expects.
+- `NO_DRIFT_BASELINE (descriptive: DRIFT)`: no baseline, as for NO_DRIFT_BASELINE. The calibration also notes, as a description only, that a comparison with an earlier value would read DRIFT.

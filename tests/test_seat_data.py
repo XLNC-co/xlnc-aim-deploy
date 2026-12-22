@@ -28,7 +28,7 @@ DATA_README_SHA256 = (
     "80d04bf8aa81efa2a63924147baaed9e52304f8eb52ce7cf7ac5bc62e442311e",
     "03835ff4fd075fdc58ef1112d9db7b53774b34aeee4fcc16e49b98293b6dc668",
     "8273f720a5ce9165c87fbaec2b48f3c2dab1c7f49b1a9890e328d25b7d2b5566",
-    "55f6245ecee45b45947d4913f5a6cb473d6eb7745c453584878ef98a674f64b4",
+    "2e1b3a456a375ac59ddcd3e0f84e1a21f2273d294f62d00a7eec7fdf98622e36",
     "5f24ba66d1f83821f8c1622aa237e1a23c713017f774207f38da03e2c068be83",
     "35eedbde993fe028020b81e1b7c9466562a45b59fcba24781d768f51d91fb0e2",
     "38f17a702fe4fb8f33cde71b5997dbcab633cb79e0fde6ab719bb07580e7b505",
@@ -40,7 +40,7 @@ def _table():
 
 
 def _records():
-    return _table()["calibrations"]["releases"][1]["rows"]
+    return _table()["calibrations"]["releases"][2]["rows"]
 
 
 def _child(code: str, numpy_blocked: bool):
@@ -61,10 +61,10 @@ class SeatDataTests(unittest.TestCase):
     def setUp(self):
         self.data = sd.load_seat_data()
 
-    def test_counts_69_seats_20_identities_66_scored(self):
-        self.assertEqual(len(self.data.seats), 69)
+    def test_counts_80_seats_20_identities_77_scored(self):
+        self.assertEqual(len(self.data.seats), 80)
         self.assertEqual(len({identity for identity, _level in self.data.seats}), 20)
-        self.assertEqual(sum(1 for s in self.data.seats.values() if s.seat_scoring == "SCORED"), 66)
+        self.assertEqual(sum(1 for s in self.data.seats.values() if s.seat_scoring == "SCORED"), 77)
         self.assertEqual(sum(1 for s in self.data.seats.values() if s.severity_se is None), 3)
         self.assertEqual(len(self.data.table_identities), 23)
         steps = json.loads((TREE / sd.STEP_FILE).read_text(encoding="utf-8"))
@@ -137,7 +137,7 @@ class SeatDataTests(unittest.TestCase):
         sd.refuse_release_1_rows(_records())   # the calibration records pass
         self.assertEqual([sorted(row) for row in rows], [["judge", "level", "severity", "standard_error"]] * 6)
         table = _table()
-        table["calibrations"]["releases"][1]["rows"] = rows
+        table["calibrations"]["releases"][2]["rows"] = rows
         steps = json.loads((TREE / sd.STEP_FILE).read_text(encoding="utf-8"))
         with self.assertRaises(sd.SeatDataRefused) as cm:
             sd._build(steps, table, sd.STEP_FILE_SHA256, sd.TABLE_SHA256)
@@ -186,7 +186,7 @@ class SeatDataTests(unittest.TestCase):
         out = _child("import aim.deploy.seat_data as s\nd = s.load_seat_data()\n"
                      "print(len(d.seats), sys.modules.get('numpy') is not None)\n", numpy_blocked=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.strip(), "69 False")
+        self.assertEqual(out.stdout.strip(), "80 False")
 
     def test_import_closure_of_the_seat_modules(self):
         report = ("import json\nnames = %r\nsys.stderr.write(json.dumps([n for n in names if n in sys.modules]))\n"
@@ -208,8 +208,7 @@ class SeatDataTests(unittest.TestCase):
     def test_calibration_version_is_in_results_and_refusals(self):
         step = hashlib.sha256((TREE / sd.STEP_FILE).read_bytes()).hexdigest()
         table = hashlib.sha256((TREE / sd.TABLE_FILE).read_bytes()).hexdigest()
-        want = (sd.CALIBRATION_PREFIX + Path(sd.STEP_FILE).name + "@" + step[:16] + "+" + Path(sd.TABLE_FILE).name
-                + "@" + table[:16])
+        want = sd.calibration_version_2(self.data.pack_id, self.data.manifest_sha256)
         self.assertEqual(self.data.calibration_version, want)
         order = (TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8")
         self.assertEqual(ss.score_order_document(order)["calibration_version"], want)
@@ -285,7 +284,7 @@ class SeatDataTests(unittest.TestCase):
 
     def test_every_tag_a_block_can_print_has_a_gloss(self):
         tags = {t for s in self.data.seats.values() for t in s.tags}
-        self.assertEqual(len(self.data.tag_glosses), 11)
+        self.assertEqual(len(self.data.tag_glosses), 12)
         self.assertEqual(tags, set(self.data.tag_glosses))
         self.assertEqual(list(self.data.tag_glosses), list(_table()["calibrations"]["tag_glosses"]))
         for key, value in self.data.tag_glosses.items():

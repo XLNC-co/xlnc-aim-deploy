@@ -38,7 +38,12 @@ def utc_literals(text: str) -> list:
 def _records(data):
     if hasattr(data, "seats"):
         return [{"not_pickable_after": s.not_pickable_after} for s in data.seats.values()]
-    return data["calibrations"]["releases"][1]["rows"]
+    releases = [r for r in data["calibrations"]["releases"]
+                if isinstance(r, dict) and r.get("rows") and "release_no" in r]
+    if not releases:
+        rows = next(r["rows"] for r in data["calibrations"]["releases"] if isinstance(r, dict) and r.get("rows"))
+        return rows
+    return max(releases, key=lambda r: r["release_no"])["rows"]
 
 
 def table_instants_utc(data) -> list:
