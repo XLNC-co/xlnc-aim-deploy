@@ -12,7 +12,7 @@ The server reads and writes MCP messages on standard input and standard output. 
 
 - `aim_list_seats`: list calibrated seats for a level (L8 to L12) from the active pack.
 - `aim_score_order`: score a set of ratings (`aim.deploy.seat_order.v1`) and return the score, the standard error, and the pack status.
-- `aim_live_judge`: run BYOK live judge scoring on a text using `VENICE_API_KEY` from the environment. The built-in Model of Hierarchical Complexity (MHC) scale prompt is used unless a prompt override is given.
+- `aim_live_judge`: run BYOK live judge scoring on a text using `VENICE_API_KEY` from the environment. The built-in Model of Hierarchical Complexity (MHC) scale prompt is used unless a prompt override is given. Optional `mode` (`fast` or `full`) turns on adaptive early stopping: `fast` is 80% one-sided and `full` is 95% one-sided, using the canonical sequential test and `data/stop_config`. Optional `se_target` (a positive float, in logits) stops once canonical `SE_test` is at or below that target. Omit both to keep the fixed `reads` count.
 
 Offline scoring with `aim_list_seats` and `aim_score_order` needs no key.
 

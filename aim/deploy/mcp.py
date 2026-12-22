@@ -55,7 +55,8 @@ TOOLS = (
         "name": "aim_live_judge",
         "description": (
             "Run BYOK live judge scoring on a text using VENICE_API_KEY from the environment. "
-            "Defaults to the built-in Model of Hierarchical Complexity (MHC) scale prompt."
+            "Defaults to the built-in Model of Hierarchical Complexity (MHC) scale prompt. "
+            "Optional mode fast|full and se_target stop early once uncertainty reaches the chosen target."
         ),
         "inputSchema": {
             "type": "object",
@@ -69,6 +70,16 @@ TOOLS = (
                 "reads": {"type": "integer", "minimum": 1},
                 "pack": {"type": "string"},
                 "score": {"type": "boolean"},
+                "mode": {
+                    "type": "string",
+                    "enum": ["fast", "full"],
+                    "description": "Optional adaptive stop. fast is 80% one-sided; full is 95% one-sided.",
+                },
+                "se_target": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Optional adaptive stop once canonical SE_test is at or below this many logits.",
+                },
             },
         },
     },
@@ -186,6 +197,19 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     reads = args.get("reads", 1)
     if not isinstance(reads, int) or reads < 1:
         return _text_result({"error": "reads must be a whole number of at least 1"}, True)
+    mode = args.get("mode")
+    se_target = args.get("se_target")
+    if mode is not None:
+        from aim.deploy.tools.live_judge import parse_mode
+        if not isinstance(mode, str) or parse_mode(mode) is None:
+            return _text_result({"error": "mode must be fast or full"}, True)
+    if se_target is not None:
+        from aim.deploy.tools.live_judge import parse_se_target
+        parsed_target = parse_se_target(se_target)
+        if parsed_target is None:
+            return _text_result({"error": "se_target must be a positive finite float"}, True)
+        se_target = parsed_target
+    adaptive = mode is not None or se_target is not None
     key = os.environ.get("VENICE_API_KEY") or ""
     if not key:
         return _text_result({"error": "no key is set in VENICE_API_KEY"}, True)
@@ -201,19 +225,30 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     if missing:
         return _text_result({"error": "a named judge is not a seat of this level"}, True)
     ratings = []
+    stop = None
     try:
-        for identity in judges:
-            model = model_id_for(identity, routes)
-            for _ in range(reads):
-                got = rate_one(
-                    identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                    user_template=user_template, key=key, surfaces=surfaces, transport=transport,
-                )
-                ratings.append({"identity": identity, "category": got["category"]})
+        if adaptive:
+            from aim.deploy.tools.live_judge import collect_adaptive_ratings
+            ratings, stop, _calls = collect_adaptive_ratings(
+                texts=[text], judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
+                mode=mode, se_target=se_target, max_calls=None, transport=transport,
+            )
+        else:
+            for identity in judges:
+                model = model_id_for(identity, routes)
+                for _ in range(reads):
+                    got = rate_one(
+                        identity=identity, model=model, text=text, sys_prompt=sys_prompt,
+                        user_template=user_template, key=key, surfaces=surfaces, transport=transport,
+                    )
+                    ratings.append({"identity": identity, "category": got["category"]})
     except LiveError as exc:
         return _text_result({"error": exc.message, "code": exc.code}, True)
     order = build_order(level, ratings)
     out = {"order": order, "pack_id": pack_id}
+    if stop is not None:
+        out["adaptive_stop"] = stop
     if args.get("score", True):
         from aim.deploy import seat_data as sd
         from aim.deploy import seat_scoring

@@ -4,18 +4,23 @@
 Usage:
   python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE
       [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
+      [--mode fast|full] [--se-target LOGITS]
   python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
 The key is read from VENICE_API_KEY. It is never written to disk, logged, or placed in the order file.
 Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.
 --prompt FILE overrides that default and accepts both JSON prompt schemas.
+Without --mode and without --se-target, --reads is a fixed count (default 1).
+--mode fast|full and --se-target turn on adaptive early stopping through sequential_test and data/stop_config.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from aim.deploy.live.rating import (
@@ -39,9 +44,10 @@ EXIT_UNEXPECTED = 70
 KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
     "--level", "--judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
-    "--max-calls", "--surfaces",
+    "--max-calls", "--surfaces", "--mode", "--se-target",
 )
 SWITCHES = ("--live", "--dry-run", "--score", "--help")
+MODES = ("fast", "full")
 
 
 def _refuse(msg: str, key: str = "") -> int:
@@ -95,6 +101,30 @@ def _positive_int(text: str):
     return int(text)
 
 
+def parse_mode(text: str):
+    if text in MODES:
+        return text
+    return None
+
+
+def parse_se_target(value):
+    """A positive finite float, or None when the value is not usable."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+    else:
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    return number
+
+
 def _load_texts(got) -> list:
     if "--text" in got and "--items" in got:
         raise LiveError("ARGS", "give --text or --items, not both")
@@ -128,8 +158,18 @@ def _help() -> str:
         "Opt-in live judge calls. Without --live and without --dry-run this command refuses and makes no network call.",
         "python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json",
         "--dry-run validates the inputs, pack and surfaces, builds the requests, and prints the exact call count with zero network calls.",
-        "--max-calls N refuses before any request when the planned call count is above N.",
+        "Without --mode and without --se-target, --reads N is a fixed count of reads per judge (default 1).",
+        "--mode fast|full turns on adaptive early stopping with the canonical sequential_test engine and data/stop_config.",
+        "--mode fast is the 80% one-sided (medium-stakes) stop. --mode full is the 95% one-sided (high-stakes) stop.",
+        "The one-sided test uses the level cut as the standard. No extra cutoff flag is required.",
+        "--se-target LOGITS stops once canonical SE_test is less than or equal to LOGITS (for example 0.35). LOGITS must be a positive finite float.",
+        "--mode and --se-target may be combined: the run stops when the one-sided test decides or when SE_test reaches the target.",
+        "--mode alone still uses the stop config SE_test backstop (0.35 logits) after the minimum reads.",
+        "--max-calls N is the hard ceiling on judge calls in every mode, fixed or adaptive.",
+        "In fixed-read mode, --max-calls refuses before any request when the planned call count is above N.",
+        "In adaptive mode, --max-calls stops the run at N calls so cost stays bounded after uncertainty reaches the target.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
+        "Adaptive runs print JSON with the order and adaptive_stop metadata (stop reason, calls made, max calls, SE_test, decision status).",
         "--score prints the calibrated seat score of that order.",
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
         "Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.",
@@ -139,6 +179,164 @@ def _help() -> str:
 
 def plan_calls(n_items: int, n_judges: int, reads: int) -> int:
     return n_items * n_judges * reads
+
+
+def adaptive_ceiling(n_items: int, max_reads: int, max_calls):
+    planned = n_items * max_reads
+    if max_calls is None:
+        return planned
+    return min(planned, max_calls)
+
+
+def load_adaptive_config(mode: str):
+    from aim.deploy.ladder import open_pack_stop_config
+    return open_pack_stop_config(mode)
+
+
+def standard_logit_for(level: int) -> float:
+    from aim.deploy import cut_se
+    cuts = cut_se.load_cut_se()
+    return float(cuts.lower_cuts[int(level)])
+
+
+def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
+    """Score the ratings in hand and compute canonical SE_test. Never uses the scorer's plain SE as SE_test."""
+    from aim.deploy import seat_data as sd
+    from aim.deploy import seat_scoring
+    from aim.deploy.sequential_test import SequentialTestError, se_test_judge_by_text
+
+    empty = {"theta": None, "se_test": None, "finite": False, "scored": False}
+    if not ratings:
+        return empty
+    data = sd.load_seat_data(pack_id=pack_id)
+    order = build_order(level, ratings)
+    doc = seat_scoring.score_order_document(order, data=data)
+    if not doc.get("scored"):
+        return empty
+    judges = doc.get("judges") or []
+    by_judge = {}
+    for row in judges:
+        n = row.get("n_ratings")
+        info = row.get("information")
+        seat_se = row.get("seat_se")
+        if not isinstance(n, int) or n < 1:
+            return empty
+        by_judge[row["identity"]] = {
+            "n": n,
+            "info": float(info) / float(n),
+            "lambda_se": float(seat_se),
+        }
+    try:
+        se_test = se_test_judge_by_text(by_judge, rho_e=cfg.rho_e, info_floor=cfg.info_floor)
+    except SequentialTestError:
+        return empty
+    theta = doc.get("location")
+    finite = isinstance(theta, (int, float)) and not isinstance(theta, bool) and math.isfinite(theta)
+    finite = finite and isinstance(se_test, float) and math.isfinite(se_test) and se_test > 0
+    return {"theta": theta if finite else None, "se_test": se_test if finite else None,
+            "finite": finite, "scored": True, "score": doc}
+
+
+def _stop_record(*, mode, se_target, reason, calls_made, max_calls, se_test, decision_status, outcome):
+    return {
+        "mode": mode,
+        "se_target": se_target,
+        "stop_reason": reason,
+        "calls_made": calls_made,
+        "max_calls": max_calls,
+        "se_test": se_test,
+        "decision_status": decision_status,
+        "outcome": outcome,
+    }
+
+
+def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_template, key, surfaces,
+                             pack_id, mode, se_target, max_calls, transport=None):
+    """Read until the canonical stop, the SE target, max_reads, or --max-calls. Returns (ratings, stop, calls)."""
+    from aim.deploy import sequential_test as SQ
+
+    cfg_mode = mode or SQ.MODE_FULL
+    cfg = load_adaptive_config(cfg_mode)
+    if se_target is not None:
+        cfg = replace(cfg, se_backstop=SQ.BACKSTOP_SE_TEST, se_backstop_logit=float(se_target))
+    standard = standard_logit_for(level) if mode else 0.0
+    ratings = []
+    calls_made = 0
+    last_stop = _stop_record(mode=mode, se_target=se_target, reason=None, calls_made=0, max_calls=max_calls,
+                             se_test=None, decision_status=SQ.CONTINUE, outcome=SQ.CONTINUE)
+    for text in texts:
+        item_ratings = []
+        billed = []
+        item_stop = None
+        while True:
+            if max_calls is not None and calls_made >= max_calls:
+                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                item_stop = _stop_record(
+                    mode=mode, se_target=se_target, reason=SQ.REASON_COST_STOP, calls_made=calls_made,
+                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET,
+                )
+                break
+            if len(billed) >= cfg.max_reads:
+                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                item_stop = _stop_record(
+                    mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
+                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET,
+                )
+                break
+            identity = judges[len(billed) % len(judges)]
+            model = model_id_for(identity, routes)
+            got_one = rate_one(
+                identity=identity, model=model, text=text, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=surfaces, transport=transport,
+            )
+            calls_made += 1
+            row = {"identity": identity, "category": got_one["category"]}
+            item_ratings.append(row)
+            billed.append(SQ.Read(judge_id=identity, category=got_one["category"]))
+            est = canonical_estimate(level, item_ratings, pack_id, cfg)
+            if se_target is not None and est["se_test"] is not None and est["se_test"] <= se_target:
+                item_stop = _stop_record(
+                    mode=mode, se_target=se_target, reason=SQ.REASON_SE_BACKSTOP, calls_made=calls_made,
+                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET,
+                )
+                break
+            if mode:
+                decision = SQ.decide_on_reads(
+                    est["theta"], None, standard, billed, cfg, level=level,
+                    finite_estimate=est["finite"], se_test=est["se_test"],
+                )
+                if decision.stopped:
+                    item_stop = _stop_record(
+                        mode=mode, se_target=se_target, reason=decision.reason, calls_made=calls_made,
+                        max_calls=max_calls, se_test=est["se_test"], decision_status=decision.outcome,
+                        outcome=decision.outcome,
+                    )
+                    break
+            elif len(billed) >= cfg.max_reads:
+                item_stop = _stop_record(
+                    mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
+                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET,
+                )
+                break
+        ratings.extend(item_ratings)
+        last_stop = item_stop or last_stop
+        last_stop["calls_made"] = calls_made
+        if max_calls is not None and calls_made >= max_calls:
+            break
+    last_stop["calls_made"] = calls_made
+    last_stop["max_calls"] = max_calls
+    return ratings, last_stop, calls_made
+
+
+def adaptive_result_document(level, ratings, stop, *, score_doc=None):
+    out = {"order": build_order(level, ratings), "adaptive_stop": stop}
+    if score_doc is not None:
+        out["score"] = score_doc
+    return out
 
 
 def _run(argv) -> int:
@@ -164,6 +362,17 @@ def _run(argv) -> int:
     judges = [j for j in got["--judges"].split(",") if j]
     if not judges:
         return _args("--judges needs at least one identity")
+    mode = None
+    if "--mode" in got:
+        mode = parse_mode(got["--mode"])
+        if mode is None:
+            return _args("--mode must be fast or full")
+    se_target = None
+    if "--se-target" in got:
+        se_target = parse_se_target(got["--se-target"])
+        if se_target is None:
+            return _args("--se-target must be a positive finite float")
+    adaptive = mode is not None or se_target is not None
     reads = 1
     if "--reads" in got:
         reads = _reads(got["--reads"])
@@ -188,6 +397,56 @@ def _run(argv) -> int:
     missing = [j for j in judges if known and j not in known]
     if missing:
         return _refuse("a named judge is not a seat of this level")
+    if adaptive:
+        try:
+            cfg = load_adaptive_config(mode or "full")
+            if mode:
+                standard_logit_for(level)
+        except Exception:
+            return _refuse("the stop config or level cut could not be loaded")
+        n_calls = adaptive_ceiling(len(texts), cfg.max_reads, max_calls)
+        if dry:
+            sys.stdout.write(
+                "dry-run: adaptive, ceiling %d calls, 0 network calls, pack %s, level %d\n"
+                % (n_calls, pack_id, level)
+            )
+            return EXIT_OK
+        key = os.environ.get(KEY_NAME) or ""
+        if not key:
+            return _refuse("no key is set in VENICE_API_KEY")
+        try:
+            ratings, stop, _calls = collect_adaptive_ratings(
+                texts=texts, judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
+                mode=mode, se_target=se_target, max_calls=max_calls,
+            )
+        except LiveError as exc:
+            return _refuse(exc.message, key)
+        order = build_order(level, ratings)
+        blob = dumps_order(order)
+        if "--out" in got:
+            Path(got["--out"]).write_text(blob, encoding="utf-8")
+        score_doc = None
+        if got.get("--score"):
+            from aim.deploy import seat_data as sd
+            from aim.deploy import seat_scoring
+            data = None
+            if got.get("--pack"):
+                try:
+                    data = sd.load_seat_data(pack_id=got["--pack"])
+                except TypeError:
+                    data = sd.load_seat_data()
+                except sd.SeatDataRefused as exc:
+                    doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+                    sys.stdout.write(seat_scoring.dumps_document(doc))
+                    return seat_scoring.exit_status_of(doc)
+            score_doc = seat_scoring.score_order_document(blob, data=data)
+        payload = adaptive_result_document(level, ratings, stop, score_doc=score_doc)
+        sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
+        if score_doc is not None:
+            from aim.deploy import seat_scoring
+            return seat_scoring.exit_status_of(score_doc)
+        return EXIT_OK
     n_calls = plan_calls(len(texts), len(judges), reads)
     if max_calls is not None and n_calls > max_calls:
         return _refuse("planned calls %d exceed --max-calls %d" % (n_calls, max_calls))
