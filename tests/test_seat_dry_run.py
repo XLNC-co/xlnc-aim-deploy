@@ -23,7 +23,7 @@ from aim.deploy.tools import score_order      # noqa: E402
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
 M = "mistral-small-3-2-24b-instruct"
 FORBIDDEN_KEYS = {"level", "level_claim", "cut", "reward", "pass", "score", "decision_status"}
-ENGINE_CODES = {"OUT_OF_GRID", "SCORER_UNAVAILABLE"}
+ENGINE_CODES = {"OUT_OF_GRID", "SCORER_UNAVAILABLE", "RHO_CAL_MISSING"}
 NO_PASSING_PAIRS = {"identity_unknown", "identity_not_seatable", "string_mismatch_l8",
                     "string_mismatch_refused_seat_l10", "seat_se_missing_l10"}
 # One order with three faults at three positions: a category of 9, an unknown identity and a repeated rating_id.
@@ -102,7 +102,8 @@ class SeatDryRunTests(unittest.TestCase):
         passing = [r for r, e in zip(order["ratings"], check["ratings"]) if e["passes_checks"]]
         second = ss.score_order_document(dict(order, ratings=passing))
         if check["n_passing"] > 0:
-            self.assertTrue(second["scored"] or second["refusal"]["kind"] != "order", name)
+            self.assertTrue(second["scored"] or second["refusal"]["kind"] != "order"
+                            or second["refusal"]["code"] == "RHO_CAL_MISSING", name)
         else:
             self.assertEqual(second["refusal"]["code"], "NO_RATINGS", name)
         return check

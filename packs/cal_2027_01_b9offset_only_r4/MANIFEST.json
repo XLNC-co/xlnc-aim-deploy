@@ -1,0 +1,74 @@
+{
+ "schema": "aim.deploy.seat_pack_manifest.v1",
+ "pack_id": "cal_2027_01_b9offset_only_r4",
+ "kind": "seat",
+ "release_label": "Cal-2027.01 band-9 offset only candidate r4",
+ "release_no": 3,
+ "created": "2026-12-22",
+ "parent_pack_id": "cal_2027_01_l8l12",
+ "update_method": "refit",
+ "levels": [
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "rho_cal_by_level": {
+  "8": 0.204,
+  "9": 0.458,
+  "10": 0.538,
+  "11": 0.685,
+  "12": 0.385
+ },
+ "expected": {
+  "n_entries": 102,
+  "n_seatable": 80,
+  "n_scored": 77,
+  "n_refused": 3,
+  "n_identities": 20
+ },
+ "files": {
+  "step_values": {
+   "path": "data/step_values_cal_2027_01_r4_posterior_fill.json",
+   "sha256": "0a97b11e73eab4b2e842c78c7399ab3088bbafde21bcd773d395d1155c2b0a29",
+   "schema": "aim.deploy.step_values.v2"
+  },
+  "table": {
+   "path": "packs/cal_2027_01_b9offset_only_r4/PUBLISHED_SEVERITY_TABLE.json",
+   "sha256": "1bd557a57b1d26625703261b5757682e64fb13469cd1b3eae105945c71cc9129",
+   "schema": "xlnc.aim_deploy.published_severity_table.v3",
+   "release_no": 3
+  },
+  "pack": {
+   "path": "packs/cal_2027_01_b9offset_only_r4/PACK.json",
+   "sha256": "2ef746c9af626c2ef4917656e0d16671fa753fd8d9972a49256fc2645fe3e949"
+  },
+  "routes": {
+   "path": "packs/cal_2027_01_b9offset_only_r4/ROUTES_HOSTED.json",
+   "sha256": "e1574a9483d88b28d6eba4d9f0baddce310dfed4b5f1725721e1aea806587abe"
+  },
+  "provenance": {
+   "path": "packs/cal_2027_01_b9offset_only_r4/PROVENANCE.md",
+   "sha256": "d500ed387faa3de203170b17150ae3206268fc3570c530c628dbc36bfec480be"
+  }
+ },
+ "steps_from_allowed": [
+  "oct25",
+  "cal_2027_01"
+ ],
+ "seat_status": [],
+ "bayes_update": null,
+ "calibration_version_format": "2",
+ "changelog": [
+  "Cal-2027.01 band-9 offset only candidate r4 (release 3), derived from cal_2027_01_l8l12: offset-only refit with one band-9 offset for the Dec 15 text source, g = -0.5071 (standard error 0.0825, 95% CI [-0.669, -0.345]).",
+  "Adopts #4 data-constrained posterior step-1 fill and scorer-propagated step standard errors (primary prior E1) in data/step_values_cal_2027_01_r4_posterior_fill.json across 10 step-filled estimated identities (44 severity and seat_se rows updated; observed-step thresholds invariant).",
+  "Fit statistics, admission, MCpk, ranks, and judge pool are recomputed for all 102 records with the real r3 pack tools: 0 admission, rank, or pool changes vs. r3. 80 seatable records, 77 scored, 3 refused, 20 identities. L9 #1 remains mistral-small-3-2-24b-instruct.",
+  "Accepts runtime OUT_OF_GRID as not scored across step-filled seats including nvidia-nemotron-3-ultra-550b-a55b L8 and L9 (low pattern (1,2,3,2,1,2,3,2)). Records Gate 2 two-way E2 prior-width sensitivity disclosure in PROVENANCE.md.",
+  "Each of the 82 estimated records carries CORRECTED_NOT_COUNTED; as accepted on 2026-12-22 the corrected placements count. Routes are unchanged; FIXED_ROW seats keep their Oct 25 values; L12 is exploratory; there is no L13 cell."
+ ],
+ "single_family": true,
+ "not_external_validity": true,
+ "unsigned": true,
+ "not_a_credential": true
+}

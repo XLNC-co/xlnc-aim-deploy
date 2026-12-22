@@ -18,6 +18,7 @@ import math
 import re
 import threading
 import types
+
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +26,8 @@ from typing import Mapping, Optional, Sequence
 
 try:
     from aim.deploy import pack_index as _pi
-except ImportError:  # loaded by its path, with no package on sys.path: load the sibling module the same way
+    from aim.deploy import rho_cal_se as _rho_cal_se
+except ImportError:  # loaded by its path, with no package on sys.path: load the sibling modules the same way
     import importlib.util as _ilu
     import sys as _sys
 
@@ -35,6 +37,13 @@ except ImportError:  # loaded by its path, with no package on sys.path: load the
         _pi = _ilu.module_from_spec(_spec)
         _sys.modules[_spec.name] = _pi
         _spec.loader.exec_module(_pi)
+    _rho_cal_se = _sys.modules.get("aim_deploy_rho_cal_se_by_path")
+    if _rho_cal_se is None:
+        _spec = _ilu.spec_from_file_location("aim_deploy_rho_cal_se_by_path",
+                                             str(Path(__file__).with_name("rho_cal_se.py")))
+        _rho_cal_se = _ilu.module_from_spec(_spec)
+        _sys.modules[_spec.name] = _rho_cal_se
+        _spec.loader.exec_module(_rho_cal_se)
 
 # The paths of the default pack's two seat files. Their sha256 values are not held in code: they are read from the
 # default pack's manifest through packs/INDEX.json (the module attributes STEP_FILE_SHA256 and TABLE_SHA256 below).
@@ -102,6 +111,12 @@ REFUSALS = types.MappingProxyType({
         "SEAT_SE_MISSING: <identity> at L<level> has no seat standard error in the Cal-2027.01 records, so no "
         "standard error can be stated for this order. Nothing is scored.",
         "Leave the ratings from that judge out of this order and send it again."),
+    "RHO_CAL_MISSING": (
+        "order",
+        "RHO_CAL_MISSING: no rho_cal is recorded for this level in this calibration pack, and the order has two "
+        "or more estimated seats. Nothing is scored.",
+        "Score the order with a pack whose manifest publishes rho_cal_by_level for this level, or score one "
+        "estimated seat, or one estimated seat with FIXED_ROW seats."),
     "SEAT_RETIRED": (
         "order",
         "SEAT_RETIRED: <identity> at L<level> is retired in calibration pack <pack>, so its ratings are not scored "
@@ -302,6 +317,7 @@ class SeatData:
     table_file: str = TABLE_FILE
     levels: tuple = LEVELS
     parent_pack_id: Optional[str] = None
+    rho_cal_by_level: Optional[dict] = None
     seat_status: tuple = ()
 
 
@@ -399,6 +415,14 @@ def _default_manifest() -> tuple:
     except _pi.PackChainError as e:
         raise SeatDataRefused(e.code, e.file) from None
     return manifest, msha
+
+
+def _rho_cal_of(manifest: Mapping):
+    """The checked rho_cal_by_level table of a manifest, or None when the field is absent."""
+    try:
+        return _rho_cal_se.validate_manifest_rho_cal(manifest)
+    except _rho_cal_se.RhoCalManifestInvalid:
+        raise SeatDataRefused("SEAT_DATA_INVALID", None) from None
 
 
 def _release_of(cal: Mapping, release_no: int) -> Mapping:
@@ -518,6 +542,7 @@ def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str, man
         tag_glosses=types.MappingProxyType(dict(glosses)), pack_id=manifest["pack_id"],
         manifest_sha256=manifest_sha, step_file=step_file, table_file=table_file, levels=levels,
         parent_pack_id=manifest["parent_pack_id"],
+        rho_cal_by_level=_rho_cal_of(manifest),
         seat_status=tuple(types.MappingProxyType(dict(e)) for e in manifest["seat_status"]))
 
 

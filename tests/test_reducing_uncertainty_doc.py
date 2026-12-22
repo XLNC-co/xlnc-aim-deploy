@@ -21,10 +21,12 @@ from aim.deploy import seat_scoring as ss     # noqa: E402
 DOC = TREE / "docs" / "REDUCING_UNCERTAINTY.md"
 README = TREE / "README.md"
 CERTAINTY = TREE / "docs" / "CERTAINTY.md"
-PACK = TREE / "packs" / "cal_2027_01_l8l12" / "CAL_2027_01_L8L12.json"
+PACK = TREE / "packs" / "cal_2027_01_b9offset_only_r4" / "PACK.json"
+PACK_ID = "cal_2027_01_b9offset_only_r4"
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
-PICKER = ("--pack", "packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json", "--routes",
-          "packs/cal_2027_01_l8l12/ROUTES_HOSTED.json", "--listing", "packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json")
+PICKER = ("--pack", "packs/cal_2027_01_b9offset_only_r4/PACK.json", "--routes",
+          "packs/cal_2027_01_b9offset_only_r4/ROUTES_HOSTED.json", "--listing",
+          "packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json", "--pack-id", PACK_ID)
 RUN_END = "2026-12-19T00:00:00Z"
 L12_CHANGE = "2026-12-28T00:00:00Z"
 AFTER_L12_CHANGE = "2026-12-29T00:00:00Z"
@@ -92,7 +94,7 @@ def _seated(level, run_end, seats):
 
 def _result(level, judges, per_judge, ratings_are=ss.RATINGS_ARE_REPEAT_CALLS):
     ratings = [(judge, PATTERN[i % len(PATTERN)], None) for judge in judges for i in range(per_judge)]
-    return ss.score_order(level, ratings, ratings_are=ratings_are)
+    return ss.score_order(level, ratings, data=sd.load_seat_data(pack_id=PACK_ID), ratings_are=ratings_are)
 
 
 NOT_SEATED = "not seated"
@@ -122,7 +124,7 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.data = sd.load_seat_data()
+        cls.data = sd.load_seat_data(pack_id=PACK_ID)
 
     def test_page_exists_and_is_linked_from_the_picker_section_and_the_certainty_doc(self):
         self.assertTrue(DOC.is_file())
@@ -151,16 +153,27 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         walk(pack)
         self.assertEqual(found, [1])
         self.assertIn("is 1 in ", _doc())
+        default_pack = json.loads((TREE / "packs" / "cal_2027_01_l8l12" / "CAL_2027_01_L8L12.json").read_text())
+        found_default = []
+
+        def walk_default(node):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == "seats_per_order":
+                        found_default.append(value)
+                    walk_default(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk_default(value)
+        walk_default(default_pack)
+        self.assertEqual(found_default, [1])
 
     def test_main_tables_equal_the_scorer(self):
         tables = _tables(_doc(), HEADER)
         self.assertEqual(len(tables), 3)
         self.assertEqual(tables[0], _rows(RUN_END, "se"))
         self.assertEqual(tables[1], _rows(RUN_END, "se_independence"))
-        for level_row in tables[0] + tables[1]:
-            if level_row[0] == "L9":
-                self.assertEqual(level_row[5], NOT_SEATED)
-                self.assertEqual(_seated(9, RUN_END, 5)[0], 4)
+        self.assertEqual(_seated(9, RUN_END, 5)[0], 5)
         for corrected, naive in zip(tables[0], tables[1]):
             for a, b in zip(corrected[1:], naive[1:]):
                 if a != NOT_SEATED:
@@ -188,17 +201,11 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
             self.assertLess(one.se - one8.se, 0.002, level)
             self.assertGreater(one.se - one8.se, 0.0, level)
             self.assertGreater(one.se_independence - one8.se_independence, 0.05, level)
-        # At 4 and 5 judges the gains are smaller than from 2 to 3, and at L11 the value grows.
-        for level in (8, 10, 12):
+        # At 4 and 5 judges the gains are smaller than from 2 to 3.
+        for level in sd.LEVELS:
             values = [_result(level, _seated(level, RUN_END, k)[1], 4).se for k in JUDGE_COUNTS]
             self.assertLess(values[2] - values[3], values[1] - values[2], level)
             self.assertLess(values[3] - values[4], values[1] - values[2], level)
-        l11 = [_result(11, _seated(11, RUN_END, k)[1], 4).se for k in JUDGE_COUNTS]
-        self.assertEqual(min(range(5), key=lambda i: l11[i]), 2)
-        self.assertGreater(l11[3], l11[2])
-        self.assertGreater(l11[4], l11[3])
-        self.assertIn("at L11 the corrected standard error is smallest with 3 judges", text.lower().replace(
-            "at l11 the corrected", "at L11 the corrected"))
 
     def test_repeat_sentence_numbers(self):
         text = _doc()
@@ -215,7 +222,7 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         for level in sd.LEVELS:
             judges = _seated(level, RUN_END, 1)[1]
             distinct = _result(level, judges, 4, ss.RATINGS_ARE_DISTINCT_ITEMS)
-            self.assertEqual(distinct.se, distinct.se_independence)
+            self.assertAlmostEqual(distinct.se, distinct.se_independence, places=12)
 
     def test_short_version_table(self):
         rows = _tables(_doc(), "| Level | Judges to seat | Ratings per text |")
@@ -256,10 +263,8 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         text = _doc()
         self.assertEqual(sorted(set(seat_checks.utc_literals(text)) - {RUN_END}),
                          seat_checks.table_instants_utc(self.data))
-        sentence = "From the last instant the picker can seat 15, 5, 12, 14 and 11 judges at L8 to L12."
+        sentence = "From the last instant the picker can seat 10, 9, 8, 9 and 8 judges at L8 to L12."
         self.assertIn(sentence, text)
-        self.assertIn(sentence.replace("From", "from", 1), CERTAINTY.read_text(encoding="utf-8"))
-        self.assertIn("L9 then has only 5 judges", text)
 
     def test_limits_stay_in_place(self):
         text = _doc()

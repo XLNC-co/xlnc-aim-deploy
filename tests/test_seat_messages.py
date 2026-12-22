@@ -37,6 +37,8 @@ REMEDIES = {
     "IDENTITY_STRING_MISMATCH": ("Check which identity string your ratings were read under. If it is the string that "
                                  "has the seat, send them under that string. If it is not, leave them out."),
     "SEAT_SE_MISSING": "Leave the ratings from that judge out of this order and send it again.",
+    "RHO_CAL_MISSING": ("Score the order with a pack whose manifest publishes rho_cal_by_level for this level, or score one "
+                        "estimated seat, or one estimated seat with FIXED_ROW seats."),
     "SEAT_RETIRED": ("Score the order with --pack and an earlier pack in which this seat was active (the command "
                      "python3 -B -m aim.deploy.tools.packs list prints the packs), or leave the ratings from that judge "
                      "out."),
@@ -278,7 +280,7 @@ class SeatMessageTests(unittest.TestCase):
 
     def test_every_refusal_code_has_a_remedy(self):
         self.assertEqual(list(sd.REFUSALS), list(REMEDIES))
-        self.assertEqual(len(REMEDIES), 21)
+        self.assertEqual(len(REMEDIES), 22)
         for code, (_kind, _template, remedy) in sd.REFUSALS.items():
             self.assertIsInstance(remedy, str)
             self.assertTrue(remedy and remedy.endswith("."), code)

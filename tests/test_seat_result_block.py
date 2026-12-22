@@ -173,9 +173,12 @@ class SeatResultBlockTests(unittest.TestCase):
 
     def test_every_judge_line_has_mcpk_rank_tags_seat_se_and_instant(self):
         two = []
+        r4 = sd.load_seat_data(pack_id="cal_2027_01_b9offset_only_r4")
+        r4_scored = sorted((s for s in r4.seats.values() if s.severity_se is not None),
+                           key=lambda s: (s.level, s.rank_within_order))
         for level in sd.LEVELS:
-            seats = [s for s in self.scored if s.level == level][:2]
-            two.append(ss.score_order_document(_order(level, [(s.identity, [4, 5]) for s in seats])))
+            seats = [s for s in r4_scored if s.level == level][:2]
+            two.append(ss.score_order_document(_order(level, [(s.identity, [4, 5]) for s in seats]), data=r4))
         pattern = re.compile(r"^- (\S+): (\d+) ratings, weight (\d\.\d{3}), MCpk ([+-]\d+\.\d{3}) \(SE (\d+\.\d{3})\), "
                              r"rank (\d+) of (\d+) at L(\d+), seat severity ([+-]\d+\.\d{3}), seat SE (\d+\.\d{3}), "
                              r"tags (.+), not pickable from: (none set|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$")
@@ -242,7 +245,7 @@ class SeatResultBlockTests(unittest.TestCase):
         docs += [pair["result"] for pair in self.replay["pairs"]]
         refusals = [ss.refusal_document(code, calibration_version="x") for code in sd.REFUSALS]
         docs += refusals
-        self.assertEqual(len(docs), 66 + 26 + 21)
+        self.assertEqual(len(docs), 66 + 26 + 22)
         for doc in docs:
             for key, path in _keys(doc):
                 self.assertNotIn(key, FORBIDDEN_KEYS, path)

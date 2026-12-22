@@ -19,7 +19,7 @@ from aim.deploy import pack_tools as PT      # noqa: E402
 from aim.deploy import seat_data as sd       # noqa: E402
 
 # The one pin of the chain. A new pack changes packs/INDEX.json, and this line with it; no application code changes.
-INDEX_SHA256 = "6c71e5868c5b56f704a444a355bde285c91a3742d515ebf49ee5cf5bf7974856"
+INDEX_SHA256 = "41a566f1316398ab5422afbf48ddee99293ba41e10da1bcd72c92e3be17da731"
 # The release 2 seat files, byte for byte. The manifest gives these values; they are repeated here so that a manifest
 # and an index changed together are still caught.
 RELEASE_2_STEP_SHA256 = "ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d"
@@ -28,6 +28,7 @@ RELEASE_2_VERSION = ("aim-deploy-seats-1:step_values_cal_2027_01.json@ccb42cbe54
                      "+PUBLISHED_SEVERITY_TABLE.json@1976bc0de7340809")
 DEFAULT = "cal_2027_01_l8l12"
 RELEASE_1 = "rc-frozen-20261025-l8l12"
+R4 = "cal_2027_01_b9offset_only_r4"
 NEW_FILES = ("aim/deploy/pack_index.py", "aim/deploy/pack_tools.py", "aim/deploy/tools/packs.py", "docs/PACKS.md",
              "packs/INDEX.json", "packs/CHANGELOG.md", "packs/cal_2027_01_l8l12/MANIFEST.json",
              "packs/rc-frozen-20261025-l8l12/MANIFEST.json", "tests/test_pack_index.py",
@@ -66,9 +67,9 @@ class PackIndexTests(unittest.TestCase):
         index = json.loads(raw)
         PI.check_index(index)
         self.assertEqual(index["default"], DEFAULT)
-        self.assertEqual([e["pack_id"] for e in index["packs"]], [RELEASE_1, DEFAULT])
-        self.assertEqual([e["kind"] for e in index["packs"]], ["rc_frozen", "seat"])
-        self.assertEqual([e["status"] for e in index["packs"]], ["active", "active"])
+        self.assertEqual([e["pack_id"] for e in index["packs"]], [RELEASE_1, DEFAULT, R4])
+        self.assertEqual([e["kind"] for e in index["packs"]], ["rc_frozen", "seat", "seat"])
+        self.assertEqual([e["status"] for e in index["packs"]], ["active", "active", "active"])
         self.assertEqual(raw.decode("utf-8"), PT.dumps(index))
 
     def test_every_manifest_matches_the_index_and_every_file_its_manifest(self):
@@ -113,7 +114,7 @@ class PackIndexTests(unittest.TestCase):
         self.assertEqual(len(data.seats), 69)
         self.assertEqual({s.status for s in data.seats.values()}, {"active"})
         self.assertEqual(data.levels, (8, 9, 10, 11, 12))
-        self.assertEqual(sd.list_seat_packs(), [(DEFAULT, "active", True)])
+        self.assertEqual(sd.list_seat_packs(), [(DEFAULT, "active", True), (R4, "active", False)])
 
     def test_no_sha256_pin_of_a_seat_file_is_held_in_application_code(self):
         for rel in ("aim/deploy/seat_data.py", "aim_harbor/severity_table.py", "aim/deploy/pack_index.py",
@@ -214,10 +215,10 @@ class PackIndexTests(unittest.TestCase):
         index = PI.read_index(TREE)
         manifests = [PI.read_manifest(TREE, e)[0] for e in reversed(index["packs"])]
         self.assertEqual(text, PT.changelog_text(manifests))
-        self.assertEqual(re.findall(r"^## (\S+)$", text, re.M), [DEFAULT, RELEASE_1])
+        self.assertEqual(re.findall(r"^## (\S+)$", text, re.M), [R4, DEFAULT, RELEASE_1])
 
     def test_verify_passes_for_every_pack_of_this_tree(self):
-        self.assertEqual(PT.verify(TREE), {DEFAULT: [], RELEASE_1: []})
+        self.assertEqual(PT.verify(TREE), {DEFAULT: [], RELEASE_1: [], R4: []})
 
     def test_new_files_hold_no_barred_word_private_path_or_cost(self):
         for rel in NEW_FILES:

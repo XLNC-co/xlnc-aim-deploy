@@ -1,0 +1,484 @@
+{
+ "schema": "aim.deploy.step_values.v2",
+ "label": "Step values of the Cal-2027.01 r4 seats (posterior step-1 fill, primary prior E1). Data only. Not a credential.",
+ "convention": "Absolute. For a seat, the scoring thresholds are t[k] = steps[k] - mean(steps) + severity_logit, where severity_logit is the value of the record for that identity and level in the published table. The scorer uses t with no further shift. For a FIXED_ROW record mean(steps) equals severity_logit, so t equals steps.",
+ "not_for": "Do not use these steps with estimate_theta_with_caller_severities or with reference_location of the release 1 step file. That counts the reference location twice.",
+ "step_shape_note": "The steps are not required to increase from step to step. Scoring uses them as given.",
+ "filled_note": "filled_in[k] true means step k+1 was filled in via data-constrained posterior step fill (primary prior E1) and not directly identified from this judge's ratings. steps_from reads oct25 when the steps are the judge's own Oct 25 steps (FIXED_ROW seats) and cal_2027_01 otherwise.",
+ "describes_note": "These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on the user's own assumption that they match.",
+ "categories": 9,
+ "steps_per_identity": 8,
+ "calibration": {
+  "release_label": "Cal-2027.01",
+  "upstream_files_sha256": {
+   "manifest_sha256": "897c727edef984e7febc58626eb9927ae4d18070a769b4f8ffaef4c09c0216e7",
+   "use_labels_sha256": "da47a4e9158c95f712fde2c568fd8bde84f6bf05a2ab32f4f960773ef46396d9",
+   "judge_rows_sha256": "5406ba602f9206abfb675c16281d6e458f69528177ce0c980e18aca1e97e4a59",
+   "cert_sha256": "3056f243e686978972fd1301869b26def6138f6921c94ee1a258f3b7d82fd98b",
+   "prior_source_sha256": "775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+   "sidecar_sha256": "da47a4e9158c95f712fde2c568fd8bde84f6bf05a2ab32f4f960773ef46396d9"
+  }
+ },
+ "identities": {
+  "amazon-ergo-1-0": {
+   "steps": [
+    -5.929591695580445,
+    -0.4278757402284447,
+    -5.32993290220182,
+    -1.3146881515046598,
+    -0.2738849672092823,
+    -0.874860356581017,
+    1.4667997004478266,
+    -0.3088486983912736
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "claude-fable-5-2": {
+   "steps": [
+    -5.256284029297296,
+    -1.2736425471768773,
+    -4.658798941713637,
+    -1.381299486547598,
+    -0.33925087146044103,
+    -1.1360988375332997,
+    1.6153987186961822,
+    -0.33574797130161727
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "claude-haiku-5-5": {
+   "steps": [
+    -1.70015229907734,
+    -1.4245354126846101,
+    -3.4457749447178503,
+    -0.6489222487593498,
+    -1.6248456407682808,
+    -0.43612863211577846,
+    0.5442430125178301,
+    1.8600257092247894
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "oct25"
+  },
+  "claude-haiku-5-5@2026-12-15": {
+   "steps": [
+    -3.175947496927507,
+    -0.1904611307446201,
+    -5.3685423789463265,
+    -1.489123801685689,
+    -0.061941626597089273,
+    -0.7550332938000899,
+    1.5787260934601341,
+    0.8500108142785827
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "deepseek-v4-1-flash-1017": {
+   "steps": [
+    -4.238864355394481,
+    0.1348851642336269,
+    -5.282945370923682,
+    -1.4167880670706163,
+    0.2965363703672882,
+    -0.7079172110106613,
+    1.2200130084663257,
+    0.7657400326932038
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "deepseek-v4-1-flash-1214": {
+   "steps": [
+    -6.439000698380898,
+    0.878590523930831,
+    -5.814339305326803,
+    -1.3554626531571794,
+    0.985523197786035,
+    -1.0865772641684424,
+    0.9296439290726863,
+    1.6872758770850067
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "deepseek-v4-pro": {
+   "steps": [
+    -4.709748585649133,
+    -1.5668131934164202,
+    -3.828209185840625,
+    -0.9910937782054124,
+    0.45101569034522876,
+    -0.9736011401936806,
+    0.7468746869781109,
+    0.8919677246159374
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "gemini-4-hydrogen": {
+   "steps": [
+    -5.634045886043134,
+    -2.1933414821898913,
+    -4.233141757139067,
+    -1.3261185925130858,
+    0.4818488089067428,
+    -0.5512698308931417,
+    2.6083827366697325,
+    2.7834870074900486
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "google-gemma-4-26b-a4b-it": {
+   "steps": [
+    -6.543932136315357,
+    -1.1840689920378669,
+    -3.9655152634403064,
+    -1.6490521164384848,
+    -0.22663356918524297,
+    -0.7384148191990251,
+    0.053768531324014456,
+    1.0150097653829593
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "inkling-2-mini": {
+   "steps": [
+    -4.8040711223761035,
+    0.6094263562105281,
+    -5.814412220925569,
+    -1.4121086050313918,
+    0.24930460739252416,
+    -1.0530229096650485,
+    0.11726429306485156,
+    1.1535429700009565
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "llama-3.3-70b": {
+   "steps": [
+    -2.25386071479918,
+    -1.9782438284064505,
+    -3.9994833604397,
+    -1.2026306644811893,
+    -2.1785540564900803,
+    -0.9898370478376997,
+    -0.009465403204000467,
+    1.3063172935029996
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "oct25"
+  },
+  "llama-3.3-70b@2026-12-15": {
+   "steps": [
+    -5.202720670864722,
+    -0.8898156063533345,
+    -5.867074916245988,
+    -1.7311291636586261,
+    0.21602618361766432,
+    -1.968290205055548,
+    0.9202321084175383,
+    0.021767497142972245
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "mistral-small-3-2-24b-instruct": {
+   "steps": [
+    -2.06253244675375,
+    -1.78691556036101,
+    -3.8081550923942595,
+    -1.0113023964357613,
+    -1.9872257884447198,
+    -0.7985087797920993,
+    0.18186286484139913,
+    1.4976455615483601
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "oct25"
+  },
+  "nvidia-nemotron-3-5-lightning-30b-a3b": {
+   "steps": [
+    -3.155264454692473,
+    1.705968542103158,
+    -6.768849285513013,
+    -1.9732761622945885,
+    0.07907685802545196,
+    -0.4361758362551963,
+    -0.8885840437647459,
+    1.1085481576751335
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "nvidia-nemotron-3-5-super-vl-120b-a12b": {
+   "steps": [
+    -3.9147628783166932,
+    0.7479455983769165,
+    -5.819285565596742,
+    -1.3113499625008869,
+    0.3634464131292682,
+    -0.8457633374052057,
+    0.6859822111520976,
+    -0.3110335255580254
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "nvidia-nemotron-3-ultra-550b-a55b": {
+   "steps": [
+    -6.630361603485855,
+    -7.1706644991207344,
+    -9.85977248885502,
+    -1.507903912116473,
+    1.7122513873120582,
+    0.2784860629800655,
+    -3.3728951058231313,
+    2.4063335410951803
+   ],
+   "filled_in": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "qwen-4-35b-a3b": {
+   "steps": [
+    -6.8449205203685315,
+    -0.2526359422882977,
+    -4.942856394435152,
+    -1.2715627712494626,
+    0.37696629023982386,
+    -0.9714123301537428,
+    0.6671874178042362,
+    0.5585780482451362
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "qwen-4-max": {
+   "steps": [
+    -5.812011979164868,
+    1.3265352536494956,
+    -7.1692937589617785,
+    -1.5762350933997955,
+    0.3668005390582014,
+    -1.0773617747652677,
+    0.6648661157965438,
+    2.7963373667949862
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "qwen3-235b-a22b-instruct-2507@2026-12-15": {
+   "steps": [
+    -2.79846787772626,
+    -1.082919294586656,
+    -4.7864656330442745,
+    -1.0967047499207512,
+    -0.21965851848202655,
+    -0.931748241519122,
+    0.4186969530367507,
+    0.6696503988906197
+   ],
+   "filled_in": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  },
+  "z-ai-glm-5-3-flash@2026-12-15": {
+   "steps": [
+    -6.441519073188255,
+    -0.08925476643717253,
+    -5.069505853652671,
+    -1.3885883429591548,
+    -0.6376987073975068,
+    -0.9627523204590169,
+    0.03761346492619389,
+    1.4880942729091227
+   ],
+   "filled_in": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "steps_from": "cal_2027_01"
+  }
+ }
+}

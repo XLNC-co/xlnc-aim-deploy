@@ -271,6 +271,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 | `IDENTITY_NOT_SEATABLE` | order | `IDENTITY_NOT_SEATABLE: <identity> has no seat at L<level>.` |
 | `IDENTITY_STRING_MISMATCH` | order | `IDENTITY_STRING_MISMATCH: at L<level> the seat for this model is <repr right>, not <repr given>. Ratings read under one string are not scored under the other.` |
 | `SEAT_SE_MISSING` | order | `SEAT_SE_MISSING: <identity> at L<level> has no seat standard error in the Cal-2027.01 records, so no standard error can be stated for this order. Nothing is scored.` |
+| `RHO_CAL_MISSING` | order | `RHO_CAL_MISSING: no rho_cal is recorded for this level in this calibration pack, and the order has two or more estimated seats. Nothing is scored.` |
 | `SEAT_RETIRED` | order | `SEAT_RETIRED: <identity> at L<level> is retired in calibration pack <pack>, so its ratings are not scored with this pack. Nothing is scored.` |
 | `EXTREME_PATTERN` | no_estimate | `EXTREME_PATTERN: every rating is in the lowest category, or every rating is in the highest. Such ratings give no finite location estimate. Nothing is reported.` |
 | `OUT_OF_GRID` | no_estimate | `OUT_OF_GRID: the location estimate lies outside the scoring grid (-6 to 6 logits). Nothing is reported.` |
@@ -329,7 +330,7 @@ python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_l8l12/CAL_20
 
 The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
 
-To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md).
+To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Score that order with a pack whose manifest publishes rho_cal_by_level, such as `cal_2027_01_b9offset_only_r4`; the default pack refuses an order with two or more estimated seats with RHO_CAL_MISSING. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md). A comparison of two targets scored by the same seats is in [docs/SAME_PANEL_COMPARISON.md](docs/SAME_PANEL_COMPARISON.md).
 
 ## The six release 1 cells
 
