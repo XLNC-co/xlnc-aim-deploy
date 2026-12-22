@@ -50,7 +50,7 @@ RM_N9B = ("- The cut values in this repository belong to the Oct 25 pack and its
 RM_N21B = ("Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than "
            "rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at "
            "all 5.")
-CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 49, 50, 53, 68, 73, 75, 101)
+CHANGED_HEAD_LINES = (3, 7, 15, 41, 47, 48, 49, 50, 53, 68, 73, 75, 101)
 # sha256 of each of the first 152 lines of the release 1 README (line text without its newline, UTF-8).
 HEAD_SHA256 = (
     "6795207471f42a70739d1bd6dafd3f6d81911f1db97fcd2fd8d2433d4cf4879d",
@@ -238,10 +238,10 @@ SECTION_SHA256 = {
         "d5d8f6a9da40f8fce08a459260ffc223a401ef971398276558f975c4f0ae629f",
         "aa5be2b7227eb6f0597f8c30bacc1a44914efca34bf8dffb9246efdbcafdeaaa",
         "73080d850636836fee07b4dd9f4806196a10acbcbe8f401ec23c6011ae16f248",
-        "2cd41d0ef89ab753b3de3d0232adf51e3bc361100e598297b25a22f4fad7baab",
-        "b208362486d1545049cc522f3cf027bd3412fced386d7c63fbd07183397f5a3c",
-        "3c0b5e1842ddb9a1482614618f582336362af98e4ad539a5eac4459d668a0c84",
-        "032342d633a577c162ad4851e252eccab495ae453a00e1bddb12f2d4a087c2ac",
+        "94e6ccc6a6220367b9bb874a2ea9efc5823bf69c85c356d51b8e19d372982fe9",
+        "c500fe4bdd8fa1189aff4d4690cc0f4951dfac2056790006bc82a0fd9ddf2144",
+        "73dbcc84ef142a87f00864390614d0fe0f961af3b115fe54062d2fa8ef3d18e0",
+        "fdda0f3ffa0d1f7173a00e891242516fd22b1d8191a47833523497824c9055f2",
         "64f5523abecad622ef4d07224d26b4a3e3cfb86a77036930aa7fffa0b991a376",
         "12d4756826a360a8016b583acaa694d18c9702b0d9246afe5ff57aa51f5f7a5a",
         "63b220ce4b66743b8570249d828de73977c493222b4e76e0a528d4eb42686328",
@@ -251,9 +251,9 @@ SECTION_SHA256 = {
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "c34ef4fb79d09aa6d8ff59011f546eb8028e427c7a0c65e4d6d8e250db70260f",
         "8d6aca167b53b3bf303b5efe2cfd5200ac179ef9ba99dfe5287ca2596bd8afca",
-        "da98a68392c2619a415e271a6d48a3dc277ff1ebaf96d980126991694a10582a",
+        "a205654516c6205274dd3a00d16284ad0215596bff8cbee9b09ea403bc50604f",
         "9cc2f08dd30b9744731aa20af31e999fc479cdcaeb108919f289b79a88566230",
-        "78d5da6ef29d28cbe808ec147ab3f6d3da4367eabae897eea955fe1a416d5145",
+        "c4b51404c6646e42bc39c2a6bcd719bbfd7beb148bf2ae1dddcec8d8a9c15e0c",
         "169d9592342fcb84d3de6ceb3bdae76f50cc690a29f51999d67606f2d3949551",
         "06ed7f2dbb15dcc64cdf5d41d73a10cff38c36df4bf6e829c05900880aaca8aa",
         "627f6c4005a0cbfb8a7b7d6fac43f98342ebb957c781b6ec47428b42af8c1586",
@@ -315,6 +315,7 @@ SECTION_SHA256 = {
         "79d068dd595cb617911b258516b20b04e06eefc9826dfe1057804de090f76a27",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "390e163a90aa5c7b19fa94395801d686a891daf552b281680e5920a6871107ff",
+        "b4eceecc267eee25d9ad6ad931438238cefbd872f10ded71120737c0d345ad95",
     ),
     "cells": (
         "4c070cca1239f63e35af827a30d74719ea0dd6bda1c472a7caf379b36e1a9d20",
@@ -340,7 +341,8 @@ REWRITTEN_LINE_SHA256 = {
     7: "ce6895bffec81829a864084bc90240698930b22916d825b7ad4c089ed7ac3645",
     15: "0acf01b3b547a01a0dfcb40cdb64cb1b55757ce9349312b06487d023ac88c429",
     41: "7fc8f5233e4c3cb7a8ca1805032b6c26dfc0cb7803bfbed0f287153ca9ba1780",
-    47: "c5a1e5c8a430cb779894460ea2891bf4172588e64099d8efc089215269f38283",
+    47: "39f84c7ca4bdaff09a8370078e98978fae84e27a3cc908214223e01748ce9ec4",
+    48: "b52c735bf49ff8c212e2006c1528cf63922ae93901018e6e7d42e64a72dde68e",
     49: "278541290f948bcc4175015bc200a6aab8a79216aab6e27a40aa7268f2cdb73f",
     50: "55e694053a60f61bd54fdda6995ec12c0199ba0930e44c8693e5d58b9e2a1708",
     53: "6ef6e68836db85cea11e7e6085f61359a7590f96af8c1f47bcf5bc29283e09b9",

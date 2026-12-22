@@ -70,8 +70,9 @@ def compute(tab=None) -> dict:
         for name, value in shares(doc["se_engine"], doc["se"]).items():
             numbers[key + name] = value
         zero = stopping_test_form(doc["judges"], 0.0, placeholder["info_floor"])
-        if abs(zero - doc["se"]) > common.TOLERANCE:
-            raise common.SetupError("the stopping test form with value 0 does not give the reported standard error")
+        if abs(zero - doc["se_independence"]) > common.TOLERANCE:
+            raise common.SetupError("the stopping test form with value 0 does not give the standard error that treats "
+                                                "ratings and judges as independent")
         numbers[key + "se_test_0"] = zero
         numbers[key + "se_test_placeholder"] = stopping_test_form(doc["judges"], placeholder["rho_e"],
                                                                   placeholder["info_floor"])

@@ -231,7 +231,7 @@ class SeatMessageTests(unittest.TestCase):
                 {"rank_within_order": self.data.seats[(i, order["level"])].rank_within_order, "categories": cats}
                 for i, cats in grouped.items()])
             self.assertLessEqual(abs(doc["location"] - row["location"]), 1e-9)
-            self.assertLessEqual(abs(doc["se"] - row["se_reported"]), 1e-9)
+            self.assertLessEqual(abs(doc["se_independence"] - row["se_reported"]), 1e-9)
             self.assertLessEqual(abs(doc["se_engine"] - row["se_engine"]), 1e-9)
             with mock.patch.object(ss, "warnings_for", lambda judges: []):
                 bare = ss.score_order_document(text)

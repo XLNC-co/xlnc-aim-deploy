@@ -44,8 +44,8 @@ You can read every file, run the tests and run the engine on your own compute. N
 
 ## The MHC scale
 
-The levels of the MHC scale are orders of hierarchical complexity. The Oct 25 pack shows levels L8 to L13. L13 is shown beside the location only, and no claim is made at it.
-
+The levels of the MHC scale are orders of hierarchical complexity; [docs/MHC_SCALE.md](docs/MHC_SCALE.md) explains them, names L8 to L13 and says what rating categories 0 to 8 stand for.
+The Oct 25 pack shows levels L8 to L13. L13 is shown beside the location only, and no claim is made at it.
 - Levels 10 to 12 are the ones the Oct 25 pack treats as standard-setting.
 - In the Oct 25 pack, L8 and L9 are a zone for location and range only. The pack calls this zone "exploratory (location and range only)". A Cal-2027.01 seat result is a location and a range only at every level.
 - Every cut carries a working status word, "TENTATIVE" or "EXPLORATORY". The words are never final. A claim at a level carries the weaker label of its two bounding cuts.
@@ -209,10 +209,10 @@ Trial calibration. Unsigned and tentative. Not for decisions.
 Calibration records: Cal-2027.01. The full release label is in the published table.
 This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.
 Location: -0.862 logits on the Oct 25, 2026 linked calibration scale
-Standard error: 0.427
-Range: -1.717 to -0.007 (location plus or minus 2 standard errors). It is a range, not a bound.
-This standard error is the engine's standard error widened by each judge's seat standard error. It is not the standard error the stopping test uses.
-It leaves out the link terms, any dependence between judges or between ratings of one text, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger.
+Standard error: 0.841
+Range: -2.545 to +0.820 (location plus or minus 2 standard errors). It is a range, not a bound.
+This standard error is corrected for local dependence: several ratings of one text by one judge count as repeat calls of one prompt unless the order declares distinct items, ratings of one text by different judges may move together, and the calibration errors of estimated seats are correlated. It is not the standard error the stopping test uses.
+It leaves out the link terms, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger. The standard error that treats every rating and every judge as independent is given beside it as se_independence.
 Level: L10, the level the caller named. This result makes no level claim.
 Judges used. MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
 - mistral-small-3-2-24b-instruct: 4 ratings, weight 1.000, MCpk -0.126 (SE 0.257), rank 1 of 15 at L10, seat severity -1.222, seat SE 0.055, tags FIXED_ROW DRIFT_UNRESOLVED ptmea_below_0_2, not pickable from: none set
@@ -224,9 +224,9 @@ Limits of these numbers and the meaning of each tag: docs/CERTAINTY.md, sections
 Run the same command with `order_l8.json`, `order_l9.json`, `order_l11.json` and `order_l12.json` for the other four levels. Without `--format text` the tool prints the result as one JSON document, which holds the same lines under `block_lines`.
 
 - The location is in logits on the scale of the Oct 25, 2026 linked calibration.
-- The standard error is the engine's standard error widened by the standard error of each judge's seat severity. It is not the standard error the stopping test uses. It leaves out the link terms, any dependence between judges or between ratings of one text, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger.
+- The standard error is corrected for local dependence. Several ratings of one text by one judge count as repeat calls of one prompt unless the order declares distinct items, ratings of one text by different judges may move together, and the calibration errors of estimated seats are correlated. It is not the standard error the stopping test uses. It leaves out the link terms, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger. The standard error that treats every rating and every judge as independent is given beside it as se_independence.
 - The range is the location plus or minus 2 standard errors. It is a range, not a bound.
-- The level is the level you named. The scorer never takes a level from the estimate, and a result from a seat makes no level claim. If you do not know the level of a text, this repository has no rule for you.
+- The level is the level you named. The scorer never takes a level from the estimate, and a result from a seat makes no level claim. If you do not know the level of a text, this repository has no rule for you. What the levels and the rating categories 0 to 8 stand for: [docs/MHC_SCALE.md](docs/MHC_SCALE.md).
 - The cut values in this repository belong to the Oct 25 pack and its Mode 1 rules. They were not set for seat results. Do not compare a seat location with them to name a level.
 - MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. Every seatable MCpk in the table is negative. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
 - These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on your own assumption that they match.
@@ -328,6 +328,8 @@ python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_l8l12/CAL_20
 ```
 
 The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
+
+To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md).
 
 ## The six release 1 cells
 

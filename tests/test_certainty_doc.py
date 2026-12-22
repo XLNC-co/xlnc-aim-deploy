@@ -80,14 +80,14 @@ PLANNED_LINES = (
         "5d1bbe74515a6daeb072507e56f1c599c4154a8b02115c006ac1e6d3248bc66d",
         "c82d84e05dd5c8322e3db5451f70b06d4201d542de1bb17d91f25ca198e208c3",
         "f8206a6d75977d5f8f29aec04e52b482da72c6eee2b2952f0327dab340840451",
-        "6aec4ce4149d3a435ac134a379f85e9028363f44d21c1b2c005a517f84a264fc",
+        "ba72efb9e7ff79d6dc5f62dcbb1715d00368eda82ea88d15c8bc0dee16fd0f0a",
         "6fc39bbf7a9cb8f71d95bfafa9512bbefefb926f421745e2d0ef55985d9f5ea6",
         "c9705901ace4e245958affe3ddfef70629c81f75695b09d241097437ac3a53da",
         "f1a49a50c26e9c7fc398233d38a9f36fa0c212a8705f2504e90d9a37c726e441",
-        "7b4373adb45509b1a8574f20624401c334ca949b8dad79624282768000b006c0",
+        "a3458093bac8c26762017e7ca27bdef2f9c615884bc1093cf3fa745a16fa2786",
         "3352f45b4d7b8e6d801fa9ebed289ed4286360fe9397f4959168d9f4817c208e",
         "ecab3acf1c9a9bc97abeeffafb45524a8b3429c62710f893f8dcfc7aca02965e",
-        "082b0d967c787ad772b039006a64b881b21ab56b1a4418e788a7409cc3d8e1e1",
+        "539831e80dfcf72fdd8aa754c12f47a6e7016de654c059c1b046572cecd8bff2",
         "4471db1a9d516fda4d219d24cac5c74efec0c01e8d00438c3cfbf12a8de04045",
     ),
     (
@@ -114,12 +114,14 @@ PLANNED_LINES = (
         "81f0b75269afc7babe4e092a3e89a06e484f5eefce64efaf311f4bcef0dd1281",
     ),
     (
+        "4ec66671409416a6a11c0d404afb09a2637c023618e94f5e981262a55a8aacd0",
         "60235e699a66859bd31194c2ac0ac27f7d00fdb7fb1494c82e22480ebfe5f73f",
         "450e9c83441d7df3273fb8488cbfb24d3056d20d44a99dbfaadc481a34e0e678",
         "7411f849f2d83f2aa4abd1304f572691cb9c8edff49d573fe2762d59b12d13e2",
         "36a3b7f1b338582065b205b79998056b81d45398ae9d7283cefdbd6d15399222",
         "d1500f146912bef02c5d0d4496914ded6bd709f032c5f545442f7d6c6fcdc149",
-        "f5c4c2db5e75084e104976bd3b4e71d6b735d0f13ff23beb3264f0a8b4988cf1",
+        "409e33c63362a87233f509cedd5fe66b1aaa1193e9c462f8c5606d247d406772",
+        "43126ccae54cc82a237476649559a22c287c54f1214bc0965901675ed940ce23",
     ),
     (
         "67f11aff7afa5bab69c24e8b6497cc0edf922c09a2d3398806eccc00d92d5771",
@@ -680,7 +682,7 @@ class CertaintyDocTests(unittest.TestCase):
         self.assertEqual(se["scored_seats"], len(se["rows"]))
         self.assertIn("at each of the %d scored seats; the %d seats" % (se["scored_seats"], refused),
                       "\n".join(parts[HEADINGS[5]]))
-        self.assertEqual(se["orders_where_the_test_form_is_larger"], levels)
+        self.assertEqual(se["orders_where_the_test_form_is_larger"], 0)
         self.assertIn("in each case", "\n".join(parts[HEADINGS[5]]))
 
     def test_no_coverage_figure_and_no_barred_word(self):

@@ -95,7 +95,7 @@ class SeatReplayTests(unittest.TestCase):
             self.assertEqual(row["expect"], "scored")
             self.assertLessEqual(abs(result["location"] - row["location"]), TOL, pair["name"])
             self.assertLessEqual(abs(result["se_engine"] - row["se_engine"]), TOL, pair["name"])
-            self.assertLessEqual(abs(result["se"] - row["se_reported"]), TOL, pair["name"])
+            self.assertLessEqual(abs(result["se_independence"] - row["se_reported"]), TOL, pair["name"])
             n += 1
         self.assertEqual(n, 8)
 
