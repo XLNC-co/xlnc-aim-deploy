@@ -22,12 +22,12 @@ from aim.deploy.tools import score_order      # noqa: E402
 
 CODES = ("NO_RATINGS", "ORDER_MALFORMED", "ORDER_UNREADABLE", "DUPLICATE_RATING", "CATEGORY_INVALID",
          "LEVEL_OUT_OF_RANGE", "SECOND_LEVEL", "IDENTITY_UNKNOWN", "IDENTITY_NOT_SEATABLE", "IDENTITY_STRING_MISMATCH",
-         "SEAT_SE_MISSING", "SEAT_RETIRED", "EXTREME_PATTERN", "OUT_OF_GRID", "SE_CHECK_FAILED", "INTERNAL_ERROR",
+         "SEAT_SE_MISSING", "RHO_CAL_MISSING", "SEAT_RETIRED", "EXTREME_PATTERN", "OUT_OF_GRID", "SE_CHECK_FAILED", "INTERNAL_ERROR",
          "SEAT_DATA_PIN_MISMATCH", "SEAT_DATA_MIXED", "SEAT_DATA_INVALID", "PACK_UNKNOWN", "SCORER_UNAVAILABLE")
 KIND = {"NO_RATINGS": "order", "ORDER_MALFORMED": "order", "ORDER_UNREADABLE": "order", "DUPLICATE_RATING": "order",
         "CATEGORY_INVALID": "order", "LEVEL_OUT_OF_RANGE": "order", "SECOND_LEVEL": "order",
         "IDENTITY_UNKNOWN": "order", "IDENTITY_NOT_SEATABLE": "order", "IDENTITY_STRING_MISMATCH": "order",
-        "SEAT_SE_MISSING": "order", "SEAT_RETIRED": "order", "EXTREME_PATTERN": "no_estimate", "OUT_OF_GRID": "no_estimate",
+        "SEAT_SE_MISSING": "order", "RHO_CAL_MISSING": "order", "SEAT_RETIRED": "order", "EXTREME_PATTERN": "no_estimate", "OUT_OF_GRID": "no_estimate",
         "SE_CHECK_FAILED": "internal", "INTERNAL_ERROR": "internal", "SEAT_DATA_PIN_MISMATCH": "data",
         "SEAT_DATA_MIXED": "data", "SEAT_DATA_INVALID": "data", "PACK_UNKNOWN": "data",
         "SCORER_UNAVAILABLE": "environment"}
@@ -199,7 +199,7 @@ class SeatRefusalTests(unittest.TestCase):
         self.assertIsNone(r["level_named_by_caller"])
 
     def _produce_every_code(self):
-        """One refusal document for each of the 21 codes, made the way the tests of this file make them."""
+        """One refusal document for each of the 22 codes, made the way the tests of this file make them."""
         docs = {}
         docs["NO_RATINGS"] = ss.score_order_document(_text(10, []))
         docs["ORDER_MALFORMED"] = ss.score_order_document(_text(10, 5))
@@ -216,6 +216,8 @@ class SeatRefusalTests(unittest.TestCase):
                    if i != refused.identity and sd._base_identity(i) == refused.identity][0]
         docs["IDENTITY_STRING_MISMATCH"] = ss.score_order_document(_text(refused.level, [_r(sibling, 5)]))
         docs["SEAT_SE_MISSING"] = ss.score_order_document(_text(refused.level, [_r(refused.identity, 5)]))
+        estimated = [s.identity for s in _seats(self.data, scored=True) if s.level == 8 and s.role != "FIXED_ROW"][:2]
+        docs["RHO_CAL_MISSING"] = ss.score_order_document(_text(8, [_r(estimated[0], 4), _r(estimated[1], 5)]))
         docs["EXTREME_PATTERN"] = ss.score_order_document(_text(10, [_r(M, 0), _r(M, 0)]))
         docs["OUT_OF_GRID"] = _out_of_grid_cases(self.data)[0][2]
         example = (TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8")

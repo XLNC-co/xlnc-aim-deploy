@@ -104,6 +104,7 @@ class SeatReplayTests(unittest.TestCase):
         want = {code for code, (kind, _t, _r) in sd.REFUSALS.items() if kind in ("order", "no_estimate")}
         want.discard("ORDER_UNREADABLE")
         want.discard("SEAT_RETIRED")    # only a pack that retires a seat refuses with it; tests/test_pack_lifecycle.py
+        want.discard("RHO_CAL_MISSING")  # default-pack replay orders are one seat; tests/test_score_order_rho_cal.py
         self.assertEqual(codes, want)
         self.assertEqual(len(codes), 12)
         self.assertEqual(sum(1 for p in self.replay["pairs"] if not p["result"]["scored"]), 18)

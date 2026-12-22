@@ -150,7 +150,8 @@ RATINGS_ARE_VALUES = (RATINGS_ARE_REPEAT_CALLS, RATINGS_ARE_DISTINCT_ITEMS)
 RHO_B_CROSS_FAMILY = {8: 0.251, 9: 0.326, 10: 0.146, 11: 0.061, 12: 0.337}
 RHO_B_SAME_FAMILY = 0.295
 # rho_cal: correlation of the calibration errors of two estimated seats, by level. A FIXED_ROW seat is independent.
-RHO_CAL = {8: 0.200, 9: 0.784, 10: 0.507, 11: 0.661, 12: 0.440}
+# rho_cal by level now comes from the pack manifest field rho_cal_by_level (seat_data), not a constant.
+# Release 2 values kept only as a record: {8: 0.200, 9: 0.784, 10: 0.507, 11: 0.661, 12: 0.440}.
 
 _JUDGES_USED = "Judges used. "
 _MCPK_SENTENCES = ("MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. In the "
@@ -717,7 +718,7 @@ def corrected_engine_variance(level, info, counts, families, rho_w: float) -> fl
     return var / (total * total)
 
 
-def corrected_seat_variance(level, info, seats) -> float:
+def corrected_seat_variance(level, info, seats, rho_cal_by_level=None) -> float:
     """Variance added by the seat standard errors, with calibration-error correlation rho_cal between two estimated
     seats. A FIXED_ROW seat is independent of every other seat. With rho_cal = 0 this is the sum of
     (weight * seat SE)^2."""
@@ -727,12 +728,19 @@ def corrected_seat_variance(level, info, seats) -> float:
     for i in ids:
         w = info[i] / total
         var += (w * seats[i].severity_se) ** 2
-    for a_i, i in enumerate(ids):
-        for j in ids[a_i + 1:]:
-            if seats[i].role == "FIXED_ROW" or seats[j].role == "FIXED_ROW":
-                continue
+    pairs = [(i, j) for a_i, i in enumerate(ids) for j in ids[a_i + 1:]
+             if not (seats[i].role == "FIXED_ROW" or seats[j].role == "FIXED_ROW")]
+    rho_cal_level = None
+    if pairs:
+        from aim.deploy import rho_cal_se
+        try:
+            rho_cal_level = rho_cal_se.rho_cal_for(
+                None if rho_cal_by_level is None else {"by_level": rho_cal_by_level}, level)
+        except rho_cal_se.RhoCalMissing:
+            _raise({"code": "RHO_CAL_MISSING", "level_named_by_caller": level})
+    for i, j in pairs:
             wi, wj = info[i] / total, info[j] / total
-            var += 2.0 * RHO_CAL[level] * wi * wj * seats[i].severity_se * seats[j].severity_se
+            var += 2.0 * rho_cal_level * wi * wj * seats[i].severity_se * seats[j].severity_se
     return var
 
 
@@ -763,7 +771,7 @@ def _score(level, ratings, rating_levels, data, from_objects: bool,
     rho_w = 0.0 if ratings_are == RATINGS_ARE_DISTINCT_ITEMS else RHO_W_REPEAT_CALLS
     families = {i: seats[i].family_group for i in seats}
     se_reported = math.sqrt(corrected_engine_variance(level, info, counts, families, rho_w)
-                            + corrected_seat_variance(level, info, seats))
+                            + corrected_seat_variance(level, info, seats, data.rho_cal_by_level))
     se_reported = max(se_reported, se_independence)
     judges = []
     for identity, seat in seats.items():

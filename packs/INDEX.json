@@ -17,6 +17,14 @@
    "manifest_sha256": "7d3eb6b6d8176baa732063d1d2a14eed8f4346b2902bcda6d39f22a962f9e009",
    "status": "active",
    "replay": "tests/seat_replay.json"
+  },
+  {
+   "pack_id": "cal_2027_01_b9offset_only_r4",
+   "kind": "seat",
+   "manifest": "packs/cal_2027_01_b9offset_only_r4/MANIFEST.json",
+   "manifest_sha256": "4a7f1ad8d02dffc2897b62c2082bea36120756ee800b8abb2181ff57848ece8a",
+   "status": "active",
+   "replay": "tests/replay/cal_2027_01_b9offset_only_r4.json"
   }
  ]
 }

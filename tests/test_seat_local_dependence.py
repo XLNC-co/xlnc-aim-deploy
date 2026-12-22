@@ -16,7 +16,8 @@ from aim.deploy import seat_scoring as ss     # noqa: E402
 TOL = 1e-12
 PATTERN = (4, 5)
 CROSS = {8: 0.251, 9: 0.326, 10: 0.146, 11: 0.061, 12: 0.337}
-CAL = {8: 0.200, 9: 0.784, 10: 0.507, 11: 0.661, 12: 0.440}
+CAL = {8: 0.204, 9: 0.458, 10: 0.538, 11: 0.685, 12: 0.385}
+R4 = "cal_2027_01_b9offset_only_r4"
 
 
 def _seats(data, level):
@@ -70,12 +71,14 @@ class LocalDependenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = sd.load_seat_data()
+        cls.r4 = sd.load_seat_data(pack_id=R4)
 
     def test_band_values_are_the_ruled_values(self):
         self.assertEqual(ss.RHO_W_REPEAT_CALLS, 0.974)
         self.assertEqual(ss.RHO_B_CROSS_FAMILY, CROSS)
         self.assertEqual(ss.RHO_B_SAME_FAMILY, 0.295)
-        self.assertEqual(ss.RHO_CAL, CAL)
+        self.assertEqual(self.r4.rho_cal_by_level, CAL)
+        self.assertIsNone(self.data.rho_cal_by_level)
         for level in sd.LEVELS:
             self.assertEqual(ss.rho_b_for(level, "A", "B"), CROSS[level])
             self.assertEqual(ss.rho_b_for(level, "A", "A"), max(0.295, CROSS[level]))
@@ -129,7 +132,7 @@ class LocalDependenceTests(unittest.TestCase):
 
     def _cross_family(self, level, count):
         chosen, families = [], set()
-        for s in _seats(self.data, level):
+        for s in _seats(self.r4, level):
             if s.family_group not in families:
                 chosen.append(s.identity)
                 families.add(s.family_group)
@@ -141,16 +144,16 @@ class LocalDependenceTests(unittest.TestCase):
         for level in sd.LEVELS:
             for count in (2, 3, 4):
                 judges = self._cross_family(level, count)
-                r = ss.score_order(level, _ratings(judges))
+                r = ss.score_order(level, _ratings(judges), data=self.r4)
                 self.assertEqual(len(r.judges), count)
                 self.assertLessEqual(abs(r.se - max(_expected(level, r, 0.974), r.se_independence)), TOL,
                                      (level, count))
                 self.assertGreater(r.se, r.se_independence)
         # Same family group: two NVIDIA seats at L8, and two Alibaba seats at L11.
         for level, family in ((8, "NVIDIA"), (11, "Alibaba"), (9, "Anthropic"), (12, "Anthropic")):
-            pair = [s.identity for s in _seats(self.data, level) if s.family_group == family][:2]
+            pair = [s.identity for s in _seats(self.r4, level) if s.family_group == family][:2]
             self.assertEqual(len(pair), 2)
-            r = ss.score_order(level, _ratings(pair))
+            r = ss.score_order(level, _ratings(pair), data=self.r4)
             self.assertEqual(r.judges[0].family_group, r.judges[1].family_group)
             self.assertLessEqual(abs(r.se - max(_expected(level, r, 0.974), r.se_independence)), TOL, level)
             as_cross = _expected(level, r, 0.974, rho_b=CROSS[level])
@@ -172,29 +175,31 @@ class LocalDependenceTests(unittest.TestCase):
                 # only if the pair were both estimated; check the seat term directly.
                 info = {j.identity: j.information for j in r.judges}
                 seats = {s.identity: s for s in _seats(self.data, level)}
-                self.assertLessEqual(abs(ss.corrected_seat_variance(level, info, seats_for(seats, info))
+                self.assertLessEqual(abs(ss.corrected_seat_variance(level, info, seats_for(seats, info),
+                                                                   self.data.rho_cal_by_level)
                                          - sum((info[i] / sum(info.values()) * seats[i].severity_se) ** 2
                                                for i in info)), TOL)
                 self.assertGreater(with_cal, 0.0)
         self.assertGreater(seen, 0)
         # Two estimated seats do carry rho_cal.
-        est = [s.identity for s in _seats(self.data, 8) if s.role != "FIXED_ROW"][:2]
-        r = ss.score_order(8, _ratings(est))
+        est = [s.identity for s in _seats(self.r4, 8) if s.role != "FIXED_ROW"][:2]
+        r = ss.score_order(8, _ratings(est), data=self.r4)
         info = {j.identity: j.information for j in r.judges}
-        seats = {s.identity: s for s in _seats(self.data, 8)}
+        seats = {s.identity: s for s in _seats(self.r4, 8)}
         total = sum(info.values())
         plain = sum((info[i] / total * seats[i].severity_se) ** 2 for i in info)
-        self.assertGreater(ss.corrected_seat_variance(8, info, seats_for(seats, info)), plain)
+        self.assertGreater(ss.corrected_seat_variance(8, info, seats_for(seats, info), self.r4.rho_cal_by_level), plain)
 
     def test_reported_se_is_never_below_the_independence_audit_value(self):
         n = 0
         for level in sd.LEVELS:
-            seats = [s.identity for s in _seats(self.data, level)]
+            seats = [s.identity for s in _seats(self.r4, level)]
             for count in range(1, min(4, len(seats)) + 1):
                 for per in (1, 2, 4, 6):
                     for ratings_are in ("repeat_calls", "distinct_items"):
                         try:
-                            r = ss.score_order(level, _ratings(seats[:count], per), ratings_are=ratings_are)
+                            r = ss.score_order(level, _ratings(seats[:count], per), data=self.r4,
+                                               ratings_are=ratings_are)
                         except ss.SeatRefusal:
                             continue
                         n += 1

@@ -28,7 +28,8 @@ RETIRED = "deepseek-v4-pro"
 DEPRECATED = "qwen-4-max"
 UPDATED = ("amazon-ergo-1-0", 8)
 ADDED = "zz-synthetic-judge-1"
-INDEX_SHA256 = "6c71e5868c5b56f704a444a355bde285c91a3742d515ebf49ee5cf5bf7974856"
+INDEX_SHA256 = "41a566f1316398ab5422afbf48ddee99293ba41e10da1bcd72c92e3be17da731"
+R4 = "cal_2027_01_b9offset_only_r4"
 
 
 def _copy_tree(dst: Path) -> Path:
@@ -37,6 +38,9 @@ def _copy_tree(dst: Path) -> Path:
     shutil.copytree(TREE / "ui" / "severity_table", dst / "ui" / "severity_table")
     (dst / "tests").mkdir()
     shutil.copy2(TREE / "tests" / "seat_replay.json", dst / "tests" / "seat_replay.json")
+    replay_dir = TREE / "tests" / "replay"
+    if replay_dir.is_dir():
+        shutil.copytree(replay_dir, dst / "tests" / "replay")
     return dst
 
 
@@ -54,6 +58,25 @@ def _run(root: Path, module: str, *args, stdin: str = None):
 def _order(level: int, ratings) -> str:
     return json.dumps({"schema": ss.ORDER_SCHEMA, "level": level,
                        "ratings": [{"identity": i, "category": c} for i, c in ratings]})
+
+
+def _same(test, got, want, where):
+    """Floats within 1e-9 at any depth, everything else exactly. Same rule as tests/test_seat_replay.py."""
+    if isinstance(want, bool) or want is None or isinstance(want, str):
+        test.assertEqual(got, want, where)
+    elif isinstance(want, float):
+        test.assertIsInstance(got, float, where)
+        test.assertLessEqual(abs(got - want), 1e-9, where)
+    elif isinstance(want, int):
+        test.assertEqual((type(got), got), (int, want), where)
+    elif isinstance(want, list):
+        test.assertEqual(len(got), len(want), where)
+        for i, (g, w) in enumerate(zip(got, want)):
+            _same(test, g, w, where + (i,) if isinstance(where, tuple) else (where, i))
+    else:
+        test.assertEqual(list(got), list(want), where)
+        for key in want:
+            _same(test, got[key], want[key], (where, key) if not isinstance(where, tuple) else where + (key,))
 
 
 class SecondPackTests(unittest.TestCase):
@@ -92,7 +115,8 @@ class SecondPackTests(unittest.TestCase):
         self.assertNotEqual(doc["index_sha256"], INDEX_SHA256)
         listing = json.loads(_run(self.root, "aim.deploy.tools.packs", "list")[1])
         self.assertEqual([(p["pack_id"], p["status"], p["default"]) for p in listing["packs"]],
-                         [("rc-frozen-20261025-l8l12", "active", False), (OLD, "superseded", False), (NEW, "active", True)])
+                         [("rc-frozen-20261025-l8l12", "active", False), (OLD, "superseded", False),
+                          (R4, "active", False), (NEW, "active", True)])
         # the files of the old pack are unchanged byte for byte
         for rel in ("packs/%s/MANIFEST.json" % OLD, sd.TABLE_FILE, sd.STEP_FILE, "tests/seat_replay.json"):
             self.assertEqual((self.root / rel).read_bytes(), (TREE / rel).read_bytes(), rel)
@@ -124,8 +148,11 @@ class SecondPackTests(unittest.TestCase):
         for pair in old["pairs"]:
             status, out, err = _run(self.root, "aim.deploy.tools.score_order", "--order", "-", "--pack", OLD,
                                     stdin=pair["order_text"])
-            stored = ss.dumps_document(pair["result"])
-            self.assertEqual(json.loads(out), json.loads(stored), pair["name"])
+            stored = json.loads(ss.dumps_document(pair["result"]))
+            got = json.loads(out)
+            self.assertEqual(got["block_lines"], stored["block_lines"], pair["name"])
+            self.assertEqual(got["refusal"], stored["refusal"], pair["name"])
+            _same(self, got, stored, pair["name"])
             self.assertEqual((status, err), (ss.exit_status_of(pair["result"]), ""), pair["name"])
 
     def test_the_new_default_scores_with_its_own_version_and_label(self):
@@ -274,7 +301,7 @@ class IngestTests(unittest.TestCase):
         self.assertEqual((self.root / "packs" / "bad-pack" / "MANIFEST.json").read_bytes(), draft)
         self.assertFalse((self.root / "packs" / "bad-pack" / "SHA256SUMS").exists())
         self.assertFalse((self.root / "tests" / "replay" / "bad-pack.json").exists())
-        self.assertEqual(PT.verify(self.root), {OLD: [], "rc-frozen-20261025-l8l12": []})
+        self.assertEqual(PT.verify(self.root), {OLD: [], "rc-frozen-20261025-l8l12": [], R4: []})
 
     def test_ingest_refuses_a_folder_outside_packs_and_a_known_id(self):
         with self.assertRaises(PT.PackToolError):

@@ -26,6 +26,9 @@ def _copy_tree(dst: Path) -> Path:
     shutil.copytree(TREE / "ui" / "severity_table", dst / "ui" / "severity_table")
     (dst / "tests").mkdir()
     shutil.copy2(TREE / "tests" / "seat_replay.json", dst / "tests" / "seat_replay.json")
+    replay_dir = TREE / "tests" / "replay"
+    if replay_dir.is_dir():
+        shutil.copytree(replay_dir, dst / "tests" / "replay")
     return dst
 
 
