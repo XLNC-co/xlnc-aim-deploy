@@ -105,6 +105,9 @@
     <h1 id="h0">Mock wizard: the key is not used</h1>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
+    <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
+    <p id="pasteKeyLive" data-label="paste_key_live" hidden></p>
+    <p><label><input id="demoToggle" type="checkbox"> <span data-label="demo_toggle"></span></label></p>
     <fieldset>
       <legend>Use an environment variable</legend>
       <label for="envName">Variable name</label>
@@ -157,6 +160,13 @@
     <button id="useSample" type="button">Load the sample</button>
     <p id="sampleNote"></p>
     <p id="providerNote"></p>
+    <div id="promptBox" hidden>
+      <p data-label="prompt_help"></p>
+      <label for="promptPath">Prompt file path</label>
+      <input id="promptPath" type="text" autocomplete="off" spellcheck="false">
+      <label for="promptText">Or paste the prompt</label>
+      <textarea id="promptText" rows="6"></textarea>
+    </div>
   </section>
 
   <section class="screen" data-screen="3" aria-labelledby="h3" hidden>

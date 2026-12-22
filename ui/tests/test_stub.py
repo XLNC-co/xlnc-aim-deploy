@@ -243,9 +243,11 @@ class TestBind(Base):
         st, body = lv.j("POST", "/api/key/forget", {}, headers={"Origin": "http://evil.example"})
         self.assertEqual(st, 403)
 
-    def test_live_flag_refuses_to_start(self):
-        from aimui.__main__ import main
-        self.assertEqual(main(["--live", "--port", "0"]), 2)
+    def test_live_flag_starts_the_wizard(self):
+        from aimui.__main__ import build_parser
+        args = build_parser().parse_args(["--live", "--port", "0"])
+        self.assertTrue(args.live)
+        self.assertFalse(args.mock)
 
 
 class TestReads(Base):
@@ -458,10 +460,10 @@ class TestProviderAndHeaders(Base):
         try:
             prov = make_provider(live=True)
             self.assertIsInstance(prov, VeniceProvider)
-            with self.assertRaises(NotImplementedError):
+            with self.assertRaises(adapter.ProviderError):
                 prov.complete(judge=OPEN_JUDGES[0], text="x", key=SENTINEL, read_index=0)
-            with self.assertRaises(NotImplementedError):
-                prov.list_models()
+            listed = prov.list_models()
+            self.assertTrue(listed)
         finally:
             socket.socket.connect = orig
         self.assertEqual(calls, [])

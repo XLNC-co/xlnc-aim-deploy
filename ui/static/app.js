@@ -7,7 +7,7 @@
 
   var SAMPLE = "This is a placeholder sentence for the early preview. It is not a calibration text.";
   var MADE_UP_KEY = "made_up_key_not_real";
-  var S = { screen: 0, cfg: null, keyOk: false, keySource: null, madeUp: false, level: null, judge: null, judges: [], job: null, report: null, timer: null };
+  var S = { screen: 0, cfg: null, keyOk: false, keySource: null, madeUp: false, level: null, judge: null, judges: [], picked: [], job: null, report: null, timer: null, live: false };
 
   function byId(id) { return document.getElementById(id); }
   function make(tag, text, cls) {
@@ -48,9 +48,16 @@
     document.title = b.page_title;
     Array.prototype.forEach.call(document.querySelectorAll("[data-brand]"), function (n) { n.textContent = b[n.getAttribute("data-brand")] || ""; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-label]"), function (n) { n.textContent = l[n.getAttribute("data-label")] || ""; });
+    S.live = !S.cfg.provider.mock;
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Mock reads that fail are shown and counted toward the cap.";
+    byId("h0").textContent = S.live ? "Live wizard: paste a Venice API key" : "Mock wizard: the key is not used";
+    byId("keyScreenNote").hidden = !S.live;
+    byId("pasteKeyLive").hidden = !(S.live && !S.cfg.key.key_present);
+    byId("promptBox").hidden = !S.live;
+    byId("demoToggle").checked = !S.live;
+    byId("keyMadeUp").hidden = S.live;
   }
 
   function keyWords(st) {
@@ -58,7 +65,7 @@
       return "No key set";
     }
     if (st.source === "env") {
-      return "Key found in the variable " + st.env_name + ". This mock wizard sends it nowhere and does not test it.";
+      return S.live ? ("Key found in the variable " + st.env_name + ".") : ("Key found in the variable " + st.env_name + ". This mock wizard sends it nowhere and does not test it.");
     }
     return S.madeUp ? "Made-up key set (this session)" : "Key held in memory (not tested)";
   }
@@ -117,22 +124,35 @@
     var box = empty(byId("levelGrid"));
     S.cfg.levels.forEach(function (lv) {
       var btn = choice(lv.id, lv.selectable ? "" : S.cfg.refusals.L12_NOT_COVERED, S.level === lv.id, !lv.selectable);
-      if (lv.selectable) { btn.addEventListener("click", function () { S.level = lv.id; drawLevels(); refresh(); }); }
+      if (lv.selectable) { btn.addEventListener("click", function () { S.level = lv.id; S.picked = []; S.judge = null; drawLevels(); fetchJudges(); refresh(); }); }
       box.appendChild(btn);
     });
   }
   function drawJudges() {
     var box = empty(byId("judgeGrid"));
-    byId("judgeCaption").textContent = S.cfg.labels.reachable;
+    byId("judgeCaption").textContent = S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable;
     S.judges.forEach(function (j) {
-      var btn = choice(j.label, j.id + ", " + j.role, S.judge === j.id, false);
-      btn.addEventListener("click", function () { S.judge = j.id; drawJudges(); refresh(); });
+      var on = S.live ? S.picked.indexOf(j.id) !== -1 : S.judge === j.id;
+      var btn = choice(j.label, j.id + ", " + j.role, on, false);
+      btn.addEventListener("click", function () {
+        if (S.live) {
+          var at = S.picked.indexOf(j.id);
+          if (at === -1) { S.picked.push(j.id); } else { S.picked.splice(at, 1); }
+          S.judge = S.picked[0] || null;
+        } else {
+          S.judge = j.id;
+        }
+        drawJudges();
+        refresh();
+      });
       box.appendChild(btn);
     });
   }
   function fetchJudges() {
     byId("judgeMsg").textContent = "";
-    call("GET", "/api/judges").then(function (res) {
+    var path = "/api/judges";
+    if (S.live && S.level) { path += "?level=" + encodeURIComponent(S.level); }
+    call("GET", path).then(function (res) {
       if (res.status === 200) { S.judges = res.data.judges; } else { S.judges = []; byId("judgeMsg").textContent = message(res); }
       drawJudges();
       refresh();
@@ -146,12 +166,26 @@
 
   byId("useSample").addEventListener("click", function () { byId("ratedText").value = SAMPLE; refresh(); });
   byId("ratedText").addEventListener("input", refresh);
+  byId("promptPath").addEventListener("input", refresh);
+  byId("promptText").addEventListener("input", refresh);
+  byId("demoToggle").addEventListener("change", function () {
+    call("POST", "/api/mode", { demo: byId("demoToggle").checked }).then(function (res) {
+      if (res.status !== 200) { byId("keyStatus").textContent = message(res); return; }
+      call("GET", "/api/config").then(function (cfgRes) {
+        S.cfg = cfgRes.data;
+        fillText();
+        showKey(S.cfg.key);
+        refresh();
+      });
+    });
+  });
   byId("severity").addEventListener("input", refresh);
 
   function drawReview() {
     var dl = empty(byId("reviewSummary"));
     var picked = S.judges.filter(function (j) { return j.id === S.judge; })[0];
-    [["Level", S.level], ["Judge", picked ? picked.label : S.judge], ["Severity", byId("severity").value + " (EXAMPLE SEVERITY, no sign applied)"]].forEach(function (pair) {
+    var judgeText = S.live ? (S.picked.join(", ") || "") : (picked ? picked.label : S.judge);
+    [["Level", S.level], ["Judge", judgeText], ["Severity", S.live ? "calibrated seats" : (byId("severity").value + " (EXAMPLE SEVERITY, no sign applied)")]].forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
@@ -159,7 +193,7 @@
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
     var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);
     n = Math.min(Math.max(n, 1), S.cfg.limits.reads_max);
-    byId("runMsg").textContent = n + " mock reads will be made. Nothing leaves this computer and nothing is billed.";
+    byId("runMsg").textContent = S.live ? (n * Math.max(S.picked.length, 1) + " live reads will be made with your key.") : (n + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
   }
   byId("reads").addEventListener("input", drawReview);
 
@@ -183,6 +217,11 @@
   byId("runBtn").addEventListener("click", function () {
     var reads = byId("reads").value.trim();
     var body = { level: S.level, judge: S.judge, severity: severityNumber(), text: byId("ratedText").value };
+    if (S.live) {
+      body.judges = S.picked.slice();
+      body.prompt_path = byId("promptPath").value;
+      body.prompt = byId("promptText").value;
+    }
     if (reads !== "") { body.reads = reads; }
     byId("runBtn").disabled = true;
     call("POST", "/api/run", body).then(function (res) {
@@ -205,10 +244,16 @@
     line(head, "Early preview, not a scoring product yet.", "warnline");
     line(head, r.labels.stub, "warnline");
     line(head, r.labels.scoring_placeholder, "warnline");
-    line(head, r.labels.example_severity, "warnline");
+    if (!S.live) { line(head, r.labels.example_severity, "warnline"); }
     root.appendChild(head);
     var sc = r.score, box = make("div");
     var value;
+    if (S.live) {
+      var doc = sc.document || {};
+      value = doc.scored ? String((doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : ""))) : "No calibrated score";
+      line(box, "Calibrated seat score: " + value, "scorevalue");
+      if (doc.block_lines) { doc.block_lines.forEach(function (t) { line(box, t); }); }
+    } else {
     if (sc.location === null) {
       value = sc.state === "EXTREME" ? "No location (all reads gave the same category)" : "No location (no usable reads)";
     } else {
@@ -216,6 +261,7 @@
     }
     line(box, "Placeholder score (not a result): " + value, "scorevalue");
     line(box, "Standard error: " + (sc.standard_error === null ? "not available" : String(sc.standard_error)) + " (placeholder)");
+    }
     line(box, r.labels.se_note);
     line(box, r.labels.stop_status);
     line(box, r.level_claim.label);
@@ -244,12 +290,12 @@
 
   function ready() {
     if (S.screen === 0) { return S.keyOk; }
-    if (S.screen === 1) { return !!S.level && !!S.judge && severityNumber() !== null; }
-    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
+    if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && !!S.judge && severityNumber() !== null); }
+    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0 && (!S.live || byId("promptPath").value.trim() || byId("promptText").value.trim()); }
     return false;
   }
   function notReadyWords() {
-    if (S.screen === 0) { return "Set a key to continue. A made-up key works: this wizard is a mock."; }
+    if (S.screen === 0) { return S.live ? S.cfg.labels.paste_key_live : "Set a key to continue. A made-up key works: this wizard is a mock."; }
     if (S.screen === 1) { return "Pick a level, a judge and a severity to continue."; }
     if (S.screen === 2) { return "Add a text to continue."; }
     return "";

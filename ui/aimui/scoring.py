@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
-"""PLACEHOLDER scoring. This is NOT the release scorer and NOT a measurement.
-No cut scores appear anywhere in this file and none are invented.
+"""Scoring for the local app.
 
-Not built yet: call the release's estimate_theta_with_caller_severities on
-(judge, steps, 0 to 8 category) ratings plus the caller's severities; match it to 1e-9.
-Severity sign: positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.
-The stub applies NO sign and does not use the severities in the score."""
+placeholder_score is only for explicit mock demo mode. Live jobs build a seat order and
+score through the calibrated seat scorer.
+"""
+import json
 import math
+
+from .seats import score as seat_score
 
 
 def placeholder_score(categories):
@@ -28,3 +29,27 @@ def placeholder_score(categories):
         "standard_error": None if se is None else round(se, 4),
         "n_scoreable": n,
     }
+
+
+def order_document(level, ratings):
+    """Seat order from (identity, category) ratings. No raw text and no key."""
+    return {
+        "schema": "aim.deploy." + "seat_order.v1",
+        "level": int(level),
+        "ratings": [{"identity": ident, "category": int(cat)} for ident, cat in ratings],
+    }
+
+
+def calibrated_score(level, ratings, seat_pipe=None):
+    """Score a live order with the existing seat scorer pipe. Returns the scorer document or an error object."""
+    order = order_document(level, ratings)
+    raw = json.dumps(order).encode("utf-8")
+    if seat_pipe is None:
+        status, body = seat_score(raw)
+    else:
+        status, body = seat_pipe.score(raw)
+    try:
+        doc = json.loads(body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return {"state": "SCORER_FAILED", "http_status": status, "document": None}
+    return {"state": "CALIBRATED", "http_status": status, "document": doc, "order": order}

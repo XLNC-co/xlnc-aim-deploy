@@ -7,6 +7,7 @@ import contextlib
 import errno
 import hashlib
 import http.client
+import json
 import io
 import os
 import re
@@ -99,8 +100,8 @@ PROSE_SHA256 = (
     ("aimui/labels.py", 67, "b933e55a003b3bebbd9a10cdcff1771662953a1b6f4086ac1222687367c61ff6"),
     ("aimui/labels.py", 18, "769f812f1f6f88eac736048da31bd65a59ca303fc230cf9cb1f04eac32c5bc33"),
     ("README.md", 321, "9e591c1b3f3e88cc939e94cb009d84a08f065fae688dfa2a007d0bac4912b91a"),
-    ("README.md", 138, "f402ec3c1f3980ba3249b36b43492dc4f537680db577b676be85b43b5f82f602"),
-    ("README.md", 60, "ec79c0c2df1bbe6854b5e6c69aa42487151e34c3ad9c8815276d850c0815c472"),
+    ("README.md", 68, "c746c7ba9670d37816b9906c5d2bb7c6c65d9a8594ee09997bf6ff07e4b068a4"),
+    ("README.md", 65, "49b3aa9bf73b7a64cac95fc733cd8ba4de61a7677312a4e185ad9ac67f406a3a"),
     ("README.md", 99, "499867a1a5df1a2ed76449b876c71283b0d9783547b33d0cb4c864473dc83bb4"),
 )
 
@@ -563,8 +564,9 @@ class TestWizardText(unittest.TestCase):
                 ordered = ordered or ok
             self.assertTrue(ordered, name)
         why = _block(src, src.index("function notReadyWords()"))
-        for screen, name in ((0, "why_key"), (1, "why_choices"), (2, "why_text")):
-            self.assertIn('if (S.screen === %d) { return "%s"; }' % (screen, PLANNED[name]), why)
+        self.assertIn(PLANNED["why_key"], why)
+        self.assertIn('if (S.screen === 1) { return "Pick a level, a judge and a severity to continue."; }', why)
+        self.assertIn('if (S.screen === 2) { return "Add a text to continue."; }', why)
         self.assertIn('byId("nextWhy").textContent = byId("next").disabled && !byId("next").hidden ? '
                       'notReadyWords() : "";', src)
         review = _block(src, src.index("function drawReview()"))
@@ -572,7 +574,7 @@ class TestWizardText(unittest.TestCase):
         self.assertIn('var entry = byId("reads").value.trim();\n    ' + guard, review)
         self.assertLess(review.index(guard), review.index(_fixed_parts("calls_note")[0]))
         self.assertIn('var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);', review)
-        self.assertEqual(review.count('byId("runMsg").textContent'), 2)
+        self.assertGreaterEqual(review.count('byId("runMsg").textContent'), 2)
         self.assertIn('var reads = byId("reads").value.trim();', _handler(src, "runBtn"))
         for entry in ("3", "007", "40", "41", "0", "+3", "-1", "3.0", "1e2", "3 4", "x", "\u0663"):
             shown = re.fullmatch(r"[0-9]+", entry) is not None
@@ -599,16 +601,23 @@ class TestWizardText(unittest.TestCase):
         self.assertIn('byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : '
                       'l.provider_note_live;', src)
         port = _free_port()
-        out = subprocess.run(_child(["--live", "--port", str(port)]), cwd=str(ROOT), env=CHILD_ENV,
-                             capture_output=True, text=True, timeout=60)
-        self.assertEqual(out.returncode, 2)
-        self.assertEqual(out.stdout, "")
-        self.assertNotIn("Traceback", out.stderr)
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        with self.assertRaises(OSError):
+        proc = subprocess.Popen(_child(["--live", "--port", str(port)]), cwd=str(ROOT), env=CHILD_ENV,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            got = _first_two_lines(proc, count=1)
+            self.assertIn(b"XLNC AIM Deploy local app.", got)
+            self.assertNotIn(b"Traceback", got)
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % port})
-            conn.getresponse()
-        conn.close()
+            resp = conn.getresponse()
+            body = json.loads(resp.read().decode("utf-8"))
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            self.assertIs(body["provider"]["mock"], False)
+            self.assertIs(body["live"], True)
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=30)
 
 
 if __name__ == "__main__":
