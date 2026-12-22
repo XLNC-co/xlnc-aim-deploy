@@ -5,8 +5,8 @@ Usage (each flag once):
   python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text] [--pack PACK_ID]
   python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID]
   python3 -B -m aim.deploy.tools.score_order --list-level L [--pack PACK_ID]
---pack names a seat pack of packs/INDEX.json; without it the default pack of that index is used (Cal-2027.01 in this
-release). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
+--pack names a seat pack of packs/INDEX.json; without it the default pack of that index is used (Cal-2027.01 band-9
+offset only candidate r4 in this release). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
 result and for a refusal alike. The exit status is 0 for a result, the refusal's exit_status for a refusal (3, 4, 5 or
 70) and 64 for refused arguments, in which case nothing is printed on standard output and nothing is read.
 """

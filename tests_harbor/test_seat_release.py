@@ -470,14 +470,20 @@ def test_shipped_seat_config_sets_no_expected_calibration_version(harbor_run):
 def test_seat_calibration_version_prefix_and_inputs(monkeypatch):
     data = sd.load_seat_data()
     version = SS.seat_calibration_version()
-    assert version == data.calibration_version and version.startswith(sd.CALIBRATION_PREFIX)
-    assert version == sd.calibration_version(sd.STEP_FILE_SHA256, sd.TABLE_SHA256)
-    assert sd.STEP_FILE_SHA256[:16] in version and sd.TABLE_SHA256[:16] in version
-    other_step = sd.calibration_version("0" * 64, sd.TABLE_SHA256)
-    other_table = sd.calibration_version(sd.STEP_FILE_SHA256, "0" * 64)
-    assert len({version, other_step, other_table}) == 3
-    monkeypatch.setattr(sd, "load_seat_data", lambda *a, **k: dataclasses.replace(data, calibration_version=other_step))
-    assert SS.seat_calibration_version() == other_step
+    assert version == data.calibration_version
+    assert version == sd.calibration_version_2(data.pack_id, data.manifest_sha256)
+    assert version.startswith(sd.CALIBRATION_PREFIX_2)
+    assert data.pack_id in version and data.manifest_sha256[:16] in version
+    other_manifest = sd.calibration_version_2(data.pack_id, "0" * 64)
+    other_pack = sd.calibration_version_2("other-pack", data.manifest_sha256)
+    assert len({version, other_manifest, other_pack}) == 3
+    l8 = sd.load_seat_data(pack_id="cal_2027_01_l8l12")
+    assert l8.calibration_version.startswith(sd.CALIBRATION_PREFIX)
+    assert l8.calibration_version == sd.calibration_version(
+        l8.step_values_sha256, l8.table_sha256, step_file=l8.step_file, table_file=l8.table_file)
+    monkeypatch.setattr(sd, "load_seat_data",
+                        lambda *a, **k: dataclasses.replace(data, calibration_version=other_manifest))
+    assert SS.seat_calibration_version() == other_manifest
 
 
 def test_release_1_calibration_version_unchanged():

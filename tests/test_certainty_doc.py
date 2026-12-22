@@ -70,19 +70,19 @@ PLANNED_LINES = (
         "44bb7ddb555e0a63959fcf9cabef021d55b4ad7eca06c9897a3c043209140b7d",
     ),
     (
-        "80ead0d3a0d8d58ccec7f52586ffc9c9eefc57e67408495bddd9542777936d87",
+        "aedefe74fefb52c90fb722851793913e8284e43958026a04af62c1d04776da2f",
         "c6cdb7c57d06f418fd63c05a2813225cca4309995180c791dc739b0be81540f7",
-        "015cbda54cf26a790cd20d34bc3a841f77c018178f7fbc3145a57c1acec4c8a0",
-        "c92fe177753424baf643f67c5ca25cdca0705970439c374a65646045aad2b036",
+        "fc22a73218f0ca64ec853305ff72d7cd89a182d6715f83b234938f4c94b01e16",
+        "897af358d36d5ff76d5190fef0b7e1d1ee96f8d75d1cd11ffa1c1a71f8e9f97f",
         "c2d8e8151829a7334212ba1ab731cc73fd6797151b7a24d641974c9cc58e0db3",
         "e2ab9824adc52f73fd56fb39bcdee0e36dc5ebd26af104a5d818d43b6f7c6230",
         "c5d1d5dd076a043cb2ca506d86218ce26aa7886a751785885ae529815750167f",
         "5d1bbe74515a6daeb072507e56f1c599c4154a8b02115c006ac1e6d3248bc66d",
         "c82d84e05dd5c8322e3db5451f70b06d4201d542de1bb17d91f25ca198e208c3",
-        "f8206a6d75977d5f8f29aec04e52b482da72c6eee2b2952f0327dab340840451",
+        "a72bd7f44099d565d65ab5e59edbad5f1c6e0ac71a19c32899b94236b17d5993",
         "ba72efb9e7ff79d6dc5f62dcbb1715d00368eda82ea88d15c8bc0dee16fd0f0a",
-        "6fc39bbf7a9cb8f71d95bfafa9512bbefefb926f421745e2d0ef55985d9f5ea6",
-        "c9705901ace4e245958affe3ddfef70629c81f75695b09d241097437ac3a53da",
+        "c9a476db19355a4551ab62ff2dccb01b525f3fd5afe6b86456874530cbb6fe20",
+        "cee2338f88415d70f60a85a69ed709ba4348ff1589bfeaf1b81947ff387f39b5",
         "f1a49a50c26e9c7fc398233d38a9f36fa0c212a8705f2504e90d9a37c726e441",
         "a3458093bac8c26762017e7ca27bdef2f9c615884bc1093cf3fa745a16fa2786",
         "3352f45b4d7b8e6d801fa9ebed289ed4286360fe9397f4959168d9f4817c208e",
@@ -104,10 +104,10 @@ PLANNED_LINES = (
         "c651dd7d88aac559f9bdd0f319f2152c66d86e953b57469fa39fdfccb9b9922b",
     ),
     (
-        "3f6dd5c2189ad78a1ce66b6def2e0a6785842e39f786cdb4a018d6bdddaaae10",
+        "167d2685d075a00296d56403fb5e632a9beec82763d6521d3a58a1d68e2f05e4",
         "2721f797bb2b95b724ca47d8d7f3fd14addf380a6a9d2ebf2f78ed5f8255253c",
         "0780e883271f47d50d6e53d058b7db22d60aafad686c0ba252dfe27c622077fb",
-        "ed77bd420928e11972e1380e812f2a33c6040d23c09cbef1e62ba825763a04ab",
+        "33c0a4cccee77989f7ef93da57e6450b6d6e743911110a1f5c7deae095103625",
         "8ae233db343274c814ce0b8aaa841bb6da0e38239e12b3b5d634338ab9038312",
         "4649648b8edc3191604f94416df1cf481655521f42592a9190e692a754111307",
         "c6cdb7c57d06f418fd63c05a2813225cca4309995180c791dc739b0be81540f7",
@@ -116,7 +116,7 @@ PLANNED_LINES = (
     (
         "b7a86cef75b0ee0315f4e65f92f462593f0f5f158d8f31f15b8aaf10ea590a44",
         "60235e699a66859bd31194c2ac0ac27f7d00fdb7fb1494c82e22480ebfe5f73f",
-        "450e9c83441d7df3273fb8488cbfb24d3056d20d44a99dbfaadc481a34e0e678",
+        "0f9cf6477d05f8e83a94cb58c1fe73174ad36e828a87446500de1c3d933109d7",
         "7411f849f2d83f2aa4abd1304f572691cb9c8edff49d573fe2762d59b12d13e2",
         "36a3b7f1b338582065b205b79998056b81d45398ae9d7283cefdbd6d15399222",
         "d1500f146912bef02c5d0d4496914ded6bd709f032c5f545442f7d6c6fcdc149",
@@ -147,6 +147,7 @@ PLANNED_LINES = (
         "c7a2c6787c3931132b5a4c6a20c62de30e3cc485d4cc45bcd3d28697d81696cd",
         "2721b4b50584815a9ba664a7ac6384e0b85bd1f3dbecef0ddf181656e52aedc5",
         "e9e5e9f0e792dad5587235a244da018cdd198dedec6c86f038b1a71205e57861",
+        "56693b81b64378298c183b3f80acd91335dc56541cb6aabb31ff513d041d9a51",
     ),
 )
 # sha256 of the two lines of tools/certainty/README.md, in order.
@@ -322,7 +323,7 @@ def expected_tables(numbers: dict, tab: dict) -> dict:
         mcpk.append(["L%d" % level, fs(x["mcpk_rank_1"]), fs(x["mcpk_rank_2"]), f(x["mcpk_gap"]),
                      f(x["mcpk_se_rank_1"]), f(x["mcpk_se_rank_2"]), f(x["se_of_gap"]),
                      yes_no(x["mcpk_gap"] < x["mcpk_se_rank_1"]), yes_no(x["mcpk_gap"] < x["se_of_gap"])])
-    out[HEADINGS[4]] = [rows, skipped, mcpk]
+    out[HEADINGS[4]] = [rows, skipped, mcpk] if skipped else [rows, mcpk]
 
     se = numbers["se_share"]
     scored = {(x["level"], x["rank_within_order"]): x for x in se["rows"]}
@@ -459,7 +460,7 @@ class CertaintyDocTests(unittest.TestCase):
         flagged = {i: v for i, v in tagged.items() if any(v)}
         for identity, flags in flagged.items():
             self.assertTrue(all(flags), identity)
-        self.assertEqual((sum(len(v) for v in flagged.values()), len(flagged)), (7, 2))
+        self.assertEqual((sum(len(v) for v in flagged.values()), len(flagged)), (9, 2))
 
     def test_cutoff_instants_equal_the_table(self):
         text = doc_text()
@@ -529,7 +530,7 @@ class CertaintyDocTests(unittest.TestCase):
                           if ticked(r[2]) == skipped["identity"] and r[0] == "L%d" % level]
                 want = ["L%d" % level, str(skipped["rank_within_order"]), "`%s`" % skipped["identity"], REFUSED_WORDS]
                 self.assertEqual(listed, [want])
-        self.assertTrue(any(int(r[col["compared rank"]]) > 2 for r in rows))
+        self.assertTrue(all(int(r[col["compared rank"]]) >= 2 for r in rows))
 
     def test_each_comparison_states_its_pattern_set_seed_and_left_out_counts(self):
         text = doc_text()
@@ -555,7 +556,7 @@ class CertaintyDocTests(unittest.TestCase):
     def test_tag_section_equals_the_table_glosses(self):
         text = doc_text()
         glosses = published_table()["calibrations"]["tag_glosses"]
-        self.assertEqual(len(glosses), 11)
+        self.assertEqual(len(glosses), 12)
         want = ["- `" + tag + "`" + gloss[len(tag):] for tag, gloss in glosses.items()]
         for tag, gloss in glosses.items():
             self.assertTrue(gloss.startswith(tag + ":"), tag)
@@ -607,7 +608,7 @@ class CertaintyDocTests(unittest.TestCase):
             stand_in.unlink()
             for rel, content, name, line in (
                     ("tools/certainty/expected_numbers.json", "[]\n", "fixed_row_compare", NOT_HELD),
-                    ("data/step_values_cal_2027_01.json", "[]\n", "limits_counts", NOT_HELD),
+                    (common.seat_data.STEP_FILE, "[]\n", "limits_counts", NOT_HELD),
                     (ORDER_FILE % 8, "{}\n", "se_share",
                      "an example order did not give a one-judge result: " + ORDER_FILE % 8)):
                 kept = (root / rel).read_bytes()

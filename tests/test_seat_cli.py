@@ -149,7 +149,7 @@ class SeatCliTests(unittest.TestCase):
             fixed = [l for l in doc["block_lines"] if l.startswith("FIXED_ROW: ")]
             self.assertEqual(len(fixed), 1 if s.role == "FIXED_ROW" else 0)
             n += 1
-        self.assertEqual(n, 66)
+        self.assertEqual(n, 77)
 
     def test_stdout_is_one_json_value_for_results_and_refusals(self):
         texts = [_example_path(level).read_text(encoding="utf-8") for level in sd.LEVELS]
@@ -327,7 +327,7 @@ class SeatCliTests(unittest.TestCase):
                                                     "rank_after_hosting_cutoffs", "tags", "seat_scoring",
                                                     "seat_refusal", "seat_se", "not_pickable_after_utc",
                                                     "family_group"]))
-        self.assertEqual(counts, {8: 18, 9: 7, 10: 15, 11: 17, 12: 12})
+        self.assertEqual(counts, {8: 18, 9: 18, 10: 15, 11: 17, 12: 12})
 
     def test_list_level_has_schema_and_calibration_version(self):
         doc = json.loads(_cli(["--list-level", "12"])[1])

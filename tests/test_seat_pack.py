@@ -114,10 +114,10 @@ def _second_statement(seats):
 class SeatPackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = sd.load_seat_data()
+        cls.data = sd.load_seat_data(pack_id="cal_2027_01_l8l12")
         cls.pack = PP.load_pack(PACK)
         cls.routes = PF.load_routes(ROUTES)
-        cls.table = _json(TREE / sd.TABLE_FILE)
+        cls.table = _json(TREE / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json")
         cls.records = cls.table["calibrations"]["releases"][1]["rows"]
 
     def _seats_at(self, level):
@@ -186,23 +186,25 @@ class SeatPackTests(unittest.TestCase):
     def test_pack_pins_equal_step_file_and_table(self):
         pins = self.pack["pins"]
         self.assertEqual(list(pins), ["published_table_sha256", "step_values_sha256"])
-        self.assertEqual(pins["published_table_sha256"], _sha(TREE / sd.TABLE_FILE))
-        self.assertEqual(pins["step_values_sha256"], _sha(TREE / sd.STEP_FILE))
-        self.assertEqual(pins["published_table_sha256"], sd.TABLE_SHA256)
-        self.assertEqual(pins["step_values_sha256"], sd.STEP_FILE_SHA256)
+        table_file = "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json"
+        step_file = "data/step_values_cal_2027_01.json"
+        self.assertEqual(pins["published_table_sha256"], _sha(TREE / table_file))
+        self.assertEqual(pins["step_values_sha256"], _sha(TREE / step_file))
+        self.assertEqual(pins["published_table_sha256"], self.data.table_sha256)
+        self.assertEqual(pins["step_values_sha256"], self.data.step_values_sha256)
         self.assertEqual(self.pack["pool_seating"]["seat_rules"]["pcm_frame"],
-                         sd.STEP_FILE + " sha256 " + sd.STEP_FILE_SHA256)
+                         step_file + " sha256 " + self.data.step_values_sha256)
         self.assertEqual(self.pack["source_sha256"],
                          self.table["calibrations"]["releases"][1]["upstream_files_sha256"]["manifest_sha256"])
         provenance = PROVENANCE.read_text(encoding="utf-8")
-        self.assertIn(sd.TABLE_SHA256 + "  " + sd.TABLE_FILE, provenance)
-        self.assertIn(sd.STEP_FILE_SHA256 + "  " + sd.STEP_FILE, provenance)
+        self.assertIn(self.data.table_sha256 + "  " + table_file, provenance)
+        self.assertIn(self.data.step_values_sha256 + "  " + step_file, provenance)
         for name in pins:
             changed = copy.deepcopy(self.pack)
             changed["pins"][name] = "0" * 64
             self.assertEqual(str(self._check_fails(pack=changed)), PC_1)
         changed = copy.deepcopy(self.pack)
-        changed["pool_seating"]["seat_rules"]["pcm_frame"] = sd.STEP_FILE + " sha256 " + "0" * 64
+        changed["pool_seating"]["seat_rules"]["pcm_frame"] = "data/step_values_cal_2027_01.json sha256 " + "0" * 64
         self.assertEqual(str(self._check_fails(pack=changed)), PC_1)
 
     def test_pool_is_the_seatable_set_at_every_level(self):

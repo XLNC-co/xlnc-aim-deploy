@@ -235,7 +235,7 @@ SECTION_SHA256 = {
         "bad4e08db9231875bc1c17177507f263506585770586c2a7c44152af35cd34ba",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "cfc9e28b6d67b5cae403e4e2a0d8e3b94e0a2c2579abb4037da4dada20c3351f",
-        "d5d8f6a9da40f8fce08a459260ffc223a401ef971398276558f975c4f0ae629f",
+        "682e15f1f030a52c7cb2e31b57e7a8aac39c083b7cfc3a50404e25726e2dcd17",
         "aa5be2b7227eb6f0597f8c30bacc1a44914efca34bf8dffb9246efdbcafdeaaa",
         "73080d850636836fee07b4dd9f4806196a10acbcbe8f401ec23c6011ae16f248",
         "94e6ccc6a6220367b9bb874a2ea9efc5823bf69c85c356d51b8e19d372982fe9",
@@ -245,7 +245,7 @@ SECTION_SHA256 = {
         "64f5523abecad622ef4d07224d26b4a3e3cfb86a77036930aa7fffa0b991a376",
         "12d4756826a360a8016b583acaa694d18c9702b0d9246afe5ff57aa51f5f7a5a",
         "63b220ce4b66743b8570249d828de73977c493222b4e76e0a528d4eb42686328",
-        "5861e1e06e4378347a24c5282cc8b052763a24b10a465c8cecbd54d11cf6f262",
+        "1ed23c8199feee4e3c25efbb2fde575be000f18eff267d8b3d8e47fdb92669c2",
         "7304124b7b65de7952c4470ceca5e992b285145c0db6ce5be84d8b3de7542684",
         "e3ef1fb4181d35ef4097cf9e8905c5f6ccd955ba048325cf26c38816806bbb50",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
@@ -275,6 +275,7 @@ SECTION_SHA256 = {
         "c7a2c6787c3931132b5a4c6a20c62de30e3cc485d4cc45bcd3d28697d81696cd",
         "2721b4b50584815a9ba664a7ac6384e0b85bd1f3dbecef0ddf181656e52aedc5",
         "e9e5e9f0e792dad5587235a244da018cdd198dedec6c86f038b1a71205e57861",
+        "56693b81b64378298c183b3f80acd91335dc56541cb6aabb31ff513d041d9a51",
         "12353c2702ec4744752186b814cf0366c2f599d6a6725fb4b22a7578785a813f",
         "6ca4ed5a39f43fcaa35f8b743ae4f60b618543c98bba2fe098893b301db1efb6",
         "23cca02b74f386463efa24796c7a9011b0d2c93f0c38b4d15d5d276205b59b43",
@@ -310,13 +311,13 @@ SECTION_SHA256 = {
     ),
     "picker": (
         "a7f76a32017433c59de2121149c9829cc82827ed0b72b57d4f1f6a75143d91b5",
-        "77c2a0a93cbc245d0b99edc19d087f82e8fe44e0c9f745e9a89371d129a37daf",
+        "d6f6bdb070a36911a66cca5b519e44c6302acb44369d16d6891695f1983c570e",
         "81f0b75269afc7babe4e092a3e89a06e484f5eefce64efaf311f4bcef0dd1281",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
-        "79d068dd595cb617911b258516b20b04e06eefc9826dfe1057804de090f76a27",
+        "958b788c62fe906d4cc766286230a94d3460830cdf6ad24b5c6dc36b10530e1f",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "390e163a90aa5c7b19fa94395801d686a891daf552b281680e5920a6871107ff",
-        "5042de9119057b67dd4465d2f2bb5b364ceb7b398b789bbed13e5159ad20bff4",
+        "aeda1a9c4e25fdad4828c6821cedc15d69015f4991f4b2d58cd084d6a61ebd64",
     ),
     "cells": (
         "4c070cca1239f63e35af827a30d74719ea0dd6bda1c472a7caf379b36e1a9d20",
@@ -325,11 +326,11 @@ SECTION_SHA256 = {
         "acade5ee349ef99a72178f5fea6913082d2d253e2d8f4d4f75188842bdef09e6",
         "6218bd8f29f1bbc06c2126f5497a17cbedbc08510fd0d36a51f11f83c40833e3",
         "c087c1f746646223ea0eac3db9f0cde8338c6238c5b7d0c832071096e119f2cd",
-        "6b3ec93664f396f24bc86b60df047b4aadb08199a5b4b7e898bd71fabca26561",
-        "2bb98eaac9554e2cd0720211b845814ab7bcb16d68d775518ff2fb1cef92c054",
+        "6dd5b3f49514131467b7ec421d6b9d81870174234107f023a05b45b165a3dae0",
+        "4e415aa4c119c0a563fe8a993a2945d00e303d3caadd66e286ae0cc9c8476d44",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "a4c237cd27e9456202d2ac0e7fefcba9b12e1bdc28df6bbcd8e2344ae6383005",
-        "d4390c6fbfed62299d27bd3db921d637b20a0081abe4d77a3ea32514dfdc04c6",
+        "0f68a339ca28508ce2bee560082bf3f3a9cd07746c463b8667cef8997742eeee",
         "b87ee92630e4f4964fdb387eb59275966b0b705bdf62480e24e98af1d3c8676a",
     ),
     "release_1": (
@@ -444,7 +445,7 @@ class ReadmeSeatTests(unittest.TestCase):
         status, out, err = _cli(WALKTHROUGH_COMMAND.split()[4:])
         self.assertEqual((status, err), (0, ""))
         self.assertEqual(block, out.split("\n")[:-1])
-        self.assertEqual(block[1], "Calibration records: Cal-2027.01. The full release label is in the published table.")
+        self.assertEqual(block[1], "Calibration records: Cal-2027.01 band-9 offset only candidate r4. The full release label is in the published table.")
         # The walk-through is the whole section, in the order of its plan; every line of it has its stored digest.
         self.assertEqual(_section_digests(SEAT_HEADING), list(SECTION_SHA256["seat"]))
         self.assertEqual(lines.count("It prints:"), 1)
@@ -531,8 +532,8 @@ class ReadmeSeatTests(unittest.TestCase):
         start = section.index("### Tags")
         lines = [line for line in section[start:] if line.startswith("- `")]
         glosses = self.table["calibrations"]["tag_glosses"]
-        self.assertEqual(len(lines), 11)
-        self.assertEqual(len(glosses), 11)
+        self.assertEqual(len(lines), 12)
+        self.assertEqual(len(glosses), 12)
         for line, (tag, gloss) in zip(lines, glosses.items()):
             self.assertTrue(gloss.startswith(tag))
             self.assertEqual(line, "- `" + tag + "`" + gloss[len(tag):])

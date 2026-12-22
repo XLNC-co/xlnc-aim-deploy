@@ -19,16 +19,17 @@ from aim.deploy import pack_tools as PT      # noqa: E402
 from aim.deploy import seat_data as sd       # noqa: E402
 
 # The one pin of the chain. A new pack changes packs/INDEX.json, and this line with it; no application code changes.
-INDEX_SHA256 = "41a566f1316398ab5422afbf48ddee99293ba41e10da1bcd72c92e3be17da731"
+INDEX_SHA256 = "f3ccda5bfc4ea5e83c34b9e1e538bc70da0e36b74ef2b48a086223f52484c6fe"
 # The release 2 seat files, byte for byte. The manifest gives these values; they are repeated here so that a manifest
 # and an index changed together are still caught.
 RELEASE_2_STEP_SHA256 = "ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d"
 RELEASE_2_TABLE_SHA256 = "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c"
 RELEASE_2_VERSION = ("aim-deploy-seats-1:step_values_cal_2027_01.json@ccb42cbe54f50245"
                      "+PUBLISHED_SEVERITY_TABLE.json@1976bc0de7340809")
-DEFAULT = "cal_2027_01_l8l12"
+DEFAULT = "cal_2027_01_b9offset_only_r4"
 RELEASE_1 = "rc-frozen-20261025-l8l12"
 R4 = "cal_2027_01_b9offset_only_r4"
+L8 = "cal_2027_01_l8l12"
 NEW_FILES = ("aim/deploy/pack_index.py", "aim/deploy/pack_tools.py", "aim/deploy/tools/packs.py", "docs/PACKS.md",
              "packs/INDEX.json", "packs/CHANGELOG.md", "packs/cal_2027_01_l8l12/MANIFEST.json",
              "packs/rc-frozen-20261025-l8l12/MANIFEST.json", "tests/test_pack_index.py",
@@ -67,7 +68,7 @@ class PackIndexTests(unittest.TestCase):
         index = json.loads(raw)
         PI.check_index(index)
         self.assertEqual(index["default"], DEFAULT)
-        self.assertEqual([e["pack_id"] for e in index["packs"]], [RELEASE_1, DEFAULT, R4])
+        self.assertEqual([e["pack_id"] for e in index["packs"]], [RELEASE_1, L8, R4])
         self.assertEqual([e["kind"] for e in index["packs"]], ["rc_frozen", "seat", "seat"])
         self.assertEqual([e["status"] for e in index["packs"]], ["active", "active", "active"])
         self.assertEqual(raw.decode("utf-8"), PT.dumps(index))
@@ -85,10 +86,11 @@ class PackIndexTests(unittest.TestCase):
                 self.assertTrue(PI.safe_rel(rel), rel)
 
     def test_release_2_manifest_names_the_release_2_files_and_counts(self):
-        _i, _e, m, _s = PI.load_chain(TREE)
-        self.assertEqual(m["files"]["step_values"], {"path": sd.STEP_FILE, "sha256": RELEASE_2_STEP_SHA256,
-                                                     "schema": sd.STEP_SCHEMA})
-        self.assertEqual(m["files"]["table"], {"path": sd.TABLE_FILE, "sha256": RELEASE_2_TABLE_SHA256,
+        _i, _e, m, _s = PI.load_chain(TREE, L8)
+        self.assertEqual(m["files"]["step_values"], {"path": "data/step_values_cal_2027_01.json",
+                                                     "sha256": RELEASE_2_STEP_SHA256, "schema": sd.STEP_SCHEMA})
+        self.assertEqual(m["files"]["table"], {"path": "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json",
+                                               "sha256": RELEASE_2_TABLE_SHA256,
                                                "schema": sd.TABLE_SCHEMA, "release_no": 2})
         self.assertEqual(m["expected"], {"n_entries": 101, "n_seatable": 69, "n_scored": 66, "n_refused": 3,
                                          "n_identities": 20})
@@ -102,19 +104,23 @@ class PackIndexTests(unittest.TestCase):
                                         "step_values_sha256": RELEASE_2_STEP_SHA256})
 
     def test_release_2_loads_unchanged_with_the_legacy_version(self):
-        data = sd.load_seat_data()
+        data = sd.load_seat_data(pack_id=L8)
         self.assertEqual(data.calibration_version, RELEASE_2_VERSION)
         self.assertEqual((data.pack_id, data.step_values_sha256, data.table_sha256),
-                         (DEFAULT, RELEASE_2_STEP_SHA256, RELEASE_2_TABLE_SHA256))
-        self.assertEqual(sd.STEP_FILE_SHA256, RELEASE_2_STEP_SHA256)
-        self.assertEqual(sd.TABLE_SHA256, RELEASE_2_TABLE_SHA256)
-        self.assertEqual(sd.calibration_version(RELEASE_2_STEP_SHA256, RELEASE_2_TABLE_SHA256), RELEASE_2_VERSION)
-        self.assertIs(sd.load_seat_data(pack_id=DEFAULT), sd.load_seat_data(pack_id=DEFAULT))
-        self.assertEqual(sd.load_seat_data(pack_id=DEFAULT).calibration_version, RELEASE_2_VERSION)
+                         (L8, RELEASE_2_STEP_SHA256, RELEASE_2_TABLE_SHA256))
+        self.assertEqual(sd.calibration_version(RELEASE_2_STEP_SHA256, RELEASE_2_TABLE_SHA256,
+                                                step_file="data/step_values_cal_2027_01.json",
+                                                table_file="ui/severity_table/PUBLISHED_SEVERITY_TABLE.json"),
+                         RELEASE_2_VERSION)
+        self.assertIs(sd.load_seat_data(pack_id=L8), sd.load_seat_data(pack_id=L8))
+        self.assertEqual(sd.load_seat_data(pack_id=L8).calibration_version, RELEASE_2_VERSION)
         self.assertEqual(len(data.seats), 69)
         self.assertEqual({s.status for s in data.seats.values()}, {"active"})
         self.assertEqual(data.levels, (8, 9, 10, 11, 12))
-        self.assertEqual(sd.list_seat_packs(), [(DEFAULT, "active", True), (R4, "active", False)])
+        self.assertEqual(sd.list_seat_packs(), [(L8, "active", False), (R4, "active", True)])
+        default = sd.load_seat_data()
+        self.assertEqual(default.pack_id, DEFAULT)
+        self.assertEqual(len(default.seats), 80)
 
     def test_no_sha256_pin_of_a_seat_file_is_held_in_application_code(self):
         for rel in ("aim/deploy/seat_data.py", "aim_harbor/severity_table.py", "aim/deploy/pack_index.py",
@@ -146,14 +152,14 @@ class PackIndexTests(unittest.TestCase):
                     sd.load_seat_data(root)
                 self.assertEqual((caught.exception.code, caught.exception.file), ("SEAT_DATA_PIN_MISMATCH", rel))
                 path.write_bytes(raw)
-            self.assertEqual(sd.load_seat_data(root).calibration_version, RELEASE_2_VERSION)
+            self.assertEqual(sd.load_seat_data(root).pack_id, DEFAULT)
             # a manifest edited and the index edited to match: the chain loads, and only the index pin catches it
             mpath = root / "packs" / DEFAULT / "MANIFEST.json"
             manifest = json.loads(mpath.read_text(encoding="utf-8"))
             manifest["changelog"].append("an extra line")
             mpath.write_text(PT.dumps(manifest), encoding="utf-8")
             index = json.loads((root / PI.INDEX_FILE).read_text(encoding="utf-8"))
-            index["packs"][1]["manifest_sha256"] = _sha(mpath.read_bytes())
+            index["packs"][2]["manifest_sha256"] = _sha(mpath.read_bytes())
             (root / PI.INDEX_FILE).write_text(PT.dumps(index), encoding="utf-8")
             sd.load_seat_data(root)
             self.assertNotEqual(_sha((root / PI.INDEX_FILE).read_bytes()), INDEX_SHA256)
@@ -165,18 +171,18 @@ class PackIndexTests(unittest.TestCase):
             index["packs"][1]["manifest_sha256"] = "0" * 64
             (root / PI.INDEX_FILE).write_text(PT.dumps(index), encoding="utf-8")
             with self.assertRaises(sd.SeatDataRefused) as caught:
-                sd.load_seat_data(root)
+                sd.load_seat_data(root, pack_id=L8)
             self.assertEqual((caught.exception.code, caught.exception.file),
-                             ("SEAT_DATA_PIN_MISMATCH", "packs/%s/MANIFEST.json" % DEFAULT))
+                             ("SEAT_DATA_PIN_MISMATCH", "packs/%s/MANIFEST.json" % L8))
             (root / PI.INDEX_FILE).unlink()
             with self.assertRaises(sd.SeatDataRefused) as caught:
                 sd.load_seat_data(root)
             self.assertEqual((caught.exception.code, caught.exception.file), ("SEAT_DATA_INVALID", PI.INDEX_FILE))
 
     def test_expected_counts_levels_and_release_are_enforced_from_the_manifest(self):
-        _i, entry, m, _s = PI.load_chain(TREE)
-        steps = json.loads((TREE / sd.STEP_FILE).read_text(encoding="utf-8"))
-        table = json.loads((TREE / sd.TABLE_FILE).read_text(encoding="utf-8"))
+        _i, entry, m, _s = PI.load_chain(TREE, L8)
+        steps = json.loads((TREE / "data" / "step_values_cal_2027_01.json").read_text(encoding="utf-8"))
+        table = json.loads((TREE / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json").read_text(encoding="utf-8"))
         data = sd._build(steps, table, RELEASE_2_STEP_SHA256, RELEASE_2_TABLE_SHA256, m, entry["manifest_sha256"])
         self.assertEqual(data.calibration_version, RELEASE_2_VERSION)
         for change in ({"expected": dict(m["expected"], n_seatable=70)}, {"expected": dict(m["expected"], n_scored=65)},
@@ -201,7 +207,7 @@ class PackIndexTests(unittest.TestCase):
         index = PI.read_index(TREE)
         for change in (lambda d: d.update(default=RELEASE_1), lambda d: d.update(default="x"),
                        lambda d: d["packs"].append(dict(d["packs"][1])),
-                       lambda d: d["packs"][1].update(status="withdrawn"),
+                       lambda d: d["packs"][2].update(status="withdrawn"),
                        lambda d: d["packs"][1].update(manifest="packs/other/MANIFEST.json"),
                        lambda d: d["packs"][1].update(replay="/abs/path.json"),
                        lambda d: d.update(extra=1)):
@@ -215,10 +221,10 @@ class PackIndexTests(unittest.TestCase):
         index = PI.read_index(TREE)
         manifests = [PI.read_manifest(TREE, e)[0] for e in reversed(index["packs"])]
         self.assertEqual(text, PT.changelog_text(manifests))
-        self.assertEqual(re.findall(r"^## (\S+)$", text, re.M), [R4, DEFAULT, RELEASE_1])
+        self.assertEqual(re.findall(r"^## (\S+)$", text, re.M), [R4, L8, RELEASE_1])
 
     def test_verify_passes_for_every_pack_of_this_tree(self):
-        self.assertEqual(PT.verify(TREE), {DEFAULT: [], RELEASE_1: [], R4: []})
+        self.assertEqual(PT.verify(TREE), {L8: [], RELEASE_1: [], R4: []})
 
     def test_new_files_hold_no_barred_word_private_path_or_cost(self):
         for rel in NEW_FILES:

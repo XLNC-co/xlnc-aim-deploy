@@ -71,7 +71,7 @@ class SeatScoringTests(unittest.TestCase):
             self.assertLessEqual(abs(doc["location"] - row["location"]), TOL)
             if len(row["judges"]) == 1:
                 cells.add((row["level"], row["judges"][0]["rank_within_order"]))
-        self.assertEqual(len(cells), 66)
+        self.assertEqual(len(cells), 77)
         self.assertEqual({lv for lv, _r in cells}, set(sd.LEVELS))
 
     def test_vectors_se_engine_within_1e_9(self):
@@ -140,7 +140,7 @@ class SeatScoringTests(unittest.TestCase):
                 total = math.fsum(weights)
                 for k in range(9):
                     self.assertLessEqual(abs(got[g][k] - weights[k] / total), 1e-12)
-        self.assertEqual(len(self.data.seats), 69)
+        self.assertEqual(len(self.data.seats), 80)
 
     def test_per_judge_information_reproduces_the_engine_se(self):
         for _row, doc in self._scored():

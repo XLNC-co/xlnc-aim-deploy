@@ -53,7 +53,7 @@ class PosteriorTests(unittest.TestCase):
             self.assertLess(got["se"], min(se0 / math.sqrt(a0), se1))
 
     def test_the_worked_example_of_the_design(self):
-        data = sd.load_seat_data()
+        data = sd.load_seat_data(pack_id=PRIOR)
         seat = data.seats[SEAT]
         self.assertLessEqual(abs(seat.severity_se - 0.41913), 5e-6)
         got = PT.posterior(seat.severity, seat.severity_se, seat.severity + 0.1, 0.30)
@@ -157,7 +157,7 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(row["severity_logit"], row["cal_2027_01_estimate_logit"])
         self.assertEqual({r["c7"] for r in rel["rows"]}, {r["c7"] for r in table["calibrations"]["releases"][1]["rows"]})
         # the prior release is in the new table unchanged
-        prior_table = json.loads((self.root / sd.TABLE_FILE).read_text())
+        prior_table = json.loads((self.root / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json").read_text())
         self.assertEqual(table["calibrations"]["releases"][:2], prior_table["calibrations"]["releases"])
         shutil.rmtree(self.root / "packs" / "upd-a")
 
@@ -177,12 +177,12 @@ class UpdateTests(unittest.TestCase):
         self.assertNotEqual(data.calibration_version, self.data.calibration_version)
 
     def test_rank_rebuild_reproduces_the_published_ranks(self):
-        table = json.loads((self.root / sd.TABLE_FILE).read_text())
+        table = json.loads((self.root / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json").read_text())
         rows = table["calibrations"]["releases"][1]["rows"]
         want = [(r["rank_within_order"], r["rank_after_hosting_cutoffs"]) for r in rows]
         PT._rank_rows(rows, sd.LEVELS)
         self.assertEqual([(r["rank_within_order"], r["rank_after_hosting_cutoffs"]) for r in rows], want)
-        pack = json.loads(PI.read_pack_file(self.root, PI.load_chain(self.root)[2], "pack"))
+        pack = json.loads(PI.read_pack_file(self.root, PI.load_chain(self.root, PRIOR)[2], "pack"))
         before = json.dumps(pack, sort_keys=True)
         PT._pack_order(pack, rows, sd.LEVELS)
         self.assertEqual(json.dumps(pack, sort_keys=True), before)

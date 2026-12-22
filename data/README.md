@@ -61,7 +61,7 @@ est.se_test must be SE_test with the rho_e 0.5 judge-by-text term, as in canonic
 
 ## Cal-2027.01 step values (`step_values_cal_2027_01.json`)
 
-`step_values_cal_2027_01.json` holds the step values of the 20 identities that have a Cal-2027.01 seat. `aim.deploy.seat_data` reads it and refuses it when its sha256 differs. Each identity has 8 step values and 8 `filled_in` marks. A mark that is true means that step value was filled in and not estimated from that judge's ratings.
+`step_values_cal_2027_01.json` holds the step values of the 20 identities that have a Cal-2027.01 seat. The default pack reads `step_values_cal_2027_01_r4_posterior_fill.json`. `aim.deploy.seat_data` reads the default pack's step file and refuses it when its sha256 differs. Each identity has 8 step values and 8 `filled_in` marks. A mark that is true means that step value was filled in and not estimated from that judge's ratings.
 
 The convention is absolute. For a seat, the scoring thresholds are the steps, minus their mean, plus the seat severity (`severity_logit` of the record for that identity and level in the published table). The scorer adds no further shift. Do not use these steps with `estimate_theta_with_caller_severities` or with `reference_location`: that counts the reference location twice, about 1.12 logits.
 

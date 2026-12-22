@@ -29,8 +29,8 @@ EXIT_UNEXPECTED = 70
 VALUE_FLAGS = ("--level", "--as-of", "--rows", "--keys", "--pack", "--routes", "--format")
 HELP_FLAG = "--help"
 FORMATS = ("json", "text")
-PACK_FILE = "packs/cal_2027_01_l8l12/CAL_2027_01_L8L12.json"
-ROUTES_FILE = "packs/cal_2027_01_l8l12/ROUTES_HOSTED.json"
+PACK_FILE = "packs/cal_2027_01_b9offset_only_r4/PACK.json"
+ROUTES_FILE = "packs/cal_2027_01_b9offset_only_r4/ROUTES_HOSTED.json"
 
 ARGS_REFUSED_TEXT = "judge_access refused (ACCESS-ARGS): {msg}. Exit 64; nothing was read."
 ROWS_REFUSED_TEXT = "judge_access refused (ACCESS-ROWS): {detail}. Exit 64; no judge was looked up."

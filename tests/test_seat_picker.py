@@ -81,7 +81,8 @@ def _main(args):
 
 
 def _args(level, run_end, *, seats=None, drop=(), pack=PACK, routes=ROUTES, listing=LISTING):
-    args = ["--pack", pack, "--routes", routes, "--listing", listing, "--level", level, "--run-end", run_end]
+    args = ["--pack", pack, "--routes", routes, "--listing", listing, "--level", level, "--run-end", run_end,
+            "--pack-id", "cal_2027_01_l8l12"]
     if seats is not None:
         args += ["--seats", seats]
     if drop:
@@ -113,7 +114,7 @@ def _values_of(value, key):
 class SeatPickerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = sd.load_seat_data()
+        cls.data = sd.load_seat_data(pack_id="cal_2027_01_l8l12")
         cls.pack = PP.load_pack(PACK)
         cls.routes = PF.load_routes(ROUTES)
         cls.run_end = _readme_run_end()
@@ -245,7 +246,7 @@ class SeatPickerTests(unittest.TestCase):
                     self.assertNotIn(MARKER.encode("utf-8"), path.read_bytes(), path.name)
             # a copy of the tree with a changed table: the listing is still refused first, so nothing else was read
             root = self._tree_copy(Path(tmp) / "tree")
-            table = root / sd.TABLE_FILE
+            table = root / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json"
             table.write_bytes(table.read_bytes() + b"\n")
             relative = dict(pack=PACK.relative_to(TREE), routes=ROUTES.relative_to(TREE))
             self.assertEqual(self._cli(root, _args(10, self.run_end, listing=missing, **relative)), (64, "", want))
@@ -272,7 +273,9 @@ class SeatPickerTests(unittest.TestCase):
         self.assertEqual((want["refusal"]["kind"], want["refusal"]["exit_status"]), ("environment", 5))
         self.assertEqual(want["refusal"]["message"], sd.REFUSALS["SCORER_UNAVAILABLE"][1])
         self.assertEqual(want["refusal"]["remedy"], sd.REFUSALS["SCORER_UNAVAILABLE"][2])
-        for args in (_readme_command()[4:], _args("10,11", self.run_end)):
+        for args, version in ((_readme_command()[4:], sd.load_seat_data().calibration_version),
+                              (_args("10,11", self.run_end), self.data.calibration_version)):
+            want = ss.refusal_document("SCORER_UNAVAILABLE", calibration_version=version)
             out = subprocess.run([sys.executable, "-B", "-c", NO_NUMPY] + [str(a) for a in args], cwd=str(TREE),
                                  capture_output=True, text=True, env=ENV)
             self.assertNotIn("Traceback", out.stderr)
@@ -507,7 +510,7 @@ class SeatPickerTests(unittest.TestCase):
             self.assertEqual(reason.count(SPC.POOL_RANKING_MISMATCH), 1, reason)
             self.assertIn("(" + doc["detail"] + ")", reason)
             root = self._tree_copy(Path(tmp) / "tree")
-            table = root / sd.TABLE_FILE
+            table = root / "ui" / "severity_table" / "PUBLISHED_SEVERITY_TABLE.json"
             table.write_bytes(table.read_bytes() + b"\n")
             status, out, err = self._cli(root, _args(10, self.run_end, pack=PACK.relative_to(TREE),
                                                      routes=ROUTES.relative_to(TREE),
@@ -515,7 +518,7 @@ class SeatPickerTests(unittest.TestCase):
             self.assertEqual((status, err), (4, ""))
             doc = json.loads(out)
             self.assertEqual(doc["refusal"]["code"], "SEAT_DATA_PIN_MISMATCH")
-            self.assertEqual(doc["refusal"]["file"], sd.TABLE_FILE)
+            self.assertEqual(doc["refusal"]["file"], "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json")
 
     def test_picker_output_carries_mcpk_note_and_no_level_claim(self):
         outputs = [_main(_args(level, self.run_end, seats=seats))
@@ -541,14 +544,14 @@ class SeatPickerTests(unittest.TestCase):
     def test_picker_output_has_schema_and_calibration_version(self):
         status, doc = self._seat(10)
         order = (TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8")
-        result = ss.score_order_document(order)
+        result = ss.score_order_document(order, data=self.data)
         self.assertEqual(doc["schema"], "aim.deploy.seat_picker.v1")
         self.assertEqual(doc["calibration_version"], result["calibration_version"])
         self.assertEqual(doc["calibration_version"], self.data.calibration_version)
         self.assertEqual(self._seat("10,11")[1]["calibration_version"], result["calibration_version"])
         with tempfile.TemporaryDirectory() as tmp:
             root = self._tree_copy(tmp)
-            step = root / sd.STEP_FILE
+            step = root / "data" / "step_values_cal_2027_01.json"
             step.write_bytes(step.read_bytes().replace(b"\n", b"\n ", 1))
             status, out, err = self._cli(root, _args(10, self.run_end, pack=PACK.relative_to(TREE),
                                                      routes=ROUTES.relative_to(TREE),
@@ -560,7 +563,7 @@ class SeatPickerTests(unittest.TestCase):
             self.assertIs(doc["scored"], False)
             self.assertEqual(doc["refusal"]["kind"], "data")
             self.assertEqual(doc["refusal"]["exit_status"], 4)
-            self.assertEqual(doc["refusal"]["file"], sd.STEP_FILE)
+            self.assertEqual(doc["refusal"]["file"], "data/step_values_cal_2027_01.json")
             self.assertEqual(out, ss.dumps_document(doc))
 
     def test_readme_picker_command_runs(self):

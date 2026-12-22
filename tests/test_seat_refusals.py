@@ -210,14 +210,17 @@ class SeatRefusalTests(unittest.TestCase):
         docs["LEVEL_OUT_OF_RANGE"] = ss.score_order_document(_text(13, [_r(M, 5)]))
         docs["SECOND_LEVEL"] = ss.score_order_document(_text([10, 11], [_r(M, 5)]))
         docs["IDENTITY_UNKNOWN"] = ss.score_order_document(_text(10, [_r("my-judge", 5)]))
-        docs["IDENTITY_NOT_SEATABLE"] = ss.score_order_document(_text(9, [_r("qwen-4-max", 4)]))
+        docs["IDENTITY_NOT_SEATABLE"] = ss.score_order_document(_text(9, [_r("deepseek-v4-1-flash", 4)]))
         refused = _seats(self.data, scored=False)[0]
         sibling = [i for i in self.data.table_identities
                    if i != refused.identity and sd._base_identity(i) == refused.identity][0]
         docs["IDENTITY_STRING_MISMATCH"] = ss.score_order_document(_text(refused.level, [_r(sibling, 5)]))
         docs["SEAT_SE_MISSING"] = ss.score_order_document(_text(refused.level, [_r(refused.identity, 5)]))
         estimated = [s.identity for s in _seats(self.data, scored=True) if s.level == 8 and s.role != "FIXED_ROW"][:2]
-        docs["RHO_CAL_MISSING"] = ss.score_order_document(_text(8, [_r(estimated[0], 4), _r(estimated[1], 5)]))
+        l8 = sd.load_seat_data(pack_id="cal_2027_01_l8l12")
+        estimated_l8 = [s.identity for s in _seats(l8, scored=True) if s.level == 8 and s.role != "FIXED_ROW"][:2]
+        docs["RHO_CAL_MISSING"] = ss.score_order_document(_text(8, [_r(estimated_l8[0], 4), _r(estimated_l8[1], 5)]),
+                                                          data=l8)
         docs["EXTREME_PATTERN"] = ss.score_order_document(_text(10, [_r(M, 0), _r(M, 0)]))
         docs["OUT_OF_GRID"] = _out_of_grid_cases(self.data)[0][2]
         example = (TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8")
@@ -439,10 +442,11 @@ class SeatRefusalTests(unittest.TestCase):
         self.assertEqual(r["code"], "IDENTITY_UNKNOWN")
 
     def test_identity_not_seatable(self):
-        r = self._refusal(_text(9, [_r("qwen-4-max", 4), _r("qwen-4-max", 5)]))
+        r = self._refusal(_text(9, [_r("deepseek-v4-1-flash", 4), _r("deepseek-v4-1-flash", 5)]))
         self.assertEqual((r["code"], r["message"], r["position"], r["given_identity"]),
-                         ("IDENTITY_NOT_SEATABLE", _message("IDENTITY_NOT_SEATABLE", identity="qwen-4-max", level="9"),
-                          1, "qwen-4-max"))
+                         ("IDENTITY_NOT_SEATABLE",
+                          _message("IDENTITY_NOT_SEATABLE", identity="deepseek-v4-1-flash", level="9"),
+                          1, "deepseek-v4-1-flash"))
         never = sorted(i for i in self.data.table_identities
                        if not any(i == j for j, _l in self.data.seats) and
                        not any(sd._base_identity(j) == sd._base_identity(i) for j, _l in self.data.seats))

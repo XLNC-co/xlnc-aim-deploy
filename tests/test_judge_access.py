@@ -28,10 +28,10 @@ from aim.deploy import pool_wiring as PF        # noqa: E402
 from aim.deploy import seat_data as sd          # noqa: E402
 from aim.deploy.tools import judge_access as command  # noqa: E402
 
-PACK_DIR = TREE / "packs" / "cal_2027_01_l8l12"
-PACK = PACK_DIR / "CAL_2027_01_L8L12.json"
+PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r4"
+PACK = PACK_DIR / "PACK.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
-LISTING = PACK_DIR / "LISTING_EXAMPLE.json"
+LISTING = TREE / "packs" / "cal_2027_01_l8l12" / "LISTING_EXAMPLE.json"
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
 PICKER_COMMAND_START = "python3 -B -m aim.deploy.tools.seat_picker "
 VARIABLES = ("AIM_FIRST_API_KEY", "AIM_SECOND_API_KEY", "AIM_EXAMPLE_API_KEY")
@@ -434,7 +434,7 @@ class JudgeAccessTests(unittest.TestCase):
             self.assertEqual(doc["rows"][0]["n_listed"], 1)
 
     def test_saved_listing_is_read_by_the_unchanged_function(self):
-        rows = ja.parse_rows(_rows_text(_row(1, listing=LISTING.name)), folder=PACK_DIR)
+        rows = ja.parse_rows(_rows_text(_row(1, listing=LISTING.name)), folder=LISTING.parent)
         self.assertEqual(rows[0].list_form, "listing")
         listed = PF.listing_from_file(LISTING)
         ids = [entry["id"] for entry in json.loads(LISTING.read_text(encoding="utf-8"))["data"]]
