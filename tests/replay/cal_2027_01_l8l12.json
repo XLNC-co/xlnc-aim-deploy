@@ -9,7 +9,7 @@
    "order_text": "{\n \"schema\": \"aim.deploy.seat_order.v1\",\n \"level\": 8,\n \"ratings\": [\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 3\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 4\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 3\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 4\n  }\n ]\n}\n",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -1.746 logits on the Oct 25, 2026 linked calibration scale",
@@ -64,7 +64,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.9988212249228507,
@@ -86,7 +86,7 @@
    "order_text": "{\n \"schema\": \"aim.deploy.seat_order.v1\",\n \"level\": 9,\n \"ratings\": [\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 4\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 4\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 5\n  },\n  {\n   \"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\",\n   \"category\": 4\n  }\n ]\n}\n",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -1.509 logits on the Oct 25, 2026 linked calibration scale",
@@ -141,7 +141,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.9556858011901112,
@@ -163,7 +163,7 @@
    "order_text": "{\n \"schema\": \"aim.deploy.seat_order.v1\",\n \"level\": 10,\n \"ratings\": [\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 5\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 6\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 5\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 5\n  }\n ]\n}\n",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -0.862 logits on the Oct 25, 2026 linked calibration scale",
@@ -222,7 +222,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.8414062217334267,
@@ -245,7 +245,7 @@
    "order_text": "{\n \"schema\": \"aim.deploy.seat_order.v1\",\n \"level\": 11,\n \"ratings\": [\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 6\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 5\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 6\n  },\n  {\n   \"identity\": \"mistral-small-3-2-24b-instruct\",\n   \"category\": 6\n  }\n ]\n}\n",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -0.463 logits on the Oct 25, 2026 linked calibration scale",
@@ -304,7 +304,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.9350325272100953,
@@ -327,7 +327,7 @@
    "order_text": "{\n \"schema\": \"aim.deploy.seat_order.v1\",\n \"level\": 12,\n \"ratings\": [\n  {\n   \"identity\": \"z-ai-glm-5-3-flash@2026-12-15\",\n   \"category\": 6\n  },\n  {\n   \"identity\": \"z-ai-glm-5-3-flash@2026-12-15\",\n   \"category\": 7\n  },\n  {\n   \"identity\": \"z-ai-glm-5-3-flash@2026-12-15\",\n   \"category\": 6\n  },\n  {\n   \"identity\": \"z-ai-glm-5-3-flash@2026-12-15\",\n   \"category\": 7\n  }\n ]\n}\n",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -0.360 logits on the Oct 25, 2026 linked calibration scale",
@@ -390,7 +390,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 1.122223255470202,
@@ -415,7 +415,7 @@
    "order_text": "{\"schema\": \"aim.deploy.seat_order.v1\", \"level\": 10, \"ratings\": [{\"identity\": \"mistral-small-3-2-24b-instruct\", \"category\": 5}, {\"identity\": \"mistral-small-3-2-24b-instruct\", \"category\": 6}, {\"identity\": \"nvidia-nemotron-3-5-super-vl-120b-a12b\", \"category\": 5}, {\"identity\": \"nvidia-nemotron-3-5-super-vl-120b-a12b\", \"category\": 5}]}",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -0.261 logits on the Oct 25, 2026 linked calibration scale",
@@ -499,7 +499,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.768158505555416,
@@ -524,7 +524,7 @@
    "order_text": "{\"schema\": \"aim.deploy.seat_order.v1\", \"level\": 8, \"ratings\": [{\"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\", \"category\": 3, \"rating_id\": \"r1\"}, {\"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\", \"category\": 4, \"rating_id\": \"r2\"}, {\"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\", \"category\": 3, \"rating_id\": \"r3\"}, {\"identity\": \"nvidia-nemotron-3-5-lightning-30b-a3b\", \"category\": 4, \"rating_id\": \"r4\"}]}",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -1.746 logits on the Oct 25, 2026 linked calibration scale",
@@ -579,7 +579,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.9988212249228507,
@@ -601,7 +601,7 @@
    "order_text": "{\"schema\": \"aim.deploy.seat_order.v1\", \"level\": 12, \"ratings\": [{\"identity\": \"deepseek-v4-pro\", \"category\": 4}, {\"identity\": \"deepseek-v4-pro\", \"category\": 5}, {\"identity\": \"deepseek-v4-pro\", \"category\": 4}, {\"identity\": \"deepseek-v4-pro\", \"category\": 5}]}",
    "result": {
     "block_lines": [
-     "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "Calibration records: Cal-2027.01. The full release label is in the published table.",
      "This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.",
      "Location: -0.626 logits on the Oct 25, 2026 linked calibration scale",
@@ -657,7 +657,7 @@
     "range_words": "It is a range, not a bound.",
     "refusal": null,
     "release_label": "Cal-2027.01",
-    "result_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "result_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "schema": "aim.deploy.seat_result.v1",
     "scored": true,
     "se": 0.9463700800996497,

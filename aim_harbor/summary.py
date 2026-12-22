@@ -23,7 +23,10 @@ PERSON_STATUSES = ("estimated", "extreme_high", "extreme_low", "error")
 GATE_STATUSES = ("pass", "fail", "not_reported")
 # Rasch item rows: the location comes from the task's declared MHC level, never fitted.
 ITEM_STATUSES = ("used", "NO_DECLARED_LEVEL", "INVALID_DECLARED_LEVEL")
-TRIAL_LABEL = "Trial calibration. Unsigned and tentative. Not for decisions."
+TRIAL_LABEL = (
+    "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional "
+    "scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
+)
 # Two words the summary texts must never use, held only as the sha256 of their lower-case form (words separated
 # by one space), each with its length in characters, so that the words themselves are not written here.
 FORBIDDEN_WORD_SHA256 = (

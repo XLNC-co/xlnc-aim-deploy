@@ -176,21 +176,16 @@ class App:
         prompt = body.get("prompt")
         path = body.get("prompt_path")
         if isinstance(prompt, str) and prompt.strip():
-            try:
-                doc = json.loads(prompt)
-            except ValueError:
-                doc = None
-            if isinstance(doc, dict) and isinstance(doc.get("system"), str):
-                user = doc.get("user") if isinstance(doc.get("user"), str) and doc.get("user") else "{text}"
-                return doc["system"], user
-            return prompt, "{text}"
+            from aim.deploy.live.rating import parse_prompt_document
+            return parse_prompt_document(prompt)
         if isinstance(path, str) and path.strip():
             from aim.deploy.live.rating import load_prompt
             try:
                 return load_prompt(path)
             except (OSError, UnicodeDecodeError, ValueError):
                 raise ApiError(400, "PROMPT_MISSING")
-        raise ApiError(400, "PROMPT_MISSING")
+        from aim.deploy.live.rating import load_prompt
+        return load_prompt(None)
 
     def _live_run(self, body):
         self.require_key()

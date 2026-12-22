@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Offline tests of the stdio MCP server. Fake transports only; zero live calls."""
+import json
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+TREE = Path(__file__).resolve().parents[1]
+
+from aim.deploy import mcp
+from aim.deploy.live.rating import list_level_identities
+
+
+FAKE_KEY = "".join(["mcp-", "fake-", "key-", "0003"])
+
+
+def chat_transport(url, headers, body, timeout):
+    doc = json.loads(body.decode("utf-8"))
+    if url.endswith("/decisions"):
+        payload = {"model": doc["model"], "answers": {"q1": {"choice": "MHC order 10"}}}
+    else:
+        payload = {"model": doc["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
+    return 200, json.dumps(payload).encode("utf-8"), {}
+
+
+class TestMcpProtocol(unittest.TestCase):
+    def test_initialize(self):
+        reply = mcp.handle_rpc({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test"}},
+        })
+        self.assertEqual(reply["id"], 1)
+        self.assertEqual(reply["result"]["serverInfo"]["name"], "aim-deploy")
+        self.assertIn("tools", reply["result"]["capabilities"])
+
+    def test_initialized_notification_has_no_reply(self):
+        reply = mcp.handle_rpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        self.assertIsNone(reply)
+
+    def test_tools_list_names_the_three_tools(self):
+        reply = mcp.handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        names = [t["name"] for t in reply["result"]["tools"]]
+        self.assertEqual(names, ["aim_list_seats", "aim_score_order", "aim_live_judge"])
+
+
+class TestMcpTools(unittest.TestCase):
+    def test_list_seats(self):
+        reply = mcp.handle_rpc({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": {"name": "aim_list_seats", "arguments": {"level": 10}},
+        })
+        self.assertFalse(reply["result"]["isError"])
+        doc = json.loads(reply["result"]["content"][0]["text"])
+        self.assertEqual(doc["level"], 10)
+        self.assertTrue(doc["seats"])
+        self.assertEqual(doc["pack_status"], "COMMUNITY / UNSIGNED")
+
+    def test_score_order(self):
+        order = json.loads((TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8"))
+        reply = mcp.handle_rpc({
+            "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+            "params": {"name": "aim_score_order", "arguments": {"order": order}},
+        })
+        self.assertFalse(reply["result"]["isError"], reply)
+        doc = json.loads(reply["result"]["content"][0]["text"])
+        self.assertTrue(doc["scored"])
+        self.assertIsInstance(doc["location"], float)
+        self.assertIsInstance(doc["se"], float)
+        self.assertEqual(doc["pack_status"], "COMMUNITY / UNSIGNED")
+        self.assertNotIn("trial", json.dumps(doc).lower())
+
+    def test_live_judge_mocked_http_uses_builtin_prompt(self):
+        judge = list_level_identities(10)[0]
+        seen = []
+
+        def transport(url, headers, body, timeout):
+            seen.append(json.loads(body.decode("utf-8")))
+            return chat_transport(url, headers, body, timeout)
+
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+            reply = mcp.handle_rpc({
+                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                "params": {"name": "aim_live_judge", "arguments": {
+                    "text": "A short writing sample for the offline test.",
+                    "level": 10,
+                    "judges": [judge],
+                    "reads": 1,
+                }},
+            }, live_transport=transport)
+        self.assertFalse(reply["result"]["isError"], reply)
+        doc = json.loads(reply["result"]["content"][0]["text"])
+        self.assertEqual(doc["order"]["ratings"][0]["category"], 5)
+        self.assertEqual(doc["pack_status"], "COMMUNITY / UNSIGNED")
+        blob = json.dumps(seen)
+        self.assertTrue("STAGE: N" in blob or "MHC order 10" in blob)
+        self.assertNotIn(FAKE_KEY, json.dumps(reply))
+        self.assertTrue(seen)
+
+    def test_live_judge_prompt_override(self):
+        judge = list_level_identities(10)[0]
+        seen = []
+
+        def transport(url, headers, body, timeout):
+            seen.append(json.loads(body.decode("utf-8")))
+            return chat_transport(url, headers, body, timeout)
+
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+            reply = mcp.handle_rpc({
+                "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": {"name": "aim_live_judge", "arguments": {
+                    "text": "sample",
+                    "level": "L10",
+                    "judges": [judge],
+                    "prompt": {"system_prompt": "OVERRIDE-SYS", "user_template": "X {sample}"},
+                    "score": False,
+                }},
+            }, live_transport=transport)
+        self.assertFalse(reply["result"]["isError"], reply)
+        blob = json.dumps(seen)
+        self.assertIn("OVERRIDE-SYS", blob)
+        self.assertNotIn("Model of Hierarchical Complexity (MHC) scale", blob)

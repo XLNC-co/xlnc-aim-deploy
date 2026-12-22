@@ -40,7 +40,7 @@ The standard error does not include any uncertainty in the step values, and a fi
 
 The OVERFIT tag marks ratings that were more predictable than the model expects, which can make a standard error look smaller than it is; the size of that effect was not measured, and the reported standard error is not adjusted for it.
 
-Rating categories 0 to 8 stand for the MHC order a judge read in a text; [docs/MHC_SCALE.md](MHC_SCALE.md) gives a plain-language summary. This repository does not publish the items, the rating prompt or the full scoring rubric, so ratings must already be in the categories the calibration used.
+Rating categories 0 to 8 stand for the MHC order a judge read in a text; [docs/MHC_SCALE.md](MHC_SCALE.md) gives a plain-language summary. This repository publishes a built-in public MHC rating prompt for live calls. It does not publish the calibration items or the exact prompt the calibration used, so ratings scored from held files must already be in the categories the calibration used.
 
 LINK_UNSTABLE is a flag for an identity, not for one level: a result prints it at every level where that identity has a seat, and it does not say that the link is weaker at one level than at another.
 

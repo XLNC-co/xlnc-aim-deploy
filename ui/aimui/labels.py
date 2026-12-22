@@ -12,7 +12,7 @@ WARNING_PREFIX = "Warning: "
 REMEDY_PREFIX = "What to do: "
 
 LABELS = {
-    "trial": "Trial calibration. Unsigned and tentative. Not for decisions.",
+    "trial": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "coverage": "This open pack makes level claims at L10 and L11 only. L12 is not covered.",
     "l12_state": "L12: not measured.",
     "plug_in": "Users plug in their own judge calls and a severity for each judge.",
@@ -22,8 +22,8 @@ LABELS = {
     "level_claim_status": "Level claim: held.",
     "example_severity": "EXAMPLE SEVERITY: each severity is a value you typed. It is not a calibrated value.",
     "one_judge": "A result from repeated reads by one judge is not presented as a precision claim.",
-    "stub": "Early preview, not a scoring product yet. The wizard uses mock judges and a placeholder score, and nothing the wizard shows is a measurement. The seat scorer panel gives a location and a range from pasted ratings; read the limits first.",
-    "stub_live": "Early preview, not a scoring product yet. Live judge calls are opt-in BYOK. The seat scorer gives a location and a range; read the limits first.",
+    "stub": "The wizard uses mock judges and a placeholder score, and nothing the wizard shows is a measurement. The seat scorer panel gives a location and a range from pasted ratings; read the limits first.",
+    "stub_live": "Live judge calls are opt-in BYOK. The built-in Model of Hierarchical Complexity (MHC) scale prompt is used unless you supply a custom prompt. The seat scorer gives a location and a range; read the limits first.",
     "reachable": "The three judges of this mock wizard",
     "reachable_live": "Judges of this level from the active pack",
     "provider_note_mock": "This stub uses a mock provider. Nothing is sent anywhere.",
@@ -34,7 +34,7 @@ LABELS = {
     "paste_key_live": "Paste a Venice API key to continue, or switch to mock demo mode.",
     "scoring_placeholder": "PLACEHOLDER SCORE: plain mean of the 0 to 8 categories. This is a placeholder, not a result and not a measurement.",
     "scoring_live": "Calibrated seat score from live ratings. Location and range only.",
-    "prompt_help": "Supply a prompt file at runtime. This repository stores no rating prompt.",
+    "prompt_help": "Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt. A prompt file or pasted prompt overrides that default.",
     "demo_toggle": "Mock demo mode",
     "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
     "seat_heading": "Seat scorer",
@@ -112,7 +112,7 @@ REFUSALS = {
     "NOT_FOUND": "Nothing here.",
     "JOB_NOT_FOUND": "That run wasn't found.",
     "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",
-    "PROMPT_MISSING": "Add a prompt file for live reads. This repository stores no rating prompt.",
+    "PROMPT_MISSING": "The prompt file could not be read. Leave the prompt blank to use the built-in MHC scale prompt.",
     "RUN_FAILED": "The run stopped before it finished.",
     "INTERNAL": "Something went wrong. Nothing was sent.",
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",

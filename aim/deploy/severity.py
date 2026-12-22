@@ -243,7 +243,10 @@ def estimate_theta_with_caller_severities(  # noqa: F811
 # so every existing caller, unpacking and comparison behaves as before; it also carries the label, which str() prints
 # on its own line after the three values.
 
-RESULT_LABEL = "Trial calibration. Unsigned and tentative. Not for decisions."
+RESULT_LABEL = (
+    "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional "
+    "scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
+)
 
 
 class LabeledScore(tuple):

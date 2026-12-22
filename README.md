@@ -1,10 +1,10 @@
 # XLNC AIM Deploy
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2, an early preview.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
-> Status of this release. Early preview, not a scoring product yet. The calibrations in this repository are trial calibrations: one frozen Oct 25, 2026, and Cal-2027.01 of Dec 18, 2026. They are unsigned. They are not a credential. Results from them are tentative. Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of uncertainty; read the limits in [docs/CERTAINTY.md](docs/CERTAINTY.md#limits) first.
+> Status of this release. AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. BYOK live Venice.ai judge calling is available from the CLI, the local UI wizard, Harbor, or MCP. The calibrations in this repository are community packs: one frozen Oct 25, 2026, and Cal-2027.01 of Dec 18, 2026. They are unsigned unless a SIGNATURE.json is present. They are not a credential. Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of uncertainty; read the limits in [docs/CERTAINTY.md](docs/CERTAINTY.md#limits) first. XLNC creates other custom scales and provides ongoing calibration updates as models change.
 
 Patent pending. A U.S. provisional patent application was filed on November 23, 2026, on systems and methods for credentialed, cost-aware measurement with machine-learning judge models.
 
@@ -38,7 +38,7 @@ python3 -B -m unittest discover -s tests
 
 AIM Deploy scores AI output on one ruler, the Model of Hierarchical Complexity (MHC) scale, from the ratings of LLM judges. It states a standard error with each estimate.
 
-This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12).
+This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12). AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The built-in MHC rating prompt is used by the live judge CLI, the local UI wizard, and the MCP server when no custom prompt is supplied. BYOK live Venice.ai judge calling uses `VENICE_API_KEY`. XLNC creates other custom scales and provides ongoing calibration updates as models change. See [docs/MCP.md](docs/MCP.md) for MCP client setup.
 
 You can read every file, run the tests and run the engine on your own compute. Nothing in the engine calls an XLNC server.
 
@@ -50,17 +50,17 @@ The Oct 25 pack shows levels L8 to L13. L13 is shown beside the location only, a
 - In the Oct 25 pack, L8 and L9 are a zone for location and range only. The pack calls this zone "exploratory (location and range only)". A Cal-2027.01 seat result is a location and a range only at every level.
 - Every cut carries a working status word, "TENTATIVE" or "EXPLORATORY". The words are never final. A claim at a level carries the weaker label of its two bounding cuts.
 
-## The Oct 25 trial calibration
+## The Oct 25 calibration
 
 The pack is in `packs/rc-frozen-20261025-l8l12/`. Its label reads:
 
 ```
-"Trial calibration, frozen Oct 25, 2026. Full L8 to L12 scale; L10 to L12 are the standard-setting levels; L8 and L9 are an exploratory zone (location and range only). Unsigned. Exploratory linked calibration input; makes level claims at L10 and L11 only; L12 is not covered; not a credential. No judge severities are published: the caller supplies them. Cut standard errors are in cut_se, each beside its cut's status word."
+"Calibration pack, frozen Oct 25, 2026. Full L8 to L12 scale; L10 to L12 are the standard-setting levels; L8 and L9 are an exploratory zone (location and range only). Unsigned. Exploratory linked calibration input; makes level claims at L10 and L11 only; L12 is not covered; not a credential. No judge severities are published: the caller supplies them. Cut standard errors are in cut_se, each beside its cut's status word."
 ```
 
-The pack is unsigned and it is not a credential. It holds no judge severities, so you supply a severity for every judge whose ratings you score. It holds the six cut values, each with its status word, and the judge pool order for each level. It makes level claims at L10 and L11 only. L12 is not covered. Each order is seated and scored at one level. An order that names L10 and L11 together does not seat with this pack: the picker stops with POOL_INVALID, because the two levels share only one linking judge. So there is no joint L10 and L11 claim from one order.
+The pack is COMMUNITY / UNSIGNED and it is not a credential. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co). It holds no judge severities, so you supply a severity for every judge whose ratings you score. It holds the six cut values, each with its status word, and the judge pool order for each level. It makes level claims at L10 and L11 only. L12 is not covered. Each order is seated and scored at one level. An order that names L10 and L11 together does not seat with this pack: the picker stops with POOL_INVALID, because the two levels share only one linking judge. So there is no joint L10 and L11 claim from one order.
 
-If you show a result from this release to anyone, show this line beside it: `Trial calibration. Unsigned and tentative. Not for decisions.`
+If you show a result from this release to anyone, show this line beside it: `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
 
 ## What is not in this repository
 
@@ -95,7 +95,7 @@ The call returns the location, its standard error and the method name, with the 
 
 ```
 -0.9338885790739966 0.46744289823548063 mle
-Trial calibration. Unsigned and tentative. Not for decisions.
+COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).
 ```
 
 The severity above is a placeholder for the example. It is not a calibration value. The severity you pass to `estimate_theta_with_caller_severities` is lambda, and a positive lambda means a lenient judge: one that rates texts higher than other judges. The scorer subtracts lambda from the judge's step values (`aim/deploy/severity.py`, `shifted_steps`), so for the same ratings a positive lambda gives a lower score. XLNC stores judge severities with the opposite sign: the pack's `severity_sign` is `POSITIVE_SEVERE`, so a positive stored value means a harsh judge, one that rates texts lower. To use a stored value, pass its negative: lambda = -(stored severity). For example, a stored severity of -1.34 (a lenient judge) is passed as lambda = 1.34. This sign rule is for values you pass to `estimate_theta_with_caller_severities`. The Cal-2027.01 seat values are absolute locations: the seat scorer reads them itself, and you never negate them or pass them to this entry point.
@@ -205,7 +205,7 @@ python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.js
 It prints:
 
 ```
-Trial calibration. Unsigned and tentative. Not for decisions.
+COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).
 Calibration records: Cal-2027.01 band-9 offset only candidate r5. The full release label is in the published table.
 This calibration was accepted by one model family only, with no review by a second model family. That is not an external validity claim and not a credential.
 Location: -0.862 logits on the Oct 25, 2026 linked calibration scale
@@ -311,7 +311,7 @@ The scorer scores ratings that the caller supplies. It makes no judge call, and 
 
 Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order. It is written to serve as the parameters of a function tool in OpenAI's function calling, in xAI's Grok function calling and in Anthropic tool use: your program gives the model that schema, runs the command when the model asks for the tool, and returns the result document as the tool's output. No adapter for these hosts ships in this repository.
 
-Model Context Protocol. A Model Context Protocol client that can run shell commands, such as Claude Code, needs no adapter: it can run the command above through its shell. A typed tool server is a small wrapper that you write around the command; none ships here. Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
+Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for Claude Code, OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
 Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need; no scorer for it ships here.
 
@@ -378,7 +378,7 @@ To ask, email matt@xlnc.co with the subject "Request a calibration". Please incl
 
 ## License
 
-The code, data files and the two trial calibration packs in this repository are released under the Apache License, Version 2.0. The license text is in `LICENSE`. Trademarks are not licensed; see NOTICE and TRADEMARK.md.
+The code, data files and the calibration packs in this repository are released under the Apache License, Version 2.0. The license text is in `LICENSE`. Trademarks are not licensed; see NOTICE and TRADEMARK.md.
 
 ## Contact
 
@@ -404,7 +404,7 @@ refuses `--upload`, `--share`, `--share-user`, `--launch`, `--public`, `--one-of
 Limits today: the AIM judge-panel tasks and the "AIM Deploy only" text score run end to end with the open-source
 release scorer and fake judges only; live judges are refused before any call. Judge severities come from the
 scoring rows r3 of the published judge severity table, `ui/severity_table/PUBLISHED_SEVERITY_TABLE.json`. It is
-the one copy in this repository, checked against its sha256 before every use. The scoring rows are the trial
+the one copy in this repository, checked against its sha256 before every use. The scoring rows are the
 calibration of Oct 25, 2026 for mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017, at
 L10 and L11 only. The same file also lists the Cal-2027.01 calibration records (single-family certified, L12
 exploratory, no L13 cell). Those records are self-certified by one model family: single-family certified, not an
@@ -482,9 +482,9 @@ as above or below the range, never as a number.
 
 ## Local demo UI
 
-Early preview, not a scoring product yet. With fake judges the page shows test data, not a real result.
+AIM Deploy local app. With fake judges the page shows test data, not a real result.
 
-The release's own `ui/` folder holds the main AIM Deploy local app (also an early preview); start it as `ui/README.md`
+The release's own `ui/` folder holds the main AIM Deploy local app. Start it as `ui/README.md`
 says. The page below is the Harbor add-on's own view: Harbor jobs, regrades and recorded results.
 
 One local web page that shows AIM Deploy working, with or without Harbor. It runs on your computer only (127.0.0.1)
@@ -531,7 +531,7 @@ only. The rest of this section is about the other results.
 
 The pass rate (pass@1) comes first, then the level on the MHC scale with its
 standard error, the level's status word, a ruler, each gate's result, and which judges produced the reads. Every
-result carries the line "Trial calibration. Unsigned and tentative. Not for decisions."
+result carries the line "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
 
 **Why both numbers.** The pass rate is the share of scored tasks the performer passed on the first try. It is easy to
 read, but it depends on which tasks were in the set: an easier set gives a higher rate. The level on the MHC scale

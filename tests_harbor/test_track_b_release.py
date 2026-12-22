@@ -414,7 +414,7 @@ def test_mode1_fake_judges_give_a_scored_result_through_the_ui_server():
         assert abs(a["measure"] - direct(fx, {"mistral-small-3-2-24b-instruct": 0.0, GLM: 0.0})[0]) <= 1e-9
         assert "Not applicable" in h and h.index("Pass rate (pass@1)") < h.index("Level on the")
         for needle in ("L11", "EXPLORATORY", "Severity: a value you entered", "FAKE JUDGES", "NOT REPORTED",
-                       "Trial calibration. Unsigned and tentative. Not for decisions.", "Judges (provenance)",
+                       "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).", "Judges (provenance)",
                        "held in release 1", "plain standard error"):
             assert needle in h, needle
         assert {g["status"] for g in a["gates"]} == {"not_reported"}  # no gate is shown as passed

@@ -2,7 +2,8 @@
 # Copyright 2026 XLNC LLC
 """Surface routing, request builders, reply parsers, category mapping, and seat-order documents.
 
-The rating prompt is supplied by the operator at runtime. This module holds no rubric text.
+When no prompt file is supplied, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.
+A --prompt FILE still overrides that default. Two JSON schemas are accepted.
 """
 from __future__ import annotations
 
@@ -125,9 +126,14 @@ def surface_for(identity: str, surfaces: Mapping, model_id: Optional[str] = None
     return SURFACE_CHAT
 
 
-def load_prompt(path: str) -> tuple:
-    """(system prompt, user template) from an operator-supplied JSON or text file."""
-    raw = Path(path).read_text(encoding="utf-8")
+def parse_prompt_document(raw: str) -> tuple:
+    """(system prompt, user template) from JSON text or plain prompt text.
+
+    JSON schemas:
+      {"system": ..., "user": "...{text}..."}
+      {"system_prompt": ..., "user_template": "...{sample}..."}
+    Placeholders {text} and {sample} are both accepted.
+    """
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -137,15 +143,31 @@ def load_prompt(path: str) -> tuple:
         if not isinstance(user, str) or not user:
             user = "{text}"
         return doc["system"], user
+    if isinstance(doc, dict) and isinstance(doc.get("system_prompt"), str):
+        user = doc.get("user_template")
+        if not isinstance(user, str) or not user:
+            user = "{sample}"
+        return doc["system_prompt"], user
     if isinstance(doc, dict) and isinstance(doc.get("prompt"), str):
         return doc["prompt"], "{text}"
     return raw, "{text}"
 
 
+def load_prompt(path: Optional[str] = None) -> tuple:
+    """(system prompt, user template). None or empty path uses the built-in MHC prompt."""
+    if path is None or str(path).strip() == "":
+        from aim.deploy.live.mhc_prompt import default_prompt
+        return default_prompt()
+    raw = Path(path).read_text(encoding="utf-8")
+    return parse_prompt_document(raw)
+
+
 def fill_user(template: str, text: str) -> str:
     if "{text}" in template:
         return template.replace("{text}", text)
-    if template == "{text}":
+    if "{sample}" in template:
+        return template.replace("{sample}", text)
+    if template in ("{text}", "{sample}"):
         return text
     return template.rstrip() + "\n\n" + text
 

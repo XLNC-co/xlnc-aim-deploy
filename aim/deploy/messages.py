@@ -1,4 +1,4 @@
-"""Message table of the seat scorer and the reach command (release 2, early preview).
+"""Message table of the seat scorer and the reach command (release 2).
 
 One module holds every text of the base that is neither a block line nor a refusal: the one warning of a result, the
 three texts of the dry run and the texts of the reach document. Refusal messages and their remedies are in the one

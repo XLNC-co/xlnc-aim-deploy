@@ -89,7 +89,7 @@
      ],
      "calibration_version": "Oct 25, 2026 linked calibration, sha256 775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
      "row_key": "sha:77dcb37ad254348ab89950da",
-     "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "trial_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "error": null
     },
     "why_both": "A recorded single text has no Harbor tasks, so there is no pass rate here; in a Harbor run the pass rate (pass@1) comes first. The pass rate says how many tasks passed, and it depends on which tasks were in the set. The level on the MHC scale places the work on one ruler shared by people, AIs and robots, with a standard error. An errored trial is left out of both numbers; it is never counted as 0."
@@ -175,7 +175,7 @@
      ],
      "calibration_version": "Oct 25, 2026 linked calibration, sha256 775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
      "row_key": "sha:4bc67c81338db15a3d5b816e",
-     "trial_label": "Trial calibration. Unsigned and tentative. Not for decisions.",
+     "trial_label": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
      "error": null
     },
     "why_both": "A recorded single text has no Harbor tasks, so there is no pass rate here; in a Harbor run the pass rate (pass@1) comes first. The pass rate says how many tasks passed, and it depends on which tasks were in the set. The level on the MHC scale places the work on one ruler shared by people, AIs and robots, with a standard error. An errored trial is left out of both numbers; it is never counted as 0."

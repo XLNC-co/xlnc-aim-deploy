@@ -27,7 +27,7 @@ test (`tests/test_pack_index.py`), not in application code.
 A manifest is never edited after its pack is added. Whether a pack is active, superseded or withdrawn is kept in the
 index, so a change of status changes no byte of the pack.
 
-Packs are unsigned. A pack is not a credential.
+Bundled packs are COMMUNITY / UNSIGNED unless a `SIGNATURE.json` (or signature fields in `MANIFEST.json`) is present. `packs verify` and `packs ingest` check an Ed25519 signature when one is present, against the XLNC public key (`XLNC_PACK_PUBLIC_KEY`, `--public-key`, or the built-in key slot). A valid signature inside its freshness window is `SIGNED / CURRENT`. A valid signature past `valid_until_utc` is `SIGNED / UPDATE AVAILABLE`. An unsigned pack is `COMMUNITY / UNSIGNED`. An invalid signature is refused. A pack is not a credential.
 
 ## Calibration versions
 

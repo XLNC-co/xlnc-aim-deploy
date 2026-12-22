@@ -20,7 +20,7 @@ from aim.deploy import engine_loader          # noqa: E402
 TOL = 1e-9
 # sha256 of the release 1 bytes of the sealed scoring files this part must not change.
 SEALED_SHA256 = {
-    "aim/deploy/severity.py": "e2a6c1915773cac207b550e04271918a35f6b9ac5f19a280ff3e4a03fad7af7c",
+    "aim/deploy/severity.py": "3d3415f97f3fc840a17e8545323c705fd731afae30a8e6fd19803ad1ad75d27c",
     "aim/deploy/sequential_test.py": "27dba2145559196cff06aa57a9254d23cb139a1824644795c4d2632ed9935b89",
     "aim/deploy/engine_loader.py": "94256ffb1ece2050a6ed6e8b4967e2716abd2d97197eeb92bb6a49b38101ea01",
     "aim/deploy/pinned_engine/engine.py": "df60df265242e8bd875b20d7e4e050edce54c71e8cefbdbeb945a7ff05065357",

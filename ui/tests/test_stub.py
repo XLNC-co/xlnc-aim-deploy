@@ -420,7 +420,7 @@ class TestReport(Base):
         st, run = lv.j("POST", "/api/run", good_run())
         rep = lv.wait(run["job"])["report"]
         lab = rep["labels"]
-        self.assertEqual(lab["trial"], "Trial calibration. Unsigned and tentative. Not for decisions.")
+        self.assertEqual(lab["trial"], "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).")
         self.assertEqual(lab["coverage"], "This open pack makes level claims at L10 and L11 only. L12 is not covered.")
         self.assertEqual(lab["l12_state"], "L12: not measured.")
         self.assertIn("No stopping test was run.", lab["stop_status"])
@@ -457,13 +457,23 @@ class TestProviderAndHeaders(Base):
             raise OSError("blocked in test")
 
         socket.socket.connect = spy
+        seen = []
+
+        def transport(url, headers, body, timeout):
+            seen.append(url)
+            doc = json.loads(body.decode("utf-8"))
+            payload = {"model": doc["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
         try:
             prov = make_provider(live=True)
             self.assertIsInstance(prov, VeniceProvider)
-            with self.assertRaises(adapter.ProviderError):
-                prov.complete(judge=OPEN_JUDGES[0], text="x", key=SENTINEL, read_index=0)
+            prov.transport = transport
+            cat = prov.complete(judge=OPEN_JUDGES[0], text="x", key=SENTINEL, read_index=0)
+            self.assertEqual(cat, "5")
             listed = prov.list_models()
             self.assertTrue(listed)
+            self.assertTrue(seen)
         finally:
             socket.socket.connect = orig
         self.assertEqual(calls, [])

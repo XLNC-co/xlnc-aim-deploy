@@ -89,5 +89,5 @@ The standard error at L11 does not include the gap between the FIXED_ROW seat an
 
 - Mode 1 results stay held until the panel offset fix lands.
 - The L11 ceiling stays: no level above L11 is claimed. The Oct 25 pack makes level claims at L10 and L11 only, and a seat result makes no level claim at any level.
-- No live judge calls are made. You bring the ratings; nothing here calls a judge.
-- A result is not a credential. The calibrations are trial calibrations, unsigned and tentative.
+- Offline scoring of ratings you hold makes no live judge call. Live BYOK calls are opt-in.
+- A result is not a credential. Bundled calibrations are COMMUNITY / UNSIGNED unless a signature is present.

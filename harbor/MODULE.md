@@ -95,7 +95,7 @@ Fields of a Cal-2027.01 record that need a word:
   statement (certified by one model family, L12 exploratory, no L13 cell). The key name is kept as the release stores
   it.
 
-Trial calibration. Unsigned and tentative. Not for decisions.
+COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).
 
 ## Today's limits
 

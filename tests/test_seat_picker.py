@@ -39,7 +39,7 @@ PC_3 = "ONE_LEVEL_ONLY: the Cal-2027.01 picker seats one level per order; 2 leve
 PC_4 = ("SEAT_SE_MISSING: llama-3.3-70b at L10 has no seat standard error, so the scorer would refuse its ratings. "
         "Skipped.")
 PC_5 = "SAME_FAMILY_GROUP: NVIDIA"
-PC_6 = "This seating is a location-and-range seat order from a trial calibration. It makes no level claim."
+PC_6 = "This seating is a location-and-range seat order from a calibration pack. It makes no level claim."
 PC_7 = ("5 seats were asked for at L9 and 4 were seated. No other judge of the level can be seated under the family "
         "rule, the cutoffs and the listing.")
 PC_8 = '--listing must name a readable JSON file of the form {"data": [{"id": "MODEL_ID"}]}'

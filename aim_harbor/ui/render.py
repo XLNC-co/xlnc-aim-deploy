@@ -121,7 +121,10 @@ def _trial_label(aim: dict) -> str:
         from aim.deploy.severity import RESULT_LABEL  # the release's own line (severity.RESULT_LABEL)
         return RESULT_LABEL
     except Exception:
-        return "Trial calibration. Unsigned and tentative. Not for decisions."
+        return (
+            "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional "
+            "scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co)."
+        )
 
 
 # ------------------------------------------------------------------------------------------------ pass@1 block

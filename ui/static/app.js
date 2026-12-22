@@ -241,7 +241,7 @@
   function drawReport() {
     var r = S.report, root = empty(byId("report"));
     var head = make("div");
-    line(head, "Early preview, not a scoring product yet.", "warnline");
+    line(head, "AIM Deploy local app.", "warnline");
     line(head, r.labels.stub, "warnline");
     line(head, r.labels.scoring_placeholder, "warnline");
     if (!S.live) { line(head, r.labels.example_severity, "warnline"); }
@@ -291,7 +291,7 @@
   function ready() {
     if (S.screen === 0) { return S.keyOk; }
     if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && !!S.judge && severityNumber() !== null); }
-    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0 && (!S.live || byId("promptPath").value.trim() || byId("promptText").value.trim()); }
+    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
     return false;
   }
   function notReadyWords() {
