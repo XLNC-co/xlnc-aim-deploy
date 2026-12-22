@@ -1,10 +1,13 @@
-"""Seat data of the Cal-2027.01 calibration records: pinned loaders, the refusal table and the calibration version.
+"""Seat data of a calibration pack: the manifest-checked loader, the refusal table and the calibration version.
 
-A seat is one judge identity at one level: eight step values from data/step_values_cal_2027_01.json and the seat
-severity with its standard error from the Cal-2027.01 records of the published table. This module reads those two
-files, checks them against their pins and builds the seats. It imports the standard library only, so a caller with no
-numpy can read the refusal table, the kinds and the exit statuses here. It reads no environment variable and no
-working directory, and no clock.
+A seat is one judge identity at one level: eight step values from the pack's step file and the seat severity with its
+standard error from the pack's release of the published table. The default pack is Cal-2027.01, with the step file
+data/step_values_cal_2027_01.json. Which packs exist, and which one is the default, is data: packs/INDEX.json lists
+each pack with the sha256 of its MANIFEST.json, and the manifest lists the sha256 of every file of the pack, the
+release of the table to read, the levels, the expected counts and the status of any retired or deprecated seat
+(aim/deploy/pack_index.py). This module reads those files, checks every byte against that chain and builds the seats.
+It imports the standard library only, so a caller with no numpy can read the refusal table, the kinds and the exit
+statuses here. It reads no environment variable and no working directory, and no clock.
 """
 
 from __future__ import annotations
@@ -20,14 +23,30 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
+try:
+    from aim.deploy import pack_index as _pi
+except ImportError:  # loaded by its path, with no package on sys.path: load the sibling module the same way
+    import importlib.util as _ilu
+    import sys as _sys
+
+    _pi = _sys.modules.get("aim_deploy_pack_index_by_path")
+    if _pi is None:
+        _spec = _ilu.spec_from_file_location("aim_deploy_pack_index_by_path", str(Path(__file__).with_name("pack_index.py")))
+        _pi = _ilu.module_from_spec(_spec)
+        _sys.modules[_spec.name] = _pi
+        _spec.loader.exec_module(_pi)
+
+# The paths of the default pack's two seat files. Their sha256 values are not held in code: they are read from the
+# default pack's manifest through packs/INDEX.json (the module attributes STEP_FILE_SHA256 and TABLE_SHA256 below).
 STEP_FILE = "data/step_values_cal_2027_01.json"
 STEP_SCHEMA = "aim.deploy.step_values.v2"
 TABLE_FILE = "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json"
 TABLE_SCHEMA = "xlnc.aim_deploy.published_severity_table.v3"
-STEP_FILE_SHA256 = "ccb42cbe54f50245996997832b29038f148ae30259afaf638a40be63cbb1491d"
-TABLE_SHA256 = "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c"
 LEVELS = (8, 9, 10, 11, 12)
 CALIBRATION_PREFIX = "aim-deploy-seats-1:"
+CALIBRATION_PREFIX_2 = "aim-deploy-seats-2:"
+SEAT_STATUSES = ("active", "deprecated", "retired")
+FIXED_ROW_STEPS_FROM = "oct25"
 KINDS = ("order", "no_estimate", "data", "environment", "internal")
 EXIT_BY_KIND = {"order": 3, "no_estimate": 3, "data": 4, "environment": 5, "internal": 70}
 
@@ -83,6 +102,12 @@ REFUSALS = types.MappingProxyType({
         "SEAT_SE_MISSING: <identity> at L<level> has no seat standard error in the Cal-2027.01 records, so no "
         "standard error can be stated for this order. Nothing is scored.",
         "Leave the ratings from that judge out of this order and send it again."),
+    "SEAT_RETIRED": (
+        "order",
+        "SEAT_RETIRED: <identity> at L<level> is retired in calibration pack <pack>, so its ratings are not scored "
+        "with this pack. Nothing is scored.",
+        "Score the order with --pack and an earlier pack in which this seat was active (the command "
+        "python3 -B -m aim.deploy.tools.packs list prints the packs), or leave the ratings from that judge out."),
     "EXTREME_PATTERN": (
         "no_estimate",
         "EXTREME_PATTERN: every rating is in the lowest category, or every rating is in the highest. Such ratings "
@@ -117,6 +142,11 @@ REFUSALS = types.MappingProxyType({
         "SEAT_DATA_INVALID: the step file and the published table do not describe the same seats.",
         "A data file in this copy is missing or has changed. Make a fresh clone of the repository and score the "
         "order again."),
+    "PACK_UNKNOWN": (
+        "data",
+        "PACK_UNKNOWN: <file> is not a seat pack listed in packs/INDEX.json. Nothing is scored.",
+        "Name a pack that the command python3 -B -m aim.deploy.tools.packs list prints as a seat pack, or leave --pack "
+        "out to use the default pack."),
     "SCORER_UNAVAILABLE": (
         "environment",
         "SCORER_UNAVAILABLE: the seat scorer needs a Python that has numpy. Nothing was scored.",
@@ -247,6 +277,7 @@ class Seat:
     not_pickable_after_utc: Optional[str]
     seat_scoring: str
     seat_refusal: Optional[str]
+    status: str = "active"
 
     def thresholds(self) -> tuple:
         """t_k = s_k - mean(s) + seat severity: the only conversion of a seat in this repository."""
@@ -265,18 +296,39 @@ class SeatData:
     step_values_sha256: str
     calibration_version: str
     tag_glosses: Mapping
+    pack_id: str = ""
+    manifest_sha256: str = ""
+    step_file: str = STEP_FILE
+    table_file: str = TABLE_FILE
+    levels: tuple = LEVELS
+    parent_pack_id: Optional[str] = None
+    seat_status: tuple = ()
 
 
 def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def calibration_version(step_sha256: str, table_sha256: str) -> str:
-    return (CALIBRATION_PREFIX + "step_values_cal_2027_01.json@" + step_sha256[:16]
-            + "+PUBLISHED_SEVERITY_TABLE.json@" + table_sha256[:16])
+def calibration_version(step_sha256: str, table_sha256: str, *, step_file: str = STEP_FILE,
+                        table_file: str = TABLE_FILE) -> str:
+    """The legacy-1 form: the names and sha256 prefixes of the two seat files. Release 2 keeps this form."""
+    return (CALIBRATION_PREFIX + Path(step_file).name + "@" + step_sha256[:16]
+            + "+" + Path(table_file).name + "@" + table_sha256[:16])
 
 
-def refuse_release_1_step_document(doc: Mapping) -> None:
+def calibration_version_2(pack_id: str, manifest_sha256: str) -> str:
+    """The form of packs after release 2: the pack id and the sha256 prefix of its manifest."""
+    return CALIBRATION_PREFIX_2 + pack_id + "@" + manifest_sha256[:16]
+
+
+def _version_of(manifest: Mapping, manifest_sha: str, step_sha: str, table_sha: str) -> str:
+    if manifest["calibration_version_format"] == "legacy-1":
+        return calibration_version(step_sha, table_sha, step_file=manifest["files"]["step_values"]["path"],
+                                   table_file=manifest["files"]["table"]["path"])
+    return calibration_version_2(manifest["pack_id"], manifest_sha)
+
+
+def refuse_release_1_step_document(doc: Mapping, file: str = STEP_FILE) -> None:
     """SEAT_DATA_MIXED for a release 1 step document: schema aim.deploy.step_values.v1, a reference_location key, or
     any steps_scoring key."""
     mixed = False
@@ -291,14 +343,14 @@ def refuse_release_1_step_document(doc: Mapping) -> None:
         if "steps_scoring" in doc:
             mixed = True
     if mixed:
-        raise SeatDataRefused("SEAT_DATA_MIXED", STEP_FILE, _MIXED_STEP_FILE)
+        raise SeatDataRefused("SEAT_DATA_MIXED", file, _MIXED_STEP_FILE)
 
 
-def refuse_release_1_rows(rows: Sequence) -> None:
+def refuse_release_1_rows(rows: Sequence, file: str = TABLE_FILE) -> None:
     """SEAT_DATA_MIXED for the four-key release 1 rows (judge, level, severity, standard_error) offered as seats."""
     for row in rows:
         if isinstance(row, Mapping) and set(row) == _ROW_KEYS_RELEASE_1:
-            raise SeatDataRefused("SEAT_DATA_MIXED", TABLE_FILE, _MIXED_ROWS)
+            raise SeatDataRefused("SEAT_DATA_MIXED", file, _MIXED_ROWS)
 
 
 def _read(path: Path, rel: str) -> bytes:
@@ -340,25 +392,70 @@ def _tags(rec: Mapping) -> tuple:
     return tuple(tags)
 
 
-def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str) -> SeatData:
+def _default_manifest() -> tuple:
+    """(manifest, sha256) of the default pack of this tree, checked against packs/INDEX.json."""
+    try:
+        _index, _entry, manifest, msha = _pi.load_chain(repo_root())
+    except _pi.PackChainError as e:
+        raise SeatDataRefused(e.code, e.file) from None
+    return manifest, msha
+
+
+def _release_of(cal: Mapping, release_no: int) -> Mapping:
+    found = [r for r in cal["releases"] if r.get("release_no") == release_no]
+    if len(found) != 1:
+        raise SeatDataRefused("SEAT_DATA_INVALID", None)
+    return found[0]
+
+
+def _seat_status(manifest: Mapping, seat_keys) -> dict:
+    """{(identity, level): status} for every seat the manifest marks; a mark on a seat the pack has not is invalid."""
+    out = {}
+    for entry in manifest["seat_status"]:
+        for level in entry["levels"]:
+            key = (entry["identity"], level)
+            if key not in seat_keys or key in out:
+                raise SeatDataRefused("SEAT_DATA_INVALID", None)
+            out[key] = entry["status"]
+    return out
+
+
+def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str, manifest: Optional[Mapping] = None,
+           manifest_sha: Optional[str] = None) -> SeatData:
+    """The seats of one pack from its parsed step document and table. Every rule that differs between packs is read
+    from the manifest (the default pack's when manifest is None): the release of the table, the levels, the expected
+    counts, the allowed step provenance and the status of each marked seat."""
+    if manifest is None:
+        manifest, manifest_sha = _default_manifest()
+    step_file = manifest["files"]["step_values"]["path"]
+    table_file = manifest["files"]["table"]["path"]
+    levels = tuple(manifest["levels"])
+    expected = manifest["expected"]
+    allowed = manifest["steps_from_allowed"]
+    if not set(levels) <= set(LEVELS):
+        raise SeatDataRefused("SEAT_DATA_INVALID", None)
     if step_doc.get("schema") != STEP_SCHEMA or table.get("schema") != TABLE_SCHEMA:
         raise SeatDataRefused("SEAT_DATA_INVALID", None)
     cal = table["calibrations"]
-    release = cal["releases"][1]
+    release = _release_of(cal, manifest["files"]["table"]["release_no"])
     records = release["rows"]
-    refuse_release_1_rows(records)
+    refuse_release_1_rows(records, table_file)
     glosses = cal["tag_glosses"]
     for key, value in glosses.items():
         if not value.startswith(key + ":"):
-            raise SeatDataRefused("SEAT_DATA_INVALID", TABLE_FILE)
+            raise SeatDataRefused("SEAT_DATA_INVALID", table_file)
     rows = step_doc["identities"]
     if any(k in step_doc for k in _STEP_KEYS_RELEASE_1) or any(
             k in row for row in rows.values() for k in _STEP_KEYS_RELEASE_1):
-        raise SeatDataRefused("SEAT_DATA_INVALID", STEP_FILE)
+        raise SeatDataRefused("SEAT_DATA_INVALID", step_file)
     seatable = [r for r in records if r["seatable"]]
     by_level = {level: sorted((r for r in seatable if r["order"] == level), key=lambda r: r["rank_within_order"])
-                for level in LEVELS}
-    bad = (len(seatable) != 69 or any(r["order"] not in LEVELS for r in seatable)
+                for level in levels}
+    counts = {"n_entries": len(records), "n_seatable": len(seatable),
+              "n_scored": sum(1 for r in records if r["seat_scoring"] == "SCORED"),
+              "n_refused": sum(1 for r in records if r["seat_scoring"] == "REFUSED"),
+              "n_identities": len(rows)}
+    bad = (counts != dict(expected) or any(r["order"] not in levels for r in seatable)
            or set(rows) != {r["identity"] for r in seatable} or list(rows) != sorted(rows))
     for r in records:
         se = r["severity_se_logit"]
@@ -379,7 +476,10 @@ def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str) -> 
             bad = True
             continue
         fixed = all(r["role"] == "FIXED_ROW" for r in recs)
-        if row["steps_from"] != ("oct25" if fixed else "cal_2027_01"):
+        if fixed:
+            if row["steps_from"] != FIXED_ROW_STEPS_FROM or FIXED_ROW_STEPS_FROM not in allowed:
+                bad = True
+        elif row["steps_from"] not in allowed or row["steps_from"] == FIXED_ROW_STEPS_FROM:
             bad = True
         if fixed and any(filled):
             bad = True
@@ -390,6 +490,7 @@ def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str) -> 
                 bad = True
     if bad:
         raise SeatDataRefused("SEAT_DATA_INVALID", None)
+    status = _seat_status(manifest, {(r["identity"], r["order"]) for r in seatable})
     seats = {}
     used_tags = set()
     for level, recs in by_level.items():
@@ -405,35 +506,45 @@ def _build(step_doc: Mapping, table: Mapping, step_sha: str, table_sha: str) -> 
                 rank_after_hosting_cutoffs=r["rank_after_hosting_cutoffs"], family_group=r["family_group"],
                 tags=tags, not_pickable_after=r["not_pickable_after"],
                 not_pickable_after_utc=_utc(r["not_pickable_after"]), seat_scoring=r["seat_scoring"],
-                seat_refusal=r["seat_refusal"])
+                seat_refusal=r["seat_refusal"], status=status.get((r["identity"], level), "active"))
     if used_tags != set(glosses):
-        raise SeatDataRefused("SEAT_DATA_INVALID", TABLE_FILE)
+        raise SeatDataRefused("SEAT_DATA_INVALID", table_file)
     return SeatData(
         seats=types.MappingProxyType(seats),
         table_identities=frozenset(r["identity"] for r in records),
         release_label=release["release_label"], units=table["units"], mcpk_note=cal["mcpk_note"],
         table_sha256=table_sha, step_values_sha256=step_sha,
-        calibration_version=calibration_version(step_sha, table_sha),
-        tag_glosses=types.MappingProxyType(dict(glosses)))
+        calibration_version=_version_of(manifest, manifest_sha, step_sha, table_sha),
+        tag_glosses=types.MappingProxyType(dict(glosses)), pack_id=manifest["pack_id"],
+        manifest_sha256=manifest_sha, step_file=step_file, table_file=table_file, levels=levels,
+        parent_pack_id=manifest["parent_pack_id"],
+        seat_status=tuple(types.MappingProxyType(dict(e)) for e in manifest["seat_status"]))
 
 
-def _load(root: Optional[Path], step_path: Optional[Path], table_path: Optional[Path]) -> SeatData:
+def _load(root: Optional[Path], step_path: Optional[Path], table_path: Optional[Path],
+          pack_id: Optional[str] = None) -> SeatData:
     root = repo_root() if root is None else Path(root)
-    step_path = root / STEP_FILE if step_path is None else Path(step_path)
-    table_path = root / TABLE_FILE if table_path is None else Path(table_path)
-    step_raw = _read(step_path, STEP_FILE)
-    step_doc = _parse(step_raw, STEP_FILE)
-    refuse_release_1_step_document(step_doc)
-    step_sha = hashlib.sha256(step_raw).hexdigest()
-    if step_sha != STEP_FILE_SHA256:
-        raise SeatDataRefused("SEAT_DATA_PIN_MISMATCH", STEP_FILE)
-    table_raw = _read(table_path, TABLE_FILE)
-    table_sha = hashlib.sha256(table_raw).hexdigest()
-    if table_sha != TABLE_SHA256:
-        raise SeatDataRefused("SEAT_DATA_PIN_MISMATCH", TABLE_FILE)
-    table = _parse(table_raw, TABLE_FILE)
     try:
-        return _build(step_doc, table, step_sha, table_sha)
+        _index, _entry, manifest, msha = _pi.load_chain(root, pack_id)
+    except _pi.PackChainError as e:
+        raise SeatDataRefused(e.code, e.file) from None
+    step_file = manifest["files"]["step_values"]["path"]
+    table_file = manifest["files"]["table"]["path"]
+    step_path = root / step_file if step_path is None else Path(step_path)
+    table_path = root / table_file if table_path is None else Path(table_path)
+    step_raw = _read(step_path, step_file)
+    step_doc = _parse(step_raw, step_file)
+    refuse_release_1_step_document(step_doc, step_file)
+    step_sha = hashlib.sha256(step_raw).hexdigest()
+    if step_sha != manifest["files"]["step_values"]["sha256"]:
+        raise SeatDataRefused("SEAT_DATA_PIN_MISMATCH", step_file)
+    table_raw = _read(table_path, table_file)
+    table_sha = hashlib.sha256(table_raw).hexdigest()
+    if table_sha != manifest["files"]["table"]["sha256"]:
+        raise SeatDataRefused("SEAT_DATA_PIN_MISMATCH", table_file)
+    table = _parse(table_raw, table_file)
+    try:
+        return _build(step_doc, table, step_sha, table_sha, manifest, msha)
     except SeatDataRefused:
         raise
     except (KeyError, TypeError, IndexError, AttributeError, ValueError):
@@ -445,18 +556,40 @@ _STORE_LOCK = threading.Lock()
 
 
 def load_seat_data(root: Optional[Path] = None, *, step_path: Optional[Path] = None,
-                   table_path: Optional[Path] = None) -> SeatData:
-    """The seats, loaded once per process when called with no argument. A call with a path argument neither uses
-    nor fills that store. Raises SeatDataRefused."""
+                   table_path: Optional[Path] = None, pack_id: Optional[str] = None) -> SeatData:
+    """The seats of one pack: the default pack of packs/INDEX.json, or the pack named by pack_id. A call with no
+    path argument is loaded once per process and pack; a call with a path argument neither uses nor fills that store.
+    Raises SeatDataRefused."""
     if root is not None or step_path is not None or table_path is not None:
-        return _load(root, step_path, table_path)
+        return _load(root, step_path, table_path, pack_id)
+    key = ("default",) if pack_id is None else ("pack", pack_id)
     with _STORE_LOCK:
-        if "data" not in _STORE:
-            _STORE["data"] = _load(None, None, None)
-        return _STORE["data"]
+        if key not in _STORE:
+            _STORE[key] = _load(None, None, None, pack_id)
+        return _STORE[key]
+
+
+def list_seat_packs(root: Optional[Path] = None) -> list:
+    """[(pack_id, status, is_default)] of the seat packs packs/INDEX.json lists, in its order. Raises SeatDataRefused."""
+    try:
+        index = _pi.read_index(repo_root() if root is None else Path(root))
+    except _pi.PackChainError as e:
+        raise SeatDataRefused(e.code, e.file) from None
+    return [(e["pack_id"], e["status"], e["pack_id"] == index["default"]) for e in index["packs"]
+            if e["kind"] == "seat"]
+
+
+def __getattr__(name: str):
+    """STEP_FILE_SHA256 and TABLE_SHA256: the sha256 of the default pack's two seat files, as its manifest gives
+    them through packs/INDEX.json. They are read from data, not held in code."""
+    if name in ("STEP_FILE_SHA256", "TABLE_SHA256"):
+        manifest, _sha = _default_manifest()
+        return manifest["files"]["step_values" if name == "STEP_FILE_SHA256" else "table"]["sha256"]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = ["STEP_FILE", "STEP_SCHEMA", "TABLE_FILE", "TABLE_SCHEMA", "STEP_FILE_SHA256", "TABLE_SHA256", "LEVELS",
-           "CALIBRATION_PREFIX", "KINDS", "EXIT_BY_KIND", "REFUSALS", "SeatDataRefused", "Seat", "SeatData",
-           "repo_root", "calibration_version", "load_seat_data", "refuse_release_1_step_document",
+           "CALIBRATION_PREFIX", "CALIBRATION_PREFIX_2", "SEAT_STATUSES", "FIXED_ROW_STEPS_FROM", "KINDS",
+           "EXIT_BY_KIND", "REFUSALS", "SeatDataRefused", "Seat", "SeatData", "repo_root", "calibration_version",
+           "calibration_version_2", "load_seat_data", "list_seat_packs", "refuse_release_1_step_document",
            "refuse_release_1_rows"]

@@ -1,0 +1,35 @@
+{
+ "schema": "aim.deploy.seat_pack_manifest.v1",
+ "pack_id": "rc-frozen-20261025-l8l12",
+ "kind": "rc_frozen",
+ "release_label": "Oct 25, 2026 linked calibration",
+ "release_no": 1,
+ "created": "2026-10-25",
+ "parent_pack_id": null,
+ "update_method": "initial",
+ "files": {
+  "pack": {
+   "path": "packs/rc-frozen-20261025-l8l12/RC_FROZEN_20261025_L8L12.json",
+   "sha256": "5ea34acd4780798a914a141f18de777a3dd829325dd955bd4c12f8dc756214a7",
+   "schema": "aim.deploy.rc_frozen_pack.v1"
+  },
+  "provenance": {
+   "path": "packs/rc-frozen-20261025-l8l12/PROVENANCE.md",
+   "sha256": "ae52f27e962e6cd34bcf4b07c3d0e5c6f85d0f4c67e155d1523a81cf153529c7"
+  },
+  "pool_note": {
+   "path": "packs/rc-frozen-20261025-l8l12/POOL_NOTE.md",
+   "sha256": "ae1a01f234cc60ddfc7ba23510d62c3b70f1a587bffd7275c54e1ab3a7c82961"
+  },
+  "derive_tool": {
+   "path": "tools/derive_rc_frozen_cut.py",
+   "sha256": "6d9d0ffd1d5518070436c56ee6305fa1a581515b304eaa59923257f09518ca6e"
+  }
+ },
+ "note": "Display and provenance only. The release 1 path reads its own pinned files, and this manifest changes nothing in it. The seat loader does not load this pack.",
+ "changelog": [
+  "Release 1: the Oct 25, 2026 linked calibration pack for L8 to L12, with its cuts and per-level judge pool."
+ ],
+ "unsigned": true,
+ "not_a_credential": true
+}

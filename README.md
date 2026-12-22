@@ -271,6 +271,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 | `IDENTITY_NOT_SEATABLE` | order | `IDENTITY_NOT_SEATABLE: <identity> has no seat at L<level>.` |
 | `IDENTITY_STRING_MISMATCH` | order | `IDENTITY_STRING_MISMATCH: at L<level> the seat for this model is <repr right>, not <repr given>. Ratings read under one string are not scored under the other.` |
 | `SEAT_SE_MISSING` | order | `SEAT_SE_MISSING: <identity> at L<level> has no seat standard error in the Cal-2027.01 records, so no standard error can be stated for this order. Nothing is scored.` |
+| `SEAT_RETIRED` | order | `SEAT_RETIRED: <identity> at L<level> is retired in calibration pack <pack>, so its ratings are not scored with this pack. Nothing is scored.` |
 | `EXTREME_PATTERN` | no_estimate | `EXTREME_PATTERN: every rating is in the lowest category, or every rating is in the highest. Such ratings give no finite location estimate. Nothing is reported.` |
 | `OUT_OF_GRID` | no_estimate | `OUT_OF_GRID: the location estimate lies outside the scoring grid (-6 to 6 logits). Nothing is reported.` |
 | `SE_CHECK_FAILED` | internal | `SE_CHECK_FAILED: the per-judge information does not reproduce the engine's standard error. Nothing is reported.` |
@@ -278,6 +279,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 | `SEAT_DATA_PIN_MISMATCH` | data | `SEAT_DATA_PIN_MISMATCH: <file> does not have the sha256 this code expects. Nothing is scored.` |
 | `SEAT_DATA_MIXED` | data | `SEAT_DATA_MIXED: this is a release 1 step file (it has steps_scoring or reference_location). Cal-2027.01 seats are absolute locations and are never scored with it.` or `SEAT_DATA_MIXED: these are the six release 1 rows. Cal-2027.01 seats are read from the calibration records only.` |
 | `SEAT_DATA_INVALID` | data | `SEAT_DATA_INVALID: the step file and the published table do not describe the same seats.` |
+| `PACK_UNKNOWN` | data | `PACK_UNKNOWN: <file> is not a seat pack listed in packs/INDEX.json. Nothing is scored.` |
 | `SCORER_UNAVAILABLE` | environment | `SCORER_UNAVAILABLE: the seat scorer needs a Python that has numpy. Nothing was scored.` |
 
 ### Exit codes

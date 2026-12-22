@@ -11,8 +11,10 @@ The table file holds two parts:
     The seat path (aim_harbor/seat_score.py) scores with the seatable records through the seat scorer of the release,
     which reads the table itself; nothing in this module is used for it.
 
-Where the files are: in this repository, ui/severity_table/. Each file is pinned by its full sha256 (TABLE_SHA256 and
-NOTE_SHA256 below) and refused if it differs:
+Where the files are: in this repository, ui/severity_table/. Each file is pinned by its full sha256 and refused if it
+differs. The note's sha256 is NOTE_SHA256 below. The table's sha256 (TABLE_SHA256) is not held in this code: it is the
+sha256 that the calibration pack manifests give for ui/severity_table/PUBLISHED_SEVERITY_TABLE.json, each manifest
+checked against packs/INDEX.json (aim/deploy/pack_index.py), so the add-on and the seat loader read one pin:
   ui/severity_table/PUBLISHED_SEVERITY_TABLE.json  the scoring rows r3 plus the Cal-2027.01 records
   ui/severity_table/TABLE_NOTE.txt                 the note shown under the table, verbatim
 A fallback the code supports, not used in this repository: a tree that ships no ui/ table can carry the same two
@@ -50,7 +52,7 @@ else:
     TABLE_DIR = _RELEASE_DIR
     TABLE_FILE = TABLE_DIR / "PUBLISHED_SEVERITY_TABLE.json"
 NOTE_FILE = TABLE_DIR / "TABLE_NOTE.txt"
-TABLE_SHA256 = "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c"
+RELEASE_TABLE_REL = "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json"
 NOTE_SHA256 = "0fb849256b570e5fd2cda5971d358102763eef4fcb1f9c7283f9428317d43e65"
 TABLE_SCHEMA = "xlnc.aim_deploy.published_severity_table.v3"
 TABLE_ID = "r3"                           # names the six scoring rows, unchanged since table r3 (in result text)
@@ -60,6 +62,33 @@ UNITS = "logits on the Oct 25, 2026 linked calibration scale"     # verbatim; ch
 
 class SeverityTableError(C.AimPreflightError):
     """The pinned table is missing, changed, or has no scoring row for a judge and level. Always an error, never a 0."""
+
+
+def _table_sha256() -> str:
+    """The pinned sha256 of the published table: the one value every pack manifest that lists
+    ui/severity_table/PUBLISHED_SEVERITY_TABLE.json gives for it, each manifest checked against packs/INDEX.json."""
+    from aim.deploy import pack_index as PI
+    root = Path(__file__).resolve().parents[1]
+    found = set()
+    try:
+        index = PI.read_index(root)
+        for entry in index["packs"]:
+            manifest, _sha = PI.read_manifest(root, entry)
+            for f in manifest["files"].values():
+                if f["path"] == RELEASE_TABLE_REL:
+                    found.add(f["sha256"])
+    except PI.PackChainError as e:
+        raise SeverityTableError(f"SEVERITY_TABLE_MISSING: {e.code}: {e.file}") from None
+    if len(found) != 1:
+        raise SeverityTableError("SEVERITY_TABLE_MISSING: no single pinned sha256 for the published table in the "
+                                 "pack manifests")
+    return found.pop()
+
+
+def __getattr__(name: str):
+    if name == "TABLE_SHA256":
+        return _table_sha256()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _read_pinned(path: Path, sha: str) -> bytes:
@@ -77,7 +106,8 @@ def _read_pinned(path: Path, sha: str) -> bytes:
 def load_table() -> dict:
     """-> {"rows": {(judge, level): {"severity", "standard_error"}}, "units", "sha256"}. Refuses a changed file.
     Only the scoring rows ("rows") are read; the "calibrations" section is never used for scoring."""
-    doc = json.loads(_read_pinned(TABLE_FILE, TABLE_SHA256))
+    table_sha = _table_sha256()
+    doc = json.loads(_read_pinned(TABLE_FILE, table_sha))
     if doc.get("schema") != TABLE_SCHEMA or doc.get("units") != UNITS:
         raise SeverityTableError("SEVERITY_TABLE_SCHEMA: the table is not the published table schema")
     rows = {}
@@ -87,7 +117,7 @@ def load_table() -> dict:
         if key in rows or not (math.isfinite(s) and math.isfinite(se) and se > 0):
             raise SeverityTableError(f"SEVERITY_TABLE_SCHEMA: bad or repeated row {key}")
         rows[key] = {"severity": s, "standard_error": se}
-    return {"rows": rows, "units": doc["units"], "sha256": TABLE_SHA256}
+    return {"rows": rows, "units": doc["units"], "sha256": table_sha}
 
 
 def calibration_records(release_label: str = "Cal-2027.01") -> dict:
@@ -96,7 +126,7 @@ def calibration_records(release_label: str = "Cal-2027.01") -> dict:
     as the file has it (its "summary" and "rows", and whatever other keys the release carries, for example the
     upstream file hashes and their note), or SeverityTableError if the file has no release with that label. Field names
     inside the records are not interpreted here."""
-    doc = json.loads(_read_pinned(TABLE_FILE, TABLE_SHA256))
+    doc = json.loads(_read_pinned(TABLE_FILE, _table_sha256()))
     rel = [r for r in (doc.get("calibrations") or {}).get("releases") or [] if r.get("release_label") == release_label]
     if len(rel) != 1:
         raise SeverityTableError(f"NO_CALIBRATION_RELEASE: {release_label!r} is not in the published table")

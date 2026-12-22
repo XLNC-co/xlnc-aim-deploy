@@ -1,10 +1,12 @@
-"""Score one seat order with the Cal-2027.01 seats, check one, or list the seats of one level. Local files only.
+"""Score one seat order with the seats of a calibration pack, check one, or list the seats of one level. Local files
+only.
 
 Usage (each flag once):
-  python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text]
-  python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text]
-  python3 -B -m aim.deploy.tools.score_order --list-level L
---order - reads the order from standard input. The json format prints one JSON document on standard output for a
+  python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text] [--pack PACK_ID]
+  python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID]
+  python3 -B -m aim.deploy.tools.score_order --list-level L [--pack PACK_ID]
+--pack names a seat pack of packs/INDEX.json; without it the default pack of that index is used (Cal-2027.01 in this
+release). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
 result and for a refusal alike. The exit status is 0 for a result, the refusal's exit_status for a refusal (3, 4, 5 or
 70) and 64 for refused arguments, in which case nothing is printed on standard output and nothing is read.
 """
@@ -13,7 +15,7 @@ from __future__ import annotations
 import sys
 
 EXIT_SC_ARGS = 64
-_VALUE_FLAGS = ("--order", "--format", "--list-level")
+_VALUE_FLAGS = ("--order", "--format", "--list-level", "--pack")
 _SWITCHES = ("--dry-run",)
 _FORMATS = ("json", "text")
 
@@ -104,11 +106,17 @@ def _check_exit(document) -> int:
     return seat_scoring.exit_status_of(document)
 
 
-def _list_level(level: int):
+def _load(pack_id):
+    """The seat data of the pack the command names, or of the default pack. Raises SeatDataRefused."""
+    from aim.deploy import seat_data as sd
+    return sd.load_seat_data() if pack_id is None else sd.load_seat_data(pack_id=pack_id)
+
+
+def _list_level(level: int, pack_id=None):
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     try:
-        data = sd.load_seat_data()
+        data = _load(pack_id)
     except sd.SeatDataRefused as e:
         doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         return seat_scoring.dumps_document(doc), seat_scoring.exit_status_of(doc)
@@ -131,23 +139,32 @@ def _list_level(level: int):
 
 def _run(got) -> int:
     from aim.deploy import seat_scoring
+    pack_id = got.get("--pack")
     if "--list-level" in got:
-        out, status = _list_level(got["--list-level"])
+        out, status = _list_level(got["--list-level"], pack_id)
         sys.stdout.write(out)
         return status
     raw = _read_order(got["--order"])
+    dry = got.get("--dry-run", False)
     if raw is None:
         from aim.deploy import seat_data as sd
         try:
-            version = sd.load_seat_data().calibration_version
+            version = _load(pack_id).calibration_version
         except sd.SeatDataRefused as e:
             doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         else:
             doc = seat_scoring.refusal_document("ORDER_UNREADABLE", calibration_version=version)
-        dry = got.get("--dry-run", False)
-    else:
-        dry = got.get("--dry-run", False)
+    elif pack_id is None:
         doc = (seat_scoring.check_order_document(raw) if dry else seat_scoring.score_order_document(raw))
+    else:
+        from aim.deploy import seat_data as sd
+        try:
+            data = _load(pack_id)
+        except sd.SeatDataRefused as e:
+            doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
+        else:
+            doc = (seat_scoring.check_order_document(raw, data=data) if dry
+                   else seat_scoring.score_order_document(raw, data=data))
     if got["--format"] == "text":
         _write_text(_check_lines(doc) if dry else _text_lines(doc))
     else:
@@ -167,7 +184,7 @@ def main(argv=None) -> int:
         doc = seat_scoring.refusal_document("INTERNAL_ERROR")
         try:
             from aim.deploy import seat_data as sd
-            doc["calibration_version"] = sd.load_seat_data().calibration_version
+            doc["calibration_version"] = _load(got.get("--pack")).calibration_version
         except Exception:
             pass
         sys.stderr.write(type(e).__name__ + ": " + " ".join(str(e).split()) + "\n")

@@ -229,6 +229,7 @@ class SeatResult:
     tag_glosses: Mapping
     result_label: str
     se_independence: float = float("nan")
+    extra_warnings: tuple = ()
 
     def fixed_row_notes(self) -> list:
         return [("FIXED_ROW: the seat of %s is its Oct 25 value (%+.3f), kept unchanged. This calibration's own "
@@ -312,7 +313,7 @@ class SeatResult:
             "judges": judges,
             "warnings": [],
         }
-        doc["warnings"] = warnings_for(judges)
+        doc["warnings"] = warnings_for(judges) + [dict(w) for w in self.extra_warnings]
         return doc
 
 
@@ -598,6 +599,25 @@ def _check_seat_se(position: int, identity: str, level: int, data) -> Optional[d
             "level_named_by_caller": level, "given_identity": sd._cut_given(identity)}
 
 
+def _check_seat_status(position: int, identity: str, level: int, data) -> Optional[dict]:
+    """SEAT_RETIRED for a seat the pack marks as retired. A pack with no marks (release 2) never refuses here."""
+    if getattr(data.seats[(identity, level)], "status", "active") != "retired":
+        return None
+    return {"code": "SEAT_RETIRED", "detail": {"identity": identity, "level": str(level), "pack": data.pack_id},
+            "position": position, "level_named_by_caller": level, "given_identity": sd._cut_given(identity)}
+
+
+def deprecation_warnings(seats: Sequence, data) -> list:
+    """One SEAT_DEPRECATED entry for each seat the pack marks as deprecated, in the order of seats."""
+    out = []
+    for seat in seats:
+        if getattr(seat, "status", "active") == "deprecated":
+            out.append({"code": "SEAT_DEPRECATED", "identity": seat.identity,
+                        "text": messages.render("SEAT_DEPRECATED", identity=seat.identity, level=seat.level,
+                                                pack=getattr(data, "pack_id", ""))})
+    return out
+
+
 def _is_extreme(categories) -> bool:
     return bool(categories) and (all(k == 0 for k in categories) or all(k == 8 for k in categories))
 
@@ -656,6 +676,10 @@ def _steps_0_to_7(level, ratings, rating_levels, data, from_objects: bool) -> li
             _raise(fault)
     for identity, position in first.items():
         fault = _check_seat_se(position, identity, level, data)
+        if fault:
+            _raise(fault)
+    for identity, position in first.items():
+        fault = _check_seat_status(position, identity, level, data)
         if fault:
             _raise(fault)
     if _is_extreme([row[1] for row in rows]):
@@ -762,7 +786,8 @@ def _score(level, ratings, rating_levels, data, from_objects: bool,
         judges=tuple(judges), units=data.units, release_label=data.release_label,
         calibration_version=data.calibration_version, table_sha256=data.table_sha256,
         step_values_sha256=data.step_values_sha256, tag_glosses=glosses, result_label=severity.RESULT_LABEL,
-        se_independence=se_independence)
+        se_independence=se_independence,
+        extra_warnings=tuple(deprecation_warnings(list(seats.values()), data)))
 
 
 def parse_order(text: str) -> tuple:
@@ -903,6 +928,8 @@ def _check_document(order, data) -> dict:
         if fault is None:
             fault = _check_seat_se(position, row[0], level, data)
         if fault is None:
+            fault = _check_seat_status(position, row[0], level, data)
+        if fault is None:
             passing.append(row[1])
         entries.append({"position": position, "identity": identity, "passes_checks": fault is None,
                         "refusal": None if fault is None else _object_of(fault)})
@@ -956,4 +983,4 @@ def check_order_document(order, *, data=None) -> dict:
 __all__ = ["ORDER_SCHEMA", "RESULT_SCHEMA", "ORDER_JSON_SCHEMA", "RESULT_JSON_SCHEMA", "RESULT_KEYS", "REFUSAL_KEYS",
            "WARNING_KEYS", "CHECK_SCHEMA", "CHECK_KEYS", "RANGE_WORDS", "SeatRefusal", "JudgeUse", "SeatResult",
            "parse_order", "score_order", "score_order_text", "score_order_document", "refusal_document",
-           "exit_status_of", "dumps_document", "warnings_for", "check_order_document"]
+           "exit_status_of", "dumps_document", "warnings_for", "deprecation_warnings", "check_order_document"]

@@ -1,0 +1,116 @@
+# Calibration packs
+
+A calibration pack is the set of files the seat scorer reads for one calibration: the step values, one release of the
+published table, the judge pack in MCpk order and the routes file. Packs are versioned. A new calibration is added as
+a new pack, by data alone, and every earlier pack stays in the repository and keeps scoring exactly as before.
+
+This release ships two packs:
+
+| pack id | kind | release | status |
+|---|---|---|---|
+| `rc-frozen-20261025-l8l12` | Oct 25 pack (release 1 path) | 1 | active; listed for provenance only, the seat scorer does not load it |
+| `cal_2027_01_l8l12` | seats | 2, Cal-2027.01 | active, the default |
+
+## How the files are checked
+
+`packs/INDEX.json` lists every pack with the sha256 of its `MANIFEST.json`, and names the default pack. Each
+`MANIFEST.json` lists the sha256 of every file of its pack, the release of the table to read, the levels, the expected
+counts of records, seats, scored seats, refused seats and identities, the allowed step provenance and the status of any
+retired or deprecated seat. The loader checks each link of that chain and refuses any byte that differs, with the
+refusal `SEAT_DATA_PIN_MISMATCH` or `SEAT_DATA_INVALID`. The sha256 of `packs/INDEX.json` itself is pinned in a
+test (`tests/test_pack_index.py`), not in application code.
+
+A manifest is never edited after its pack is added. Whether a pack is active, superseded or withdrawn is kept in the
+index, so a change of status changes no byte of the pack.
+
+Packs are unsigned. A pack is not a credential.
+
+## Calibration versions
+
+Every result names the calibration it was scored with in `calibration_version`. Release 2 keeps its form
+`aim-deploy-seats-1:<step file>@<sha16>+<table file>@<sha16>`, so every Release 2 result stays valid. Packs added
+later use `aim-deploy-seats-2:<pack id>@<first 16 hex digits of the manifest sha256>`.
+
+## Choosing a pack
+
+The scorer uses the default pack unless you name one:
+
+```
+python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --pack cal_2027_01_l8l12
+python3 -B -m aim.deploy.tools.score_order --list-level 10 --pack cal_2027_01_l8l12
+```
+
+The judge picker takes `--pack-id` for the seats it reads. Its `--pack` flag still names the pack file. A pack id
+that the index does not list as a seat pack is refused with `PACK_UNKNOWN` (exit 4).
+
+## Retired and deprecated seats
+
+A pack can mark a judge's seats as **deprecated**: they still score, and each result that uses one carries the warning
+`SEAT_DEPRECATED`. A pack can mark a judge's seats as **retired**: under that pack an order that names a retired seat
+is refused with `SEAT_RETIRED` (exit 3), and the picker never seats it. To score ratings you already hold from a
+retired seat, name an earlier pack in which it was active with `--pack`. That pack scores them as it always did.
+
+## The packs command
+
+```
+python3 -B -m aim.deploy.tools.packs list
+python3 -B -m aim.deploy.tools.packs show PACK_ID
+python3 -B -m aim.deploy.tools.packs verify [PACK_ID | --all]
+python3 -B -m aim.deploy.tools.packs diff PACK_A PACK_B
+python3 -B -m aim.deploy.tools.packs replay [PACK_ID | --all]
+python3 -B -m aim.deploy.tools.packs update --prior PACK_ID --pack-id NEW_ID --label LABEL --created YYYY-MM-DD [--new-estimates FILE] [--a0 X] [--retire IDENTITY@ISO_INSTANT] [--deprecate IDENTITY] [--reason TEXT]
+python3 -B -m aim.deploy.tools.packs ingest packs/NEW_ID [--make-default]
+python3 -B -m aim.deploy.tools.packs status PACK_ID active|superseded|withdrawn
+```
+
+The command reads and writes local files only. It makes no network call and reads no key.
+
+- `verify` checks the chain, the expected counts, the parent pack, the changelog section, and that the pack file,
+  the routes file and the table describe the same seats in MCpk order.
+- `diff` lists the seats added, removed, retired or deprecated, and each seat whose severity, seat standard error,
+  MCpk or rank changed.
+- `replay` scores each stored order of a pack's replay file again with that pack and compares the result.
+- `update` writes a candidate folder `packs/NEW_ID/`: a new release of the table, the pack file and the routes
+  file to match, and a draft manifest. It changes nothing else.
+- `ingest` fills in the sha256 values, writes `MANIFEST.json` and `SHA256SUMS`, adds the pack to the index and
+  its section to `packs/CHANGELOG.md`, records `tests/replay/NEW_ID.json` from the parent's orders, and runs
+  `verify` and `replay` on every pack. With `--make-default` the new pack becomes the default and the old
+  default is marked superseded. If any check fails, every file it wrote is put back.
+
+After an ingest, update the one pin in `tests/test_pack_index.py` to the new sha256 of `packs/INDEX.json`, which
+`ingest` prints as `index_sha256`.
+
+## The severity update
+
+`update --new-estimates` updates seat severities and seat standard errors only. Each seat (one identity at one
+level) takes the prior pack's value as the prior and the new estimate as the data:
+
+- precision = a0 / SE0² + 1 / SE1²
+- severity = (a0 · b0 / SE0² + b1 / SE1²) / precision
+- standard error = 1 / √precision
+
+Example: a seat with SE0 = 0.41913 and a new estimate with SE1 = 0.30 gives a seat standard error of 0.2439, a 41.8%
+cut.
+
+Guards:
+
+1. When the new estimate differs from the prior by 0.5 logit or more, the seat is not pooled. The new estimate replaces
+   it, and the manifest records the seat as replaced.
+2. a0, the weight of the prior, is above 0 and at most 1. It is recorded in the manifest. The default is 1.
+3. The estimates file must name the prior pack's step file sha256 and release label: the same linked frame. Otherwise
+   it is refused with `FRAME_MISMATCH`.
+4. Step values are never updated by this command. A FIXED_ROW seat, whose severity is the mean of its step values, is
+   refused with `FIXED_ROW_NOT_UPDATED`. A change of step values needs a full refit and a new pack.
+5. When the estimates carry MCpk values, the order of each level is computed again under the tie rule, and `verify`
+   checks it.
+
+The estimates file has this form:
+
+```json
+{"schema": "aim.deploy.seat_estimates.v1",
+ "frame": {"step_values_sha256": "<sha256 of the prior pack's step file>", "release_label": "Cal-2027.01"},
+ "estimates": [{"identity": "<identity>", "level": 10, "severity": -1.0, "se": 0.3}]}
+```
+
+Every derived pack keeps the single-family label of its parent. The update changes no scoring rule. The Mode 1 hold,
+the L11 ceiling and the default of one seat per order stay as they are. This release makes no live judge call.

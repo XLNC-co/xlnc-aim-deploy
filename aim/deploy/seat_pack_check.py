@@ -113,7 +113,7 @@ def _is_int(value: Any, want: int) -> bool:
 
 def _same_seats(pack: Mapping, routes: Mapping, data: Any) -> bool:
     """True when the pack, the routes and the published table describe the same seats (every rule but the order)."""
-    levels = list(sd.LEVELS)
+    levels = list(getattr(data, "levels", sd.LEVELS))
     keys = [str(level) for level in levels]
     ps = pack["pool_seating"]
     rules = ps["seat_rules"]
@@ -126,7 +126,7 @@ def _same_seats(pack: Mapping, routes: Mapping, data: Any) -> bool:
     pins = pack["pins"]
     if pins["published_table_sha256"] != data.table_sha256 or pins["step_values_sha256"] != data.step_values_sha256:
         return False
-    if rules["pcm_frame"] != sd.STEP_FILE + " sha256 " + data.step_values_sha256:
+    if rules["pcm_frame"] != getattr(data, "step_file", sd.STEP_FILE) + " sha256 " + data.step_values_sha256:
         return False
     rows = {}
     for row in pack["judges"]:
@@ -184,7 +184,7 @@ def check_pack(pack: Mapping, routes: Mapping, data: Any) -> None:
     if not same:
         raise SeatPackError(SEAT_PACK_INVALID, PACK_INVALID_TEXT)
     rows = {row["id"]: row for row in pack["judges"]}
-    for level in sd.LEVELS:
+    for level in getattr(data, "levels", sd.LEVELS):
         k = str(level)
         seats = _seats_at(data, level)
         rank = {s.identity: s.rank_within_order for s in seats}

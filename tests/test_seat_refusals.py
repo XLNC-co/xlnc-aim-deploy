@@ -22,14 +22,15 @@ from aim.deploy.tools import score_order      # noqa: E402
 
 CODES = ("NO_RATINGS", "ORDER_MALFORMED", "ORDER_UNREADABLE", "DUPLICATE_RATING", "CATEGORY_INVALID",
          "LEVEL_OUT_OF_RANGE", "SECOND_LEVEL", "IDENTITY_UNKNOWN", "IDENTITY_NOT_SEATABLE", "IDENTITY_STRING_MISMATCH",
-         "SEAT_SE_MISSING", "EXTREME_PATTERN", "OUT_OF_GRID", "SE_CHECK_FAILED", "INTERNAL_ERROR",
-         "SEAT_DATA_PIN_MISMATCH", "SEAT_DATA_MIXED", "SEAT_DATA_INVALID", "SCORER_UNAVAILABLE")
+         "SEAT_SE_MISSING", "SEAT_RETIRED", "EXTREME_PATTERN", "OUT_OF_GRID", "SE_CHECK_FAILED", "INTERNAL_ERROR",
+         "SEAT_DATA_PIN_MISMATCH", "SEAT_DATA_MIXED", "SEAT_DATA_INVALID", "PACK_UNKNOWN", "SCORER_UNAVAILABLE")
 KIND = {"NO_RATINGS": "order", "ORDER_MALFORMED": "order", "ORDER_UNREADABLE": "order", "DUPLICATE_RATING": "order",
         "CATEGORY_INVALID": "order", "LEVEL_OUT_OF_RANGE": "order", "SECOND_LEVEL": "order",
         "IDENTITY_UNKNOWN": "order", "IDENTITY_NOT_SEATABLE": "order", "IDENTITY_STRING_MISMATCH": "order",
-        "SEAT_SE_MISSING": "order", "EXTREME_PATTERN": "no_estimate", "OUT_OF_GRID": "no_estimate",
+        "SEAT_SE_MISSING": "order", "SEAT_RETIRED": "order", "EXTREME_PATTERN": "no_estimate", "OUT_OF_GRID": "no_estimate",
         "SE_CHECK_FAILED": "internal", "INTERNAL_ERROR": "internal", "SEAT_DATA_PIN_MISMATCH": "data",
-        "SEAT_DATA_MIXED": "data", "SEAT_DATA_INVALID": "data", "SCORER_UNAVAILABLE": "environment"}
+        "SEAT_DATA_MIXED": "data", "SEAT_DATA_INVALID": "data", "PACK_UNKNOWN": "data",
+        "SCORER_UNAVAILABLE": "environment"}
 EXIT = {"order": 3, "no_estimate": 3, "data": 4, "environment": 5, "internal": 70}
 M = "mistral-small-3-2-24b-instruct"
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
@@ -198,7 +199,7 @@ class SeatRefusalTests(unittest.TestCase):
         self.assertIsNone(r["level_named_by_caller"])
 
     def _produce_every_code(self):
-        """One refusal document for each of the 19 codes, made the way the tests of this file make them."""
+        """One refusal document for each of the 21 codes, made the way the tests of this file make them."""
         docs = {}
         docs["NO_RATINGS"] = ss.score_order_document(_text(10, []))
         docs["ORDER_MALFORMED"] = ss.score_order_document(_text(10, 5))
@@ -233,6 +234,15 @@ class SeatRefusalTests(unittest.TestCase):
                 docs["SEAT_DATA_MIXED"] = ss.score_order_document(example)
         with mock.patch.dict(sys.modules, {"numpy": None}):
             docs["SCORER_UNAVAILABLE"] = ss.score_order_document(example)
+        import dataclasses
+        seats = dict(self.data.seats)
+        seats[(M, 10)] = dataclasses.replace(seats[(M, 10)], status="retired")
+        docs["SEAT_RETIRED"] = ss.score_order_document(example, data=dataclasses.replace(self.data, seats=seats))
+        try:
+            sd.load_seat_data(pack_id="no-such-pack")
+        except sd.SeatDataRefused as e:
+            with mock.patch.object(sd, "load_seat_data", side_effect=e):
+                docs["PACK_UNKNOWN"] = ss.score_order_document(example)
         return docs
 
     def test_refusal_table_is_complete(self):
