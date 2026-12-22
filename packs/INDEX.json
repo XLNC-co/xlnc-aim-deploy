@@ -1,6 +1,6 @@
 {
  "schema": "aim.deploy.seat_pack_index.v1",
- "default": "cal_2027_01_b9offset_only_r4",
+ "default": "cal_2027_01_b9offset_only_r5",
  "packs": [
   {
    "pack_id": "rc-frozen-20261025-l8l12",
@@ -25,6 +25,14 @@
    "manifest_sha256": "4a7f1ad8d02dffc2897b62c2082bea36120756ee800b8abb2181ff57848ece8a",
    "status": "active",
    "replay": "tests/replay/cal_2027_01_b9offset_only_r4.json"
+  },
+  {
+   "pack_id": "cal_2027_01_b9offset_only_r5",
+   "kind": "seat",
+   "manifest": "packs/cal_2027_01_b9offset_only_r5/MANIFEST.json",
+   "manifest_sha256": "06cc6c9cbe1d5396ee2c1a26ec70969f53e9932cf541bf84962d235d03b5948e",
+   "status": "active",
+   "replay": "tests/replay/cal_2027_01_b9offset_only_r5.json"
   }
  ]
 }

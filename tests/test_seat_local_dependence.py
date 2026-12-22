@@ -78,7 +78,7 @@ class LocalDependenceTests(unittest.TestCase):
         self.assertEqual(ss.RHO_B_CROSS_FAMILY, CROSS)
         self.assertEqual(ss.RHO_B_SAME_FAMILY, 0.295)
         self.assertEqual(self.r4.rho_cal_by_level, CAL)
-        self.assertEqual(self.data.rho_cal_by_level, CAL)
+        self.assertEqual(self.data.rho_cal_by_level, {8: 0.211, 9: 0.495, 10: 0.501, 11: 0.707, 12: 0.406})
         for level in sd.LEVELS:
             self.assertEqual(ss.rho_b_for(level, "A", "B"), CROSS[level])
             self.assertEqual(ss.rho_b_for(level, "A", "A"), max(0.295, CROSS[level]))

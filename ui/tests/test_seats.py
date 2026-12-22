@@ -743,7 +743,7 @@ class TestSeatPanel(Base):
                 self.assertIn(sentence.rstrip("."), doc["mcpk_note"])
             self.assertIsInstance(doc["tag_glosses"], dict)
             self.assertTrue(all(tag in doc["tag_glosses"] for s in doc["seats"] for tag in s["tags"]), level_text)
-        self.assertEqual((total, len(identities), scored), (80, 20, 77))
+        self.assertEqual((total, len(identities), scored), (90, 22, 87))
         src = SEATS_JS.read_text(encoding="utf-8")
         table = _function(src, "drawTable")
         self.assertIn('seat.not_pickable_after_utc === null ? "" : seat.not_pickable_after_utc].forEach(', table)

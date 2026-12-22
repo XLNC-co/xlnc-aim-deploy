@@ -2,6 +2,16 @@
 
 Newest first. One section for each pack that packs/INDEX.json lists; each pack's MANIFEST.json holds the same lines under "changelog".
 
+## cal_2027_01_b9offset_only_r5
+
+Cal-2027.01 band-9 offset only candidate r5, release 3, created 2026-12-22, parent cal_2027_01_b9offset_only_r4, update method refit.
+
+- Cal-2027.01 band-9 offset only candidate r5 (release 3), derived from cal_2027_01_b9offset_only_r4: preserves band-9 offset g = -0.5071 (SE 0.0825), #4 posterior step-1 fill and honest SEs (primary prior E1), OUT_OF_GRID accepted as not scored, #6 disclosure (pooled rho_e = 0.643), and PE #1 scope notes.
+- Folds in 49/51 usable Dec 22 HO1 reads on 3 cheap missing seats (inkling-2-mini 16/17, nvidia-nemotron-3-5-super-vl-120b-a12b 17/17, qwen-4-35b-a3b 16/17), sharply reducing L11 seat SEs (to 0.2855, 0.2179, and 0.2649 under pooled tau).
+- Adds full 234-text Venice.ai calibrations for clef-api (Cloudflare, Venice /api/v1/decisions with betaModel=true; annotated in ROUTES_HOSTED.json and PROVENANCE.md) and google-gemma-4-31b-it (Google), both ADMITTED and SCORED across L8 to L12 with #4 E1 posterior step-1 fill.
+- Recomputes cross-family rho_cal_by_level across all 22 identities: L8=0.211, L9=0.495, L10=0.501, L11=0.707, L12=0.406.
+- Recomputes ranks and judge pool across all 112 records: 90 seatable, 87 scored, 3 refused, 22 identities.
+
 ## cal_2027_01_b9offset_only_r4
 
 Cal-2027.01 band-9 offset only candidate r4, release 3, created 2026-12-22, parent cal_2027_01_l8l12, update method refit.

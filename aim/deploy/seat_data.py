@@ -2,7 +2,7 @@
 
 A seat is one judge identity at one level: eight step values from the pack's step file and the seat severity with its
 standard error from the pack's release of the published table. The default pack is Cal-2027.01 band-9 offset only
-candidate r4, with the step file data/step_values_cal_2027_01_r4_posterior_fill.json. Which packs exist, and which
+candidate r5, with the step file data/step_values_cal_2027_01_r5_posterior_fill.json. Which packs exist, and which
 one is the default, is data: packs/INDEX.json lists
 each pack with the sha256 of its MANIFEST.json, and the manifest lists the sha256 of every file of the pack, the
 release of the table to read, the levels, the expected counts and the status of any retired or deprecated seat
@@ -48,9 +48,9 @@ except ImportError:  # loaded by its path, with no package on sys.path: load the
 
 # The paths of the default pack's two seat files. Their sha256 values are not held in code: they are read from the
 # default pack's manifest through packs/INDEX.json (the module attributes STEP_FILE_SHA256 and TABLE_SHA256 below).
-STEP_FILE = "data/step_values_cal_2027_01_r4_posterior_fill.json"
+STEP_FILE = "data/step_values_cal_2027_01_r5_posterior_fill.json"
 STEP_SCHEMA = "aim.deploy.step_values.v2"
-TABLE_FILE = "packs/cal_2027_01_b9offset_only_r4/PUBLISHED_SEVERITY_TABLE.json"
+TABLE_FILE = "packs/cal_2027_01_b9offset_only_r5/PUBLISHED_SEVERITY_TABLE.json"
 TABLE_SCHEMA = "xlnc.aim_deploy.published_severity_table.v3"
 LEVELS = (8, 9, 10, 11, 12)
 CALIBRATION_PREFIX = "aim-deploy-seats-1:"

@@ -68,7 +68,7 @@ class ScoreOrderRhoCalTests(unittest.TestCase):
 
     def test_r4_manifest_publishes_rho_cal_by_level(self):
         self.assertEqual(self.r4.rho_cal_by_level, RHO3)
-        self.assertEqual(self.default.rho_cal_by_level, RHO3)
+        self.assertEqual(self.default.rho_cal_by_level, {8: 0.211, 9: 0.495, 10: 0.501, 11: 0.707, 12: 0.406})
         self.assertIsNone(self.l8.rho_cal_by_level)
 
     def test_score_order_uses_manifest_rho_cal_and_succeeds(self):

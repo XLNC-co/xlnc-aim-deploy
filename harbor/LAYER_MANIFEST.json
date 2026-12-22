@@ -29,7 +29,7 @@
   "aim_harbor/ui/backend.py": "e849142c794058b743f197a2acba8f7673009aea7e050047ea30e54d7ca2063b",
   "aim_harbor/ui/brand.py": "af5bb1260bafb409f912d4d60da686ae44db21ff8e20808efa88442719613f9e",
   "aim_harbor/ui/recorded/recorded_examples.json": "691c6c5cc70d71fcbc7a77ace7edd6afe257697d7bfa0bd33759412b5157839a",
-  "aim_harbor/ui/recorded/recorded_seat_examples.json": "1159226454c00cf71c37a2d7cde1805c7a93b96287a1e025fb54a721dae02395",
+  "aim_harbor/ui/recorded/recorded_seat_examples.json": "ef82a3e18a8cb4d04423fb106b85121a81329a7f113ebb791cd70614b670883e",
   "aim_harbor/ui/render.py": "4115e8d5476821123b0e2f658f5e0cbaa37496781c473329f46f0219b688001d",
   "aim_harbor/ui/server.py": "dcbc927ff84e23c3dce8a472b4ad6d4edc1abb6fe042279e0d4ec3506d3f0b84",
   "aim_harbor/ui/static/app.js": "0cd8434c63653f2b089767d3aac1ab899628eef8c01d65b34b3dfc03358b9f8b",
@@ -167,7 +167,7 @@
   "tests_harbor/test_track_d_ui.py": "1475e4fb452aae5ca1085b624289ac9b44a377b4cadfa84692584ba41313f8a6",
   "tests_harbor/test_ui_docker.py": "0bdb62213164dab77cdf9f5dc2c2a69b6c13f6f56f25cb65ada790fad762ac35"
  },
- "addon_listing_sha256": "5416de5261d03d76f4422f6f2c7dc335a9ab8d72a1834ab1c09773d1945d4d7d",
+ "addon_listing_sha256": "af2d85c095a0ffb9b042516af6373722cc578ee6eb9a032cb6393b1271805d60",
  "base_files": {
   "LICENSE": "5cc51e5f2f190df8eee78a3dab3d2c9f3b7ee0894062699d2ae4066519928708",
   "NOTICE": "a09da9758ce9374b5be7ad44ef2c4d1f3895d1cc9e5f263d61f5a20561777656",

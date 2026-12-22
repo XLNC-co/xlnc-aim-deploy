@@ -55,6 +55,31 @@ class TestVeniceProvider(unittest.TestCase):
         self.assertTrue(any(u.endswith("/decisions") for u in seen))
         self.assertTrue(all(FAKE_KEY not in u for u in seen))
 
+    def test_r5_default_pack_ui_routes_clef_and_gemma(self):
+        from aim.deploy import seat_data as sd
+        data = sd.load_seat_data()
+        self.assertEqual(data.pack_id, "cal_2027_01_b9offset_only_r5")
+        seen = []
+
+        def transport(url, headers, body, timeout):
+            seen.append(url)
+            if url.endswith("/decisions"):
+                return decisions_transport(url, headers, body, timeout)
+            return chat_transport(url, headers, body, timeout)
+
+        prov = VeniceProvider(transport=transport)
+        models = prov.list_models()
+        self.assertIn("clef-api", models)
+        self.assertIn("google-gemma-4-31b-it", models)
+        cat = prov.complete(judge="google-gemma-4-31b-it", text="sample", key=FAKE_KEY, read_index=0,
+                            prompt=(PROMPT, "{text}"), model="google-gemma-4-31b-it")
+        self.assertEqual(cat, "5")
+        cat = prov.complete(judge="clef-api", text="sample", key=FAKE_KEY, read_index=0,
+                            prompt=(PROMPT, "{text}"), model="clef-api")
+        self.assertEqual(cat, "6")
+        self.assertTrue(seen[0].endswith("/chat/completions"))
+        self.assertTrue(seen[1].endswith("/decisions"))
+
     def test_error_redacts_key(self):
         def transport(url, headers, body, timeout):
             return 401, b"{}", {}

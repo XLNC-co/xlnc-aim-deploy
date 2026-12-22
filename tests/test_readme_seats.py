@@ -235,7 +235,7 @@ SECTION_SHA256 = {
         "bad4e08db9231875bc1c17177507f263506585770586c2a7c44152af35cd34ba",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "cfc9e28b6d67b5cae403e4e2a0d8e3b94e0a2c2579abb4037da4dada20c3351f",
-        "682e15f1f030a52c7cb2e31b57e7a8aac39c083b7cfc3a50404e25726e2dcd17",
+        "c87969dbb268026d608da6f3539b07677cfc5b286a7757b29efc85b22be1165f",
         "aa5be2b7227eb6f0597f8c30bacc1a44914efca34bf8dffb9246efdbcafdeaaa",
         "73080d850636836fee07b4dd9f4806196a10acbcbe8f401ec23c6011ae16f248",
         "94e6ccc6a6220367b9bb874a2ea9efc5823bf69c85c356d51b8e19d372982fe9",
@@ -244,7 +244,7 @@ SECTION_SHA256 = {
         "fdda0f3ffa0d1f7173a00e891242516fd22b1d8191a47833523497824c9055f2",
         "64f5523abecad622ef4d07224d26b4a3e3cfb86a77036930aa7fffa0b991a376",
         "12d4756826a360a8016b583acaa694d18c9702b0d9246afe5ff57aa51f5f7a5a",
-        "63b220ce4b66743b8570249d828de73977c493222b4e76e0a528d4eb42686328",
+        "93fff2e0bd002d669411cdf72db4ee75f93b431b18ecbe05d7373f2a105055cc",
         "1ed23c8199feee4e3c25efbb2fde575be000f18eff267d8b3d8e47fdb92669c2",
         "7304124b7b65de7952c4470ceca5e992b285145c0db6ce5be84d8b3de7542684",
         "e3ef1fb4181d35ef4097cf9e8905c5f6ccd955ba048325cf26c38816806bbb50",
@@ -311,13 +311,13 @@ SECTION_SHA256 = {
     ),
     "picker": (
         "a7f76a32017433c59de2121149c9829cc82827ed0b72b57d4f1f6a75143d91b5",
-        "d6f6bdb070a36911a66cca5b519e44c6302acb44369d16d6891695f1983c570e",
+        "e6bba746ae889d03f6a877a3ef1f2e7226a3984bff59f03c63515e375806ce50",
         "81f0b75269afc7babe4e092a3e89a06e484f5eefce64efaf311f4bcef0dd1281",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
-        "958b788c62fe906d4cc766286230a94d3460830cdf6ad24b5c6dc36b10530e1f",
+        "74fbe2e2400bca79ed2d4fe39c309ea72f4a501a2a3fae7491fc0a0fad3bc25a",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "390e163a90aa5c7b19fa94395801d686a891daf552b281680e5920a6871107ff",
-        "aeda1a9c4e25fdad4828c6821cedc15d69015f4991f4b2d58cd084d6a61ebd64",
+        "a37d6ef49917713ac8d17a66e255abda780f57bb8271cb5de67c181b7280d57f",
     ),
     "cells": (
         "4c070cca1239f63e35af827a30d74719ea0dd6bda1c472a7caf379b36e1a9d20",
@@ -445,7 +445,7 @@ class ReadmeSeatTests(unittest.TestCase):
         status, out, err = _cli(WALKTHROUGH_COMMAND.split()[4:])
         self.assertEqual((status, err), (0, ""))
         self.assertEqual(block, out.split("\n")[:-1])
-        self.assertEqual(block[1], "Calibration records: Cal-2027.01 band-9 offset only candidate r4. The full release label is in the published table.")
+        self.assertEqual(block[1], "Calibration records: Cal-2027.01 band-9 offset only candidate r5. The full release label is in the published table.")
         # The walk-through is the whole section, in the order of its plan; every line of it has its stored digest.
         self.assertEqual(_section_digests(SEAT_HEADING), list(SECTION_SHA256["seat"]))
         self.assertEqual(lines.count("It prints:"), 1)
