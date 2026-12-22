@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Offline tests of the live_judge command. Fake transports only."""
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from aim.deploy.live.rating import list_level_identities
+from aim.deploy.tools import live_judge
+
+TREE = Path(__file__).resolve().parents[1]
+FAKE_KEY = "".join(["cli-", "fake-", "key-", "0001"])
+
+
+def _prompt_file(folder):
+    path = Path(folder) / "prompt.txt"
+    path.write_text("SYS\n", encoding="utf-8")
+    return str(path)
+
+
+def _text_file(folder):
+    path = Path(folder) / "sample.txt"
+    path.write_text("A short writing sample for the offline test.\n", encoding="utf-8")
+    return str(path)
+
+
+class TestLiveJudgeCli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = self.tmp.name
+        self.prompt = _prompt_file(self.folder)
+        self.text = _text_file(self.folder)
+        self.judge = list_level_identities(10)[0]
+
+    def _run(self, argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env or {}, clear=False):
+            with redirect_stdout(out), redirect_stderr(err):
+                status = live_judge.main(argv)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_without_live_refuses_and_makes_no_call(self):
+        with mock.patch("aim.deploy.live.venice.urllib_transport") as send:
+            status, out, err = self._run(["--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt])
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertIn("live calls are off", err)
+        send.assert_not_called()
+
+    def test_dry_run_prints_call_count_and_makes_no_call(self):
+        with mock.patch("aim.deploy.live.venice.urllib_transport") as send:
+            status, out, err = self._run(["--dry-run", "--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt, "--reads", "2"])
+        self.assertEqual(status, 0)
+        self.assertIn("dry-run: 2 calls, 0 network calls", out)
+        self.assertEqual(err, "")
+        send.assert_not_called()
+
+    def test_max_calls_refuses_before_sending(self):
+        with mock.patch("aim.deploy.live.venice.urllib_transport") as send:
+            status, out, err = self._run(["--live", "--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt, "--reads", "3", "--max-calls", "2"],
+                                         env={"VENICE_API_KEY": FAKE_KEY})
+        self.assertEqual(status, 2)
+        self.assertIn("--max-calls", err)
+        self.assertNotIn(FAKE_KEY, err)
+        send.assert_not_called()
+
+    def test_live_run_writes_order_and_can_score(self):
+        replies = []
+
+        def transport(url, headers, body, timeout):
+            replies.append(json.loads(body.decode("utf-8")))
+            doc = {"model": replies[-1]["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(doc).encode("utf-8"), {}
+
+        out_path = str(Path(self.folder) / "ORDER.json")
+
+        def fake_chat(model, sys_prompt, user_prompt, key, transport=None, timeout=240):
+            self.assertEqual(key, FAKE_KEY)
+            return {"content": "STAGE: 10", "model": model, "raw": {}}
+
+        with mock.patch("aim.deploy.live.rating.chat_complete", side_effect=fake_chat):
+            status, out, err = self._run(["--live", "--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt, "--out", out_path, "--score"],
+                                         env={"VENICE_API_KEY": FAKE_KEY})
+        self.assertEqual(status, 0, err)
+        self.assertNotIn(FAKE_KEY, out + err)
+        order = json.loads(Path(out_path).read_text(encoding="utf-8"))
+        self.assertEqual(order["schema"], "aim.deploy.seat_order.v1")
+        self.assertEqual(order["level"], 10)
+        self.assertEqual(order["ratings"], [{"identity": self.judge, "category": 5}])
+        self.assertNotIn("writing sample", Path(out_path).read_text(encoding="utf-8"))
+        scored = json.loads(out)
+        self.assertTrue(scored.get("scored") in (True, False))
+        self.assertIn("schema", scored)
+
+    def test_key_is_redacted_on_failure(self):
+        def boom(*a, **k):
+            raise RuntimeError("bad " + FAKE_KEY)
+
+        with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=boom):
+            status, out, err = self._run(["--live", "--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt],
+                                         env={"VENICE_API_KEY": FAKE_KEY})
+        self.assertEqual(status, 70)
+        self.assertNotIn(FAKE_KEY, out + err)

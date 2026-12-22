@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Venice.ai HTTPS transport. Standard library only.
+
+The host allowlist is pinned to https://api.venice.ai. The key is an argument: it is never stored on disk,
+logged, or written to output. Every error message strips the key string.
+"""
+from __future__ import annotations
+
+import json
+import socket
+import ssl
+import urllib.error
+import urllib.request
+from typing import Callable, Optional
+from urllib.parse import urlsplit
+
+ALLOWED_HOST = "api.venice.ai"
+ALLOWED_ORIGIN = "https://api.venice.ai"
+CHAT_URL = ALLOWED_ORIGIN + "/api/v1/chat/completions"
+DECISIONS_URL = ALLOWED_ORIGIN + "/api/v1/decisions"
+CHAT_TIMEOUT = 240
+DECISIONS_TIMEOUT = 180
+MAX_ATTEMPTS = 2
+TERMINAL_STATUSES = frozenset((401, 402, 403))
+RETRY_STATUSES = frozenset((429,))
+REDACTED = "[redacted]"
+
+Transport = Callable[..., tuple]
+
+
+class LiveError(Exception):
+    """A live call that failed. code is a short token; message holds no key."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(code + ": " + message)
+
+
+def redact_key(text, key) -> str:
+    """Replace every occurrence of the key string. Empty keys are left alone."""
+    out = "" if text is None else str(text)
+    if key:
+        out = out.replace(str(key), REDACTED)
+    return out
+
+
+def host_allowed(url: str) -> bool:
+    """True only for HTTPS on api.venice.ai, with no userinfo and the default HTTPS port."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme != "https" or parts.hostname != ALLOWED_HOST:
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    if parts.port not in (None, 443):
+        return False
+    return True
+
+
+def dumps_body(body: dict) -> bytes:
+    """JSON bytes of a request body. Key order is the insertion order of body."""
+    return json.dumps(body, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+
+
+def _headers(key: str) -> dict:
+    return {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+    }
+
+
+def _raise(code: str, message: str, key: str) -> None:
+    raise LiveError(code, redact_key(message, key))
+
+
+def urllib_transport(url: str, headers: dict, body: bytes, timeout: float) -> tuple:
+    """POST with urllib. Returns (status, response_bytes, response_headers_dict)."""
+    if not host_allowed(url):
+        raise LiveError("HOST_REFUSED", "The live host is not allowed.")
+    request = urllib.request.Request(url, data=body, method="POST")
+    for name, value in headers.items():
+        request.add_header(name, value)
+    context = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
+            final = resp.geturl()
+            if not host_allowed(final):
+                raise LiveError("HOST_REFUSED", "The live host is not allowed.")
+            raw = resp.read()
+            status = getattr(resp, "status", None) or resp.getcode()
+            hdrs = {k.lower(): v for k, v in resp.headers.items()}
+            return int(status), raw, hdrs
+    except LiveError:
+        raise
+    except urllib.error.HTTPError as exc:
+        raw = b""
+        try:
+            raw = exc.read() or b""
+        except Exception:
+            raw = b""
+        hdrs = {}
+        if exc.headers is not None:
+            hdrs = {k.lower(): v for k, v in exc.headers.items()}
+        return int(exc.code), raw, hdrs
+    except (TimeoutError, socket.timeout) as exc:
+        raise LiveError("TIMEOUT", "The live call timed out.") from exc
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            raise LiveError("TIMEOUT", "The live call timed out.") from exc
+        raise LiveError("NETWORK", "The live call could not be completed.") from exc
+
+
+def _parse_json(raw: bytes, key: str) -> dict:
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        _raise("UNPARSEABLE", "The live reply could not be parsed.", key)
+    if not isinstance(doc, dict):
+        _raise("UNPARSEABLE", "The live reply could not be parsed.", key)
+    return doc
+
+
+def _check_model(doc: dict, requested: str, key: str) -> None:
+    got = doc.get("model")
+    if got is None:
+        return
+    if got != requested:
+        _raise("MODEL_REMAP", "The reply named a different model than the one requested.", key)
+
+
+def _retryable_status(status: int) -> bool:
+    return status in RETRY_STATUSES or status >= 500
+
+
+def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
+          transport: Optional[Transport], parse_reply: Callable) -> dict:
+    if not key:
+        _raise("NO_KEY", "No key was supplied.", key)
+    if transport is None and not host_allowed(url):
+        _raise("HOST_REFUSED", "The live host is not allowed.", key)
+    payload = dumps_body(body)
+    headers = _headers(key)
+    send = urllib_transport if transport is None else transport
+    last_error = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            status, raw, _hdrs = send(url, headers, payload, timeout)
+        except LiveError as exc:
+            message = redact_key(exc.message, key)
+            if exc.code == "TIMEOUT" and attempt + 1 < MAX_ATTEMPTS:
+                last_error = LiveError("TIMEOUT", message)
+                continue
+            raise LiveError(exc.code, message) from None
+        except (TimeoutError, socket.timeout):
+            if attempt + 1 < MAX_ATTEMPTS:
+                last_error = LiveError("TIMEOUT", "The live call timed out.")
+                continue
+            _raise("TIMEOUT", "The live call timed out.", key)
+        except Exception:
+            _raise("NETWORK", "The live call could not be completed.", key)
+        if status in TERMINAL_STATUSES:
+            _raise("HTTP_%d" % status, "The live call was refused with status %d." % status, key)
+        if _retryable_status(status):
+            if attempt + 1 < MAX_ATTEMPTS:
+                last_error = LiveError("HTTP_%d" % status, "The live call failed with status %d." % status)
+                continue
+            _raise("HTTP_%d" % status, "The live call failed with status %d." % status, key)
+        if status != 200:
+            _raise("HTTP_%d" % status, "The live call failed with status %d." % status, key)
+        try:
+            doc = _parse_json(raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode("utf-8"), key)
+            _check_model(doc, requested_model, key)
+            parsed = parse_reply(doc)
+        except LiveError as exc:
+            if exc.code == "UNPARSEABLE" and attempt + 1 < MAX_ATTEMPTS:
+                last_error = LiveError(exc.code, redact_key(exc.message, key))
+                continue
+            raise LiveError(exc.code, redact_key(exc.message, key)) from None
+        return parsed
+    if last_error is not None:
+        raise LiveError(last_error.code, redact_key(last_error.message, key))
+    _raise("NETWORK", "The live call could not be completed.", key)
+    return {}
+
+
+def chat_body(model: str, sys_prompt: str, user_prompt: str) -> dict:
+    """The chat completions body, with the verified field values."""
+    return {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 1.0,
+        "top_p": 0.9,
+        "max_tokens": 4500,
+        "venice_parameters": {"include_venice_system_prompt": False},
+    }
+
+
+def _chat_content(doc: dict) -> str:
+    choices = doc.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    first = choices[0]
+    if not isinstance(first, dict):
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    message = first.get("message")
+    if not isinstance(message, dict):
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    return content
+
+
+def chat_complete(model: str, sys_prompt: str, user_prompt: str, key: str, *,
+                  transport: Optional[Transport] = None, timeout: float = CHAT_TIMEOUT) -> dict:
+    """POST /api/v1/chat/completions. Returns {"content": assistant text, "model": requested model}."""
+
+    def parse_reply(doc):
+        return {"content": _chat_content(doc), "model": doc.get("model", model), "raw": doc}
+
+    return _post(CHAT_URL, chat_body(model, sys_prompt, user_prompt), key, timeout, model, transport, parse_reply)
+
+
+# Empty criteria strings: the operator supplies the rubric in the prompt file, not in this repository.
+DECISION_CRITERIA = tuple("MHC order %s" % n for n in (
+    "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9", "9.5",
+    "10", "10.5", "11", "11.5", "12", "12.5", "13",
+))
+DECISION_STATE = "The writing sample to rate is quoted in full inside the question."
+
+
+def decisions_body(model: str, sys_prompt: str, user_prompt: str) -> dict:
+    """The decisions body, with the verified field values."""
+    criteria = {label: "" for label in DECISION_CRITERIA}
+    instructions = sys_prompt + user_prompt
+    return {
+        "model": model,
+        "state": DECISION_STATE,
+        "questions": {
+            "q1": {
+                "type": "choice",
+                "criteria": criteria,
+                "instructions": instructions,
+            }
+        },
+    }
+
+
+def _decision_choice(doc: dict) -> str:
+    answers = doc.get("answers")
+    if not isinstance(answers, dict):
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    q1 = answers.get("q1")
+    if not isinstance(q1, dict):
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    choice = q1.get("choice")
+    if not isinstance(choice, str) or not choice.strip():
+        choice = q1.get("selected")
+    if not isinstance(choice, str) or not choice.strip():
+        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    return choice
+
+
+def decide(model: str, sys_prompt: str, user_prompt: str, key: str, *,
+           transport: Optional[Transport] = None, timeout: float = DECISIONS_TIMEOUT) -> dict:
+    """POST /api/v1/decisions. Returns {"choice": selected label, "model": requested model}."""
+
+    def parse_reply(doc):
+        return {"choice": _decision_choice(doc), "model": doc.get("model", model), "raw": doc}
+
+    return _post(DECISIONS_URL, decisions_body(model, sys_prompt, user_prompt), key, timeout, model,
+                 transport, parse_reply)

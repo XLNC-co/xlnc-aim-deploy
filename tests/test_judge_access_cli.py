@@ -65,8 +65,9 @@ def _help_lines():
     return [
         "Shows which judges of one level the keys you have would reach, from the lists you give. It makes no call, "
         "reads no key value and scores nothing.",
-        "For live judge calls, the simplest setup is one key from " + service + ". This release makes no live judge "
-        "call, so no real key is needed for anything it does.",
+        "For live judge calls, the simplest setup is one key from " + service + ". Live calls are opt-in BYOK with "
+        "a key in the environment or pasted in the local wizard. Default offline scoring remains $0. This command makes "
+        "no live judge call.",
         "python3 -B -m aim.deploy.tools.judge_access --level 10 --as-of 2026-12-19T00:00:00Z --rows ROWS.json",
         "--rows names a JSON file with up to 6 rows, one for each key: a name, the name of the environment variable "
         "that holds the key, and a list of judges or a saved listing file. With no rows the command reports that no "
