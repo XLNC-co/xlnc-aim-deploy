@@ -1,14 +1,67 @@
 # XLNC AIM Deploy
 
+When a benchmark score moves, did the model change, or did the judge? A raw pass rate from an LLM judge mixes the two. A judge that got harsher or more lenient can look like a model that got worse or better. AIM Deploy scores LLM judge ratings with a Rasch model. It separates judge severity from the capability of the model under test, and it states a standard error with each estimate.
+
 Adaptive Intelligent Measurement Deployment System. Open-source release 2.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
-> Status of this release. AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. BYOK live Venice.ai judge calling is available from the CLI, the local UI wizard, Harbor, or MCP. The calibrations in this repository are community packs: one frozen Oct 25, 2026, and Cal-2027.01 of Dec 18, 2026. They are unsigned unless a SIGNATURE.json is present. They are not a credential. Each Cal-2027.01 result states a standard error and a range, and both leave out known sources of uncertainty; read the limits in [docs/CERTAINTY.md](docs/CERTAINTY.md#limits) first. XLNC creates other custom scales and provides ongoing calibration updates as models change.
+## What you can check, and how to start
+
+The measurement is open. You can read every calibration file and its manifest, check each file against its sha256, run the tests, and reproduce the scoring. Nothing in the engine calls an XLNC server. The limits sit beside the results. The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Each result names what its standard error leaves out ([docs/CERTAINTY.md](docs/CERTAINTY.md#limits)).
+
+Four ways in, all on your own machine:
+
+- **CLI.** Score ratings you already hold with `python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
+- **Local UI wizard.** Run `ui/start.sh`, then follow the wizard to choose a provider, a key and a mode.
+- **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for Claude Code, OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
+- **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
+
+Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in BYOK with `VENICE_API_KEY`.
+
+## Calibration packs
+
+`packs/INDEX.json` lists four active packs. The default is `cal_2027_01_b9offset_only_r5`.
+
+**The default pack: `cal_2027_01_b9offset_only_r5`.** Created Dec 22, 2026, from its parent `cal_2027_01_b9offset_only_r4`. Its manifest keeps the band-9 offset g = -0.5071 (standard error 0.0825). It folds in 49 of 51 usable Dec 22 reads on three seats. It adds full 234-text Venice.ai calibrations for two judges, `clef-api` and `google-gemma-4-31b-it`, both admitted and scored across L8 to L12. It holds 112 records across 22 judge identities. Of these, 90 are seatable. 87 of the seatable records score, and 3 are refused for a missing seat standard error. Its rho_cal by level is L8 0.211, L9 0.495, L10 0.501, L11 0.707 and L12 0.406. Like the other bundled packs, it is unsigned and not a credential.
+
+| pack id | created | role | records | seatable | score | refused | identities | signature |
+|---|---|---|---|---|---|---|---|---|
+| `cal_2027_01_b9offset_only_r5` | 2026-12-22 | default | 112 | 90 | 87 | 3 | 22 | unsigned |
+| `cal_2027_01_b9offset_only_r4` | 2026-12-22 | earlier pack, kept | 102 | 80 | 77 | 3 | 20 | unsigned |
+| `cal_2027_01_l8l12` | 2026-12-18 | earlier pack, kept | 101 | 69 | 66 | 3 | 20 | unsigned |
+| `rc-frozen-20261025-l8l12` | 2026-10-25 | historical, release 1 path | n/a | n/a | n/a | n/a | n/a | unsigned |
+
+
+To see the packs and the default, run `python3 -B -m aim.deploy.tools.packs list`. Each pack's `MANIFEST.json` holds its changelog lines. [packs/CHANGELOG.md](packs/CHANGELOG.md) lists them with the newest pack at the top. [docs/PACKS.md](docs/PACKS.md) explains how packs are checked and how to choose one.
+
+## One scale of many
+
+AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The MHC scale measures the order of hierarchical complexity of a response. When no custom prompt is supplied, the live judge CLI, the local UI wizard and the MCP server use its built-in rating prompt. [docs/MHC_SCALE.md](docs/MHC_SCALE.md) names its levels.
+
+The MHC scale is one of many scales. A production team often needs a scale for its own construct, such as a safety rule, a policy or a domain skill. XLNC builds custom scales with AIM Pipeline and calibrates the judges for them. See "Request a calibration" below.
+
+## Why calibration updates matter
+
+A judge's severity is a property of the judge as it was read: the model version, the rating prompt and the sampling settings. When a provider updates an endpoint, the judge behind the same model name can change. XLNC has observed judge severity drift after provider endpoint updates. New judges also appear that are better, faster or cheaper. Each one needs its own severity before its ratings can go on the same scale. For either reason, a production team needs calibration updates that keep its scores comparable over time.
+
+The four bundled packs are community packs, unsigned unless a `SIGNATURE.json` is present. XLNC provides ongoing calibration updates, signed with Ed25519, and additional scales. Each result in this repository carries the line `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
+
+## Live judge calls
+
+Live judge calls are opt-in. Without `--live` and without `--dry-run`, the command refuses and makes no network call:
+
+```
+python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+```
+
+`--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
 
 Patent pending. A U.S. provisional patent application was filed on November 23, 2026, on systems and methods for credentialed, cost-aware measurement with machine-learning judge models.
 
 XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
+
 
 ## Get started
 
