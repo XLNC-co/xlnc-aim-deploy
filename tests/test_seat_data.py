@@ -28,7 +28,7 @@ DATA_README_SHA256 = (
     "80d04bf8aa81efa2a63924147baaed9e52304f8eb52ce7cf7ac5bc62e442311e",
     "03835ff4fd075fdc58ef1112d9db7b53774b34aeee4fcc16e49b98293b6dc668",
     "8273f720a5ce9165c87fbaec2b48f3c2dab1c7f49b1a9890e328d25b7d2b5566",
-    "2e1b3a456a375ac59ddcd3e0f84e1a21f2273d294f62d00a7eec7fdf98622e36",
+    "e431ac0d6afde700de2309be89a969b2ea22d1d476d0f479768049606f0bc212",
     "5f24ba66d1f83821f8c1622aa237e1a23c713017f774207f38da03e2c068be83",
     "35eedbde993fe028020b81e1b7c9466562a45b59fcba24781d768f51d91fb0e2",
     "38f17a702fe4fb8f33cde71b5997dbcab633cb79e0fde6ab719bb07580e7b505",
@@ -62,13 +62,13 @@ class SeatDataTests(unittest.TestCase):
         self.data = sd.load_seat_data()
 
     def test_counts_80_seats_20_identities_77_scored(self):
-        self.assertEqual(len(self.data.seats), 80)
-        self.assertEqual(len({identity for identity, _level in self.data.seats}), 20)
-        self.assertEqual(sum(1 for s in self.data.seats.values() if s.seat_scoring == "SCORED"), 77)
+        self.assertEqual(len(self.data.seats), 90)
+        self.assertEqual(len({identity for identity, _level in self.data.seats}), 22)
+        self.assertEqual(sum(1 for s in self.data.seats.values() if s.seat_scoring == "SCORED"), 87)
         self.assertEqual(sum(1 for s in self.data.seats.values() if s.severity_se is None), 3)
-        self.assertEqual(len(self.data.table_identities), 23)
+        self.assertEqual(len(self.data.table_identities), 25)
         steps = json.loads((TREE / sd.STEP_FILE).read_text(encoding="utf-8"))
-        self.assertEqual(len(steps["identities"]), 20)
+        self.assertEqual(len(steps["identities"]), 22)
         self.assertEqual({level for _i, level in self.data.seats}, set(sd.LEVELS))
         # data/README.md states these counts; its lines of the seat scorer hold their stored digests.
         lines = (TREE / "data" / "README.md").read_text(encoding="utf-8").split("\n")
@@ -186,7 +186,7 @@ class SeatDataTests(unittest.TestCase):
         out = _child("import aim.deploy.seat_data as s\nd = s.load_seat_data()\n"
                      "print(len(d.seats), sys.modules.get('numpy') is not None)\n", numpy_blocked=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.strip(), "80 False")
+        self.assertEqual(out.stdout.strip(), "90 False")
 
     def test_import_closure_of_the_seat_modules(self):
         report = ("import json\nnames = %r\nsys.stderr.write(json.dumps([n for n in names if n in sys.modules]))\n"
@@ -252,7 +252,7 @@ class SeatDataTests(unittest.TestCase):
             self.assertIsInstance(label, str, identity)
             self.assertTrue(label == "unknown" or (len(label) > 0 and not re.fullmatch(r"group-\d{2}", label)), label)
             values.add(label)
-        self.assertEqual(len(values), 10)
+        self.assertEqual(len(values), 11)
         for (identity, _level), s in self.data.seats.items():
             self.assertEqual({s.family_group}, labels[identity])
 

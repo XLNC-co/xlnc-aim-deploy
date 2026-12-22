@@ -1,0 +1,74 @@
+{
+ "schema": "aim.deploy.seat_pack_manifest.v1",
+ "pack_id": "cal_2027_01_b9offset_only_r5",
+ "kind": "seat",
+ "release_label": "Cal-2027.01 band-9 offset only candidate r5",
+ "release_no": 3,
+ "created": "2026-12-22",
+ "parent_pack_id": "cal_2027_01_b9offset_only_r4",
+ "update_method": "refit",
+ "levels": [
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "rho_cal_by_level": {
+  "8": 0.211,
+  "9": 0.495,
+  "10": 0.501,
+  "11": 0.707,
+  "12": 0.406
+ },
+ "expected": {
+  "n_entries": 112,
+  "n_seatable": 90,
+  "n_scored": 87,
+  "n_refused": 3,
+  "n_identities": 22
+ },
+ "files": {
+  "step_values": {
+   "path": "data/step_values_cal_2027_01_r5_posterior_fill.json",
+   "sha256": "8c2849c1a0f06ef85048975a23ed76b948476e2a0e8c7fe57aad6dc3268a3505",
+   "schema": "aim.deploy.step_values.v2"
+  },
+  "table": {
+   "path": "packs/cal_2027_01_b9offset_only_r5/PUBLISHED_SEVERITY_TABLE.json",
+   "sha256": "3d3551beb009e5527a30f837967bc0f05050502b614920fdb72f65cc4dd28027",
+   "schema": "xlnc.aim_deploy.published_severity_table.v3",
+   "release_no": 3
+  },
+  "pack": {
+   "path": "packs/cal_2027_01_b9offset_only_r5/PACK.json",
+   "sha256": "5f5cd3619f611e1b333dd6b92441ef10f05de23403c5ab79d059d949c23fef3d"
+  },
+  "routes": {
+   "path": "packs/cal_2027_01_b9offset_only_r5/ROUTES_HOSTED.json",
+   "sha256": "939efc38d811b6eef49b54cb2476e9ffd427de59c49a2b6559a0652a8a2b407a"
+  },
+  "provenance": {
+   "path": "packs/cal_2027_01_b9offset_only_r5/PROVENANCE.md",
+   "sha256": "201243b44b90adc8043cdb9d1fe6d576cd724ea4c8c062a78125c5e2abc7b3dd"
+  }
+ },
+ "steps_from_allowed": [
+  "oct25",
+  "cal_2027_01"
+ ],
+ "seat_status": [],
+ "bayes_update": null,
+ "calibration_version_format": "2",
+ "changelog": [
+  "Cal-2027.01 band-9 offset only candidate r5 (release 3), derived from cal_2027_01_b9offset_only_r4: preserves band-9 offset g = -0.5071 (SE 0.0825), #4 posterior step-1 fill and honest SEs (primary prior E1), OUT_OF_GRID accepted as not scored, #6 disclosure (pooled rho_e = 0.643), and PE #1 scope notes.",
+  "Folds in 49/51 usable Dec 22 HO1 reads on 3 cheap missing seats (inkling-2-mini 16/17, nvidia-nemotron-3-5-super-vl-120b-a12b 17/17, qwen-4-35b-a3b 16/17), sharply reducing L11 seat SEs (to 0.2855, 0.2179, and 0.2649 under pooled tau).",
+  "Adds full 234-text Venice.ai calibrations for clef-api (Cloudflare, Venice /api/v1/decisions with betaModel=true; annotated in ROUTES_HOSTED.json and PROVENANCE.md) and google-gemma-4-31b-it (Google), both ADMITTED and SCORED across L8 to L12 with #4 E1 posterior step-1 fill.",
+  "Recomputes cross-family rho_cal_by_level across all 22 identities: L8=0.211, L9=0.495, L10=0.501, L11=0.707, L12=0.406.",
+  "Recomputes ranks and judge pool across all 112 records: 90 seatable, 87 scored, 3 refused, 22 identities."
+ ],
+ "single_family": true,
+ "not_external_validity": true,
+ "unsigned": true,
+ "not_a_credential": true
+}

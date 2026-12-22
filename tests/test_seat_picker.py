@@ -574,7 +574,9 @@ class SeatPickerTests(unittest.TestCase):
         doc = json.loads(out.stdout.decode("utf-8"))
         level = int(words[words.index("--level") + 1])
         self.assertEqual(level, 10)
-        self.assertEqual(doc["orders"]["L10"]["seated"], [self._members(10)[0].identity])
+        default = sd.load_seat_data()
+        members = sorted((s for s in default.seats.values() if s.level == 10), key=lambda s: s.rank_within_order)
+        self.assertEqual(doc["orders"]["L10"]["seated"], [members[0].identity])
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ RETIRED = "deepseek-v4-pro"
 DEPRECATED = "qwen-4-max"
 UPDATED = ("amazon-ergo-1-0", 8)
 ADDED = "zz-synthetic-judge-1"
-INDEX_SHA256 = "f3ccda5bfc4ea5e83c34b9e1e538bc70da0e36b74ef2b48a086223f52484c6fe"
+INDEX_SHA256 = "f29a3aaf37dbcf5421bcf34fd3b8dd8744e527e85ce6878b4948db2b70ca478d"
 R4 = "cal_2027_01_b9offset_only_r4"
 
 
@@ -116,7 +116,8 @@ class SecondPackTests(unittest.TestCase):
         listing = json.loads(_run(self.root, "aim.deploy.tools.packs", "list")[1])
         self.assertEqual([(p["pack_id"], p["status"], p["default"]) for p in listing["packs"]],
                          [("rc-frozen-20261025-l8l12", "active", False), (OLD, "active", False),
-                          (R4, "superseded", False), (NEW, "active", True)])
+                          (R4, "active", False), ("cal_2027_01_b9offset_only_r5", "superseded", False),
+                          (NEW, "active", True)])
         # the files of the old pack are unchanged byte for byte
         for rel in ("packs/%s/MANIFEST.json" % OLD, "ui/severity_table/PUBLISHED_SEVERITY_TABLE.json",
                     "data/step_values_cal_2027_01.json", "tests/replay/cal_2027_01_l8l12.json"):
@@ -303,7 +304,8 @@ class IngestTests(unittest.TestCase):
         self.assertEqual((self.root / "packs" / "bad-pack" / "MANIFEST.json").read_bytes(), draft)
         self.assertFalse((self.root / "packs" / "bad-pack" / "SHA256SUMS").exists())
         self.assertFalse((self.root / "tests" / "replay" / "bad-pack.json").exists())
-        self.assertEqual(PT.verify(self.root), {OLD: [], "rc-frozen-20261025-l8l12": [], R4: []})
+        self.assertEqual(PT.verify(self.root), {OLD: [], "rc-frozen-20261025-l8l12": [], R4: [],
+                                                "cal_2027_01_b9offset_only_r5": []})
 
     def test_ingest_refuses_a_folder_outside_packs_and_a_known_id(self):
         with self.assertRaises(PT.PackToolError):

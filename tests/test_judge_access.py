@@ -28,7 +28,7 @@ from aim.deploy import pool_wiring as PF        # noqa: E402
 from aim.deploy import seat_data as sd          # noqa: E402
 from aim.deploy.tools import judge_access as command  # noqa: E402
 
-PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r4"
+PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r5"
 PACK = PACK_DIR / "PACK.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
 LISTING = TREE / "packs" / "cal_2027_01_l8l12" / "LISTING_EXAMPLE.json"

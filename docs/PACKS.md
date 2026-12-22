@@ -4,13 +4,14 @@ A calibration pack is the set of files the seat scorer reads for one calibration
 published table, the judge pack in MCpk order and the routes file. Packs are versioned. A new calibration is added as
 a new pack, by data alone, and every earlier pack stays in the repository and keeps scoring exactly as before.
 
-This release ships three packs:
+This release ships four packs:
 
 | pack id | kind | release | status |
 |---|---|---|---|
 | `rc-frozen-20261025-l8l12` | Oct 25 pack (release 1 path) | 1 | active; listed for provenance only, the seat scorer does not load it |
 | `cal_2027_01_l8l12` | seats | 2, Cal-2027.01 | active; not the default |
-| `cal_2027_01_b9offset_only_r4` | seats | 3, Cal-2027.01 band-9 offset only candidate r4 | active, the default |
+| `cal_2027_01_b9offset_only_r4` | seats | 3, Cal-2027.01 band-9 offset only candidate r4 | active; not the default |
+| `cal_2027_01_b9offset_only_r5` | seats | 3, Cal-2027.01 band-9 offset only candidate r5 | active, the default |
 
 A pack may publish the optional manifest field `rho_cal_by_level`, an object of level keys `"8"` to `"12"` with values from 0 to 1. The seat scorer reads rho_cal from that field. An order with two or more estimated seats on a pack that does not publish the field, or that lacks the named level, is refused with `RHO_CAL_MISSING`.
 
@@ -39,7 +40,7 @@ later use `aim-deploy-seats-2:<pack id>@<first 16 hex digits of the manifest sha
 The scorer uses the default pack unless you name one:
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --pack cal_2027_01_b9offset_only_r4
+python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --pack cal_2027_01_b9offset_only_r5
 python3 -B -m aim.deploy.tools.score_order --list-level 10 --pack cal_2027_01_l8l12
 ```
 

@@ -21,11 +21,11 @@ from aim.deploy import seat_scoring as ss     # noqa: E402
 DOC = TREE / "docs" / "REDUCING_UNCERTAINTY.md"
 README = TREE / "README.md"
 CERTAINTY = TREE / "docs" / "CERTAINTY.md"
-PACK = TREE / "packs" / "cal_2027_01_b9offset_only_r4" / "PACK.json"
-PACK_ID = "cal_2027_01_b9offset_only_r4"
+PACK = TREE / "packs" / "cal_2027_01_b9offset_only_r5" / "PACK.json"
+PACK_ID = "cal_2027_01_b9offset_only_r5"
 ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
-PICKER = ("--pack", "packs/cal_2027_01_b9offset_only_r4/PACK.json", "--routes",
-          "packs/cal_2027_01_b9offset_only_r4/ROUTES_HOSTED.json", "--listing",
+PICKER = ("--pack", "packs/cal_2027_01_b9offset_only_r5/PACK.json", "--routes",
+          "packs/cal_2027_01_b9offset_only_r5/ROUTES_HOSTED.json", "--listing",
           "packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json", "--pack-id", PACK_ID)
 RUN_END = "2026-12-19T00:00:00Z"
 L12_CHANGE = "2026-12-28T00:00:00Z"
@@ -236,10 +236,12 @@ class ReducingUncertaintyDocTests(unittest.TestCase):
         for level in FIXED_ROW_LEVELS:
             _n, (first, second) = _seated(level, RUN_END, 2)
             rank_one = self.data.seats[(first, level)]
-            self.assertEqual(rank_one.role, "FIXED_ROW")
+            rank_two = self.data.seats[(second, level)]
             self.assertIn("%.3f" % rank_one.severity_se, text)
-            self.assertIn("%.3f" % self.data.seats[(second, level)].severity_se, text)
-            self.assertIn("%.3f" % (rank_one.own_estimate - rank_one.severity), text)
+            self.assertIn("%.3f" % rank_two.severity_se, text)
+            fixed = rank_one if rank_one.role == "FIXED_ROW" else rank_two
+            self.assertEqual(fixed.role, "FIXED_ROW")
+            self.assertIn("%.3f" % (fixed.own_estimate - fixed.severity), text)
         one10 = _result(10, _seated(10, RUN_END, 1)[1], 4).se
         two10 = _result(10, _seated(10, RUN_END, 2)[1], 4).se
         three10 = _result(10, _seated(10, RUN_END, 3)[1], 4).se
