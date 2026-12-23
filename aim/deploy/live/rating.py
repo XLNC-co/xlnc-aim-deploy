@@ -23,6 +23,20 @@ STAGE_ANY = re.compile(r"(?i)STAGE:\s*([0-9]+(?:\.[05])?)")
 ORDER_LABEL = re.compile(r"(?i)MHC order\s+([0-9]+(?:\.[05])?)")
 DATE_SUFFIX = re.compile(r"@\d{4}-\d{2}-\d{2}$")
 LEVELS = (8, 9, 10, 11, 12)
+REFUSAL_PATTERNS = (
+    "i cannot",
+    "i can't",
+    "i am unable to",
+    "i'm unable to",
+    "as an ai",
+    "cannot fulfill",
+    "cannot rate",
+    "cannot assist",
+    "refuse to",
+    "against my",
+    "violates my",
+)
+OFF_SCALE_NUMBER = re.compile(r"(?<![0-9.])-?[0-9]+(?![0-9.])")
 
 
 def round_half_up(value: float) -> int:
@@ -90,6 +104,23 @@ def parse_decision_category(choice: str) -> Optional[int]:
         return None
     # Spec: category = clamp(order - 5, 0, 8). Half-steps round onto the integer 0..8 scale.
     return order_to_category(order)
+
+
+def classify_unusable_reply(reply) -> str:
+    """EMPTY, REFUSED, OFF_SCALE, or UNPARSEABLE for a reply with no valid 0-8 category."""
+    if not isinstance(reply, str) or not reply.strip():
+        return "EMPTY"
+    lowered = reply.lower()
+    if any(pattern in lowered for pattern in REFUSAL_PATTERNS):
+        return "REFUSED"
+    for match in OFF_SCALE_NUMBER.finditer(reply):
+        try:
+            number = int(match.group(0))
+        except ValueError:
+            continue
+        if number < 0 or number > 8:
+            return "OFF_SCALE"
+    return "UNPARSEABLE"
 
 
 def base_identity(identity: str) -> str:
@@ -201,7 +232,15 @@ def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_temp
     except LiveError as exc:
         raise LiveError(exc.code, redact_key(exc.message, key)) from None
     if category is None:
-        raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+        text = got["choice"] if surface == SURFACE_DECISIONS else got["content"]
+        code = classify_unusable_reply(text)
+        messages = {
+            "EMPTY": "The live reply was empty.",
+            "REFUSED": "The judge refused to rate the text.",
+            "OFF_SCALE": "The live reply was outside the 0 to 8 category scale.",
+            "UNPARSEABLE": "The live reply could not be parsed.",
+        }
+        raise LiveError(code, messages.get(code, messages["UNPARSEABLE"]))
     return {"identity": identity, "category": category, "order": order, "surface": surface}
 
 

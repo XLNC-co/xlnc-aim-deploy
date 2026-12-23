@@ -135,6 +135,30 @@ class TestRetriesAndGuards(unittest.TestCase):
         self.assertEqual(got["content"], "STAGE: 11")
         self.assertEqual(len(transport.calls), 2)
 
+    def test_truncated_chat_finish_reason_length(self):
+        doc = {"model": MODEL, "choices": [{"finish_reason": "length",
+                                            "message": {"role": "assistant", "content": "STAGE: 10"}}]}
+        transport = RecordingTransport([(200, json.dumps(doc).encode("utf-8"), {})])
+        with self.assertRaises(LiveError) as caught:
+            chat_complete(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
+        self.assertEqual(caught.exception.code, "TRUNCATED")
+        self.assertEqual(len(transport.calls), 1)
+        self.assertNotIn(FAKE_KEY, str(caught.exception))
+
+    def test_empty_chat_content_is_empty(self):
+        transport = RecordingTransport([chat_ok("   ")])
+        with self.assertRaises(LiveError) as caught:
+            chat_complete(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
+        self.assertEqual(caught.exception.code, "EMPTY")
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_empty_decision_choice_is_empty(self):
+        transport = RecordingTransport([decisions_ok("  ")])
+        with self.assertRaises(LiveError) as caught:
+            decide(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
+        self.assertEqual(caught.exception.code, "EMPTY")
+        self.assertEqual(len(transport.calls), 1)
+
     def test_model_remap_is_refused(self):
         transport = RecordingTransport([chat_ok("STAGE: 9", model="other-model")])
         with self.assertRaises(LiveError) as caught:

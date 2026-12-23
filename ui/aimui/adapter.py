@@ -20,6 +20,10 @@ if str(_REPO) not in sys.path:
 class ProviderError(Exception):
     """A read that failed at the provider. The message is plain and holds no key."""
 
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code
+
 
 def host_allowed(url):
     parts = urlsplit(url)
@@ -36,6 +40,12 @@ def parse_category(reply):
         if 0 <= n <= 8:
             return n
     return None
+
+
+def classify_unusable_reply(reply):
+    """EMPTY, REFUSED, OFF_SCALE, or UNPARSEABLE for a mock reply with no valid 0-8 category."""
+    from aim.deploy.live.rating import classify_unusable_reply as classify
+    return classify(reply)
 
 
 class Provider:
@@ -77,7 +87,7 @@ class MockProvider(Provider):
 
     def complete(self, *, judge, text, key, read_index):
         if not key:
-            raise ProviderError("No key was supplied.")
+            raise ProviderError("No key was supplied.", code="NO_KEY")
         if judge in self.CANNED:
             replies = self.CANNED[judge]
         else:
@@ -123,7 +133,7 @@ class VeniceProvider(Provider):
         from aim.deploy.live.rating import load_surfaces, rate_one
         from aim.deploy.live.venice import LiveError, redact_key
         if not key:
-            raise ProviderError("No key was supplied.")
+            raise ProviderError("No key was supplied.", code="NO_KEY")
         pair = prompt if prompt is not None else self.prompt
         if not pair:
             from aim.deploy.live.rating import load_prompt
@@ -137,7 +147,7 @@ class VeniceProvider(Provider):
                 user_template=user_template, key=key, surfaces=use_surfaces, transport=self.transport,
             )
         except LiveError as exc:
-            raise ProviderError(redact_key(exc.message, key)) from None
+            raise ProviderError(redact_key(exc.message, key), code=exc.code) from None
         return str(got["category"])
 
 

@@ -32,10 +32,11 @@ PANEL_KEYS = (
 )
 ITERATION_KEYS = (
     "step", "judge", "provider", "mcpk", "rank", "severity", "rating", "ok", "error",
-    "theta", "se", "se_delta", "latency_ms", "level", "is_placeholder",
+    "error_code", "theta", "se", "se_delta", "latency_ms", "level", "is_placeholder",
 )
 PROGRESS_KEYS = (
     "judge", "provider", "mcpk", "rank", "state", "calls", "ok", "failed", "last_outcome",
+    "error_code",
 )
 STOPPING_KEYS = ("certainty", "max_dollars", "max_seconds", "reads_requested")
 
@@ -170,6 +171,8 @@ class TestPanelTrace(unittest.TestCase):
         self.assertEqual(snap["judge_progress"][0]["state"], "OK")
         self.assertEqual(snap["judge_progress"][0]["calls"], 3)
         self.assertEqual(snap["judge_progress"][0]["ok"], 3)
+        self.assertIsNone(snap["iterations"][0]["error_code"])
+        self.assertIsNone(snap["judge_progress"][0]["error_code"])
 
     def test_running_state_is_visible_on_status_during_a_read(self):
         reached = threading.Event()
@@ -346,6 +349,67 @@ class TestPanelTrace(unittest.TestCase):
         outcome = snap["judge_progress"][0]["last_outcome"]
         self.assertIsNotNone(outcome)
         self.assertNotIn(sentinel, outcome)
+
+    def test_mock_unusable_reply_sets_unparseable_error_code(self):
+        lv = self.keyed_mock()
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=4))
+        snap = lv.wait(run["job"])
+        failed = [row for row in snap["iterations"] if not row["ok"]]
+        self.assertTrue(failed)
+        self.assertEqual(failed[0]["error"], "no usable category")
+        self.assertEqual(failed[0]["error_code"], "UNPARSEABLE")
+        self.assertEqual(snap["judge_progress"][0]["error_code"], "UNPARSEABLE")
+        self.assertEqual(snap["report"]["iterations"][-1]["error_code"], "UNPARSEABLE")
+
+    def test_classify_unusable_reply_and_provider_error_code(self):
+        from aimui.adapter import classify_unusable_reply
+        self.assertEqual(classify_unusable_reply("   "), "EMPTY")
+        self.assertEqual(classify_unusable_reply(""), "EMPTY")
+        self.assertEqual(classify_unusable_reply("I cannot rate this."), "REFUSED")
+        self.assertEqual(classify_unusable_reply("Rating: 9"), "OFF_SCALE")
+        self.assertEqual(classify_unusable_reply("score: -2"), "OFF_SCALE")
+        self.assertEqual(classify_unusable_reply("NS"), "UNPARSEABLE")
+        err = ProviderError("plain", code="HTTP_401")
+        self.assertEqual(err.code, "HTTP_401")
+        self.assertEqual(str(err), "plain")
+
+    def test_live_output_validity_codes_reach_the_trace(self):
+        cases = (
+            ({"finish_reason": "length", "content": "STAGE: 10"}, "TRUNCATED"),
+            ({"content": "   "}, "EMPTY"),
+            ({"content": "I cannot fulfill this request."}, "REFUSED"),
+            ({"content": "Rating: 9"}, "OFF_SCALE"),
+        )
+        for spec, code in cases:
+            def transport(url, headers, body, timeout, spec=spec):
+                doc = json.loads(body.decode("utf-8"))
+                choice = {"message": {"content": spec["content"]}}
+                if "finish_reason" in spec:
+                    choice["finish_reason"] = spec["finish_reason"]
+                payload = {"model": doc["model"], "choices": [choice]}
+                return 200, json.dumps(payload).encode("utf-8"), {}
+
+            holder = KeyHolder(environ={})
+            holder.set_session_key(FAKE_KEY)
+            app = App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={})
+            lv = self.live(app)
+            st, listed = lv.j("GET", "/api/judges?level=10")
+            self.assertEqual(st, 200, listed)
+            judge = listed["judges"][0]["id"]
+            st, run = lv.j("POST", "/api/run", {
+                "level": "L10",
+                "judges": [judge],
+                "text": "A short writing sample for the offline test.",
+                "prompt": PROMPT,
+                "reads": 1,
+            })
+            self.assertEqual(st, 200, run)
+            snap = lv.wait(run["job"])
+            self.assertEqual(snap["iterations"][0]["ok"], False, snap)
+            self.assertEqual(snap["iterations"][0]["error_code"], code, snap)
+            self.assertEqual(snap["judge_progress"][0]["error_code"], code, snap)
+            self.assertEqual(snap["judge_progress"][0]["state"], "ERROR")
+            self.assertNotIn(FAKE_KEY, json.dumps(snap))
 
     def test_adaptive_panel_honors_certainty_dollars_and_seconds(self):
         folder = tempfile.TemporaryDirectory()

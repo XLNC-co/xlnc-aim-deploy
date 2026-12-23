@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from time import monotonic
 
-from .adapter import ProviderError, parse_category
+from .adapter import ProviderError, classify_unusable_reply, parse_category
 from .labels import LABELS, LEVEL_HELD, REFUSALS
 from .scoring import calibrated_score, placeholder_score
 
@@ -95,6 +95,7 @@ class Job:
                 "ok": 0,
                 "failed": 0,
                 "last_outcome": None,
+                "error_code": None,
             })
         self.judge_progress = progress
 
@@ -188,6 +189,7 @@ class JobManager:
             row = self._progress(job, identity)
             if row is not None:
                 row["state"] = "RUNNING"
+                row["error_code"] = None
 
     def _running_score(self, job):
         if job.live:
@@ -207,9 +209,10 @@ class JobManager:
         scored = placeholder_score(list(job.categories))
         return scored.get("location"), scored.get("standard_error")
 
-    def _record_iteration(self, job, identity, *, rating, ok, error, latency_ms):
+    def _record_iteration(self, job, identity, *, rating, ok, error, latency_ms, error_code=None):
         meta = self._meta(job, identity)
         redacted = None if error is None else self._redactor(str(error))
+        code = None if ok else error_code
         with job.lock:
             theta, se = self._running_score(job)
             prev_se = None
@@ -231,6 +234,7 @@ class JobManager:
                 "rating": rating,
                 "ok": bool(ok),
                 "error": redacted,
+                "error_code": code,
                 "theta": theta,
                 "se": se,
                 "se_delta": se_delta,
@@ -245,10 +249,12 @@ class JobManager:
                     row["ok"] += 1
                     row["state"] = "OK"
                     row["last_outcome"] = "OK"
+                    row["error_code"] = None
                 else:
                     row["failed"] += 1
                     row["state"] = "ERROR"
                     row["last_outcome"] = redacted or "no usable category"
+                    row["error_code"] = code
                     if self._panel_active(job):
                         job.retired.add(identity)
 
@@ -289,7 +295,7 @@ class JobManager:
                     job.ratings.append((identity, cat))
             if cat is None:
                 self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
-                                       latency_ms=latency_ms)
+                                       latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
             else:
                 self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
             return None, dollars_counted, None
@@ -303,7 +309,8 @@ class JobManager:
                     dollars_counted += reserved
                 job.reads_failed += 1
                 job.failure_notes.append(note)
-            self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms)
+            self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
+                                   error_code=getattr(exc, "code", None) or "UNPARSEABLE")
             return None, dollars_counted, None
         except NotImplementedError:
             return "failed", dollars_counted, REFUSALS["LIVE_NOT_BUILT"]
@@ -416,7 +423,8 @@ class JobManager:
                     job.calls_made += 1
                     job.reads_failed += 1
                     job.failure_notes.append(note)
-                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms)
+                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
+                                       error_code=getattr(exc, "code", None) or "UNPARSEABLE")
                 return {"identity": identity, "category": None}
             latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
             cat = parse_category(reply)
@@ -431,7 +439,7 @@ class JobManager:
                     job.ratings.append((identity, cat))
             if cat is None:
                 self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
-                                       latency_ms=latency_ms)
+                                       latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
                 return {"identity": identity, "category": None}
             self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
             return {"identity": identity, "category": cat}
