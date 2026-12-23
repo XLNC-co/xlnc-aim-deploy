@@ -62,6 +62,11 @@ Patent pending. A U.S. provisional patent application was filed on November 23, 
 
 XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 
+## MCP Registry & Glama
+
+[![XLNC-co/xlnc-aim-deploy MCP server](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy/badges/score.svg)](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy)
+
+`server.json`, `glama.json`, and `Dockerfile` support MCP directory indexing and containerized stdio execution.
 
 ## Get started
 

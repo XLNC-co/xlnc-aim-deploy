@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.XLNC-co/xlnc-aim-deploy",
+  "title": "XLNC AIM Deploy",
+  "description": "Local stdio MCP server that scores LLM judge ratings with a Rasch model and a standard error.",
+  "repository": {
+    "url": "https://github.com/XLNC-co/xlnc-aim-deploy",
+    "source": "github"
+  },
+  "websiteUrl": "https://xlnc.co/aim-deploy?utm_source=mcp_registry&utm_medium=mcp&utm_campaign=aim_deploy_launch",
+  "version": "2.0.0"
+}
