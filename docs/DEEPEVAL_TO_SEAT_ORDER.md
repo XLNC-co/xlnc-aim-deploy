@@ -1,0 +1,25 @@
+# From DeepEval results to a seat order
+
+A judge's severity can change when the provider updates the endpoint. If you grade outputs with an LLM judge in DeepEval, you can score those grades with AIM Deploy to separate judge severity from the capability of the text.
+
+This page is documentation only. It adds no DeepEval metric.
+
+## What maps
+
+A seat order (aim.deploy.seat_order.v1) holds one level from 8 to 12 and ratings of {identity, category}. The category is a whole number from 0 to 8, the order on the Model of Hierarchical Complexity (MHC) scale that the judge read in the text.
+
+- If your DeepEval judge was asked to return an MHC category from 0 to 8, copy that category into the seat order.
+- A DeepEval metric score, or its success flag, is not an MHC category. Do not rescale it.
+
+## Steps
+
+1. Save the DeepEval test results, including the judge output for each text.
+2. Keep only judge outputs that are MHC categories.
+3. Write one seat order per text, using the exact seat identity strings from: python3 -B -m aim.deploy.tools.score_order --list-level <level>
+4. Score it: python3 -B -m aim.deploy.tools.score_order --order ORDER.json
+
+DeepEval metrics report a score and a success flag. An AIM Deploy location is a measurement, not a pass or fail, so keep the result document as data. A refusal is a valid result. It is never a 0, a pass, or a fail.
+
+The bundled packs are COMMUNITY / UNSIGNED and are not a credential.
+
+See also EXPORT_TO_SEAT_ORDER.md.

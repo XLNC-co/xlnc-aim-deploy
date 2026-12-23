@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "XLNC AIM Deploy"
+abstract: "A judge's severity can change when the provider updates the endpoint. AIM Deploy scores LLM judge ratings with a many-facet Rasch model, separates judge severity from the capability of the text, and returns a location with a standard error."
+type: software
+authors:
+  - name: "XLNC LLC"
+license: Apache-2.0
+repository-code: "https://github.com/XLNC-co/xlnc-aim-deploy"
+url: "https://xlnc.co/aim-deploy"
+version: "2.0.0"
