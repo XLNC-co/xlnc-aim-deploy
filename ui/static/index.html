@@ -7,67 +7,203 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%2720%20358%20558%20110%27%3E%3Cstyle%3E.ink%7Bfill%3A%231D1D1F%7D.axis%7Bstroke%3A%231D1D1F%7D%40media%20(prefers-color-scheme%3Adark)%7B.ink%7Bfill%3A%23F5F5F7%7D.axis%7Bstroke%3A%23F5F5F7%7D%7D%3C%2Fstyle%3E%3Cellipse%20cx%3D%27289%27%20cy%3D%27413%27%20rx%3D%27142%27%20ry%3D%2744%27%20fill%3D%27%232F7FD6%27%20opacity%3D%27.18%27%2F%3E%3Cellipse%20cx%3D%27289%27%20cy%3D%27413%27%20rx%3D%2771%27%20ry%3D%2742%27%20fill%3D%27%232F7FD6%27%20opacity%3D%27.28%27%2F%3E%3Cellipse%20cx%3D%27289%27%20cy%3D%27413%27%20rx%3D%2742%27%20ry%3D%2742%27%20fill%3D%27%232F7FD6%27%20opacity%3D%27.38%27%2F%3E%3Cline%20class%3D%27axis%27%20x1%3D%2754%27%20y1%3D%27413%27%20x2%3D%27504%27%20y2%3D%27413%27%20stroke-width%3D%2714%27%2F%3E%3Cg%20stroke%3D%27%231B6FBF%27%20stroke-width%3D%2712%27%3E%3Cline%20x1%3D%2798%27%20y1%3D%27386%27%20x2%3D%2798%27%20y2%3D%27440%27%2F%3E%3Cline%20x1%3D%27166.5%27%20y1%3D%27386%27%20x2%3D%27166.5%27%20y2%3D%27440%27%2F%3E%3Cline%20x1%3D%27234.5%27%20y1%3D%27386%27%20x2%3D%27234.5%27%20y2%3D%27440%27%2F%3E%3Cline%20x1%3D%27303%27%20y1%3D%27386%27%20x2%3D%27303%27%20y2%3D%27440%27%2F%3E%3Cline%20x1%3D%27371%27%20y1%3D%27386%27%20x2%3D%27371%27%20y2%3D%27440%27%2F%3E%3Cline%20x1%3D%27439.5%27%20y1%3D%27386%27%20x2%3D%27439.5%27%20y2%3D%27440%27%2F%3E%3C%2Fg%3E%3Ccircle%20class%3D%27ink%27%20cx%3D%2743.5%27%20cy%3D%27413.5%27%20r%3D%2716%27%2F%3E%3Ccircle%20class%3D%27ink%27%20cx%3D%27289%27%20cy%3D%27413%27%20r%3D%2717%27%2F%3E%3Cpolygon%20class%3D%27ink%27%20points%3D%27535%2C376%20567%2C394.5%20567%2C431.5%20535%2C450%20503%2C431.5%20503%2C394.5%27%2F%3E%3Ccircle%20cx%3D%27535%27%20cy%3D%27413%27%20r%3D%2711%27%20fill%3D%27%232F7FD6%27%2F%3E%3C%2Fsvg%3E">
 <title>XLNC AIM Deploy local app</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="wizard.css">
 </head>
 <body>
 <header id="topbar">
-  <p class="brandline"><span data-brand="company"></span> <span data-brand="sub"></span></p>
-  <p class="previewline" role="note"><strong data-brand="preview_badge"></strong> <span data-label="stub"></span></p>
+  <div class="topbar-inner">
+    <div class="topbar-row">
+      <div class="brand-block">
+        <svg class="brand-mark" viewBox="26 364 546 92" aria-hidden="true" focusable="false">
+          <ellipse class="halo halo-a" cx="289" cy="413" rx="142" ry="44"/>
+          <ellipse class="halo halo-b" cx="289" cy="413" rx="106" ry="43"/>
+          <ellipse class="halo halo-c" cx="289" cy="413" rx="71" ry="42"/>
+          <ellipse class="halo halo-d" cx="289" cy="413" rx="42" ry="42"/>
+          <line class="axis" x1="54" y1="413" x2="504" y2="413"/>
+          <g class="ticks">
+            <line x1="98" y1="393" x2="98" y2="433"/>
+            <line x1="166.5" y1="393" x2="166.5" y2="433"/>
+            <line x1="234.5" y1="393" x2="234.5" y2="433"/>
+            <line x1="303" y1="393" x2="303" y2="433"/>
+            <line x1="371" y1="393" x2="371" y2="433"/>
+            <line x1="439.5" y1="393" x2="439.5" y2="433"/>
+          </g>
+          <circle class="ink" cx="43.5" cy="413.5" r="12"/>
+          <circle class="ink" cx="289" cy="413" r="13.2"/>
+          <polygon class="ink" points="535,376 567,394.5 567,431.5 535,450 503,431.5 503,394.5"/>
+          <circle class="hex-dot" cx="535" cy="413" r="8.4"/>
+        </svg>
+        <p class="brandline"><span data-brand="company"></span> <span class="brand-sub" data-brand="sub"></span></p>
+      </div>
+      <nav id="workbenchNav" class="workbench-nav" aria-label="Workbench views">
+        <button type="button" class="nav-tab" data-view-target="measure" aria-current="page">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 8h12"/>
+            <path d="M4.5 5.5v5M8 4v8M11.5 5.5v5"/>
+          </svg>
+          <span>Measure</span>
+        </button>
+        <button type="button" class="nav-tab" data-view-target="panel">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.25" y="2.75" width="4.75" height="4.75" rx="1"/>
+            <rect x="9" y="2.75" width="4.75" height="4.75" rx="1"/>
+            <rect x="2.25" y="9.5" width="4.75" height="4.25" rx="1"/>
+            <rect x="9" y="9.5" width="4.75" height="4.25" rx="1"/>
+          </svg>
+          <span>Calibrated panel</span>
+        </button>
+        <button type="button" class="nav-tab" data-view-target="seats">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 13h11"/>
+            <path d="M4 13V8.5M8 13V4M12 13V6.5"/>
+          </svg>
+          <span>Seat scorer</span>
+        </button>
+        <button type="button" class="nav-tab" data-view-target="access">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="5.5" cy="8" r="2.75"/>
+            <path d="M8.25 8H14M11.5 8v2.25M13.5 8v1.75"/>
+          </svg>
+          <span>Judge access</span>
+        </button>
+      </nav>
+      <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
+        <span class="key-pill-dot" aria-hidden="true"></span>
+        <span id="keyPillLabel">Key: Not set</span>
+      </button>
+    </div>
+    <p class="previewline" role="note">
+      <svg class="icon notice-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 2.25 14 13H2L8 2.25Z"/>
+        <path d="M8 6.5v3"/>
+        <circle cx="8" cy="11.25" r="0.5" fill="currentColor"/>
+      </svg>
+      <span class="previewline-text"><strong data-brand="preview_badge"></strong> <span data-label="stub"></span></span>
+    </p>
+  </div>
 </header>
 
-<main>
+<main id="workbenchMain" data-view="measure">
   <p id="pageMsg" role="alert"></p>
-  <hgroup>
-    <p data-brand="header"></p>
-    <p data-brand="preview_banner"></p>
+  <hgroup class="workbench-meta">
+    <p class="meta-header" data-brand="header"></p>
+    <p class="meta-banner" data-brand="preview_banner"></p>
   </hgroup>
 
+  <!-- Secondary View: Calibrated Judge Pool Explorer -->
+  <section id="calibratedPanelView" class="panel-explorer" aria-labelledby="h1">
+    <div class="panel-explorer-head">
+      <div class="panel-title-row">
+        <h1 id="h1">Calibrated judge pool</h1>
+        <span class="scale-pill">Active: the Model of Hierarchical Complexity (MHC) scale</span>
+      </div>
+      <p class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the full calibrated pool by MCpk. Browse by MHC region below to inspect how the pool ranks.</p>
+    </div>
+    <div class="form-section">
+      <h2>MHC region</h2>
+      <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
+    </div>
+    <div class="form-section">
+      <div class="panel-header-row">
+        <div>
+          <h2 id="judgeCaption">Calibrated judge pool</h2>
+          <p id="panelMeta" class="help-copy" aria-live="polite"></p>
+        </div>
+      </div>
+      <div id="judgeGrid" role="list" aria-label="Calibrated judge pool"></div>
+      <p id="judgeMsg" aria-live="polite"></p>
+      <p class="pool-future-note">Subset restriction (when only selected providers are available) is planned for a future release.</p>
+    </div>
+    <div class="form-section" id="severitySection">
+      <p class="notice-inline"><strong data-label="example_severity"></strong></p>
+      <label for="severity">Severity for the selected judge</label>
+      <input id="severity" type="text" inputmode="decimal" autocomplete="off" class="input-measure">
+      <p class="signline" data-label="severity_sign"></p>
+      <p class="help-copy" data-label="plug_in"></p>
+    </div>
+    <div class="form-section">
+      <h2 id="sevTableHead">Published judge severities: the six release 1 rows</h2>
+      <div class="table-wrap">
+        <table id="sevTable" aria-labelledby="sevTableHead">
+          <thead><tr><th scope="col">Judge</th><th scope="col">Level</th><th scope="col" class="num-col">Severity</th><th scope="col" class="num-col">Standard error</th></tr></thead>
+          <tbody>
+            <tr><td>mistral-small-3-2-24b-instruct</td><td class="num-col">L10</td><td class="num-col">-0.38602524628777257</td><td class="num-col">0.12763520027636915</td></tr>
+            <tr><td>mistral-small-3-2-24b-instruct</td><td class="num-col">L11</td><td class="num-col">-0.15012456905383265</td><td class="num-col">0.06960811320727951</td></tr>
+            <tr><td>z-ai-glm-5-3-flash</td><td class="num-col">L10</td><td class="num-col">-0.7356325149836026</td><td class="num-col">0.12053792255592459</td></tr>
+            <tr><td>z-ai-glm-5-3-flash</td><td class="num-col">L11</td><td class="num-col">-1.337696615044813</td><td class="num-col">0.07989398272277146</td></tr>
+            <tr><td>deepseek-v4-1-flash-1017</td><td class="num-col">L10</td><td class="num-col">0.5433934879687755</td><td class="num-col">0.2161011324454901</td></tr>
+            <tr><td>deepseek-v4-1-flash-1017</td><td class="num-col">L11</td><td class="num-col">0.2230718518475754</td><td class="num-col">0.24256021606078526</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="tableNote">These are the six release 1 rows: judge severities from XLNC's Oct 25, 2026 trial calibration. The Oct 25 pack itself publishes no judge severities. Positive means a harsh judge. The release 1 entry point takes the negative of this value; the wizard's placeholder score does not use severities, and the seat scorer never scores with these rows. Each value is an estimate with a standard error, and none is a credential. The standard errors for deepseek-v4-1-flash-1017 include an added 0.19 logit allowance for linking this judge to the scale.</p>
+    </div>
+  </section>
+
+  <!-- Existing View: Seat Scorer -->
   <section id="seatPanel" aria-labelledby="seatHeading">
     <h2 id="seatHeading" data-label="seat_heading"></h2>
     <p id="seatNoKey" data-label="seat_no_key"></p>
     <p id="seatStatus" aria-live="polite"></p>
     <p id="seatIntro" data-label="seat_intro"></p>
     <p id="seatVsWizard" data-label="seat_vs_wizard"></p>
-    <p><button id="seatLimitsLead" type="button"></button></p>
+    <p class="action-row"><button id="seatLimitsLead" type="button"></button></p>
     <div id="seatLimitsLeadText" aria-live="polite"></div>
-    <select id="seatLevel" aria-labelledby="seatHeading">
-      <option value="8">L8</option>
-      <option value="9">L9</option>
-      <option value="10">L10</option>
-      <option value="11">L11</option>
-      <option value="12">L12</option>
-    </select>
-    <p id="seatChoose" data-label="seat_choose_level"></p>
+    <div class="control-group">
+      <select id="seatLevel" aria-labelledby="seatHeading">
+        <option value="8">L8</option>
+        <option value="9">L9</option>
+        <option value="10">L10</option>
+        <option value="11">L11</option>
+        <option value="12">L12</option>
+      </select>
+      <p id="seatChoose" data-label="seat_choose_level"></p>
+    </div>
     <div id="seatListMsg" aria-live="polite"></div>
-    <table id="seatTable" aria-labelledby="seatHeading">
-      <thead><tr id="seatTableHead"></tr></thead>
-      <tbody id="seatTableBody"></tbody>
-    </table>
+    <div class="table-wrap">
+      <table id="seatTable" aria-labelledby="seatHeading">
+        <thead><tr id="seatTableHead"></tr></thead>
+        <tbody id="seatTableBody"></tbody>
+      </table>
+    </div>
     <p id="seatMcpkNote"></p>
     <ul id="seatTagGlosses"></ul>
     <p id="seatNotListed" data-label="seat_not_listed"></p>
     <p id="seatRatingsHelp" data-label="seat_ratings_help"></p>
     <textarea id="seatRatings" rows="6" aria-labelledby="seatRatingsHelp"></textarea>
-    <p><button id="seatExample" type="button" data-label="seat_example_button"></button> <span id="seatExampleNote" data-label="seat_example_note"></span></p>
-    <p><button id="seatScore" type="button" data-label="seat_score_button" disabled></button></p>
+    <div class="button-group">
+      <button id="seatExample" type="button" data-label="seat_example_button"></button>
+      <button id="seatScore" type="button" data-label="seat_score_button" disabled></button>
+    </div>
+    <p id="seatExampleNote" class="help-copy" data-label="seat_example_note"></p>
     <div id="seatResult" aria-live="polite"></div>
   </section>
 
+  <!-- Existing View: Judge Access -->
   <section id="accessScreen" aria-labelledby="accessHeading">
     <h2 id="accessHeading" data-label="access_heading"></h2>
     <p id="accessNotReady" data-label="access_not_ready" hidden></p>
     <p id="accessIntro" data-label="access_intro"></p>
     <p id="accessWays" data-label="access_ways"></p>
-    <h3 id="accessWayOne" data-label="access_way_one"></h3>
-    <p id="accessService" data-label="access_service"></p>
-    <p id="accessWayOneNote" data-label="access_way_one_note" hidden></p>
-    <h3 id="accessWayMore" data-label="access_way_more"></h3>
-    <p id="accessWayMoreNote" data-label="access_way_more_note"></p>
+    <div class="access-methods">
+      <div class="access-method">
+        <h3 id="accessWayOne" data-label="access_way_one"></h3>
+        <p id="accessService" data-label="access_service"></p>
+        <p id="accessWayOneNote" data-label="access_way_one_note" hidden></p>
+      </div>
+      <div class="access-method">
+        <h3 id="accessWayMore" data-label="access_way_more"></h3>
+        <p id="accessWayMoreNote" data-label="access_way_more_note"></p>
+      </div>
+      <div class="access-method">
     <h3 id="accessWayNone" data-label="access_way_none"></h3>
     <p id="accessWayNoneNote" data-label="access_way_none_note" hidden></p>
     <p id="accessWayNoneOff" data-label="access_way_none_off" hidden></p>
+      </div>
+    </div>
     <p id="accessAsk" hidden>
       <select id="accessLevel" aria-labelledby="accessHeading">
         <option value="" data-label="access_choose_level"></option>
@@ -75,142 +211,368 @@
       <label id="accessAsOfHelp" for="accessAsOf" data-label="access_as_of"></label>
       <input id="accessAsOf" type="text" autocomplete="off" spellcheck="false">
     </p>
-    <table id="accessRows" aria-labelledby="accessHeading">
-      <thead><tr id="accessRowsHead"></tr></thead>
-      <tbody id="accessRowsBody"></tbody>
-    </table>
+    <div class="table-wrap">
+      <table id="accessRows" aria-labelledby="accessHeading">
+        <thead><tr id="accessRowsHead"></tr></thead>
+        <tbody id="accessRowsBody"></tbody>
+      </table>
+    </div>
     <p id="accessListHelp" data-label="access_list_help"></p>
     <p id="accessListingNote" data-label="access_listing_note"></p>
-    <p><button id="accessAddRow" type="button" data-label="access_add_row"></button></p>
+    <p class="action-row"><button id="accessAddRow" type="button" data-label="access_add_row"></button></p>
     <p><button id="accessShow" type="button" data-label="access_show" disabled hidden></button></p>
     <div id="accessFormMsg" aria-live="polite"></div>
     <div id="accessResult" aria-live="polite"></div>
-    <table id="accessJudges" aria-labelledby="accessHeading">
-      <thead><tr id="accessJudgesHead"></tr></thead>
-      <tbody id="accessJudgesBody"></tbody>
-    </table>
+    <div class="table-wrap">
+      <table id="accessJudges" aria-labelledby="accessHeading">
+        <thead><tr id="accessJudgesHead"></tr></thead>
+        <tbody id="accessJudgesBody"></tbody>
+      </table>
+    </div>
     <p id="accessMcpkNote"></p>
     <p id="accessCannotTell" data-label="access_cannot_tell"></p>
   </section>
 
-  <ol id="steps" aria-label="Steps">
-    <li data-step="0">Key</li>
-    <li data-step="1">Judges</li>
-    <li data-step="2">Text</li>
-    <li data-step="3">Review and run</li>
-    <li data-step="4">Results</li>
-  </ol>
-
-  <section class="screen" data-screen="0" aria-labelledby="h0">
-    <h1 id="h0">Mock wizard: the key is not used</h1>
+  <!-- Collapsible API Key Drawer (accessible from any tab via top-right Key pill) -->
+  <section class="screen" data-screen="0" id="keyDrawer" aria-labelledby="h0" hidden>
+    <div class="key-drawer-head">
+      <h1 id="h0">Mock wizard: the key is not used</h1>
+      <button type="button" id="keyDrawerClose" class="btn-quiet">Done</button>
+    </div>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
     <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
     <p id="pasteKeyLive" data-label="paste_key_live" hidden></p>
-    <p><label><input id="demoToggle" type="checkbox"> <span data-label="demo_toggle"></span></label></p>
-    <fieldset>
-      <legend>Use an environment variable</legend>
-      <label for="envName">Variable name</label>
-      <input id="envName" type="text" value="VENICE_API_KEY" autocomplete="off" spellcheck="false">
-      <button id="envCheck" type="button">Check the variable</button>
-    </fieldset>
-    <fieldset>
-      <legend>Or paste a key for this session</legend>
-      <label for="keyPaste">Key</label>
-      <input id="keyPaste" type="password" autocomplete="off" spellcheck="false">
-      <button id="keyUse" type="button">Use this key for this session</button>
-      <button id="keyMadeUp" type="button">Use a made-up key</button>
-      <button id="keyForget" type="button">Forget keys</button>
-    </fieldset>
+    <p class="toggle-row"><label class="checkbox-label"><input id="demoToggle" type="checkbox"> <span data-label="demo_toggle"></span></label></p>
+    <div class="key-drawer-grid">
+      <fieldset>
+        <legend>Use an environment variable</legend>
+        <label for="envName">Variable name</label>
+        <div class="input-action-row">
+          <input id="envName" type="text" value="VENICE_API_KEY" autocomplete="off" spellcheck="false">
+          <button id="envCheck" type="button">Check the variable</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Or paste a key for this session</legend>
+        <label for="keyPaste">Key</label>
+        <input id="keyPaste" type="password" autocomplete="off" spellcheck="false">
+        <div class="button-group">
+          <button id="keyUse" type="button" class="btn-primary">Use this key for this session</button>
+          <button id="keyMadeUp" type="button">Use a made-up key</button>
+          <button id="keyForget" type="button" class="btn-quiet">Forget keys</button>
+        </div>
+      </fieldset>
+    </div>
     <p id="keyStatus" aria-live="polite"></p>
   </section>
 
-  <section class="screen" data-screen="1" aria-labelledby="h1" hidden>
-    <h1 id="h1">Pick a level and a judge</h1>
-    <h2>Level</h2>
-    <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
-    <h2 id="judgeCaption"></h2>
-    <div id="judgeGrid" role="radiogroup" aria-label="Judge"></div>
-    <p id="judgeMsg" aria-live="polite"></p>
-    <p><strong data-label="example_severity"></strong></p>
-    <label for="severity">Severity for the selected judge</label>
-    <input id="severity" type="text" inputmode="decimal" autocomplete="off">
-    <p class="signline" data-label="severity_sign"></p>
-    <p data-label="plug_in"></p>
-
-    <h2 id="sevTableHead">Published judge severities: the six release 1 rows</h2>
-    <table id="sevTable" aria-labelledby="sevTableHead">
-      <thead><tr><th scope="col">Judge</th><th scope="col">Level</th><th scope="col">Severity</th><th scope="col">Standard error</th></tr></thead>
-      <tbody>
-        <tr><td>mistral-small-3-2-24b-instruct</td><td>L10</td><td>-0.38602524628777257</td><td>0.12763520027636915</td></tr>
-        <tr><td>mistral-small-3-2-24b-instruct</td><td>L11</td><td>-0.15012456905383265</td><td>0.06960811320727951</td></tr>
-        <tr><td>z-ai-glm-5-3-flash</td><td>L10</td><td>-0.7356325149836026</td><td>0.12053792255592459</td></tr>
-        <tr><td>z-ai-glm-5-3-flash</td><td>L11</td><td>-1.337696615044813</td><td>0.07989398272277146</td></tr>
-        <tr><td>deepseek-v4-1-flash-1017</td><td>L10</td><td>0.5433934879687755</td><td>0.2161011324454901</td></tr>
-        <tr><td>deepseek-v4-1-flash-1017</td><td>L11</td><td>0.2230718518475754</td><td>0.24256021606078526</td></tr>
-      </tbody>
-    </table>
-    <p id="tableNote">These are the six release 1 rows: judge severities from XLNC's Oct 25, 2026 trial calibration. The Oct 25 pack itself publishes no judge severities. Positive means a harsh judge. The release 1 entry point takes the negative of this value; the wizard's placeholder score does not use severities, and the seat scorer never scores with these rows. Each value is an estimate with a standard error, and none is a credential. The standard errors for deepseek-v4-1-flash-1017 include an added 0.19 logit allowance for linking this judge to the scale.</p>
-  </section>
-
-  <section class="screen" data-screen="2" aria-labelledby="h2" hidden>
-    <h1 id="h2">The text to rate</h1>
-    <label for="ratedText">Text</label>
-    <textarea id="ratedText" rows="8"></textarea>
-    <button id="useSample" type="button">Load the sample</button>
-    <p id="sampleNote"></p>
-    <p id="providerNote"></p>
-    <div id="promptBox" hidden>
-      <p data-label="prompt_help"></p>
-      <label for="promptPath">Prompt file path</label>
-      <input id="promptPath" type="text" autocomplete="off" spellcheck="false">
-      <label for="promptText">Or paste the prompt</label>
-      <textarea id="promptText" rows="6"></textarea>
+  <!-- Primary View: 3-Step Measure Workbench (Mode A: Set a task standard + Mode B: Evaluate LLMs) -->
+  <div id="wizardWorkbench" class="wizard-workbench">
+    <div class="wizard-rail">
+      <aside id="scalePanel" class="scale-panel" aria-label="Scale and dimension selector">
+        <h2 class="context-title">Scale / Dimension</h2>
+        <p class="scale-footnote">Active: the Model of Hierarchical Complexity (MHC) scale.</p>
+        <div class="scale-list" role="group" aria-label="Measurement scale">
+          <button type="button" id="scaleMhcBtn" class="scale-item is-active" aria-pressed="true">
+            <span class="scale-item-name">MHC</span>
+            <span class="scale-item-sub">Hierarchical Complexity · Active</span>
+          </button>
+          <button type="button" class="scale-item is-locked" disabled title="Signed, maintained calibration updates and additional scales are available from XLNC">
+            <span class="scale-item-name">Additional XLNC scales</span>
+            <span class="scale-item-sub">Signed pack required</span>
+          </button>
+          <button type="button" class="scale-item is-locked" disabled title="Signed, maintained calibration updates and additional scales are available from XLNC">
+            <span class="scale-item-name">Add calibrated scale pack…</span>
+            <span class="scale-item-sub">Available from XLNC</span>
+          </button>
+        </div>
+        <p class="scale-footnote">Measure one dimension at a time.</p>
+      </aside>
+      <ol id="steps" aria-label="Measurement steps">
+        <li data-step="2">Sample</li>
+        <li data-step="3">Stopping rules</li>
+        <li data-step="4">Measurement</li>
+      </ol>
+      <aside id="runContext" class="context-panel" aria-label="Current run inputs">
+        <h2 class="context-title">Run inputs</h2>
+        <dl id="contextList" class="context-list"></dl>
+      </aside>
     </div>
-  </section>
 
-  <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
-    <h1 id="h3">Review and run</h1>
-    <dl id="reviewSummary"></dl>
-    <label for="reads">Reads</label>
-    <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off">
-    <p id="readsNote"></p>
-    <label for="certainty">Adaptive certainty (optional)</label>
-    <select id="certainty">
-      <option value="">Off: use the fixed Reads count</option>
-      <option value="fast">80% one-sided (medium-stakes)</option>
-      <option value="full">95% one-sided (high-stakes)</option>
-    </select>
-    <p>Leave this blank to keep the current fixed Reads count as the default. The 80% and 95% settings turn on the adaptive loop.</p>
-    <label for="maxDollars">Maximum dollars (optional)</label>
-    <input id="maxDollars" type="text" inputmode="decimal" autocomplete="off">
-    <label for="costTable">Local cost table path</label>
-    <input id="costTable" type="text" autocomplete="off" spellcheck="false">
-    <p>The dollar limit reads a local table of one fixed amount per judge call for each model. A missing model stops the run because the cost is unknown. Mock demo dollar figures are simulated.</p>
-    <label for="maxSeconds">Maximum elapsed time in seconds (optional)</label>
-    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off">
-    <p>The time limit uses a monotonic clock from the start of the run and is checked before each next judge call. A dollar or time stop stays not decided yet.</p>
-    <button id="runBtn" type="button">Run</button>
-    <button id="cancelBtn" type="button" hidden>Cancel</button>
-    <div id="progressBox" hidden>
-      <progress id="progress" value="0" max="4"></progress>
-      <p id="progressText" aria-live="polite"></p>
+    <div class="wizard-stage">
+      <!-- Intent Switcher: Mode A vs Mode B -->
+      <div id="measureModeSwitch" class="mode-switcher" role="tablist" aria-label="Measurement intent">
+        <button type="button" class="mode-tab" role="tab" aria-selected="true" data-mode="standard">
+          <span class="mode-tab-title">Measure a sample</span>
+          <span class="mode-tab-desc">Locate a work sample on the selected scale (no target needed), or save its location as a target standard.</span>
+        </button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="compare">
+          <span class="mode-tab-title">Evaluate LLMs</span>
+          <span class="mode-tab-desc">Measure candidate LLMs on the selected scale, against a target standard or with no target to compare locations.</span>
+        </button>
+      </div>
+
+      <!-- Mode A: Measure a sample (3 steps: data-screen 2, 3, 4) -->
+      <div id="standardFlow">
+        <section class="screen" data-screen="2" aria-labelledby="h2">
+          <h1 id="h2">Measure a work sample on MHC</h1>
+          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the full calibrated pool by MCpk and stops when certainty is reached.</p>
+
+          <div class="form-section">
+            <label for="standardName">Sample or standard name (optional)</label>
+            <input id="standardName" type="text" autocomplete="off" placeholder="e.g. Q3 Regulatory Memo Standard">
+          </div>
+
+          <div class="form-section">
+            <div class="field-label-row">
+              <label for="ratedText">Work sample text</label>
+              <span id="sampleCharCount" class="char-count">0 characters</span>
+            </div>
+            <textarea id="ratedText" rows="9" placeholder="Paste the task prompt, rubric response, or gold-standard work sample to locate on the MHC…"></textarea>
+            <div class="button-group">
+              <button id="useSample" type="button">Load example sample</button>
+              <button id="uploadSampleBtn" type="button" class="btn-quiet">Upload file (.txt, .md, .json)</button>
+              <input id="uploadSampleFile" type="file" accept=".txt,.md,.json,text/plain,application/json" hidden>
+            </div>
+            <p id="sampleNote" class="help-copy"></p>
+            <p id="providerNote" class="help-copy"></p>
+          </div>
+
+          <div class="auto-panel-bar">
+            <span id="autoPanelNote">Full adaptive pool (calibrated staying judges, ranked by MCpk)</span>
+            <button type="button" id="inspectPanelBtn" class="link-btn">Inspect pool →</button>
+          </div>
+
+          <div id="promptBox" class="form-section" hidden>
+            <p class="help-copy" data-label="prompt_help"></p>
+            <label for="promptPath">Prompt file path</label>
+            <input id="promptPath" type="text" autocomplete="off" spellcheck="false">
+            <label for="promptText">Or paste the prompt</label>
+            <textarea id="promptText" rows="6"></textarea>
+          </div>
+        </section>
+
+        <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
+          <h1 id="h3">Stopping rules</h1>
+          <dl id="reviewSummary"></dl>
+          <fieldset id="stoppingRules" class="stopping-rules">
+            <legend>When should AIM stop measuring?</legend>
+            <p class="help-copy">MHC certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
+            <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
+                  <input id="stopCertaintyCheck" type="checkbox" checked>
+                  <span>Certainty about the location on the MHC</span>
+                </label>
+                <div class="rule-control" id="stopCertaintyControl">
+                  <label class="sr-only" for="certainty">Adaptive certainty level</label>
+                  <select id="certainty">
+                    <option value="full" selected>95% one-sided (high-stakes)</option>
+                    <option value="fast">80% one-sided (medium-stakes)</option>
+                    <option value="">Off: use the fixed Reads count</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="stopCostCheck">
+                  <input id="stopCostCheck" type="checkbox">
+                  <span>Cost limit (USD)</span>
+                </label>
+                <div class="rule-control" id="stopCostControl" hidden>
+                  <label class="sr-only" for="stopCostSelect">Maximum cost preset in US dollars</label>
+                  <select id="stopCostSelect">
+                    <option value="1">$1</option>
+                    <option value="5" selected>$5</option>
+                    <option value="10">$10</option>
+                    <option value="25">$25</option>
+                    <option value="50">$50</option>
+                    <option value="custom">Custom amount…</option>
+                  </select>
+                  <div id="stopCostCustomWrap" class="dollar-input" hidden>
+                    <span class="dollar-prefix" aria-hidden="true">$</span>
+                    <label class="sr-only" for="maxDollars">Maximum dollars</label>
+                    <input id="maxDollars" type="text" inputmode="decimal" autocomplete="off" placeholder="5.00" aria-describedby="stopCostError">
+                  </div>
+                  <span id="stopCostError" class="field-error" aria-live="polite"></span>
+                </div>
+                <div class="rule-subrow" id="costTableRow" hidden>
+                  <label for="costTable">Local cost table path (JSON)</label>
+                  <input id="costTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json">
+                  <p class="help-copy">Reads one fixed amount per judge call for each model. A missing model stops the run because the cost is unknown. Mock demo dollar figures are simulated.</p>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="stopTimeCheck">
+                  <input id="stopTimeCheck" type="checkbox">
+                  <span>Time limit</span>
+                </label>
+                <div class="rule-control" id="stopTimeControl" hidden>
+                  <label class="sr-only" for="stopTimeSelect">Maximum run time preset</label>
+                  <select id="stopTimeSelect">
+                    <option value="60">1 min</option>
+                    <option value="300" selected>5 min</option>
+                    <option value="600">10 min</option>
+                    <option value="1800">30 min</option>
+                    <option value="3600">60 min</option>
+                    <option value="custom">Custom seconds…</option>
+                  </select>
+                  <div id="stopTimeCustomWrap" class="seconds-input" hidden>
+                    <label class="sr-only" for="maxSeconds">Maximum elapsed time in seconds</label>
+                    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off" placeholder="300">
+                    <span class="unit-suffix" aria-hidden="true">s</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          <div class="form-section">
+            <label for="reads">Maximum reads</label>
+            <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off" class="input-measure">
+            <p id="readsNote" class="help-copy"></p>
+            <div class="button-group">
+              <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
+              <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
+            </div>
+            <div id="progressBox" hidden>
+              <progress id="progress" value="0" max="4"></progress>
+              <p id="progressText" aria-live="polite"></p>
+              <div id="liveTraceBox" class="trace-live" hidden>
+                <div id="liveTrajectory" class="trace-chart-wrap"></div>
+                <div id="liveJudgeProgress" class="trace-section"></div>
+                <div id="liveIterations" class="trace-section"></div>
+              </div>
+            </div>
+            <p id="runMsg" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="screen" data-screen="4" aria-labelledby="h4" hidden>
+          <h1 id="h4">MHC measurement</h1>
+          <div id="report"></div>
+          <div class="results-actions">
+            <button id="saveAsStandardBtn" type="button" class="btn-primary">Save as target standard</button>
+            <button id="jumpToCompareBtn" type="button" hidden>Evaluate LLMs against this standard →</button>
+            <button id="saveReport" type="button">Save this report as a file</button>
+          </div>
+          <p id="savedStandardMsg" class="saved-standard-msg" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <!-- Mode B: Evaluate LLMs against a target MHC standard (3 steps) -->
+      <div id="compareFlow" hidden>
+        <section class="compare-screen" data-cmp-step="0" aria-labelledby="cmpH0">
+          <h1 id="cmpH0">Candidate LLM outputs and optional target</h1>
+          <p class="help-copy">Measure candidate LLMs on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
+
+          <fieldset class="target-standard-box">
+            <legend>Target MHC standard (optional)</legend>
+            <label class="checkbox-label target-toggle-label" for="cmpUseTarget">
+              <input id="cmpUseTarget" type="checkbox" checked>
+              <span>Compare against a target standard</span>
+            </label>
+            <div id="cmpTargetFields" class="target-standard-grid">
+              <div id="savedStandardSelectWrap" hidden>
+                <label for="cmpSavedSelect">Saved standards</label>
+                <select id="cmpSavedSelect"></select>
+              </div>
+              <div>
+                <label for="cmpTargetName">Standard name</label>
+                <input id="cmpTargetName" type="text" autocomplete="off" placeholder="e.g. Q3 Regulatory Memo Standard">
+              </div>
+              <div>
+                <label for="cmpTargetTheta">Target MHC location</label>
+                <input id="cmpTargetTheta" type="text" inputmode="decimal" autocomplete="off" class="input-measure" placeholder="4.65">
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="form-section">
+            <div class="panel-header-row">
+              <div>
+                <h2>Candidate LLMs</h2>
+                <p class="help-copy">Add multiple outputs per model to measure consistency across runs.</p>
+              </div>
+              <div class="button-group">
+                <button id="cmpLoadExample" type="button">Load example comparison</button>
+                <button id="cmpUploadBtn" type="button" class="btn-quiet">Upload JSON / JSONL</button>
+                <input id="cmpUploadFile" type="file" accept=".json,.jsonl,application/json,text/plain" hidden>
+              </div>
+            </div>
+            <div id="cmpModelsList" class="cmp-models-list"></div>
+            <div class="button-group">
+              <button id="cmpAddModel" type="button">+ Add candidate LLM</button>
+            </div>
+            <p id="cmpInputMsg" class="help-copy" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="compare-screen" data-cmp-step="1" aria-labelledby="cmpH1" hidden>
+          <h1 id="cmpH1">Stopping rules for LLM evaluation</h1>
+          <dl id="cmpReviewSummary" class="review-dl"></dl>
+          <fieldset class="stopping-rules">
+            <legend>Per-sample stopping rules</legend>
+            <p class="help-copy">AIM evaluates each candidate sample sequentially using the auto-selected calibrated panel and applies these stopping rules per sample.</p>
+            <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpCertCheck">
+                  <input id="cmpCertCheck" type="checkbox" checked>
+                  <span>Certainty about the location on the MHC</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
+                  <select id="cmpCertainty">
+                    <option value="fast" selected>80% one-sided (medium-stakes)</option>
+                    <option value="full">95% one-sided (high-stakes)</option>
+                    <option value="">Off: fixed reads per sample</option>
+                  </select>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpReadsLabel">
+                  <span>Reads per sample (cap)</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="cmpReads">Reads per sample</label>
+                  <input id="cmpReads" type="text" inputmode="numeric" value="6" autocomplete="off" class="input-measure">
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          <div class="form-section">
+            <div class="button-group">
+              <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
+              <button id="cmpCancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
+            </div>
+            <div id="cmpProgressBox" class="cmp-progress-box" hidden>
+              <progress id="cmpProgress" value="0" max="6"></progress>
+              <p id="cmpProgressText" aria-live="polite"></p>
+            </div>
+            <p id="cmpRunMsg" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="compare-screen" data-cmp-step="2" aria-labelledby="cmpH2" hidden>
+          <h1 id="cmpH2">LLM comparison against target standard</h1>
+          <div id="cmpResultsRoot" class="cmp-results-root"></div>
+          <div class="results-actions">
+            <button id="cmpExportBtn" type="button" class="btn-primary">Export comparison report (JSON)</button>
+            <button id="cmpNewRunBtn" type="button">Edit candidates &amp; re-run</button>
+          </div>
+        </section>
+      </div>
+
+      <nav id="navbar" aria-label="Step navigation">
+        <div class="navbar-actions">
+          <button id="back" type="button">Back</button>
+          <button id="next" type="button" class="btn-primary">Continue</button>
+        </div>
+        <span id="nextWhy" aria-live="polite"></span>
+      </nav>
     </div>
-    <p id="runMsg" aria-live="polite"></p>
-  </section>
+  </div>
 
-  <section class="screen" data-screen="4" aria-labelledby="h4" hidden>
-    <h1 id="h4">Results</h1>
-    <div id="report"></div>
-    <button id="saveReport" type="button">Save this report as a file</button>
-  </section>
-
-  <nav id="navbar" aria-label="Step navigation">
-    <button id="back" type="button">Back</button>
-    <button id="next" type="button">Continue</button>
-    <span id="nextWhy" aria-live="polite"></span>
-  </nav>
-  <footer><p data-brand="trademark_line"></p></footer>
+  <footer id="pageFooter"><p data-brand="trademark_line"></p></footer>
 </main>
 <script src="app.js"></script>
 <script src="seats.js"></script>
