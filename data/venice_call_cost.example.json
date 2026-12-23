@@ -1,0 +1,5 @@
+{
+  "schema": "aim.deploy.venice_call_cost.v1",
+  "note": "Operator-maintained local table. usd_per_call maps each Venice model id to one fixed dollar amount per judge call. This example holds no prices. Fill the table locally and update it periodically. The live-judge loop does not read Venice cost.usd or token counts.",
+  "usd_per_call": {}
+}

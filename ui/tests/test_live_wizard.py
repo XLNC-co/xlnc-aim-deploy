@@ -3,6 +3,8 @@
 """Offline tests of the live wizard path. Fake transport and fake keys only."""
 import json
 import sys
+import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -13,9 +15,14 @@ sys.path.insert(0, str(TREE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_stub  # noqa: E402
-from aimui.adapter import VeniceProvider  # noqa: E402
+from aimui.adapter import MockProvider, ProviderError, VeniceProvider  # noqa: E402
 from aimui.keystore import KeyHolder  # noqa: E402
 from aimui.server import App  # noqa: E402
+
+APP_JS = ROOT / "static" / "app.js"
+INDEX_HTML = ROOT / "static" / "index.html"
+# Made-up fixture amount for offline tests. Not a Venice price.
+MADE_UP_USD_PER_CALL = 0.10
 
 FAKE_KEY = "".join(["ui-", "fake-", "key-", "0002"])
 PROMPT = "SYS PROMPT FOR TEST"
@@ -146,3 +153,189 @@ class TestLiveWizardFlow(unittest.TestCase):
         self.assertEqual(err["error"]["code"], "NO_KEY")
         blob = json.dumps(err)
         self.assertNotIn(FAKE_KEY, blob)
+
+
+def _write_table(folder, prices):
+    path = Path(folder) / "made_up_cost_table.json"
+    path.write_text(json.dumps({
+        "schema": "aim.deploy.venice_call_cost.v1",
+        "note": "Made-up test fixture. Not Venice prices.",
+        "usd_per_call": prices,
+    }), encoding="utf-8")
+    return str(path)
+
+
+class TestUiLimitSettings(unittest.TestCase):
+    def live(self, app):
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        return lv
+
+    def test_page_exposes_optional_certainty_dollar_and_time_settings(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn('id="reads"', html)
+        self.assertIn('id="certainty"', html)
+        self.assertIn('id="maxDollars"', html)
+        self.assertIn('id="maxSeconds"', html)
+        self.assertIn('id="costTable"', html)
+        self.assertIn('byId("certainty")', src)
+        self.assertIn('byId("maxDollars")', src)
+        self.assertIn('byId("maxSeconds")', src)
+        self.assertIn("simulated", src.lower())
+        self.assertIn('value="fast"', html)
+        self.assertIn('value="full"', html)
+        self.assertNotIn(">fast</option>", html)
+        self.assertNotIn(">full</option>", html)
+        self.assertIn("80%", html)
+        self.assertIn("95%", html)
+
+    def test_omitted_limits_keep_fixed_reads_default(self):
+        app = App(provider=MockProvider(), environ={})
+        holder_lv = self.live(app)
+        st, _ = holder_lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = holder_lv.j("POST", "/api/run", test_stub.good_run(reads=3))
+        self.assertEqual(st, 200, run)
+        snap = holder_lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        self.assertEqual(snap["calls_made"], 3)
+        self.assertEqual(snap["reads_requested"], 3)
+        self.assertNotIn("adaptive_stop", snap["report"])
+        self.assertIn("No stopping test was run.", snap["report"]["labels"]["stop_status"])
+
+    def test_mock_dollar_limit_stops_and_labels_cost_simulated(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        judge = "mistral-small-3-2-24b-instruct"
+        table = _write_table(folder.name, {judge: MADE_UP_USD_PER_CALL})
+        reserved = MADE_UP_USD_PER_CALL * 2
+        app = App(provider=MockProvider(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(
+            reads=6, max_dollars=reserved * 2, cost_table=table,
+        ))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["stop_reason"], "DOLLAR_LIMIT_REACHED")
+        self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+        self.assertEqual(snap["calls_made"], 2)
+        note = json.dumps(snap["report"]).lower()
+        self.assertIn("simulated", note)
+
+    def test_mock_elapsed_limit_stops_and_stays_not_decided(self):
+        app = App(provider=MockProvider(delay=0.05), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=8, max_seconds=0.06))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["stop_reason"], "ELAPSED_TIME_LIMIT_REACHED")
+        self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+        self.assertLess(snap["calls_made"], 8)
+
+    def test_ui_adaptive_certainty_uses_the_adaptive_loop(self):
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        provider = VeniceProvider(transport=chat_transport)
+        app = App(provider=provider, keyholder=holder, environ={})
+        lv = self.live(app)
+        st, listed = lv.j("GET", "/api/judges?level=10")
+        self.assertEqual(st, 200, listed)
+        judge = listed["judges"][0]["id"]
+        st, run = lv.j("POST", "/api/run", {
+            "level": "L10",
+            "judges": [judge],
+            "text": "A short writing sample for the offline test.",
+            "prompt": PROMPT,
+            "certainty": "fast",
+        })
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["mode"], "fast")
+        self.assertEqual(stop["stop_reason"], "ONE_SIDED_BOUNDARY_CROSSED")
+        self.assertEqual(stop["calls_made"], 4)
+        self.assertEqual(len(snap["report"]["order"]["ratings"]), 4)
+
+    def test_mock_adaptive_certainty_tolerates_unusable_canned_reply(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty="fast"))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        self.assertIsNone(snap["error"])
+        self.assertGreaterEqual(snap["calls_made"], 4)
+        self.assertGreaterEqual(snap["reads_failed"], 1)
+        self.assertIn("adaptive_stop", snap["report"])
+        self.assertNotEqual(snap["report"]["adaptive_stop"]["decision_status"], "failed")
+
+    def test_cancel_stops_adaptive_ui_run_before_the_next_call(self):
+        reached = threading.Event()
+        release = threading.Event()
+
+        def hook(i):
+            if i == 0:
+                reached.set()
+                release.wait(10)
+
+        app = App(provider=MockProvider(after_read=hook), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty="full"))
+        self.assertEqual(st, 200, run)
+        self.assertTrue(reached.wait(10))
+        st, snap = lv.j("GET", "/api/status?job=" + run["job"])
+        self.assertEqual(snap["status"], "running")
+        lv.j("POST", "/api/cancel", {"job": run["job"]})
+        release.set()
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "canceled")
+        self.assertEqual(snap["calls_made"], 1)
+        self.assertIsNone(snap["report"])
+
+    def test_failed_ui_call_counts_reserved_dollars(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        judge = "mistral-small-3-2-24b-instruct"
+        table = _write_table(folder.name, {judge: MADE_UP_USD_PER_CALL})
+        reserved = MADE_UP_USD_PER_CALL * 2
+
+        class FailingOnce(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                if read_index == 0:
+                    raise ProviderError("The mock read failed.")
+                return super().complete(judge=judge, text=text, key=key, read_index=read_index)
+
+        app = App(provider=FailingOnce(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(
+            reads=6, max_dollars=reserved * 2, cost_table=table,
+        ))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["stop_reason"], "DOLLAR_LIMIT_REACHED")
+        self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+        self.assertEqual(snap["calls_made"], 2)
+        self.assertEqual(snap["reads_failed"], 1)
+        self.assertAlmostEqual(stop["dollars_counted"], reserved * 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

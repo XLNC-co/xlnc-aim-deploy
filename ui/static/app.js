@@ -223,6 +223,14 @@
       body.prompt = byId("promptText").value;
     }
     if (reads !== "") { body.reads = reads; }
+    var certainty = byId("certainty").value;
+    if (certainty) { body.certainty = certainty; }
+    var maxDollars = byId("maxDollars").value.trim();
+    if (maxDollars !== "") { body.max_dollars = maxDollars; }
+    var costTable = byId("costTable").value.trim();
+    if (costTable !== "") { body.cost_table = costTable; }
+    var maxSeconds = byId("maxSeconds").value.trim();
+    if (maxSeconds !== "") { body.max_seconds = maxSeconds; }
     byId("runBtn").disabled = true;
     call("POST", "/api/run", body).then(function (res) {
       if (res.status !== 200) { byId("runMsg").textContent = message(res); byId("runBtn").disabled = false; return; }
@@ -270,6 +278,11 @@
     var rd = make("div");
     line(rd, "Reads requested: " + r.reads.requested + (r.reads.clamped ? " (limited to the cap of " + r.reads.cap + ")" : "") + ". Calls made: " + r.reads.calls_made + ". Usable: " + r.reads.ok + ". Failed: " + r.reads.failed + ".");
     line(rd, r.reads.note);
+    if (r.adaptive_stop) {
+      line(rd, "Stop reason: " + r.adaptive_stop.stop_reason + ". Decision status: " + r.adaptive_stop.decision_status + ".");
+    }
+    if (r.cost_note) { line(rd, r.cost_note); }
+    if (!S.live && r.dollars_simulated) { line(rd, "Simulated dollar cost: " + String(r.dollars_counted) + "."); }
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
     var lb = make("div");

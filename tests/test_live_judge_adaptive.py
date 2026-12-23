@@ -191,6 +191,31 @@ class TestLiveJudgeAdaptive(unittest.TestCase):
         self.assertIn("9", out)
         send.assert_not_called()
 
+    def test_two_texts_each_keep_their_own_read_cap(self):
+        items = Path(self.folder) / "items.json"
+        first = "First sample text for the offline test."
+        second = "Second sample text for the offline test."
+        items.write_text(json.dumps([first, second]), encoding="utf-8")
+        seen = []
+
+        def rate_one(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
+            seen.append(text)
+            self.calls.append(identity)
+            return {"identity": identity, "category": 5, "order": 10.0, "surface": "chat_completions"}
+
+        argv = ["--live", "--level", "10", "--judges", self.judge, "--items", str(items),
+                "--prompt", self.prompt, "--mode", "full"]
+        with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=rate_one):
+            status, out, err = self._run(argv, env={"VENICE_API_KEY": FAKE_KEY})
+        self.assertEqual(status, 0, err)
+        stop = json.loads(out)["adaptive_stop"]
+        self.assertEqual(seen.count(first), 40)
+        self.assertEqual(seen.count(second), 40)
+        self.assertEqual(len(self.calls), 80)
+        self.assertEqual(stop["calls_made"], 80)
+        self.assertEqual(stop["stop_reason"], SQ.REASON_READ_CAP)
+        self.assertEqual(stop["decision_status"], SQ.NOT_DECIDED_YET)
+
     def test_canonical_decide_is_used_for_mode(self):
         with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=self._fake_rate(5)):
             with mock.patch("aim.deploy.sequential_test.decide_on_reads", wraps=SQ.decide_on_reads) as decide:

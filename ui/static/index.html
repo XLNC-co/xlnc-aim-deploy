@@ -175,6 +175,21 @@
     <label for="reads">Reads</label>
     <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off">
     <p id="readsNote"></p>
+    <label for="certainty">Adaptive certainty (optional)</label>
+    <select id="certainty">
+      <option value="">Off: use the fixed Reads count</option>
+      <option value="fast">80% one-sided (medium-stakes)</option>
+      <option value="full">95% one-sided (high-stakes)</option>
+    </select>
+    <p>Leave this blank to keep the current fixed Reads count as the default. The 80% and 95% settings turn on the adaptive loop.</p>
+    <label for="maxDollars">Maximum dollars (optional)</label>
+    <input id="maxDollars" type="text" inputmode="decimal" autocomplete="off">
+    <label for="costTable">Local cost table path</label>
+    <input id="costTable" type="text" autocomplete="off" spellcheck="false">
+    <p>The dollar limit reads a local table of one fixed amount per judge call for each model. A missing model stops the run because the cost is unknown. Mock demo dollar figures are simulated.</p>
+    <label for="maxSeconds">Maximum elapsed time in seconds (optional)</label>
+    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off">
+    <p>The time limit uses a monotonic clock from the start of the run and is checked before each next judge call. A dollar or time stop stays not decided yet.</p>
     <button id="runBtn" type="button">Run</button>
     <button id="cancelBtn" type="button" hidden>Cancel</button>
     <div id="progressBox" hidden>
