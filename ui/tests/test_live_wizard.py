@@ -4,6 +4,7 @@
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -14,7 +15,7 @@ sys.path.insert(0, str(TREE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_stub  # noqa: E402
-from aimui.adapter import MockProvider, VeniceProvider  # noqa: E402
+from aimui.adapter import MockProvider, ProviderError, VeniceProvider  # noqa: E402
 from aimui.keystore import KeyHolder  # noqa: E402
 from aimui.server import App  # noqa: E402
 
@@ -182,6 +183,12 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertIn('byId("maxDollars")', src)
         self.assertIn('byId("maxSeconds")', src)
         self.assertIn("simulated", src.lower())
+        self.assertIn('value="fast"', html)
+        self.assertIn('value="full"', html)
+        self.assertNotIn(">fast</option>", html)
+        self.assertNotIn(">full</option>", html)
+        self.assertIn("80%", html)
+        self.assertIn("95%", html)
 
     def test_omitted_limits_keep_fixed_reads_default(self):
         app = App(provider=MockProvider(), environ={})
@@ -258,6 +265,76 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertEqual(stop["stop_reason"], "ONE_SIDED_BOUNDARY_CROSSED")
         self.assertEqual(stop["calls_made"], 4)
         self.assertEqual(len(snap["report"]["order"]["ratings"]), 4)
+
+    def test_mock_adaptive_certainty_tolerates_unusable_canned_reply(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty="fast"))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        self.assertIsNone(snap["error"])
+        self.assertGreaterEqual(snap["calls_made"], 4)
+        self.assertGreaterEqual(snap["reads_failed"], 1)
+        self.assertIn("adaptive_stop", snap["report"])
+        self.assertNotEqual(snap["report"]["adaptive_stop"]["decision_status"], "failed")
+
+    def test_cancel_stops_adaptive_ui_run_before_the_next_call(self):
+        reached = threading.Event()
+        release = threading.Event()
+
+        def hook(i):
+            if i == 0:
+                reached.set()
+                release.wait(10)
+
+        app = App(provider=MockProvider(after_read=hook), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty="full"))
+        self.assertEqual(st, 200, run)
+        self.assertTrue(reached.wait(10))
+        st, snap = lv.j("GET", "/api/status?job=" + run["job"])
+        self.assertEqual(snap["status"], "running")
+        lv.j("POST", "/api/cancel", {"job": run["job"]})
+        release.set()
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "canceled")
+        self.assertEqual(snap["calls_made"], 1)
+        self.assertIsNone(snap["report"])
+
+    def test_failed_ui_call_counts_reserved_dollars(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        judge = "mistral-small-3-2-24b-instruct"
+        table = _write_table(folder.name, {judge: MADE_UP_USD_PER_CALL})
+        reserved = MADE_UP_USD_PER_CALL * 2
+
+        class FailingOnce(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                if read_index == 0:
+                    raise ProviderError("The mock read failed.")
+                return super().complete(judge=judge, text=text, key=key, read_index=read_index)
+
+        app = App(provider=FailingOnce(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(
+            reads=6, max_dollars=reserved * 2, cost_table=table,
+        ))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["stop_reason"], "DOLLAR_LIMIT_REACHED")
+        self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+        self.assertEqual(snap["calls_made"], 2)
+        self.assertEqual(snap["reads_failed"], 1)
+        self.assertAlmostEqual(stop["dollars_counted"], reserved * 2)
 
 
 if __name__ == "__main__":

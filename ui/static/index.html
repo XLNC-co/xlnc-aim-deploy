@@ -178,10 +178,10 @@
     <label for="certainty">Adaptive certainty (optional)</label>
     <select id="certainty">
       <option value="">Off: use the fixed Reads count</option>
-      <option value="fast">fast</option>
-      <option value="full">full</option>
+      <option value="fast">80% one-sided (medium-stakes)</option>
+      <option value="full">95% one-sided (high-stakes)</option>
     </select>
-    <p>Leave this blank to keep the current fixed Reads count as the default. fast and full turn on the adaptive loop.</p>
+    <p>Leave this blank to keep the current fixed Reads count as the default. The 80% and 95% settings turn on the adaptive loop.</p>
     <label for="maxDollars">Maximum dollars (optional)</label>
     <input id="maxDollars" type="text" inputmode="decimal" autocomplete="off">
     <label for="costTable">Local cost table path</label>

@@ -316,9 +316,14 @@ def _limit_stop(*, mode, se_target, max_calls, calls_made, se_test, max_dollars,
     return None, reserved
 
 
+class AdaptiveCanceled(Exception):
+    """The caller asked to stop before the next judge call."""
+
+
 def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_template, key, surfaces,
                              pack_id, mode, se_target, max_calls, transport=None, max_dollars=None,
-                             max_seconds=None, cost_table=None, clock=None, rate_fn=None):
+                             max_seconds=None, cost_table=None, clock=None, rate_fn=None,
+                             should_stop=None):
     """Read until any selected stop: certainty, SE target, read cap, call cap, dollars, or time."""
     from aim.deploy import sequential_test as SQ
 
@@ -342,6 +347,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
         billed = []
         item_stop = None
         while True:
+            if should_stop is not None and should_stop():
+                raise AdaptiveCanceled()
             if max_calls is not None and calls_made >= max_calls:
                 est = canonical_estimate(level, item_ratings, pack_id, cfg)
                 item_stop = _stop_record(
@@ -351,7 +358,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                     max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
-            if len(billed) >= cfg.max_reads:
+            if len(billed) >= cfg.max_reads or calls_made >= cfg.max_reads:
                 est = canonical_estimate(level, item_ratings, pack_id, cfg)
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
@@ -380,6 +387,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
             calls_made += 1
             if reserved is not None:
                 dollars_counted += reserved
+            if got_one.get("category") is None:
+                continue
             row = {"identity": identity, "category": got_one["category"]}
             item_ratings.append(row)
             billed.append(SQ.Read(judge_id=identity, category=got_one["category"]))

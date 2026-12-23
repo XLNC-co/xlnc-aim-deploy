@@ -181,6 +181,9 @@ class JobManager:
                     with job.lock:
                         job.calls_made += 1
                         done += 1
+                        reserved = _ui_reserved(job, identity)
+                        if reserved is not None:
+                            dollars_counted += reserved
                         job.reads_failed += 1
                         job.failure_notes.append(self._redactor(str(exc)))
                 except NotImplementedError:
@@ -233,7 +236,7 @@ class JobManager:
 
     def _run_adaptive(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
-        from aim.deploy.tools.live_judge import collect_adaptive_ratings
+        from aim.deploy.tools.live_judge import AdaptiveCanceled, collect_adaptive_ratings
 
         judges = job.judges if job.live else [job.judge]
         key = self._keys.get()
@@ -272,12 +275,19 @@ class JobManager:
                 reply = self._provider.complete(**kwargs)
             except TypeError:
                 reply = self._provider.complete(judge=identity, text=text, key=key, read_index=job.calls_made)
+            except ProviderError:
+                with job.lock:
+                    job.calls_made += 1
+                    job.reads_failed += 1
+                    job.failure_notes.append("no usable category")
+                return {"identity": identity, "category": None}
             cat = parse_category(reply)
-            if cat is None:
-                from aim.deploy.live.venice import LiveError
-                raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
             with job.lock:
                 job.calls_made += 1
+                if cat is None:
+                    job.reads_failed += 1
+                    job.failure_notes.append("no usable category")
+                    return {"identity": identity, "category": None}
                 job.reads_ok += 1
                 job.categories.append(cat)
                 job.ratings.append((identity, cat))
@@ -289,14 +299,21 @@ class JobManager:
                 sys_prompt=sys_prompt, user_template=user_template, key=key,
                 surfaces=job.surfaces or {}, pack_id=pack_id, mode=job.certainty, se_target=None,
                 max_calls=None, max_dollars=job.max_dollars, max_seconds=job.max_seconds,
-                cost_table=cost_table, rate_fn=rate_fn,
+                cost_table=cost_table, rate_fn=rate_fn, should_stop=job.cancel_event.is_set,
             )
+        except AdaptiveCanceled:
+            with job.lock:
+                job.status = "canceled"
+            return
         except Exception:
             with job.lock:
                 job.status = "failed"
                 job.error = REFUSALS["RUN_FAILED"]
             return
         with job.lock:
+            if job.cancel_event.is_set():
+                job.status = "canceled"
+                return
             if not job.ratings:
                 job.ratings = [(row["identity"], row["category"]) for row in ratings]
                 job.categories = [row["category"] for row in ratings]
