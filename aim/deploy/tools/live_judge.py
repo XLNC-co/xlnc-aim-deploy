@@ -345,6 +345,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
     for text in texts:
         item_ratings = []
         billed = []
+        item_calls = 0
         item_stop = None
         while True:
             if should_stop is not None and should_stop():
@@ -358,7 +359,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                     max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
-            if len(billed) >= cfg.max_reads or calls_made >= cfg.max_reads:
+            if len(billed) >= cfg.max_reads or item_calls >= cfg.max_reads:
                 est = canonical_estimate(level, item_ratings, pack_id, cfg)
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
@@ -385,6 +386,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 user_template=user_template, key=key, surfaces=surfaces, transport=transport,
             )
             calls_made += 1
+            item_calls += 1
             if reserved is not None:
                 dollars_counted += reserved
             if got_one.get("category") is None:
@@ -414,7 +416,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                         max_seconds=max_seconds, elapsed_seconds=clock() - started,
                     )
                     break
-            elif len(billed) >= cfg.max_reads:
+            elif len(billed) >= cfg.max_reads or item_calls >= cfg.max_reads:
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
