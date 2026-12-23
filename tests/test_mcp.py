@@ -3,6 +3,8 @@
 """Offline tests of the stdio MCP server. Fake transports only; zero live calls."""
 import json
 import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -151,3 +153,84 @@ class TestMcpTools(unittest.TestCase):
         blob = json.dumps(seen)
         self.assertIn("OVERRIDE-SYS", blob)
         self.assertNotIn("Model of Hierarchical Complexity (MHC) scale", blob)
+
+
+def _stdio_env():
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    for key in list(env):
+        if key.endswith(("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD")) or "DATABASE_URL" in key:
+            env.pop(key, None)
+    return env
+
+
+def _run_mcp_stdio(payload: bytes) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, "-B", "-m", "aim.deploy.mcp"],
+        input=payload,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=str(TREE),
+        env=_stdio_env(),
+        timeout=15,
+        check=False,
+    )
+
+
+_INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test"}},
+}
+_INITIALIZED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+_TOOLS_LIST = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+
+
+class TestMcpStdioFraming(unittest.TestCase):
+    def test_newline_delimited_jsonrpc_stdio(self):
+        payload = (
+            json.dumps(_INIT, separators=(",", ":")) + "\n"
+            + json.dumps(_INITIALIZED, separators=(",", ":")) + "\n"
+            + json.dumps(_TOOLS_LIST, separators=(",", ":")) + "\n"
+        ).encode("utf-8")
+        proc = _run_mcp_stdio(payload)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, b"")
+        self.assertNotIn(b"Content-Length", proc.stdout)
+        lines = proc.stdout.splitlines()
+        self.assertEqual(len(lines), 2, proc.stdout)
+        replies = []
+        for line in lines:
+            self.assertTrue(line, proc.stdout)
+            self.assertNotIn(b"\n", line)
+            replies.append(json.loads(line.decode("utf-8")))
+        self.assertEqual(replies[0]["id"], 1)
+        self.assertEqual(replies[0]["result"]["serverInfo"]["name"], "aim-deploy")
+        self.assertEqual(replies[1]["id"], 2)
+        names = [t["name"] for t in replies[1]["result"]["tools"]]
+        self.assertEqual(names, ["aim_list_seats", "aim_score_order", "aim_live_judge"])
+        self.assertTrue(proc.stdout.endswith(b"\n"))
+
+    def test_content_length_framed_stdio_still_works(self):
+        def frame(message):
+            raw = json.dumps(message, separators=(",", ":")).encode("utf-8")
+            return b"Content-Length: %d\r\n\r\n" % len(raw) + raw
+
+        payload = frame(_INIT) + frame(_INITIALIZED) + frame(_TOOLS_LIST)
+        proc = _run_mcp_stdio(payload)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr, b"")
+        rest = proc.stdout
+        replies = []
+        while rest:
+            self.assertTrue(rest.startswith(b"Content-Length:"), rest[:80])
+            header, _, rest = rest.partition(b"\r\n\r\n")
+            length = int(header.split(b":", 1)[1].strip())
+            body, rest = rest[:length], rest[length:]
+            replies.append(json.loads(body.decode("utf-8")))
+        self.assertEqual(len(replies), 2, proc.stdout)
+        self.assertEqual(replies[0]["id"], 1)
+        self.assertEqual(replies[1]["id"], 2)
+        names = [t["name"] for t in replies[1]["result"]["tools"]]
+        self.assertEqual(names, ["aim_list_seats", "aim_score_order", "aim_live_judge"])

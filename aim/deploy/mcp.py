@@ -2,7 +2,8 @@
 # Copyright 2026 XLNC LLC
 """Thin Model Context Protocol server over stdio.
 
-JSON-RPC 2.0 with Content-Length framing. Implements initialize,
+JSON-RPC 2.0 over stdio. Default framing is newline-delimited JSON;
+Content-Length framing is accepted and mirrored. Implements initialize,
 notifications/initialized, tools/list, and tools/call.
 
   python3 -B -m aim.deploy.mcp
@@ -443,19 +444,19 @@ def handle_rpc(message: dict, live_transport=None) -> Optional[dict]:
     return err(-32601, "Method not found")
 
 
-def _read_message(stdin) -> Optional[dict]:
+def _read_message(stdin):
     header = b""
     while True:
         line = stdin.readline()
         if not line:
-            return None
+            return None, None
         if line in (b"\r\n", b"\n"):
             break
         header += line
         if header.lower().startswith(b"{") or (b"content-length:" not in header.lower() and b"{" in header):
             # newline-delimited JSON fallback
             try:
-                return json.loads(header.decode("utf-8"))
+                return json.loads(header.decode("utf-8")), "ndjson"
             except ValueError:
                 continue
     length = None
@@ -464,22 +465,26 @@ def _read_message(stdin) -> Optional[dict]:
             try:
                 length = int(raw.split(b":", 1)[1].strip())
             except ValueError:
-                return None
+                return None, None
     if length is None:
-        return None
+        return None, None
     body = stdin.read(length)
     if not body:
-        return None
+        return None, None
     try:
-        return json.loads(body.decode("utf-8"))
+        return json.loads(body.decode("utf-8")), "content-length"
     except ValueError:
-        return None
+        return None, None
 
 
-def _write_message(stdout, message: dict) -> None:
+def _write_message(stdout, message: dict, framing: str = "ndjson") -> None:
     raw = json.dumps(message, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
-    stdout.write(b"Content-Length: %d\r\n\r\n" % len(raw))
-    stdout.write(raw)
+    if framing == "content-length":
+        stdout.write(b"Content-Length: %d\r\n\r\n" % len(raw))
+        stdout.write(raw)
+    else:
+        stdout.write(raw)
+        stdout.write(b"\n")
     stdout.flush()
 
 
@@ -487,12 +492,12 @@ def serve(stdin=None, stdout=None, live_transport=None) -> int:
     stdin = sys.stdin.buffer if stdin is None else stdin
     stdout = sys.stdout.buffer if stdout is None else stdout
     while True:
-        message = _read_message(stdin)
+        message, framing = _read_message(stdin)
         if message is None:
             return 0
         reply = handle_rpc(message, live_transport=live_transport)
         if reply is not None:
-            _write_message(stdout, reply)
+            _write_message(stdout, reply, framing or "ndjson")
 
 
 def main() -> int:
