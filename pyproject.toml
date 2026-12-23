@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "xlnc-aim-deploy"
 version = "2.0.0"
 description = "Score LLM judge ratings with a many-facet Rasch model: judge severity separated from the text, with a standard error."
-readme = "README.md"
+readme = "PYPI_README.md"
 license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = ["numpy>=2.5,<3"]
@@ -30,11 +30,13 @@ packages = ["xlnc_aim_deploy"]
 [tool.hatch.build.targets.wheel.force-include]
 "aim" = "aim_deploy_tree/aim"
 "aim_harbor" = "aim_deploy_tree/aim_harbor"
+"aim_inspect" = "aim_deploy_tree/aim_inspect"
 "bin" = "aim_deploy_tree/bin"
 "data" = "aim_deploy_tree/data"
 "docs" = "aim_deploy_tree/docs"
 "harbor" = "aim_deploy_tree/harbor"
 "packs" = "aim_deploy_tree/packs"
+"skills" = "aim_deploy_tree/skills"
 "tests" = "aim_deploy_tree/tests"
 "tests_harbor" = "aim_deploy_tree/tests_harbor"
 "tools" = "aim_deploy_tree/tools"
@@ -53,11 +55,13 @@ packages = ["xlnc_aim_deploy"]
 include = [
   "/aim",
   "/aim_harbor",
+  "/aim_inspect",
   "/bin",
   "/data",
   "/docs",
   "/harbor",
   "/packs",
+  "/skills",
   "/tests",
   "/tests_harbor",
   "/tools",
@@ -67,6 +71,7 @@ include = [
   "/LICENSE",
   "/NOTICE",
   "/README.md",
+  "/PYPI_README.md",
   "/TRADEMARK.md",
   "/glama.json",
   "/requirements.txt",
