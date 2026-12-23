@@ -1,0 +1,3 @@
+# Optional Inspect AI environment. Not a runtime dependency of AIM Deploy.
+# Install: python3 -m venv .venv-inspect && .venv-inspect/bin/pip install -r requirements.txt -r aim_inspect/requirements-inspect.txt
+inspect-ai
