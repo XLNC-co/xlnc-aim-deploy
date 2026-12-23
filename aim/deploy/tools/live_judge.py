@@ -4,7 +4,7 @@
 Usage:
   python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE
       [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
-      [--mode fast|full] [--se-target LOGITS]
+      [--mode fast|full] [--se-target LOGITS] [--max-dollars USD] [--cost-table FILE] [--max-seconds SECONDS]
   python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
@@ -13,6 +13,7 @@ Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prom
 --prompt FILE overrides that default and accepts both JSON prompt schemas.
 Without --mode and without --se-target, --reads is a fixed count (default 1).
 --mode fast|full and --se-target turn on adaptive early stopping through sequential_test and data/stop_config.
+--max-dollars and --max-seconds are optional extra stops. Omitting them keeps today's behavior.
 """
 from __future__ import annotations
 
@@ -22,7 +23,20 @@ import os
 import sys
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 
+from aim.deploy.live.call_limits import (
+    COST_UNKNOWN_NOTE,
+    REASON_COST_UNKNOWN,
+    REASON_DOLLAR_LIMIT,
+    REASON_TIME_LIMIT,
+    CostTableError,
+    dollar_limit_would_exceed,
+    load_cost_table,
+    parse_limit_number,
+    reserved_call_cost,
+    time_limit_reached,
+)
 from aim.deploy.live.rating import (
     LEVELS,
     build_order,
@@ -44,7 +58,8 @@ EXIT_UNEXPECTED = 70
 KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
     "--level", "--judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
-    "--max-calls", "--surfaces", "--mode", "--se-target",
+    "--max-calls", "--surfaces", "--mode", "--se-target", "--max-dollars", "--cost-table",
+    "--max-seconds",
 )
 SWITCHES = ("--live", "--dry-run", "--score", "--help")
 MODES = ("fast", "full")
@@ -168,6 +183,12 @@ def _help() -> str:
         "--max-calls N is the hard ceiling on judge calls in every mode, fixed or adaptive.",
         "In fixed-read mode, --max-calls refuses before any request when the planned call count is above N.",
         "In adaptive mode, --max-calls stops the run at N calls so cost stays bounded after uncertainty reaches the target.",
+        "--max-dollars USD stops before the next judge call when counted dollars plus that call's reserved table cost would exceed USD.",
+        "--cost-table FILE is the local table of one fixed dollar amount per judge call for each Venice model. Required with --max-dollars.",
+        "The table is not priced from Venice cost.usd or from token counts. A missing model stops a dollar-limited run because the cost is unknown.",
+        "Retries are reserved at the Venice transport worst case before each call.",
+        "--max-seconds SECONDS stops before the next judge call when monotonic elapsed time from the start of the run has reached SECONDS.",
+        "A dollar or time stop stays not decided yet. It is not a certainty decision. Omit these flags to keep today's behavior.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
         "Adaptive runs print JSON with the order and adaptive_stop metadata (stop reason, calls made, max calls, SE_test, decision status).",
         "--score prints the calibrated seat score of that order.",
@@ -237,8 +258,10 @@ def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
             "finite": finite, "scored": True, "score": doc}
 
 
-def _stop_record(*, mode, se_target, reason, calls_made, max_calls, se_test, decision_status, outcome):
-    return {
+def _stop_record(*, mode, se_target, reason, calls_made, max_calls, se_test, decision_status, outcome,
+                max_dollars=None, dollars_counted=None, max_seconds=None, elapsed_seconds=None,
+                cost_note=None):
+    rec = {
         "mode": mode,
         "se_target": se_target,
         "stop_reason": reason,
@@ -248,13 +271,60 @@ def _stop_record(*, mode, se_target, reason, calls_made, max_calls, se_test, dec
         "decision_status": decision_status,
         "outcome": outcome,
     }
+    if max_dollars is not None:
+        rec["max_dollars"] = max_dollars
+        rec["dollars_counted"] = 0.0 if dollars_counted is None else dollars_counted
+    if max_seconds is not None:
+        rec["max_seconds"] = max_seconds
+        rec["elapsed_seconds"] = 0.0 if elapsed_seconds is None else elapsed_seconds
+    if cost_note:
+        rec["cost_note"] = cost_note
+    return rec
+
+
+def _limit_stop(*, mode, se_target, max_calls, calls_made, se_test, max_dollars, dollars_counted,
+                max_seconds, elapsed_seconds, model, cost_table, started, clock):
+    """Return a not-decided stop record when a dollar or time limit blocks the next call."""
+    from aim.deploy import sequential_test as SQ
+
+    now = clock()
+    elapsed = now - started
+    if time_limit_reached(started, now, max_seconds):
+        return _stop_record(
+            mode=mode, se_target=se_target, reason=REASON_TIME_LIMIT, calls_made=calls_made,
+            max_calls=max_calls, se_test=se_test, decision_status=SQ.NOT_DECIDED_YET,
+            outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+            max_seconds=max_seconds, elapsed_seconds=elapsed,
+        ), None
+    reserved = None
+    if max_dollars is not None:
+        reserved = reserved_call_cost(cost_table or {}, model)
+        if reserved is None:
+            return _stop_record(
+                mode=mode, se_target=se_target, reason=REASON_COST_UNKNOWN, calls_made=calls_made,
+                max_calls=max_calls, se_test=se_test, decision_status=SQ.NOT_DECIDED_YET,
+                outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                max_seconds=max_seconds, elapsed_seconds=elapsed, cost_note=COST_UNKNOWN_NOTE,
+            ), None
+        if dollar_limit_would_exceed(dollars_counted, reserved, max_dollars):
+            return _stop_record(
+                mode=mode, se_target=se_target, reason=REASON_DOLLAR_LIMIT, calls_made=calls_made,
+                max_calls=max_calls, se_test=se_test, decision_status=SQ.NOT_DECIDED_YET,
+                outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                max_seconds=max_seconds, elapsed_seconds=elapsed,
+            ), reserved
+    return None, reserved
 
 
 def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_template, key, surfaces,
-                             pack_id, mode, se_target, max_calls, transport=None):
-    """Read until the canonical stop, the SE target, max_reads, or --max-calls. Returns (ratings, stop, calls)."""
+                             pack_id, mode, se_target, max_calls, transport=None, max_dollars=None,
+                             max_seconds=None, cost_table=None, clock=None, rate_fn=None):
+    """Read until any selected stop: certainty, SE target, read cap, call cap, dollars, or time."""
     from aim.deploy import sequential_test as SQ
 
+    clock = monotonic if clock is None else clock
+    started = clock()
+    rater = rate_one if rate_fn is None else rate_fn
     cfg_mode = mode or SQ.MODE_FULL
     cfg = load_adaptive_config(cfg_mode)
     if se_target is not None:
@@ -262,8 +332,11 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
     standard = standard_logit_for(level) if mode else 0.0
     ratings = []
     calls_made = 0
+    dollars_counted = 0.0
     last_stop = _stop_record(mode=mode, se_target=se_target, reason=None, calls_made=0, max_calls=max_calls,
-                             se_test=None, decision_status=SQ.CONTINUE, outcome=SQ.CONTINUE)
+                             se_test=None, decision_status=SQ.CONTINUE, outcome=SQ.CONTINUE,
+                             max_dollars=max_dollars, dollars_counted=dollars_counted,
+                             max_seconds=max_seconds, elapsed_seconds=0.0)
     for text in texts:
         item_ratings = []
         billed = []
@@ -274,7 +347,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_COST_STOP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
             if len(billed) >= cfg.max_reads:
@@ -282,16 +356,30 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
             identity = judges[len(billed) % len(judges)]
             model = model_id_for(identity, routes)
-            got_one = rate_one(
+            limit_stop, reserved = _limit_stop(
+                mode=mode, se_target=se_target, max_calls=max_calls, calls_made=calls_made,
+                se_test=None, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                max_seconds=max_seconds, elapsed_seconds=None, model=model, cost_table=cost_table,
+                started=started, clock=clock,
+            )
+            if limit_stop is not None:
+                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                limit_stop["se_test"] = est["se_test"]
+                item_stop = limit_stop
+                break
+            got_one = rater(
                 identity=identity, model=model, text=text, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=surfaces, transport=transport,
             )
             calls_made += 1
+            if reserved is not None:
+                dollars_counted += reserved
             row = {"identity": identity, "category": got_one["category"]}
             item_ratings.append(row)
             billed.append(SQ.Read(judge_id=identity, category=got_one["category"]))
@@ -300,7 +388,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_SE_BACKSTOP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
             if mode:
@@ -312,14 +401,16 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                     item_stop = _stop_record(
                         mode=mode, se_target=se_target, reason=decision.reason, calls_made=calls_made,
                         max_calls=max_calls, se_test=est["se_test"], decision_status=decision.outcome,
-                        outcome=decision.outcome,
+                        outcome=decision.outcome, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                        max_seconds=max_seconds, elapsed_seconds=clock() - started,
                     )
                     break
             elif len(billed) >= cfg.max_reads:
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
         ratings.extend(item_ratings)
@@ -327,9 +418,71 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
         last_stop["calls_made"] = calls_made
         if max_calls is not None and calls_made >= max_calls:
             break
+        if last_stop.get("stop_reason") in (REASON_DOLLAR_LIMIT, REASON_TIME_LIMIT, REASON_COST_UNKNOWN):
+            break
     last_stop["calls_made"] = calls_made
     last_stop["max_calls"] = max_calls
+    if max_dollars is not None:
+        last_stop["dollars_counted"] = dollars_counted
+        last_stop["max_dollars"] = max_dollars
+    if max_seconds is not None:
+        last_stop["elapsed_seconds"] = clock() - started
+        last_stop["max_seconds"] = max_seconds
     return ratings, last_stop, calls_made
+
+
+def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_template, key, surfaces,
+                          max_dollars=None, max_seconds=None, cost_table=None, clock=None,
+                          transport=None, rate_fn=None):
+    """Fixed reads, with optional dollar and time stops. Omitting those limits keeps the prior loop."""
+    from aim.deploy import sequential_test as SQ
+
+    clock = monotonic if clock is None else clock
+    started = clock()
+    rater = rate_one if rate_fn is None else rate_fn
+    ratings = []
+    calls_made = 0
+    dollars_counted = 0.0
+    stop = None
+    for text in texts:
+        if stop is not None:
+            break
+        for identity in judges:
+            if stop is not None:
+                break
+            model = model_id_for(identity, routes)
+            for _ in range(reads):
+                limit_stop, reserved = _limit_stop(
+                    mode=None, se_target=None, max_calls=None, calls_made=calls_made,
+                    se_test=None, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=None, model=model, cost_table=cost_table,
+                    started=started, clock=clock,
+                )
+                if limit_stop is not None:
+                    stop = limit_stop
+                    break
+                got_one = rater(
+                    identity=identity, model=model, text=text, sys_prompt=sys_prompt,
+                    user_template=user_template, key=key, surfaces=surfaces, transport=transport,
+                )
+                calls_made += 1
+                if reserved is not None:
+                    dollars_counted += reserved
+                ratings.append({"identity": identity, "category": got_one["category"]})
+    if stop is None and (max_dollars is not None or max_seconds is not None):
+        stop = _stop_record(
+            mode=None, se_target=None, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
+            max_calls=None, se_test=None, decision_status=SQ.NOT_DECIDED_YET,
+            outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+            max_seconds=max_seconds, elapsed_seconds=clock() - started,
+        )
+    elif stop is not None:
+        stop["calls_made"] = calls_made
+        if max_dollars is not None:
+            stop["dollars_counted"] = dollars_counted
+        if max_seconds is not None:
+            stop["elapsed_seconds"] = clock() - started
+    return ratings, stop, calls_made
 
 
 def adaptive_result_document(level, ratings, stop, *, score_doc=None):
@@ -383,6 +536,20 @@ def _run(argv) -> int:
         max_calls = _positive_int(got["--max-calls"])
         if max_calls is None:
             return _args("--max-calls must be a whole number")
+    max_dollars = None
+    if "--max-dollars" in got:
+        max_dollars = parse_limit_number(got["--max-dollars"], allow_zero=True)
+        if max_dollars is None:
+            return _args("--max-dollars must be a finite number of at least 0")
+    max_seconds = None
+    if "--max-seconds" in got:
+        max_seconds = parse_limit_number(got["--max-seconds"])
+        if max_seconds is None:
+            return _args("--max-seconds must be a positive finite float")
+    cost_table = None
+    cost_table_path = got.get("--cost-table")
+    if max_dollars is not None and not cost_table_path:
+        return _args("--max-dollars needs --cost-table")
     try:
         texts = _load_texts(got)
         sys_prompt, user_template = load_prompt(got.get("--prompt"))
@@ -390,8 +557,12 @@ def _run(argv) -> int:
         routes = load_routes(manifest)
         surfaces = load_surfaces(got.get("--surfaces"), manifest)
         known = set(list_level_identities(level, pack_id))
+        if cost_table_path:
+            cost_table = load_cost_table(cost_table_path)
     except LiveError as exc:
         return _refuse(exc.message)
+    except CostTableError as exc:
+        return _refuse(str(exc))
     except (OSError, ValueError, UnicodeDecodeError):
         return _refuse("an input file could not be read")
     missing = [j for j in judges if known and j not in known]
@@ -418,7 +589,8 @@ def _run(argv) -> int:
             ratings, stop, _calls = collect_adaptive_ratings(
                 texts=texts, judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
-                mode=mode, se_target=se_target, max_calls=max_calls,
+                mode=mode, se_target=se_target, max_calls=max_calls, max_dollars=max_dollars,
+                max_seconds=max_seconds, cost_table=cost_table,
             )
         except LiveError as exc:
             return _refuse(exc.message, key)
@@ -457,20 +629,34 @@ def _run(argv) -> int:
     if not key:
         return _refuse("no key is set in VENICE_API_KEY")
     ratings = []
+    stop = None
     try:
-        for text in texts:
-            for identity in judges:
-                model = model_id_for(identity, routes)
-                for _ in range(reads):
-                    got_one = rate_one(
-                        identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                        user_template=user_template, key=key, surfaces=surfaces,
-                    )
-                    ratings.append({"identity": identity, "category": got_one["category"]})
+        if max_dollars is not None or max_seconds is not None:
+            ratings, stop, _calls = collect_fixed_ratings(
+                texts=texts, judges=judges, reads=reads, routes=routes, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
+                max_seconds=max_seconds, cost_table=cost_table,
+            )
+        else:
+            for text in texts:
+                for identity in judges:
+                    model = model_id_for(identity, routes)
+                    for _ in range(reads):
+                        got_one = rate_one(
+                            identity=identity, model=model, text=text, sys_prompt=sys_prompt,
+                            user_template=user_template, key=key, surfaces=surfaces,
+                        )
+                        ratings.append({"identity": identity, "category": got_one["category"]})
     except LiveError as exc:
         return _refuse(exc.message, key)
     order = build_order(level, ratings)
     blob = dumps_order(order)
+    if stop is not None:
+        if "--out" in got:
+            Path(got["--out"]).write_text(blob, encoding="utf-8")
+        payload = adaptive_result_document(level, ratings, stop)
+        sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
+        return EXIT_OK
     if "--out" in got:
         Path(got["--out"]).write_text(blob, encoding="utf-8")
     else:

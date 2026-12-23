@@ -150,6 +150,8 @@ TOOLS = (
             "mode and se_target are omitted. Optional pack selects a pack id. Optional score defaults to true "
             "and, when true, also scores the collected order. Optional mode (fast or full) and se_target turn on "
             "adaptive early stopping; the stop rule is marked UNCERTIFIED. "
+            "Optional max_dollars, cost_table, and max_seconds add dollar and elapsed-time stops. "
+            "A dollar or time stop stays not decided yet. Omit those fields to keep fixed or adaptive behavior unchanged. "
             "Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. "
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
@@ -229,6 +231,30 @@ TOOLS = (
                     "type": "number",
                     "exclusiveMinimum": 0,
                     "description": "Optional adaptive stop once canonical SE_test is at or below this many logits.",
+                },
+                "max_dollars": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": (
+                        "Optional dollar limit. Before each next judge call, stop if counted dollars plus "
+                        "the next call's reserved local table cost would exceed this amount. "
+                        "Retries are reserved at the Venice transport worst case. Requires cost_table."
+                    ),
+                },
+                "cost_table": {
+                    "type": "string",
+                    "description": (
+                        "Local path of the operator cost table: one fixed dollar amount per judge call "
+                        "for each Venice model. Not priced from Venice cost.usd or token counts."
+                    ),
+                },
+                "max_seconds": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": (
+                        "Optional elapsed-time limit in seconds from the start of the run, using a monotonic clock. "
+                        "Checked before each next judge call."
+                    ),
                 },
             },
         },
@@ -359,7 +385,34 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         if parsed_target is None:
             return _text_result({"error": "se_target must be a positive finite float"}, True)
         se_target = parsed_target
+    from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
+    max_dollars = args.get("max_dollars")
+    max_seconds = args.get("max_seconds")
+    cost_table_path = args.get("cost_table")
+    cost_table = None
+    if max_dollars is not None:
+        max_dollars = parse_limit_number(max_dollars, allow_zero=True)
+        if max_dollars is None:
+            return _text_result({"error": "max_dollars must be a finite number of at least 0"}, True)
+        if not isinstance(cost_table_path, str) or not cost_table_path:
+            return _text_result({"error": "max_dollars needs cost_table"}, True)
+        try:
+            cost_table = load_cost_table(cost_table_path)
+        except CostTableError as exc:
+            return _text_result({"error": str(exc)}, True)
+    elif cost_table_path is not None:
+        if not isinstance(cost_table_path, str) or not cost_table_path:
+            return _text_result({"error": "cost_table must be a local path"}, True)
+        try:
+            cost_table = load_cost_table(cost_table_path)
+        except CostTableError as exc:
+            return _text_result({"error": str(exc)}, True)
+    if max_seconds is not None:
+        max_seconds = parse_limit_number(max_seconds)
+        if max_seconds is None:
+            return _text_result({"error": "max_seconds must be a positive finite float"}, True)
     adaptive = mode is not None or se_target is not None
+    limited = max_dollars is not None or max_seconds is not None
     key = os.environ.get("VENICE_API_KEY") or ""
     if not key:
         return _text_result({"error": "no key is set in VENICE_API_KEY"}, True)
@@ -383,6 +436,14 @@ def tool_live_judge(args: dict, transport=None) -> dict:
                 texts=[text], judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
                 mode=mode, se_target=se_target, max_calls=None, transport=transport,
+                max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
+            )
+        elif limited:
+            from aim.deploy.tools.live_judge import collect_fixed_ratings
+            ratings, stop, _calls = collect_fixed_ratings(
+                texts=[text], judges=judges, reads=reads, routes=routes, sys_prompt=sys_prompt,
+                user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
+                max_seconds=max_seconds, cost_table=cost_table, transport=transport,
             )
         else:
             for identity in judges:

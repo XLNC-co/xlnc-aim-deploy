@@ -17,6 +17,8 @@ from .keystore import KeyError_, KeyHolder
 from .labels import LABELS, REFUSALS
 from .redact import redact
 from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
+from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
+from aim.deploy.tools.live_judge import parse_mode
 from .seats import LEVEL_TEXTS, process_pipe
 
 BIND_HOST = "127.0.0.1"
@@ -46,6 +48,46 @@ class ApiError(Exception):
 
 def _no_constants(name):
     raise ValueError("constant")
+
+
+def _parse_run_limits(body):
+    certainty = body.get("certainty")
+    if certainty in ("", None):
+        certainty = None
+    elif not isinstance(certainty, str) or parse_mode(certainty) is None:
+        raise ApiError(400, "CERTAINTY_INVALID")
+    max_dollars = body.get("max_dollars")
+    if max_dollars in ("", None):
+        max_dollars = None
+    else:
+        max_dollars = parse_limit_number(max_dollars, allow_zero=True)
+        if max_dollars is None:
+            raise ApiError(400, "LIMIT_NOT_NUMBER")
+    max_seconds = body.get("max_seconds")
+    if max_seconds in ("", None):
+        max_seconds = None
+    else:
+        max_seconds = parse_limit_number(max_seconds)
+        if max_seconds is None:
+            raise ApiError(400, "LIMIT_NOT_NUMBER")
+    cost_table = body.get("cost_table")
+    if cost_table in ("", None):
+        cost_table = None
+    elif not isinstance(cost_table, str):
+        raise ApiError(400, "COST_TABLE")
+    if max_dollars is not None:
+        if not cost_table:
+            raise ApiError(400, "COST_TABLE")
+        try:
+            load_cost_table(cost_table)
+        except CostTableError:
+            raise ApiError(400, "COST_TABLE")
+    return {
+        "certainty": certainty,
+        "max_dollars": max_dollars,
+        "max_seconds": max_seconds,
+        "cost_table": cost_table,
+    }
 
 
 class App:
@@ -216,10 +258,11 @@ class App:
             reads, clamped = clamp_reads(body.get("reads"))
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
+        limits = _parse_run_limits(body)
         prompt = self._prompt_pair(body)
         from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
         try:
-            _pid, manifest, _index = load_pack_manifest(body.get("pack"))
+            pack_id, manifest, _index = load_pack_manifest(body.get("pack"))
             routes = load_routes(manifest)
             surfaces = load_surfaces(body.get("surfaces_path"), manifest)
         except Exception:
@@ -227,10 +270,12 @@ class App:
         models = {ident: model_id_for(ident, routes) for ident in judges}
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
-                              surfaces=surfaces)
+                              surfaces=surfaces, pack_id=pack_id, routes=routes, **limits)
         n = reads * len(judges)
-        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped,
-                "calls_note": "%d live reads will be made with your key." % n}
+        note = "%d live reads will be made with your key." % n
+        if limits.get("certainty"):
+            note = "Adaptive live reads will run with your key until a selected stop rule is true."
+        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
 
     def run(self, body):
         if not self.provider.is_mock:
@@ -261,9 +306,14 @@ class App:
             reads, clamped = clamp_reads(body.get("reads"))
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
-        job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped)
-        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped,
-                "calls_note": "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % reads}
+        limits = _parse_run_limits(body)
+        models = {judge: judge}
+        job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
+                              models=models, **limits)
+        note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % reads
+        if limits.get("certainty"):
+            note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
+        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
 
     def status(self, job_id):
         job = self.jobs.get(job_id)
