@@ -1,0 +1,81 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xlnc-aim-deploy"
+version = "2.0.0"
+description = "Score LLM judge ratings with a many-facet Rasch model: judge severity separated from the text, with a standard error."
+readme = "PYPI_README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.5,<3"]
+keywords = ["llm-evaluation", "llm-as-a-judge", "rasch", "psychometrics", "mcp"]
+
+[project.urls]
+Homepage = "https://xlnc.co/aim-deploy"
+Repository = "https://github.com/XLNC-co/xlnc-aim-deploy"
+
+[project.scripts]
+aim-deploy-score-order = "xlnc_aim_deploy.launch:score_order_main"
+aim-deploy-mcp = "xlnc_aim_deploy.launch:mcp_main"
+
+# The unchanged tree is nested under aim_deploy_tree/ so that
+# aim/deploy/seat_data.py still sees data/ and packs/ at parents[2].
+# Console scripts go through xlnc_aim_deploy.launch; aim_deploy_tree.pth
+# puts that directory on sys.path for `python -m aim...`.
+[tool.hatch.build.targets.wheel]
+packages = ["xlnc_aim_deploy"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"aim" = "aim_deploy_tree/aim"
+"aim_harbor" = "aim_deploy_tree/aim_harbor"
+"aim_inspect" = "aim_deploy_tree/aim_inspect"
+"bin" = "aim_deploy_tree/bin"
+"data" = "aim_deploy_tree/data"
+"docs" = "aim_deploy_tree/docs"
+"harbor" = "aim_deploy_tree/harbor"
+"packs" = "aim_deploy_tree/packs"
+"skills" = "aim_deploy_tree/skills"
+"tests" = "aim_deploy_tree/tests"
+"tests_harbor" = "aim_deploy_tree/tests_harbor"
+"tools" = "aim_deploy_tree/tools"
+"ui" = "aim_deploy_tree/ui"
+"Dockerfile" = "aim_deploy_tree/Dockerfile"
+"LICENSE" = "aim_deploy_tree/LICENSE"
+"NOTICE" = "aim_deploy_tree/NOTICE"
+"README.md" = "aim_deploy_tree/README.md"
+"TRADEMARK.md" = "aim_deploy_tree/TRADEMARK.md"
+"glama.json" = "aim_deploy_tree/glama.json"
+"requirements.txt" = "aim_deploy_tree/requirements.txt"
+"server.json" = "aim_deploy_tree/server.json"
+"aim_deploy_tree.pth" = "aim_deploy_tree.pth"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/aim",
+  "/aim_harbor",
+  "/aim_inspect",
+  "/bin",
+  "/data",
+  "/docs",
+  "/harbor",
+  "/packs",
+  "/skills",
+  "/tests",
+  "/tests_harbor",
+  "/tools",
+  "/ui",
+  "/xlnc_aim_deploy",
+  "/Dockerfile",
+  "/LICENSE",
+  "/NOTICE",
+  "/README.md",
+  "/PYPI_README.md",
+  "/TRADEMARK.md",
+  "/glama.json",
+  "/requirements.txt",
+  "/server.json",
+  "/pyproject.toml",
+  "/aim_deploy_tree.pth",
+]
