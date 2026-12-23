@@ -23,3 +23,5 @@ DeepEval metrics report a score and a success flag. An AIM Deploy location is a 
 The bundled packs are COMMUNITY / UNSIGNED and are not a credential.
 
 See also EXPORT_TO_SEAT_ORDER.md.
+
+Free working session. If your team already measures a scale with one of these tools, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed.

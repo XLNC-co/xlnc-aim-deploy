@@ -1,6 +1,10 @@
 # XLNC AIM Deploy
 
-When a benchmark score moves, did the model change, or did the judge? A raw pass rate from an LLM judge mixes the two. A judge that got harsher or more lenient can look like a model that got worse or better. AIM Deploy scores LLM judge ratings with a Rasch model. It separates judge severity from the capability of the model under test, and it states a standard error with each estimate.
+XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
+
+### Free working session on a scale you already measure
+
+If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
 Adaptive Intelligent Measurement Deployment System. Open-source release 2.
 
@@ -371,11 +375,11 @@ Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order.
 
 Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for Claude Code, OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
-Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need; no scorer for it ships here.
+Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md).
 
 A harness does not fit, by design, when it needs a pass or fail flag or a score from 0 to 1 for every sample. Do not turn a location into such a flag or score, do not average locations from orders of different levels, and do not report a refusal as 0 or as a fail.
 
-What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts, Claude Code and other Model Context Protocol clients, and Inspect AI were not run.
+What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts and other Model Context Protocol clients were not run. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md).
 
 ## The Cal-2027.01 judge picker
 

@@ -10,6 +10,8 @@ judge calls and no network calls. Scoring ratings you already hold needs no key 
 
 The bundled packs are COMMUNITY / UNSIGNED and are not a credential.
 
+Free working session. If your team already measures a scale with one of these tools, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed.
+
 ## Install Inspect AI (optional)
 
 ```
