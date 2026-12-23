@@ -28,7 +28,7 @@ CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
 GET_STARTED_HEADING = "## Get started"
 # sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
-GET_STARTED_ONWARD_SHA256 = "8a86218c302b6f028524f992ff3a556c5ff267f7ce3b023fd7e6bfb11d5b37c5"
+GET_STARTED_ONWARD_SHA256 = "c8bb56c43641acd3a63c51406dd3ab1b76c3fc523cc741fd271fa2449c6a31e6"
 LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
 SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
 RM_15 = ("Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key "
@@ -222,9 +222,9 @@ CALLER_SHA256 = (
     "d30dbb73fb6769716347e67235af95c534b0434ca6c1a20093b5ab87e8579ae1",
     "8d422aa05e67a9547d6c0fe1047ceed7f93c88d6fa1a78784ff6767eb9df64fc",
     "466d0ea590174bab2b018f5821fbdc33ad67b71e93318c1a262a38439ae7ecac",
-    "20fd68447b17929561666a4773b3d42b0d59a35cfcc8355d526063e1fcfda20a",
+    "08f22613759ac06fb0e9a0578e061c57c9fd63133421642f23e410a5d108bee4",
     "3d90f9c64ed8074b738866ebc6a3f7ebf3771c17158562cd598af67e84819942",
-    "ea7a8b320c2e2a25ce6cd8dd46775e55905b734ecfc4aa452e0a7a7230b3c801",
+    "c45808a349ff61a12e1e6fe4cd05a1b8cae33ae8df80013047dc728872d36a76",
 )
 # sha256 of each line that is not empty, in order, of the sections the seat scorer added to the README (each section
 # from its heading to the line before the next "## " heading), and of the release 1 lines it rewrote. The tests that
