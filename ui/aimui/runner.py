@@ -42,7 +42,7 @@ def clamp_reads(value):
 class Job:
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
-                 max_seconds=None, cost_table=None, pack_id=None, routes=None):
+                 max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None):
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -61,6 +61,10 @@ class Job:
         self.cost_table = cost_table
         self.pack_id = pack_id
         self.routes = routes or {}
+        self.panel = [dict(row) for row in (panel or [])]
+        self.iterations = []
+        self.judge_progress = []
+        self.retired = set()
         self.adaptive_stop = None
         self.status = "queued"
         self.calls_made = 0
@@ -74,6 +78,25 @@ class Job:
         self.cancel_event = threading.Event()
         self.thread = None
         self.lock = threading.Lock()
+        self._init_progress()
+
+    def _init_progress(self):
+        by_id = {row["identity"]: row for row in self.panel}
+        progress = []
+        for ident in self.judges:
+            meta = by_id.get(ident) or {}
+            progress.append({
+                "judge": ident,
+                "provider": meta.get("provider"),
+                "mcpk": meta.get("mcpk"),
+                "rank": meta.get("rank"),
+                "state": "PENDING",
+                "calls": 0,
+                "ok": 0,
+                "failed": 0,
+                "last_outcome": None,
+            })
+        self.judge_progress = progress
 
     def snapshot(self):
         with self.lock:
@@ -87,6 +110,9 @@ class Job:
                 "reads_failed": self.reads_failed,
                 "error": self.error,
                 "report": self.report,
+                "panel": [dict(row) for row in self.panel],
+                "iterations": [dict(row) for row in self.iterations],
+                "judge_progress": [dict(row) for row in self.judge_progress],
             }
 
 
@@ -105,14 +131,14 @@ class JobManager:
 
     def start(self, *, level, judge, text, severity, reads, clamped, judges=None, live=False,
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
-              max_seconds=None, cost_table=None, pack_id=None, routes=None):
+              max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None):
         with self._lock:
             self._counter += 1
             job_id = "job-%d" % self._counter
             job = Job(job_id, level, judge, len(text), severity, reads, clamped, judges=judges, live=live,
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
-                      pack_id=pack_id, routes=routes)
+                      pack_id=pack_id, routes=routes, panel=panel)
             self._jobs[job_id] = job
         job.thread = threading.Thread(target=self._run, args=(job, text), daemon=True)
         job.thread.start()
@@ -129,95 +155,162 @@ class JobManager:
         job.cancel_event.set()
         return True
 
-    def _run(self, job, text):
+    def _panel_active(self, job):
+        return len(job.judges) > 1
+
+    def _meta(self, job, identity):
+        for row in job.panel:
+            if row.get("identity") == identity:
+                return row
+        return {"identity": identity, "provider": None, "mcpk": None, "rank": None, "severity": None}
+
+    def _progress(self, job, identity):
+        for row in job.judge_progress:
+            if row["judge"] == identity:
+                return row
+        return None
+
+    def _usable(self, job):
+        if not self._panel_active(job):
+            return list(job.judges)
+        return [ident for ident in job.judges if ident not in job.retired]
+
+    def _next_judge(self, job, cursor):
+        usable = self._usable(job)
+        if not usable:
+            return None
+        if not self._panel_active(job):
+            return usable[0]
+        return usable[cursor % len(usable)]
+
+    def _mark_running(self, job, identity):
         with job.lock:
-            job.status = "running"
-        if job.certainty:
-            self._run_adaptive(job, text)
-            return
-        stopped = None
-        judges = job.judges if job.live else [job.judge]
-        total = job.reads_requested * len(judges)
-        done = 0
+            row = self._progress(job, identity)
+            if row is not None:
+                row["state"] = "RUNNING"
+
+    def _running_score(self, job):
+        if job.live:
+            if not job.ratings:
+                return None, None
+            scored = calibrated_score(_level_number(job.level), list(job.ratings), self._seat_pipe)
+            doc = scored.get("document") if isinstance(scored, dict) else None
+            if not isinstance(doc, dict) or not doc.get("scored"):
+                return None, None
+            theta = doc.get("location")
+            se = doc.get("se")
+            if not isinstance(theta, (int, float)) or isinstance(theta, bool):
+                theta = None
+            if not isinstance(se, (int, float)) or isinstance(se, bool):
+                se = None
+            return theta, se
+        scored = placeholder_score(list(job.categories))
+        return scored.get("location"), scored.get("standard_error")
+
+    def _record_iteration(self, job, identity, *, rating, ok, error, latency_ms):
+        meta = self._meta(job, identity)
+        redacted = None if error is None else self._redactor(str(error))
+        with job.lock:
+            theta, se = self._running_score(job)
+            prev_se = None
+            for prior in reversed(job.iterations):
+                if prior.get("se") is not None:
+                    prev_se = prior.get("se")
+                    break
+            se_delta = None
+            if se is not None and prev_se is not None:
+                se_delta = round(se - prev_se, 6)
+            step = len(job.iterations) + 1
+            job.iterations.append({
+                "step": step,
+                "judge": identity,
+                "provider": meta.get("provider"),
+                "mcpk": meta.get("mcpk"),
+                "rank": meta.get("rank"),
+                "severity": meta.get("severity"),
+                "rating": rating,
+                "ok": bool(ok),
+                "error": redacted,
+                "theta": theta,
+                "se": se,
+                "se_delta": se_delta,
+                "latency_ms": int(max(0, latency_ms)),
+                "level": job.level,
+                "is_placeholder": (not job.live),
+            })
+            row = self._progress(job, identity)
+            if row is not None:
+                row["calls"] += 1
+                if ok:
+                    row["ok"] += 1
+                    row["state"] = "OK"
+                    row["last_outcome"] = "OK"
+                else:
+                    row["failed"] += 1
+                    row["state"] = "ERROR"
+                    row["last_outcome"] = redacted or "no usable category"
+                    if self._panel_active(job):
+                        job.retired.add(identity)
+
+    def _call_provider(self, job, identity, text, key, read_index):
+        kwargs = dict(judge=identity, text=text, key=key, read_index=read_index)
+        if job.live:
+            kwargs["prompt"] = job.prompt
+            kwargs["model"] = job.models.get(identity, identity)
+            kwargs["surfaces"] = job.surfaces
         started = monotonic()
-        dollars_counted = 0.0
-        limit_stop = None
-        for identity in judges:
-            for i in range(job.reads_requested):
-                limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
-                if limit_stop is not None:
-                    stopped = "limited"
-                    break
-                if job.cancel_event.is_set():
-                    stopped = "canceled"
-                    break
-                key = self._keys.get()
-                if not key:
-                    stopped = "failed"
-                    job.error = REFUSALS["NO_KEY"]
-                    break
-                try:
-                    kwargs = dict(judge=identity, text=text, key=key, read_index=i)
-                    if job.live:
-                        kwargs["prompt"] = job.prompt
-                        kwargs["model"] = job.models.get(identity, identity)
-                        kwargs["surfaces"] = job.surfaces
-                    reply = self._provider.complete(**kwargs)
-                    cat = parse_category(reply)
-                    with job.lock:
-                        job.calls_made += 1
-                        done += 1
-                        reserved = _ui_reserved(job, identity)
-                        if reserved is not None:
-                            dollars_counted += reserved
-                        if cat is None:
-                            job.reads_failed += 1
-                            job.failure_notes.append("no usable category")
-                        else:
-                            job.reads_ok += 1
-                            job.categories.append(cat)
-                            job.ratings.append((identity, cat))
-                except ProviderError as exc:
-                    with job.lock:
-                        job.calls_made += 1
-                        done += 1
-                        reserved = _ui_reserved(job, identity)
-                        if reserved is not None:
-                            dollars_counted += reserved
-                        job.reads_failed += 1
-                        job.failure_notes.append(self._redactor(str(exc)))
-                except NotImplementedError:
-                    stopped = "failed"
-                    job.error = REFUSALS["LIVE_NOT_BUILT"]
-                    break
-                except TypeError:
-                    # Mock complete() does not take live kwargs.
-                    try:
-                        reply = self._provider.complete(judge=identity, text=text, key=key, read_index=i)
-                        cat = parse_category(reply)
-                        with job.lock:
-                            job.calls_made += 1
-                            done += 1
-                            reserved = _ui_reserved(job, identity)
-                            if reserved is not None:
-                                dollars_counted += reserved
-                            if cat is None:
-                                job.reads_failed += 1
-                                job.failure_notes.append("no usable category")
-                            else:
-                                job.reads_ok += 1
-                                job.categories.append(cat)
-                                job.ratings.append((identity, cat))
-                    except Exception:
-                        stopped = "failed"
-                        job.error = REFUSALS["RUN_FAILED"]
-                        break
-                except Exception:
-                    stopped = "failed"
-                    job.error = REFUSALS["RUN_FAILED"]
-                    break
-            if stopped is not None:
-                break
+        try:
+            reply = self._provider.complete(**kwargs)
+        except TypeError:
+            reply = self._provider.complete(judge=identity, text=text, key=key, read_index=read_index)
+        latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
+        return reply, latency_ms
+
+    def _one_read(self, job, identity, text, read_index, dollars_counted):
+        key = self._keys.get()
+        if not key:
+            return "failed", dollars_counted, REFUSALS["NO_KEY"]
+        self._mark_running(job, identity)
+        started = monotonic()
+        try:
+            reply, latency_ms = self._call_provider(job, identity, text, key, read_index)
+            cat = parse_category(reply)
+            with job.lock:
+                job.calls_made += 1
+                reserved = _ui_reserved(job, identity)
+                if reserved is not None:
+                    dollars_counted += reserved
+                if cat is None:
+                    job.reads_failed += 1
+                    job.failure_notes.append("no usable category")
+                else:
+                    job.reads_ok += 1
+                    job.categories.append(cat)
+                    job.ratings.append((identity, cat))
+            if cat is None:
+                self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
+                                       latency_ms=latency_ms)
+            else:
+                self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
+            return None, dollars_counted, None
+        except ProviderError as exc:
+            latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
+            note = self._redactor(str(exc))
+            with job.lock:
+                job.calls_made += 1
+                reserved = _ui_reserved(job, identity)
+                if reserved is not None:
+                    dollars_counted += reserved
+                job.reads_failed += 1
+                job.failure_notes.append(note)
+            self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms)
+            return None, dollars_counted, None
+        except NotImplementedError:
+            return "failed", dollars_counted, REFUSALS["LIVE_NOT_BUILT"]
+        except Exception:
+            return "failed", dollars_counted, REFUSALS["RUN_FAILED"]
+
+    def _finish(self, job, stopped, limit_stop, started, dollars_counted):
         with job.lock:
             if stopped == "limited":
                 job.adaptive_stop = limit_stop
@@ -232,9 +325,48 @@ class JobManager:
                 job.report = build_report(job, self._seat_pipe)
             else:
                 job.status = stopped
-        del total, done
+                if stopped == "failed" and job.error is None:
+                    job.error = REFUSALS["RUN_FAILED"]
+
+    def _run(self, job, text):
+        with job.lock:
+            job.status = "running"
+        if job.certainty:
+            self._run_adaptive(job, text)
+            return
+        stopped = None
+        judges = job.judges if (job.live or self._panel_active(job)) else [job.judge]
+        job.judges = list(judges)
+        total = job.reads_requested * len(judges)
+        started = monotonic()
+        dollars_counted = 0.0
+        limit_stop = None
+        cursor = 0
+        made = 0
+        while made < total:
+            identity = self._next_judge(job, cursor)
+            if identity is None:
+                break
+            limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
+            if limit_stop is not None:
+                stopped = "limited"
+                break
+            if job.cancel_event.is_set():
+                stopped = "canceled"
+                break
+            outcome, dollars_counted, err = self._one_read(job, identity, text, made, dollars_counted)
+            made += 1
+            cursor += 1
+            if outcome == "failed":
+                stopped = "failed"
+                job.error = err
+                break
+        self._finish(job, stopped, limit_stop, started, dollars_counted)
 
     def _run_adaptive(self, job, text):
+        if self._panel_active(job):
+            self._run_adaptive_panel(job, text)
+            return
         from aim.deploy.live.call_limits import load_cost_table
         from aim.deploy.tools.live_judge import AdaptiveCanceled, collect_adaptive_ratings
 
@@ -266,6 +398,8 @@ class JobManager:
         routes = job.routes or {ident: job.models.get(ident, ident) for ident in judges}
 
         def rate_fn(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
+            self._mark_running(job, identity)
+            started = monotonic()
             kwargs = dict(judge=identity, text=text, key=key, read_index=job.calls_made)
             if job.live:
                 kwargs["prompt"] = job.prompt
@@ -275,22 +409,31 @@ class JobManager:
                 reply = self._provider.complete(**kwargs)
             except TypeError:
                 reply = self._provider.complete(judge=identity, text=text, key=key, read_index=job.calls_made)
-            except ProviderError:
+            except ProviderError as exc:
+                latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
+                note = self._redactor(str(exc))
                 with job.lock:
                     job.calls_made += 1
                     job.reads_failed += 1
-                    job.failure_notes.append("no usable category")
+                    job.failure_notes.append(note)
+                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms)
                 return {"identity": identity, "category": None}
+            latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
             cat = parse_category(reply)
             with job.lock:
                 job.calls_made += 1
                 if cat is None:
                     job.reads_failed += 1
                     job.failure_notes.append("no usable category")
-                    return {"identity": identity, "category": None}
-                job.reads_ok += 1
-                job.categories.append(cat)
-                job.ratings.append((identity, cat))
+                else:
+                    job.reads_ok += 1
+                    job.categories.append(cat)
+                    job.ratings.append((identity, cat))
+            if cat is None:
+                self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
+                                       latency_ms=latency_ms)
+                return {"identity": identity, "category": None}
+            self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
             return {"identity": identity, "category": cat}
 
         try:
@@ -319,6 +462,129 @@ class JobManager:
                 job.categories = [row["category"] for row in ratings]
                 job.reads_ok = len(job.ratings)
                 job.calls_made = stop.get("calls_made") or job.calls_made
+            job.adaptive_stop = stop
+            job.status = "done"
+            job.report = build_report(job, self._seat_pipe)
+
+    def _run_adaptive_panel(self, job, text):
+        from aim.deploy.live.call_limits import load_cost_table
+        from aim.deploy.tools.live_judge import canonical_estimate, load_adaptive_config
+        from aim.deploy import sequential_test as SQ
+
+        key = self._keys.get()
+        if not key:
+            with job.lock:
+                job.status = "failed"
+                job.error = REFUSALS["NO_KEY"]
+            return
+        if job.max_dollars is not None:
+            try:
+                if not isinstance(job.cost_table, dict):
+                    job.cost_table = load_cost_table(job.cost_table)
+            except Exception:
+                with job.lock:
+                    job.status = "failed"
+                    job.error = REFUSALS["COST_TABLE"]
+                return
+        pack_id = job.pack_id
+        if not pack_id:
+            try:
+                from aim.deploy.live.rating import load_pack_manifest
+                pack_id, _manifest, _index = load_pack_manifest(None)
+            except Exception:
+                pack_id = None
+        try:
+            cfg = load_adaptive_config(job.certainty or "full")
+        except Exception:
+            with job.lock:
+                job.status = "failed"
+                job.error = REFUSALS["RUN_FAILED"]
+            return
+        standard = 0.0
+        if job.live and job.certainty:
+            try:
+                from aim.deploy.tools.live_judge import standard_logit_for
+                standard = standard_logit_for(_level_number(job.level))
+            except Exception:
+                standard = 0.0
+        started = monotonic()
+        dollars_counted = 0.0
+        cursor = 0
+        billed = []
+        item_ratings = []
+        stop = None
+        while True:
+            if job.cancel_event.is_set():
+                with job.lock:
+                    job.status = "canceled"
+                return
+            if len(billed) >= cfg.max_reads or job.calls_made >= cfg.max_reads:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            identity = self._next_judge(job, cursor)
+            if identity is None:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
+            if limit_stop is not None:
+                stop = limit_stop
+                break
+            before_ok = job.reads_ok
+            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            cursor += 1
+            if outcome == "failed":
+                with job.lock:
+                    job.status = "failed"
+                    job.error = err
+                return
+            if job.reads_ok > before_ok:
+                cat = job.categories[-1]
+                billed.append(SQ.Read(judge_id=identity, category=cat))
+                item_ratings.append({"identity": identity, "category": cat})
+            if job.live and pack_id and item_ratings and job.certainty:
+                try:
+                    est = canonical_estimate(_level_number(job.level), item_ratings, pack_id, cfg)
+                    decision = SQ.decide_on_reads(
+                        est.get("theta"), None, standard, billed, cfg, level=_level_number(job.level),
+                        finite_estimate=est.get("finite"), se_test=est.get("se_test"),
+                    )
+                except Exception:
+                    decision = None
+                    est = {"se_test": None}
+                if decision is not None and decision.stopped:
+                    stop = {
+                        "mode": job.certainty, "stop_reason": decision.reason,
+                        "decision_status": decision.outcome, "outcome": decision.outcome,
+                        "calls_made": job.calls_made, "max_calls": None,
+                        "se_test": est.get("se_test"), "se_target": None,
+                    }
+                    break
+        if job.cancel_event.is_set():
+            with job.lock:
+                job.status = "canceled"
+            return
+        if stop is None:
+            stop = {
+                "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+            }
+        stop["calls_made"] = job.calls_made
+        if job.max_dollars is not None:
+            stop["max_dollars"] = job.max_dollars
+            stop["dollars_counted"] = dollars_counted
+        if job.max_seconds is not None:
+            stop["max_seconds"] = job.max_seconds
+            stop["elapsed_seconds"] = monotonic() - started
+        with job.lock:
             job.adaptive_stop = stop
             job.status = "done"
             job.report = build_report(job, self._seat_pipe)
@@ -404,6 +670,23 @@ def _level_number(level):
     return int(text)
 
 
+def _stopping_rules(job):
+    return {
+        "certainty": job.certainty,
+        "max_dollars": job.max_dollars,
+        "max_seconds": job.max_seconds,
+        "reads_requested": job.reads_requested,
+    }
+
+
+def _attach_trace(report, job):
+    report["panel"] = [dict(row) for row in job.panel]
+    report["iterations"] = [dict(row) for row in job.iterations]
+    report["judge_progress"] = [dict(row) for row in job.judge_progress]
+    report["stopping_rules"] = _stopping_rules(job)
+    return report
+
+
 def build_report(job, seat_pipe=None):
     if job.live:
         scored = calibrated_score(_level_number(job.level), list(job.ratings), seat_pipe)
@@ -440,7 +723,7 @@ def build_report(job, seat_pipe=None):
             "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},
         }
         _attach_stop(report, job)
-        return report
+        return _attach_trace(report, job)
     score = placeholder_score(list(job.categories))
     report = {
         "labels": {
@@ -473,7 +756,7 @@ def build_report(job, seat_pipe=None):
         "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},
     }
     _attach_stop(report, job)
-    return report
+    return _attach_trace(report, job)
 
 
 def _attach_stop(report, job):
@@ -496,4 +779,3 @@ def _attach_stop(report, job):
         report["dollars_simulated"] = True
     elif stop.get("cost_note"):
         report["cost_note"] = stop.get("cost_note")
-

@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Calibrated-panel resolution from the active pack table. Standard library only.
+
+Numbers are copied from the pack when present. Missing fields stay None. Mock runs
+never copy calibrated numbers.
+"""
+import json
+import sys
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+
+from .judges import JUDGE_INFO, OPEN_JUDGES
+
+PANEL_FIELDS = ("identity", "label", "provider", "family_group", "mcpk", "rank", "severity", "seat_se")
+
+
+def empty_meta(identity, *, live=False, label=None, provider=None):
+    info = JUDGE_INFO.get(identity) or {}
+    return {
+        "identity": identity,
+        "label": label if label is not None else info.get("label") or identity,
+        "provider": provider if provider is not None else ("hosted" if live else "mock"),
+        "family_group": None,
+        "mcpk": None,
+        "rank": None,
+        "severity": None,
+        "seat_se": None,
+    }
+
+
+def _level_number(level):
+    if isinstance(level, int):
+        return level
+    text = str(level)
+    if text[:1] in ("L", "l"):
+        text = text[1:]
+    return int(text)
+
+
+def _pack_table(pack_id=None):
+    from aim.deploy.live.rating import load_pack_manifest, load_routes
+    from aim.deploy import pack_index as pi
+    used_id, manifest, _index = load_pack_manifest(pack_id)
+    raw = pi.read_pack_file(_REPO, manifest, "table")
+    doc = json.loads(raw.decode("utf-8"))
+    release_no = manifest["files"]["table"]["release_no"]
+    release = next(r for r in doc["calibrations"]["releases"] if r.get("release_no") == release_no)
+    routes = {}
+    try:
+        routes = load_routes(manifest)
+    except Exception:
+        routes = {}
+    return used_id, list(release.get("rows") or []), routes
+
+
+def _row_meta(row, routes, *, live):
+    ident = row["identity"]
+    route = routes.get(ident) if isinstance(routes, dict) else None
+    provider = None
+    if isinstance(route, dict) and isinstance(route.get("provider"), str) and route.get("provider"):
+        provider = route["provider"]
+    meta = empty_meta(ident, live=live, provider=provider if live else "mock")
+    if not live:
+        return meta
+    meta["family_group"] = row.get("family_group") if isinstance(row.get("family_group"), str) else None
+    mcpk = row.get("mcpk")
+    meta["mcpk"] = mcpk if isinstance(mcpk, (int, float)) and not isinstance(mcpk, bool) else None
+    rank = row.get("rank_after_hosting_cutoffs")
+    meta["rank"] = rank if isinstance(rank, int) and not isinstance(rank, bool) else None
+    sev = row.get("severity_logit")
+    meta["severity"] = sev if isinstance(sev, (int, float)) and not isinstance(sev, bool) else None
+    seat_se = row.get("severity_se_logit")
+    meta["seat_se"] = seat_se if isinstance(seat_se, (int, float)) and not isinstance(seat_se, bool) else None
+    return meta
+
+
+def level_rows(level, pack_id=None):
+    """Seatable pack rows for one level, or an empty list when the pack cannot be read."""
+    try:
+        _pack_id, rows, routes = _pack_table(pack_id)
+    except Exception:
+        return [], {}
+    number = _level_number(level)
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        ident = row.get("identity")
+        lv = row.get("order", row.get("level"))
+        if isinstance(ident, str) and lv == number and row.get("seatable") is True:
+            out.append(row)
+    return out, routes
+
+
+def calibrated_identities(level, pack_id=None):
+    rows, _routes = level_rows(level, pack_id)
+    return [row["identity"] for row in rows]
+
+
+def metadata_for_identities(identities, level, *, live, pack_id=None):
+    rows, routes = level_rows(level, pack_id) if live else ([], {})
+    by_id = {row["identity"]: row for row in rows}
+    out = []
+    for ident in identities:
+        row = by_id.get(ident)
+        if live and row is not None:
+            out.append(_row_meta(row, routes, live=True))
+        else:
+            out.append(empty_meta(ident, live=live))
+    if live:
+        out.sort(key=lambda m: (m["rank"] is None, m["rank"] if m["rank"] is not None else 10 ** 9, m["identity"]))
+    return out
+
+
+def resolve_calibrated_panel(level, pack_id=None):
+    """Pickable scored seats, MCpk rank best first, one judge per family group."""
+    rows, routes = level_rows(level, pack_id)
+    pickable = []
+    for row in rows:
+        if row.get("rank_after_hosting_cutoffs") is None:
+            continue
+        if row.get("not_pickable_after_utc"):
+            continue
+        if row.get("seat_scoring") != "SCORED":
+            continue
+        if row.get("severity_se_logit") is None:
+            continue
+        pickable.append(row)
+    pickable.sort(key=lambda r: (r["rank_after_hosting_cutoffs"], r["identity"]))
+    panel = []
+    seen = set()
+    for row in pickable:
+        family = row.get("family_group")
+        if family in seen:
+            continue
+        seen.add(family)
+        panel.append(_row_meta(row, routes, live=True))
+    return panel
+
+
+def mock_allowed_identities(level):
+    allowed = set(OPEN_JUDGES)
+    allowed.update(calibrated_identities(level))
+    return allowed
+
+
+def order_identities(identities, panel_meta):
+    rank = {row["identity"]: row.get("rank") for row in panel_meta}
+    return sorted(identities, key=lambda ident: (
+        rank.get(ident) is None,
+        rank.get(ident) if rank.get(ident) is not None else 10 ** 9,
+        ident,
+    ))

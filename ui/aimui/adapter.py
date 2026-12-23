@@ -78,16 +78,23 @@ class MockProvider(Provider):
     def complete(self, *, judge, text, key, read_index):
         if not key:
             raise ProviderError("No key was supplied.")
-        if judge not in self.CANNED:
-            raise ProviderError("The mock has no canned replies for that judge.")
+        if judge in self.CANNED:
+            replies = self.CANNED[judge]
+        else:
+            replies = _panel_mock_replies(judge)
         if self.delay:
             import time
             time.sleep(self.delay)
-        replies = self.CANNED[judge]
         reply = replies[read_index % len(replies)]
         if self.after_read is not None:
             self.after_read(read_index)
         return reply
+
+
+def _panel_mock_replies(judge):
+    """Deterministic made-up replies for a panel identity that is not one of the three stub judges."""
+    seed = sum(ord(ch) for ch in str(judge))
+    return [str(((seed + i) % 5) + 3) for i in range(8)]
 
 
 class VeniceProvider(Provider):

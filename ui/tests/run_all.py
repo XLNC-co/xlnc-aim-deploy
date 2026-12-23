@@ -9,11 +9,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_access  # noqa: E402
 import test_live_wizard  # noqa: E402
+import test_panel_trace  # noqa: E402
 import test_seats  # noqa: E402
 import test_stub  # noqa: E402
 import test_wizard_text  # noqa: E402
 
-TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard)
+TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace)
 
 
 def main():
