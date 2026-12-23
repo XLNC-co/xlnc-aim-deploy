@@ -23,53 +23,181 @@ PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "aim-deploy"
 SERVER_VERSION = "2.0.0"
 
+_LEVEL_DESCRIPTION = (
+    "MHC level as an integer 8 to 12, or as the strings 8 to 12 or L8 to L12."
+)
+_PACK_DESCRIPTION = (
+    "Optional calibration pack id. When omitted, the default pack is used."
+)
+_RATING_ITEM_SCHEMA = {
+    "type": "object",
+    "description": "One judge rating: the seat identity and the integer category that seat assigned.",
+    "properties": {
+        "identity": {
+            "type": "string",
+            "description": "Seat identity string for the judge that produced this rating.",
+        },
+        "category": {
+            "type": "integer",
+            "description": "Integer category assigned by that seat.",
+        },
+    },
+}
+_REFUSAL_RESULT = (
+    "A refusal is a valid result and is never a 0 or a pass/fail flag."
+)
+
 TOOLS = (
     {
         "name": "aim_list_seats",
-        "description": "List calibrated seats for one level (L8 to L12) from the active pack.",
+        "description": (
+            "List the calibrated seat identities for one MHC level (L8 to L12) from a calibration pack. "
+            "Use this when you need the seat names that belong to a level before scoring ratings or calling live judges. "
+            "Input level is 8 to 12 or L8 to L12; optional pack selects a pack id and otherwise uses the default pack. "
+            "Returns pack_id, level, the seat identity list, pack_status, and pack_notice. "
+            + _REFUSAL_RESULT
+        ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "required": ["level"],
             "properties": {
-                "level": {"type": ["integer", "string"], "description": "Level 8 to 12, or L8 to L12."},
-                "pack": {"type": "string", "description": "Optional pack id. Default pack when omitted."},
+                "level": {"type": ["integer", "string"], "description": _LEVEL_DESCRIPTION},
+                "pack": {"type": "string", "description": _PACK_DESCRIPTION},
             },
         },
     },
     {
         "name": "aim_score_order",
-        "description": "Score a set of ratings (aim.deploy.seat_order.v1) and return score, standard error, and pack status.",
+        "description": (
+            "Score a seat order of judge ratings (aim.deploy.seat_order.v1) with the calibrated seats "
+            "and return the location score, the standard error, and the pack status. "
+            "Use this when you already hold ratings and want an offline score with no live calls. "
+            "Give either order (a seat order object or its JSON text) or both level and ratings; "
+            "optional pack selects a pack id and otherwise uses the default pack. "
+            "Returns scored, location, se, pack_status, pack_notice, and the full result document. "
+            + _REFUSAL_RESULT
+        ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "order": {"description": "A seat order object or its JSON text."},
-                "level": {"type": ["integer", "string"]},
-                "ratings": {"type": "array"},
-                "pack": {"type": "string"},
+                "order": {
+                    "type": ["object", "string"],
+                    "description": (
+                        "A seat order object with schema aim.deploy.seat_order.v1, or that object's JSON text. "
+                        "When order is given, level and ratings are not required."
+                    ),
+                    "properties": {
+                        "schema": {
+                            "type": "string",
+                            "description": "Order schema name. Use aim.deploy.seat_order.v1.",
+                        },
+                        "level": {
+                            "type": ["integer", "string"],
+                            "description": _LEVEL_DESCRIPTION,
+                        },
+                        "ratings": {
+                            "type": "array",
+                            "description": "Judge ratings to score. Each item names a seat identity and an integer category.",
+                            "items": _RATING_ITEM_SCHEMA,
+                        },
+                    },
+                },
+                "level": {
+                    "type": ["integer", "string"],
+                    "description": (
+                        _LEVEL_DESCRIPTION
+                        + " Required with ratings when order is omitted."
+                    ),
+                },
+                "ratings": {
+                    "type": "array",
+                    "description": (
+                        "Judge ratings to score when order is omitted. "
+                        "Each item names a seat identity and an integer category."
+                    ),
+                    "items": _RATING_ITEM_SCHEMA,
+                },
+                "pack": {"type": "string", "description": _PACK_DESCRIPTION},
             },
         },
     },
     {
         "name": "aim_live_judge",
         "description": (
-            "Run BYOK live judge scoring on a text using VENICE_API_KEY from the environment. "
-            "Defaults to the built-in Model of Hierarchical Complexity (MHC) scale prompt. "
-            "Optional mode fast|full and se_target stop early once uncertainty reaches the chosen target."
+            "Run opt-in BYOK live judge scoring on one text using VENICE_API_KEY from the environment. "
+            "Use this only when you intend to call live judges; scoring ratings you already hold does not need this tool. "
+            "Required inputs are text, level, and judges. Optional prompt overrides the built-in "
+            "Model of Hierarchical Complexity (MHC) scale prompt. Optional reads is the fixed read count when "
+            "mode and se_target are omitted. Optional pack selects a pack id. Optional score defaults to true "
+            "and, when true, also scores the collected order. Optional mode and se_target turn on adaptive early stopping. "
+            "Returns the seat order and, when scoring is on, the score, standard error, pack status, and result document. "
+            + _REFUSAL_RESULT
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "required": ["text", "level", "judges"],
             "properties": {
-                "text": {"type": "string"},
-                "level": {"type": ["integer", "string"]},
-                "judges": {"type": "array", "items": {"type": "string"}},
-                "prompt": {"description": "Optional prompt override: a file path, JSON object, or prompt text."},
-                "reads": {"type": "integer", "minimum": 1},
-                "pack": {"type": "string"},
-                "score": {"type": "boolean"},
+                "text": {
+                    "type": "string",
+                    "description": "The writing sample or other text the named judges will rate.",
+                },
+                "level": {"type": ["integer", "string"], "description": _LEVEL_DESCRIPTION},
+                "judges": {
+                    "type": "array",
+                    "description": "Non-empty list of seat identity strings for this level.",
+                    "items": {
+                        "type": "string",
+                        "description": "One seat identity string from the chosen level.",
+                    },
+                },
+                "prompt": {
+                    "type": ["string", "object"],
+                    "description": (
+                        "Optional prompt override: a file path, a JSON object, or prompt text. "
+                        "When omitted, the built-in MHC scale prompt is used."
+                    ),
+                    "properties": {
+                        "system_prompt": {
+                            "type": "string",
+                            "description": "System prompt text when using the system_prompt/user_template JSON shape.",
+                        },
+                        "user_template": {
+                            "type": "string",
+                            "description": "User template text. Placeholders {sample} and {text} are accepted.",
+                        },
+                        "system": {
+                            "type": "string",
+                            "description": "System prompt text when using the system/user JSON shape.",
+                        },
+                        "user": {
+                            "type": "string",
+                            "description": "User template text when using the system/user JSON shape.",
+                        },
+                        "prompt": {
+                            "type": "string",
+                            "description": "Prompt text when the JSON object uses a single prompt field.",
+                        },
+                    },
+                },
+                "reads": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Fixed number of reads per judge when mode and se_target are omitted. "
+                        "Default is 1. Must be a whole number of at least 1."
+                    ),
+                },
+                "pack": {"type": "string", "description": _PACK_DESCRIPTION},
+                "score": {
+                    "type": "boolean",
+                    "description": (
+                        "When true or omitted, score the collected seat order and include the score fields. "
+                        "When false, return the seat order without scoring it."
+                    ),
+                },
                 "mode": {
                     "type": "string",
                     "enum": ["fast", "full"],
