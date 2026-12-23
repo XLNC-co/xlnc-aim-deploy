@@ -44,6 +44,36 @@ class TestMcpProtocol(unittest.TestCase):
         names = [t["name"] for t in reply["result"]["tools"]]
         self.assertEqual(names, ["aim_list_seats", "aim_score_order", "aim_live_judge"])
 
+    def test_tools_list_documents_descriptions_and_schema_fields(self):
+        reply = mcp.handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        tools = reply["result"]["tools"]
+        self.assertEqual(len(tools), 3)
+        refusal = "A refusal is a valid result and is never a 0 or a pass/fail flag."
+        for tool in tools:
+            description = tool.get("description") or ""
+            self.assertIn(refusal, description, tool["name"])
+            self.assertTrue(description.strip(), tool["name"])
+            self._assert_schema_fields(tool["inputSchema"], tool["name"])
+
+    def _assert_schema_fields(self, node, path):
+        self.assertIsInstance(node, dict, path)
+        self.assertIn("type", node, path)
+        if path.count(".") or path.endswith("[]"):
+            self.assertTrue(node.get("description"), path)
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name, prop in properties.items():
+                child = path + "." + name
+                self.assertIn("type", prop, child)
+                self.assertTrue(prop.get("description"), child)
+                self._assert_schema_fields(prop, child)
+        items = node.get("items")
+        if isinstance(items, dict):
+            child = path + "[]"
+            self.assertIn("type", items, child)
+            self.assertTrue(items.get("description"), child)
+            self._assert_schema_fields(items, child)
+
 
 class TestMcpTools(unittest.TestCase):
     def test_list_seats(self):
