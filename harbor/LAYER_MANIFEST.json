@@ -171,7 +171,7 @@
  "base_files": {
   "LICENSE": "5cc51e5f2f190df8eee78a3dab3d2c9f3b7ee0894062699d2ae4066519928708",
   "NOTICE": "a09da9758ce9374b5be7ad44ef2c4d1f3895d1cc9e5f263d61f5a20561777656",
-  "README.md": "eb5a75a8ed9b434f30b4285970f7d6ebcb508c6d6eb70735c06490735ac0e981",
+  "README.md": "5b111509e5ec6a8c3ff373373c240b478ad475f7523ef89fcafcdaf3090023a5",
   "TRADEMARK.md": "7cbfac3932d7a072f0bf00e2452a186bc220b2a75cdd14edceb28d7a41cd31c7",
   "aim/deploy/__init__.py": "5185b534a1154152f044b532ffb6840ac052b9fbcf1377083a914acd4c1394ae",
   "aim/deploy/connectivity.py": "d8176081d86c33f275eadc186b7b7af7917c021d740e57def28321f8dbd68dfd",
@@ -295,12 +295,12 @@
   "ui/tests/test_stub.py": "782d0b247c80870682c3496b963edf5305484caf9ae9d498ab0a36032e296048",
   "ui/tests/test_wizard_text.py": "eac7cd9184d4e0810db7ba17a439d64d96525577548f632e8646e03304cb3a33"
  },
- "base_listing_sha256": "298a7200abe1cd072bf4265d348b54d61d0cbcf6826514d5a4a65ddb4107bd24",
+ "base_listing_sha256": "0d460c075ac233b9e0c631a55cbc54fedb250f7cb6e5b7aba55f0ac78032a075",
  "note": "Base files are unchanged except README.md, which gains the add-on section at its end.",
  "published_severity_table_sha256": "1976bc0de7340809364237cfca239429dc5c68832708db24749c0429df0d990c",
  "readme": {
-  "base_sha256": "eb5a75a8ed9b434f30b4285970f7d6ebcb508c6d6eb70735c06490735ac0e981",
-  "layered_sha256": "1b4bf71a572f0bd0f8b9e3f39108926cc414effbd35c72cc8df0185e14fef7ee",
+  "base_sha256": "5b111509e5ec6a8c3ff373373c240b478ad475f7523ef89fcafcdaf3090023a5",
+  "layered_sha256": "0e6a43d7580f923ac2daa65bada34b7eee3bb66f64dcba5743b6d193f38f6f89",
   "section_sha256": "7267df8a20f29f897a69ffb17b10048a707d102fab4a5fa598a042ac32aa9a13"
  },
  "schema": "xlnc.aim_deploy.harbor_addon_layer.v1",

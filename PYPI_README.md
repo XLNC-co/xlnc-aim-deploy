@@ -1,6 +1,10 @@
 # XLNC AIM Deploy
 
-When a benchmark score moves, did the model change, or did the judge? A raw pass rate from an LLM judge mixes the two. A judge that got harsher or more lenient can look like a model that got worse or better. AIM Deploy scores LLM judge ratings with a Rasch model. It separates judge severity from the capability of the model under test, and it states a standard error with each estimate.
+XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
+
+### Free working session on a scale you already measure
+
+If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
 Adaptive Intelligent Measurement Deployment System. Open-source release 2.
 
