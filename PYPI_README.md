@@ -371,11 +371,11 @@ Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order.
 
 Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
-Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need; no scorer for it ships here.
+Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in this repository under aim_inspect/. A refusal maps to Inspect's unscored result.
 
 A harness does not fit, by design, when it needs a pass or fail flag or a score from 0 to 1 for every sample. Do not turn a location into such a flag or score, do not average locations from orders of different levels, and do not report a refusal as 0 or as a fail.
 
-What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts, Model Context Protocol clients, and Inspect AI were not run.
+What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts and Model Context Protocol clients were not run. The Inspect AI adapter tests passed against Inspect AI 0.3.298.
 
 ## The Cal-2027.01 judge picker
 
