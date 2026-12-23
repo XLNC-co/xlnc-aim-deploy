@@ -51,11 +51,56 @@ class TestMcpProtocol(unittest.TestCase):
         tools = reply["result"]["tools"]
         self.assertEqual(len(tools), 3)
         refusal = "A refusal is a valid result and is never a 0 or a pass/fail flag."
+        bundled = "Bundled packs are COMMUNITY / UNSIGNED and are not a credential."
+        category = (
+            "Integer category assigned by that seat: a whole number from 0 to 8, "
+            "the MHC order the judge read in the text."
+        )
+        mode = (
+            "Optional adaptive stop setting: fast or full. These are the names of the two stopping settings. "
+            "The stop rule is marked UNCERTIFIED, so do not read a stopped result as a verified percentage claim."
+        )
+        ratings_are = (
+            "Optional. Use distinct_items only when the ratings are of different items. "
+            "If omitted, several ratings of one text by one judge count as repeat calls of one prompt."
+        )
+        by_name = {tool["name"]: tool for tool in tools}
         for tool in tools:
             description = tool.get("description") or ""
             self.assertIn(refusal, description, tool["name"])
+            self.assertIn(bundled, description, tool["name"])
             self.assertTrue(description.strip(), tool["name"])
             self._assert_schema_fields(tool["inputSchema"], tool["name"])
+        score = by_name["aim_score_order"]["description"]
+        self.assertIn("location in logits", score)
+        self.assertIn("The location is a measurement, not a pass or fail.", score)
+        live = by_name["aim_live_judge"]["description"]
+        self.assertIn("This tool makes live calls to Venice.ai with that key, which can cost money.", live)
+        self.assertIn("the stop rule is marked UNCERTIFIED", live)
+        self.assertNotIn("80%", live)
+        self.assertNotIn("95%", live)
+        rating_category = (
+            by_name["aim_score_order"]["inputSchema"]["properties"]["ratings"]["items"]["properties"]["category"]
+        )
+        self.assertEqual(rating_category["description"], category)
+        self.assertNotIn("minimum", rating_category)
+        self.assertNotIn("maximum", rating_category)
+        order_category = (
+            by_name["aim_score_order"]["inputSchema"]["properties"]["order"]["properties"]["ratings"]["items"]
+            ["properties"]["category"]
+        )
+        self.assertEqual(order_category["description"], category)
+        ratings_are_schema = (
+            by_name["aim_score_order"]["inputSchema"]["properties"]["order"]["properties"]["ratings_are"]
+        )
+        self.assertEqual(ratings_are_schema["type"], "string")
+        self.assertEqual(ratings_are_schema["enum"], ["repeat_calls", "distinct_items"])
+        self.assertEqual(ratings_are_schema["description"], ratings_are)
+        mode_schema = by_name["aim_live_judge"]["inputSchema"]["properties"]["mode"]
+        self.assertEqual(mode_schema["enum"], ["fast", "full"])
+        self.assertEqual(mode_schema["description"], mode)
+        self.assertNotIn("80%", mode_schema["description"])
+        self.assertNotIn("95%", mode_schema["description"])
 
     def _assert_schema_fields(self, node, path):
         self.assertIsInstance(node, dict, path)

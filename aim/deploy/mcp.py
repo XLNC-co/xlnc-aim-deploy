@@ -40,7 +40,10 @@ _RATING_ITEM_SCHEMA = {
         },
         "category": {
             "type": "integer",
-            "description": "Integer category assigned by that seat.",
+            "description": (
+                "Integer category assigned by that seat: a whole number from 0 to 8, "
+                "the MHC order the judge read in the text."
+            ),
         },
     },
 }
@@ -53,9 +56,10 @@ TOOLS = (
         "name": "aim_list_seats",
         "description": (
             "List the calibrated seat identities for one MHC level (L8 to L12) from a calibration pack. "
-            "Use this when you need the seat names that belong to a level before scoring ratings or calling live judges. "
+            "Use this when you need the exact seat identity strings for a level before scoring ratings or calling live judges. "
             "Input level is 8 to 12 or L8 to L12; optional pack selects a pack id and otherwise uses the default pack. "
             "Returns pack_id, level, the seat identity list, pack_status, and pack_notice. "
+            "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
         "inputSchema": {
@@ -72,11 +76,14 @@ TOOLS = (
         "name": "aim_score_order",
         "description": (
             "Score a seat order of judge ratings (aim.deploy.seat_order.v1) with the calibrated seats "
-            "and return the location score, the standard error, and the pack status. "
-            "Use this when you already hold ratings and want an offline score with no live calls. "
+            "and return the location in logits on the Oct 25, 2026 linked calibration scale, its standard error, "
+            "and the pack status. The location is a measurement, not a pass or fail. "
+            "Use this when you already hold ratings and want an offline score with no live calls and no key. "
             "Give either order (a seat order object or its JSON text) or both level and ratings; "
+            "each rating names a seat identity and a whole-number category from 0 to 8; "
             "optional pack selects a pack id and otherwise uses the default pack. "
             "Returns scored, location, se, pack_status, pack_notice, and the full result document. "
+            "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
         "inputSchema": {
@@ -103,6 +110,14 @@ TOOLS = (
                             "description": "Judge ratings to score. Each item names a seat identity and an integer category.",
                             "items": _RATING_ITEM_SCHEMA,
                         },
+                        "ratings_are": {
+                            "type": "string",
+                            "enum": ["repeat_calls", "distinct_items"],
+                            "description": (
+                                "Optional. Use distinct_items only when the ratings are of different items. "
+                                "If omitted, several ratings of one text by one judge count as repeat calls of one prompt."
+                            ),
+                        },
                     },
                 },
                 "level": {
@@ -128,12 +143,15 @@ TOOLS = (
         "name": "aim_live_judge",
         "description": (
             "Run opt-in BYOK live judge scoring on one text using VENICE_API_KEY from the environment. "
-            "Use this only when you intend to call live judges; scoring ratings you already hold does not need this tool. "
+            "This tool makes live calls to Venice.ai with that key, which can cost money. "
+            "Use this only when you intend to call live judges; for ratings you already hold, use aim_score_order. "
             "Required inputs are text, level, and judges. Optional prompt overrides the built-in "
             "Model of Hierarchical Complexity (MHC) scale prompt. Optional reads is the fixed read count when "
             "mode and se_target are omitted. Optional pack selects a pack id. Optional score defaults to true "
-            "and, when true, also scores the collected order. Optional mode and se_target turn on adaptive early stopping. "
-            "Returns the seat order and, when scoring is on, the score, standard error, pack status, and result document. "
+            "and, when true, also scores the collected order. Optional mode (fast or full) and se_target turn on "
+            "adaptive early stopping; the stop rule is marked UNCERTIFIED. "
+            "Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. "
+            "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
         "inputSchema": {
@@ -202,7 +220,10 @@ TOOLS = (
                 "mode": {
                     "type": "string",
                     "enum": ["fast", "full"],
-                    "description": "Optional adaptive stop. fast is 80% one-sided; full is 95% one-sided.",
+                    "description": (
+                        "Optional adaptive stop setting: fast or full. These are the names of the two stopping settings. "
+                        "The stop rule is marked UNCERTIFIED, so do not read a stopped result as a verified percentage claim."
+                    ),
                 },
                 "se_target": {
                     "type": "number",
