@@ -151,5 +151,229 @@ class VeniceProvider(Provider):
         return str(got["category"])
 
 
+NON_VENICE_HOST_NOTE = (
+    "This judge was calibrated on Venice.ai and routed through another host. "
+    "The location is not a Venice-hosted reading."
+)
+
+
+def _route_model_id(identity, routes):
+    if not isinstance(routes, dict):
+        return None
+    row = routes.get(identity)
+    if isinstance(row, dict) and isinstance(row.get("model_id"), str) and row["model_id"]:
+        return row["model_id"]
+    if isinstance(row, str) and row:
+        return row
+    return None
+
+
+def model_for_provider(identity, provider, routes=None):
+    """Return the model id for a calibrated identity on one provider, or None."""
+    if not isinstance(identity, str) or not identity:
+        return None
+    routed = _route_model_id(identity, routes)
+    if provider == "venice":
+        return routed or identity
+    if provider == "custom":
+        return identity
+    slug = routed or identity
+    if provider == "openai" and not str(slug).startswith("gpt"):
+        return None
+    if provider == "xai" and not str(slug).startswith("grok"):
+        return None
+    return slug
+
+
+def openai_host_allowed(url, allowed_host):
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname != allowed_host:
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    if parts.port not in (None, 443):
+        return False
+    return True
+
+
+def make_refuse_cross_host_redirect(allowed_host):
+    import urllib.request
+
+    class RefuseCrossHostRedirect(urllib.request.HTTPRedirectHandler):
+        """Refuse a 30x that would leave the allowed HTTPS host before following it."""
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not openai_host_allowed(newurl, allowed_host):
+                raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return RefuseCrossHostRedirect()
+
+
+def _openai_chat_body(model, sys_prompt, user_prompt):
+    return {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 1.0,
+        "top_p": 0.9,
+        "max_tokens": 4500,
+    }
+
+
+class OpenAICompatibleProvider(Provider):
+    """HTTPS OpenAI-compatible chat completions for a non-Venice host."""
+    is_mock = False
+
+    def __init__(self, provider, *, chat_url, allowed_host=None, transport=None, prompt=None,
+                 routes=None, keystore=None):
+        self.name = provider
+        self.provider = provider
+        self.chat_url = chat_url
+        self.allowed_host = allowed_host
+        self.transport = transport
+        self.prompt = prompt
+        self.routes = routes or {}
+        self.keystore = keystore
+
+    def list_models(self):
+        return VeniceProvider().list_models()
+
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+        import json
+        import ssl
+        import urllib.error
+        import urllib.request
+        from aim.deploy.live.rating import fill_user, load_prompt, parse_chat_category
+        from aim.deploy.live.venice import LiveError, dumps_body, redact_key
+
+        if not key:
+            raise ProviderError("No key was supplied.", code="NO_KEY")
+        pair = prompt if prompt is not None else self.prompt
+        if not pair:
+            pair = load_prompt(None)
+        sys_prompt, user_template = pair
+        use_model = model or model_for_provider(judge, self.provider, self.routes)
+        if not use_model:
+            raise ProviderError("This judge has no route on the configured provider.", code="NO_ROUTE")
+        url = self.chat_url
+        if self.transport is None:
+            host = self.allowed_host
+            if host is None:
+                host = urlsplit(url).hostname
+            if not openai_host_allowed(url, host):
+                raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
+        body = dumps_body(_openai_chat_body(use_model, sys_prompt, fill_user(user_template, text)))
+        headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+        try:
+            if self.transport is not None:
+                status, raw, _hdrs = self.transport(url, headers, body, 60)
+            else:
+                request = urllib.request.Request(url, data=body, method="POST")
+                for name, value in headers.items():
+                    request.add_header(name, value)
+                context = ssl.create_default_context()
+                host = self.allowed_host or urlsplit(url).hostname
+                opener = urllib.request.build_opener(
+                    urllib.request.HTTPSHandler(context=context),
+                    make_refuse_cross_host_redirect(host),
+                )
+                with opener.open(request, timeout=60) as resp:
+                    status = getattr(resp, "status", None) or resp.getcode()
+                    raw = resp.read()
+                    final = resp.geturl()
+                    if not openai_host_allowed(final, host):
+                        raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
+        except ProviderError:
+            raise
+        except Exception:
+            raise ProviderError("The live call could not be completed.", code="NETWORK") from None
+        if int(status) != 200:
+            raise ProviderError("The live call failed with status %d." % int(status), code="HTTP_%d" % int(status))
+        try:
+            doc = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
+            content = doc["choices"][0]["message"]["content"]
+        except Exception:
+            raise ProviderError("The live reply could not be parsed.", code="UNPARSEABLE") from None
+        if not isinstance(content, str) or not content.strip():
+            raise ProviderError("The live reply was empty.", code="EMPTY")
+        category = parse_chat_category(content)
+        if category is None:
+            from aim.deploy.live.rating import classify_unusable_reply
+            code = classify_unusable_reply(content)
+            raise ProviderError("The live reply could not be parsed.", code=code)
+        return str(category)
+
+
+class RoutingProvider(Provider):
+    """Venice when that key is present; otherwise a configured OpenAI-compatible host."""
+    name = "venice"
+    is_mock = False
+
+    def __init__(self, keystore=None, transport=None, surfaces=None, prompt=None, routes=None):
+        self.keystore = keystore
+        self.transport = transport
+        self.surfaces = surfaces
+        self.prompt = prompt
+        self.routes = routes or {}
+        self.venice = VeniceProvider(transport=transport, surfaces=surfaces, prompt=prompt, routes=routes)
+        self.last_route = None
+
+    def list_models(self):
+        return self.venice.list_models()
+
+    def _custom_url(self):
+        from .keystore import chat_url_for
+        base = None if self.keystore is None else self.keystore.base_url("custom")
+        return chat_url_for("custom", base)
+
+    def route_for(self, judge):
+        from .keystore import PROVIDERS, host_of_url
+        store = self.keystore
+        if store is None:
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+                    "host": ALLOWED_HOST, "non_venice": False}
+        chosen = store.default_provider()
+        if chosen is None:
+            return None
+        if chosen == "venice":
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+                    "host": ALLOWED_HOST, "non_venice": False, "key": store.get("venice")}
+        model = model_for_provider(judge, chosen, self.routes)
+        if not model:
+            return {"provider": chosen, "model": None, "host": None, "non_venice": True, "skip": True,
+                    "key": store.get(chosen)}
+        if chosen == "custom":
+            url = self._custom_url()
+            host = host_of_url(url)
+        else:
+            url = PROVIDERS[chosen]["chat_url"]
+            host = host_of_url(url)
+        return {"provider": chosen, "model": model, "host": host, "non_venice": True,
+                "url": url, "key": store.get(chosen)}
+
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+        route = self.route_for(judge)
+        self.last_route = route
+        if route is None:
+            raise ProviderError("No key was supplied.", code="NO_KEY")
+        if route.get("skip") or not route.get("model"):
+            raise ProviderError("This judge has no route on the configured provider.", code="NO_ROUTE")
+        use_key = route.get("key") or key
+        if route["provider"] == "venice":
+            return self.venice.complete(judge=judge, text=text, key=use_key, read_index=read_index,
+                                        prompt=prompt, model=model or route["model"], surfaces=surfaces)
+        host = route.get("host")
+        other = OpenAICompatibleProvider(
+            route["provider"], chat_url=route.get("url") or "", allowed_host=host,
+            transport=self.transport, prompt=prompt or self.prompt, routes=self.routes,
+            keystore=self.keystore,
+        )
+        return other.complete(judge=judge, text=text, key=use_key, read_index=read_index,
+                              prompt=prompt, model=route["model"], surfaces=surfaces)
+
+
 def make_provider(live=False, **mock_kwargs):
     return VeniceProvider() if live else MockProvider(**mock_kwargs)

@@ -12,19 +12,19 @@ from urllib.parse import parse_qs
 from . import STUB_VERSION
 from .access import AccessPipe
 from .access import status as access_status
-from .adapter import MockProvider, ProviderError, VeniceProvider
+from .adapter import MockProvider, ProviderError, RoutingProvider, VeniceProvider
 from .brand import BRAND
 from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
-from .keystore import KeyError_, KeyHolder
+from .keystore import KeyError_, KeyHolder, KeyStore
 from .labels import LABELS, REFUSALS
 from .redact import redact
 from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
     pack_calibrated_summary, resolve_calibrated_panel,
 )
-from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
+from .runner import CALL_TIMEOUT_DEFAULT, READS_DEFAULT, READS_MAX, JobManager, clamp_reads, normalize_certainty
+from .stages import stage_scale
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
-from aim.deploy.tools.live_judge import parse_mode
 from aim.deploy import local_packs as LP
 from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
@@ -235,8 +235,10 @@ def _parse_run_limits(body):
     certainty = body.get("certainty")
     if certainty in ("", None):
         certainty = None
-    elif not isinstance(certainty, str) or parse_mode(certainty) is None:
+    elif not isinstance(certainty, str) or normalize_certainty(certainty) is None:
         raise ApiError(400, "CERTAINTY_INVALID")
+    else:
+        certainty = normalize_certainty(certainty)
     max_dollars = body.get("max_dollars")
     if max_dollars in ("", None):
         max_dollars = None
@@ -268,15 +270,32 @@ def _parse_run_limits(body):
         "max_dollars": max_dollars,
         "max_seconds": max_seconds,
         "cost_table": cost_table,
+        "has_target": _parse_has_target(body),
     }
+
+
+def _parse_has_target(body):
+    raw = body.get("has_target")
+    if raw is None:
+        raw = body.get("target_mode")
+    if raw in (None, ""):
+        return False
+    if raw is True or raw in (1, "1", "true", "True"):
+        return True
+    if raw is False or raw in (0, "0", "false", "False"):
+        return False
+    raise ApiError(400, "BAD_REQUEST")
 
 
 class App:
     """Holds the key, the provider and the jobs. Nothing here writes a file."""
 
     def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
-                 mock_delay=None):
-        self.keys = keyholder if keyholder is not None else KeyHolder(environ=environ)
+                 mock_delay=None, call_timeout=None):
+        if keyholder is None:
+            self.keys = KeyStore(environ=environ)
+        else:
+            self.keys = keyholder
         self.provider = provider if provider is not None else MockProvider()
         if mock_delay is not None:
             self._mock_delay = mock_delay
@@ -287,7 +306,8 @@ class App:
             self._mock_delay = 0.0
         self.log_sink = log_sink
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
-        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats)
+        timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else call_timeout
+        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout)
         # The Judge access screen asks this mapping only which names it has; see access.presence.
         self.environ = os.environ if environ is None else environ
         self.access = access_pipe if access_pipe is not None else AccessPipe()
@@ -313,10 +333,14 @@ class App:
             _root, resolved = resolve_pack(pack_id)
         except PackSelectError:
             raise ApiError(400, "BAD_REQUEST")
+        scale_id = self._scale_id_for_pack(resolved)
+        keys_status = self.keys.keys_status() if hasattr(self.keys, "keys_status") else []
         return {
             "version": STUB_VERSION,
             "brand": BRAND,
             "key": self.keys.status(),
+            "keys": keys_status,
+            "connected_count": self.keys.connected_count() if hasattr(self.keys, "connected_count") else 0,
             "limits": {"reads_default": READS_DEFAULT, "reads_max": READS_MAX, "text_max_chars": MAX_TEXT_CHARS},
             "levels": self._levels(),
             "labels": LABELS,
@@ -325,7 +349,19 @@ class App:
             "live": bool(self.live_mode),
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
             "pack_summary": pack_calibrated_summary(resolved),
+            "scale_id": scale_id,
+            "stage_scale": stage_scale(scale_id),
         }
+
+    def _scale_id_for_pack(self, pack_id):
+        try:
+            listed = LP.list_packs()
+        except Exception:
+            return "mhc"
+        for item in listed.get("packs") or []:
+            if item.get("pack_id") == pack_id and isinstance(item.get("scale_id"), str):
+                return item.get("scale_id")
+        return "mhc"
 
     def _levels(self):
         if self.provider.is_mock:
@@ -333,6 +369,10 @@ class App:
         return [{"id": "L" + n, "selectable": True} for n in LEVEL_TEXTS]
 
     def require_key(self):
+        if hasattr(self.keys, "any_present"):
+            if not self.keys.any_present():
+                raise ApiError(400, "NO_KEY")
+            return
         if not self.keys.status()["key_present"]:
             raise ApiError(400, "NO_KEY")
 
@@ -380,21 +420,60 @@ class App:
 
     def set_key(self, body):
         try:
-            self.keys.set_session_key(body.get("key"))
+            if isinstance(self.keys, KeyHolder):
+                self.keys.set_session_key(body.get("key"))
+            else:
+                self.keys.set_session_key("venice", body.get("key"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
         return self.keys.status()
 
     def set_env(self, body):
         try:
-            self.keys.set_env_name(body.get("name"))
+            if isinstance(self.keys, KeyHolder):
+                self.keys.set_env_name(body.get("name"))
+            else:
+                self.keys.set_env_name("venice", body.get("name"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
         return self.keys.status()
 
     def forget(self):
-        self.keys.forget()
+        if isinstance(self.keys, KeyHolder):
+            self.keys.forget()
+        else:
+            self.keys.forget("venice")
         return self.keys.status()
+
+    def set_provider_key(self, body):
+        provider = body.get("provider")
+        try:
+            self.keys.set_session_key(provider, body.get("api_key"), base_url=body.get("base_url"))
+        except KeyError_ as e:
+            raise ApiError(400, e.code)
+        except TypeError:
+            raise ApiError(400, "BAD_REQUEST")
+        return self.keys.endpoint_status(provider)
+
+    def set_provider_env(self, body):
+        provider = body.get("provider")
+        try:
+            self.keys.set_env_name(provider, body.get("env_name"), base_url=body.get("base_url"))
+        except KeyError_ as e:
+            raise ApiError(400, e.code)
+        except TypeError:
+            raise ApiError(400, "BAD_REQUEST")
+        return self.keys.endpoint_status(provider)
+
+    def forget_provider_key(self, body):
+        provider = body.get("provider")
+        try:
+            self.keys.forget(provider)
+        except KeyError_ as e:
+            raise ApiError(400, e.code)
+        except TypeError:
+            raise ApiError(400, "BAD_REQUEST")
+        return self.keys.endpoint_status(provider)
 
     def set_mode(self, body):
         demo = body.get("demo")
@@ -402,7 +481,7 @@ class App:
             self.provider = MockProvider(delay=self._mock_delay)
             self.live_mode = False
         elif demo is False:
-            self.provider = VeniceProvider()
+            self.provider = RoutingProvider(keystore=self.keys if hasattr(self.keys, "default_provider") else None)
             self.live_mode = True
         else:
             raise ApiError(400, "BAD_REQUEST")
@@ -471,10 +550,23 @@ class App:
             surfaces = load_surfaces(body.get("surfaces_path"), manifest)
         except Exception:
             raise ApiError(400, "BAD_REQUEST")
+        auto_pool = body.get("judges") is None and not (isinstance(body.get("judge"), str) and body.get("judge"))
         models = {ident: model_id_for(ident, routes) for ident in judges}
+        if auto_pool and not limits.get("has_target"):
+            try:
+                from .panel import scored_seatable_identities
+                from .seats import LEVEL_TEXTS as _LEVELS
+                for lv_text in _LEVELS:
+                    for ident in scored_seatable_identities(int(lv_text), pack_id):
+                        if ident not in models:
+                            models[ident] = model_id_for(ident, routes)
+            except Exception:
+                pass
+        scale_id = self._scale_id_for_pack(pack_id)
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
-                              surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta, **limits)
+                              surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
+                              scale_id=scale_id, auto_pool=auto_pool, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -534,7 +626,8 @@ class App:
         models = {ident: ident for ident in judges}
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
-                              judges=judges, models=models, panel=panel_meta, **limits)
+                              judges=judges, models=models, panel=panel_meta,
+                              auto_pool=not panel_mode, **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
@@ -862,6 +955,9 @@ class Handler(BaseHTTPRequestHandler):
             routes = {
                 "/api/key": app.set_key,
                 "/api/key/env": app.set_env,
+                "/api/keys": app.set_provider_key,
+                "/api/keys/env": app.set_provider_env,
+                "/api/keys/forget": app.forget_provider_key,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
                 "/api/mode": app.set_mode,

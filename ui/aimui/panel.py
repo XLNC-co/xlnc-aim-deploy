@@ -189,6 +189,87 @@ def mock_allowed_identities(level, pack_id=None):
     return allowed
 
 
+def _scored_seatable(row):
+    if row.get("rank_after_hosting_cutoffs") is None:
+        return False
+    if row.get("not_pickable_after_utc"):
+        return False
+    if row.get("seat_scoring") != "SCORED":
+        return False
+    if row.get("severity_se_logit") is None:
+        return False
+    return True
+
+
+def fallback_pool(level, *, already=None, ci_low=None, ci_high=None, pack_id=None):
+    """Remaining seatable scored rows for the 95% CI levels, then other calibrated levels.
+
+    Includes second members of a family. Order is rank_after_hosting_cutoffs (MCpk).
+    Reads pack data only.
+    """
+    taken = set(already or [])
+    try:
+        _pack_id, rows, routes = _pack_table(pack_id)
+    except Exception:
+        return []
+    covered = []
+    if ci_low is not None and ci_high is not None:
+        try:
+            from .stages import levels_covering
+            covered = [n for n in levels_covering(ci_low, ci_high)]
+        except Exception:
+            covered = []
+    if not covered:
+        covered = [_level_number(level)]
+    covered_set = set(covered)
+    from .seats import LEVEL_TEXTS
+    other_levels = [int(n) for n in LEVEL_TEXTS if int(n) not in covered_set]
+
+    def collect(levels):
+        picked = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            ident = row.get("identity")
+            lv = row.get("order", row.get("level"))
+            if not (isinstance(ident, str) and lv in levels and row.get("seatable") is True):
+                continue
+            if ident in taken:
+                continue
+            if not _scored_seatable(row):
+                continue
+            picked.append(row)
+        picked.sort(key=lambda r: (r["rank_after_hosting_cutoffs"], r["identity"]))
+        return picked
+
+    ordered = collect(set(covered)) + collect(set(other_levels))
+    out = []
+    seen = set()
+    for row in ordered:
+        ident = row["identity"]
+        if ident in seen or ident in taken:
+            continue
+        seen.add(ident)
+        meta = _row_meta(row, routes, live=True)
+        meta["level"] = row.get("order", row.get("level"))
+        out.append(meta)
+    return out
+
+
+def scored_seatable_identities(level, pack_id=None):
+    """Exact identity strings that are scored and seatable at one level."""
+    rows, _routes = level_rows(level, pack_id)
+    out = []
+    seen = set()
+    for row in rows:
+        ident = row.get("identity")
+        if not isinstance(ident, str) or ident in seen or not _scored_seatable(row):
+            continue
+        seen.add(ident)
+        out.append(ident)
+    return out
+
+
 def order_identities(identities, panel_meta):
     rank = {row["identity"]: row.get("rank") for row in panel_meta}
     return sorted(identities, key=lambda ident: (

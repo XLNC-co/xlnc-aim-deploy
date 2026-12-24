@@ -326,12 +326,16 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertIn('byId("maxDollars")', src)
         self.assertIn('byId("maxSeconds")', src)
         self.assertIn("simulated", src.lower())
-        self.assertIn('value="fast"', html)
-        self.assertIn('value="full"', html)
+        self.assertIn('value="80%"', html)
+        self.assertIn('value="95%"', html)
+        self.assertIn('value="99%"', html)
         self.assertNotIn(">fast</option>", html)
         self.assertNotIn(">full</option>", html)
         self.assertIn("80%", html)
         self.assertIn("95%", html)
+        self.assertIn("99%", html)
+        self.assertNotIn("Prompt file path", html)
+        self.assertNotIn("Or paste the prompt", html)
 
     def test_omitted_limits_keep_fixed_reads_default(self):
         app = App(provider=MockProvider(), environ={})
@@ -399,6 +403,7 @@ class TestUiLimitSettings(unittest.TestCase):
             "text": "A short writing sample for the offline test.",
             "prompt": PROMPT,
             "certainty": "fast",
+            "has_target": True,
         })
         self.assertEqual(st, 200, run)
         snap = lv.wait(run["job"])

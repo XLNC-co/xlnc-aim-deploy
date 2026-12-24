@@ -1055,7 +1055,7 @@ class TestSeatPanel(Base):
         run_all = (Path(__file__).resolve().parent / "run_all.py").read_text(encoding="utf-8")
         self.assertIn("import test_seats  # noqa: E402", run_all)
         self.assertEqual(re.findall(r"^TEST_MODULES = \(([^)]*)\)$", run_all, re.M),
-                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api"])
+                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings"])
         self.assertIn("for module in TEST_MODULES:", run_all)
 
 

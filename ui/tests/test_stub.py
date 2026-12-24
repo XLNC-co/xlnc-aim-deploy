@@ -251,29 +251,31 @@ class TestBind(Base):
 
 
 class TestReads(Base):
-    def test_read_count_clamped_to_40(self):
+    def test_read_count_clamped_to_100(self):
         lv = self.keyed()
         st, run = lv.j("POST", "/api/run", good_run(reads=1000))
         self.assertEqual(st, 200)
-        self.assertEqual(run["reads_requested"], 40)
+        self.assertEqual(run["reads_requested"], 100)
         self.assertTrue(run["reads_clamped"])
         snap = lv.wait(run["job"])
-        self.assertEqual(snap["calls_made"], 40)
-        self.assertEqual(snap["report"]["reads"]["requested"], 40)
-        self.assertEqual(snap["report"]["reads"]["cap"], 40)
+        self.assertEqual(snap["reads_ok"], 100)
+        self.assertGreaterEqual(snap["calls_made"], 100)
+        self.assertEqual(snap["report"]["reads"]["requested"], 100)
+        self.assertEqual(snap["report"]["reads"]["cap"], 100)
+        self.assertEqual(snap["report"]["reads"]["ok"], 100)
 
-    def test_read_default_is_4_and_low_values_clamp_to_1(self):
+    def test_read_default_is_30_and_low_values_clamp_to_1(self):
         lv = self.keyed()
         st, run = lv.j("POST", "/api/run", good_run())
-        self.assertEqual(run["reads_requested"], 4)
+        self.assertEqual(run["reads_requested"], 30)
         self.assertFalse(run["reads_clamped"])
         lv.wait(run["job"])
         st, run = lv.j("POST", "/api/run", good_run(reads=0))
         self.assertEqual(run["reads_requested"], 1)
         self.assertTrue(run["reads_clamped"])
         lv.wait(run["job"])
-        self.assertEqual(runner.clamp_reads(40), (40, False))
-        self.assertEqual(runner.clamp_reads(41), (40, True))
+        self.assertEqual(runner.clamp_reads(100), (100, False))
+        self.assertEqual(runner.clamp_reads(101), (100, True))
         self.assertEqual(runner.clamp_reads("12"), (12, False))
 
     def test_bad_read_counts_refused(self):
@@ -287,8 +289,10 @@ class TestReads(Base):
         st, run = lv.j("POST", "/api/run", good_run())
         snap = lv.wait(run["job"])
         rd = snap["report"]["reads"]
-        self.assertEqual((rd["calls_made"], rd["ok"], rd["failed"]), (4, 3, 1))
+        self.assertEqual(rd["ok"], 30)
+        self.assertGreaterEqual(rd["failed"], 1)
         self.assertEqual(rd["ok"] + rd["failed"], rd["calls_made"])
+        self.assertIn("do not count toward the usable-reads cap", rd["note"])
 
     def test_cancel_and_poll(self):
         reached = threading.Event()

@@ -15,8 +15,52 @@ _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-READS_DEFAULT = 4
-READS_MAX = 40
+READS_DEFAULT = 30
+READS_MAX = 100
+MIN_READS = 1
+CERTAINTY_Z = {"fast": 1.2816, "full": 1.96, "strict": 2.5758}
+CERTAINTY_ALIASES = {
+    "fast": "fast", "80": "fast", "80%": "fast",
+    "full": "full", "95": "full", "95%": "full",
+    "strict": "strict", "99": "strict", "99%": "strict",
+}
+STAGE_ISOLATED = "STAGE_ISOLATED"
+POOL_EXHAUSTED = "POOL_EXHAUSTED"
+POOL_EXHAUSTED_NOTE = (
+    "Every distinct calibrated judge in this pack has been queried. "
+    "Repeating a judge on the same sample adds less than 0.003 logits of standard-error reduction "
+    "under local dependence, so the run stopped at the single-sample floor."
+)
+CERTAINTY_99_NOTE = (
+    "99% is an uncertified stopping and display setting on the unsigned open pack."
+)
+CALL_TIMEOUT_DEFAULT = 60.0
+USABLE_NOTE = (
+    "Failed, truncated, timed-out, or unavailable reads are logged transparently "
+    "and do not count toward the usable-reads cap."
+)
+NOT_NEEDED_NOTE = "Skipped: not needed"
+NON_VENICE_NOTE = (
+    "This judge was calibrated on Venice.ai and routed through another host. "
+    "The location is not a Venice-hosted reading."
+)
+
+
+def normalize_certainty(value):
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        return None
+    return CERTAINTY_ALIASES.get(value.strip().lower())
+
+
+def certainty_z(mode):
+    return CERTAINTY_Z.get(mode, 1.96)
+
+
+def attempts_cap_for(reads_requested):
+    reads_requested = int(reads_requested)
+    return max(3 * reads_requested, reads_requested + 6)
 
 
 def clamp_reads(value):
@@ -35,14 +79,15 @@ def clamp_reads(value):
         value = int(value)
     if not isinstance(value, int):
         raise ValueError("reads")
-    clamped = min(max(value, 1), READS_MAX)
+    clamped = min(max(value, MIN_READS), READS_MAX)
     return clamped, clamped != value
 
 
 class Job:
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
-                 max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None):
+                 max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
+                 scale_id="mhc", has_target=False, auto_pool=False):
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -62,25 +107,39 @@ class Job:
         self.pack_id = pack_id
         self.routes = routes or {}
         self.panel = [dict(row) for row in (panel or [])]
+        self.scale_id = scale_id or "mhc"
+        self.has_target = bool(has_target)
+        self.auto_pool = bool(auto_pool)
+        self.pool_total = 0
+        self.scoring_level = _level_number(level) if str(level).lstrip("Ll").isdigit() else 10
+        self.scoring_levels_seen = {self.scoring_level}
         self.iterations = []
         self.judge_progress = []
         self.retired = set()
+        self.failed_judges = set()
         self.adaptive_stop = None
         self.status = "queued"
         self.calls_made = 0
         self.reads_ok = 0
         self.reads_failed = 0
+        self.calls_failed = 0
+        self.attempts_cap = attempts_cap_for(reads)
         self.categories = []
         self.ratings = []
         self.failure_notes = []
         self.error = None
         self.report = None
+        self.routed_via_non_venice = False
+        self.non_venice_host_note = None
         self.cancel_event = threading.Event()
         self.thread = None
         self.lock = threading.Lock()
         self._init_progress()
 
     def _init_progress(self):
+        if self.certainty:
+            self.judge_progress = []
+            return
         by_id = {row["identity"]: row for row in self.panel}
         progress = []
         for ident in self.judges:
@@ -96,6 +155,8 @@ class Job:
                 "failed": 0,
                 "last_outcome": None,
                 "error_code": None,
+                "stage": None,
+                "stage_ci": None,
             })
         self.judge_progress = progress
 
@@ -107,22 +168,30 @@ class Job:
                 "reads_requested": self.reads_requested,
                 "reads_clamped": self.reads_clamped,
                 "calls_made": self.calls_made,
+                "calls_failed": self.calls_failed,
                 "reads_ok": self.reads_ok,
                 "reads_failed": self.reads_failed,
+                "attempts_cap": self.attempts_cap,
                 "error": self.error,
                 "report": self.report,
                 "panel": [dict(row) for row in self.panel],
                 "iterations": [dict(row) for row in self.iterations],
                 "judge_progress": [dict(row) for row in self.judge_progress],
+                "pool_total": self.pool_total,
+                "judges_used": sum(1 for row in self.judge_progress if row.get("calls")),
+                "has_target": bool(self.has_target),
+                "routed_via_non_venice": bool(self.routed_via_non_venice),
+                "non_venice_host_note": self.non_venice_host_note,
             }
 
 
 class JobManager:
-    def __init__(self, provider, keyholder, redactor, seat_pipe=None):
+    def __init__(self, provider, keyholder, redactor, seat_pipe=None, call_timeout=CALL_TIMEOUT_DEFAULT):
         self._provider = provider
         self._keys = keyholder
         self._redactor = redactor
         self._seat_pipe = seat_pipe
+        self._call_timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else float(call_timeout)
         self._jobs = {}
         self._counter = 0
         self._lock = threading.Lock()
@@ -130,16 +199,21 @@ class JobManager:
     def set_provider(self, provider):
         self._provider = provider
 
+    def set_call_timeout(self, timeout):
+        self._call_timeout = float(timeout)
+
     def start(self, *, level, judge, text, severity, reads, clamped, judges=None, live=False,
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
-              max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None):
+              max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
+              scale_id="mhc", has_target=False, auto_pool=False):
         with self._lock:
             self._counter += 1
             job_id = "job-%d" % self._counter
             job = Job(job_id, level, judge, len(text), severity, reads, clamped, judges=judges, live=live,
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
-                      pack_id=pack_id, routes=routes, panel=panel)
+                      pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
+                      has_target=has_target, auto_pool=auto_pool)
             self._jobs[job_id] = job
         job.thread = threading.Thread(target=self._run, args=(job, text), daemon=True)
         job.thread.start()
@@ -159,6 +233,12 @@ class JobManager:
     def _panel_active(self, job):
         return len(job.judges) > 1
 
+    def _usable_target(self, job):
+        if job.certainty:
+            return job.reads_requested
+        n = max(1, len(job.judges))
+        return job.reads_requested * n if self._panel_active(job) else job.reads_requested
+
     def _meta(self, job, identity):
         for row in job.panel:
             if row.get("identity") == identity:
@@ -173,7 +253,8 @@ class JobManager:
 
     def _usable(self, job):
         if not self._panel_active(job):
-            return list(job.judges)
+            ident = job.judges[0] if job.judges else job.judge
+            return [] if ident in job.retired else [ident]
         return [ident for ident in job.judges if ident not in job.retired]
 
     def _next_judge(self, job, cursor):
@@ -184,37 +265,84 @@ class JobManager:
             return usable[0]
         return usable[cursor % len(usable)]
 
-    def _mark_running(self, job, identity):
-        with job.lock:
-            row = self._progress(job, identity)
-            if row is not None:
-                row["state"] = "RUNNING"
-                row["error_code"] = None
-
-    def _running_score(self, job):
+    def _score_bits(self, job):
+        theta, se = None, None
+        range_low, range_high = None, None
         if job.live:
             if not job.ratings:
-                return None, None
-            scored = calibrated_score(_level_number(job.level), list(job.ratings), self._seat_pipe)
+                return None, None, None, None
+            level, ratings = self._scoring_ratings(job)
+            if not ratings:
+                return None, None, None, None
+            scored = calibrated_score(level, ratings, self._seat_pipe)
             doc = scored.get("document") if isinstance(scored, dict) else None
             if not isinstance(doc, dict) or not doc.get("scored"):
-                return None, None
+                return None, None, None, None
             theta = doc.get("location")
             se = doc.get("se")
+            range_low = doc.get("range_low")
+            range_high = doc.get("range_high")
             if not isinstance(theta, (int, float)) or isinstance(theta, bool):
                 theta = None
             if not isinstance(se, (int, float)) or isinstance(se, bool):
                 se = None
-            return theta, se
+            z = certainty_z(job.certainty) if job.certainty else 1.96
+            if theta is not None and se is not None:
+                range_low = theta - z * se
+                range_high = theta + z * se
+            else:
+                range_low = None
+                range_high = None
+            return theta, se, range_low, range_high
         scored = placeholder_score(list(job.categories))
-        return scored.get("location"), scored.get("standard_error")
+        return scored.get("location"), scored.get("standard_error"), None, None
 
-    def _record_iteration(self, job, identity, *, rating, ok, error, latency_ms, error_code=None):
+    def _stage_pair(self, job, theta, range_low, range_high):
+        if job.scale_id != "mhc" or not job.live:
+            return None, None
+        from .stages import stage_ci_for_range, stage_for_logit
+        stage = stage_for_logit(theta) if theta is not None else None
+        stage_ci = None
+        if range_low is not None and range_high is not None:
+            stage_ci = stage_ci_for_range(range_low, range_high)
+        return stage, stage_ci
+
+    def _running_score(self, job):
+        theta, se, _lo, _hi = self._score_bits(job)
+        return theta, se
+
+    def _mark_running(self, job, identity):
+        with job.lock:
+            row = self._progress(job, identity)
+            if row is None:
+                meta = self._meta(job, identity)
+                row = {
+                    "judge": identity,
+                    "provider": meta.get("provider"),
+                    "mcpk": meta.get("mcpk"),
+                    "rank": meta.get("rank"),
+                    "state": "RUNNING",
+                    "calls": 0,
+                    "ok": 0,
+                    "failed": 0,
+                    "last_outcome": None,
+                    "error_code": None,
+                    "stage": None,
+                    "stage_ci": None,
+                }
+                job.judge_progress.append(row)
+            else:
+                row["state"] = "RUNNING"
+                row["error_code"] = None
+
+    def _record_iteration(self, job, identity, *, rating, ok, error, latency_ms, error_code=None,
+                          state=None):
         meta = self._meta(job, identity)
         redacted = None if error is None else self._redactor(str(error))
         code = None if ok else error_code
         with job.lock:
-            theta, se = self._running_score(job)
+            theta, se, range_low, range_high = self._score_bits(job)
+            stage, stage_ci = self._stage_pair(job, theta, range_low, range_high)
             prev_se = None
             for prior in reversed(job.iterations):
                 if prior.get("se") is not None:
@@ -241,10 +369,30 @@ class JobManager:
                 "latency_ms": int(max(0, latency_ms)),
                 "level": job.level,
                 "is_placeholder": (not job.live),
+                "stage": stage,
+                "stage_ci": stage_ci,
             })
             row = self._progress(job, identity)
+            if row is None:
+                row = {
+                    "judge": identity,
+                    "provider": meta.get("provider"),
+                    "mcpk": meta.get("mcpk"),
+                    "rank": meta.get("rank"),
+                    "state": "RUNNING",
+                    "calls": 0,
+                    "ok": 0,
+                    "failed": 0,
+                    "last_outcome": None,
+                    "error_code": None,
+                    "stage": None,
+                    "stage_ci": None,
+                }
+                job.judge_progress.append(row)
             if row is not None:
                 row["calls"] += 1
+                row["stage"] = stage
+                row["stage_ci"] = stage_ci
                 if ok:
                     row["ok"] += 1
                     row["state"] = "OK"
@@ -252,11 +400,46 @@ class JobManager:
                     row["error_code"] = None
                 else:
                     row["failed"] += 1
-                    row["state"] = "ERROR"
+                    row["state"] = state or "ERROR"
                     row["last_outcome"] = redacted or "no usable category"
                     row["error_code"] = code
+                    job.failed_judges.add(identity)
                     if self._panel_active(job):
                         job.retired.add(identity)
+
+    def _call_with_timeout(self, fn, timeout):
+        box = {}
+
+        def worker():
+            try:
+                box["value"] = fn()
+            except Exception as exc:
+                box["error"] = exc
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        thread.join(timeout)
+        if thread.is_alive():
+            return "timeout", None
+        if "error" in box:
+            raise box["error"]
+        return "ok", box.get("value")
+
+    def _route_key(self, job, identity):
+        keys = self._keys
+        if hasattr(self._provider, "route_for"):
+            route = self._provider.route_for(identity)
+            if route is None:
+                return None, None
+            if route.get("skip"):
+                return route, None
+            return route, route.get("key")
+        if hasattr(keys, "get"):
+            try:
+                return None, keys.get()
+            except TypeError:
+                return None, keys.get()
+        return None, None
 
     def _call_provider(self, job, identity, text, key, read_index):
         kwargs = dict(judge=identity, text=text, key=key, read_index=read_index)
@@ -265,15 +448,41 @@ class JobManager:
             kwargs["model"] = job.models.get(identity, identity)
             kwargs["surfaces"] = job.surfaces
         started = monotonic()
-        try:
-            reply = self._provider.complete(**kwargs)
-        except TypeError:
-            reply = self._provider.complete(judge=identity, text=text, key=key, read_index=read_index)
+
+        def invoke():
+            try:
+                return self._provider.complete(**kwargs)
+            except TypeError:
+                return self._provider.complete(judge=identity, text=text, key=key, read_index=read_index)
+
+        status, reply = self._call_with_timeout(invoke, self._call_timeout)
         latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
+        if status == "timeout":
+            raise TimeoutError("TIMED_OUT")
+        route = getattr(self._provider, "last_route", None)
+        if isinstance(route, dict) and route.get("non_venice"):
+            job.routed_via_non_venice = True
+            job.non_venice_host_note = NON_VENICE_NOTE
         return reply, latency_ms
 
     def _one_read(self, job, identity, text, read_index, dollars_counted):
-        key = self._keys.get()
+        route, key = self._route_key(job, identity)
+        if route is not None and route.get("skip"):
+            with job.lock:
+                job.calls_made += 1
+                job.calls_failed += 1
+                job.reads_failed += 1
+                job.failure_notes.append("no route on the configured provider")
+            self._record_iteration(job, identity, rating=None, ok=False,
+                                   error="no route on the configured provider",
+                                   latency_ms=0, error_code="NO_ROUTE")
+            return None, dollars_counted, None
+        if not key:
+            if hasattr(self._keys, "get"):
+                try:
+                    key = self._keys.get()
+                except TypeError:
+                    key = None
         if not key:
             return "failed", dollars_counted, REFUSALS["NO_KEY"]
         self._mark_running(job, identity)
@@ -288,6 +497,7 @@ class JobManager:
                     dollars_counted += reserved
                 if cat is None:
                     job.reads_failed += 1
+                    job.calls_failed += 1
                     job.failure_notes.append("no usable category")
                 else:
                     job.reads_ok += 1
@@ -299,6 +509,20 @@ class JobManager:
             else:
                 self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
             return None, dollars_counted, None
+        except TimeoutError:
+            latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
+            note = "The judge call timed out."
+            with job.lock:
+                job.calls_made += 1
+                reserved = _ui_reserved(job, identity)
+                if reserved is not None:
+                    dollars_counted += reserved
+                job.reads_failed += 1
+                job.calls_failed += 1
+                job.failure_notes.append(note)
+            self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
+                                   error_code="TIMED_OUT", state="TIMED_OUT")
+            return None, dollars_counted, None
         except ProviderError as exc:
             latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
             note = self._redactor(str(exc))
@@ -308,6 +532,7 @@ class JobManager:
                 if reserved is not None:
                     dollars_counted += reserved
                 job.reads_failed += 1
+                job.calls_failed += 1
                 job.failure_notes.append(note)
             self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
                                    error_code=getattr(exc, "code", None) or "UNPARSEABLE")
@@ -317,7 +542,57 @@ class JobManager:
         except Exception:
             return "failed", dollars_counted, REFUSALS["RUN_FAILED"]
 
+    def _append_fallback(self, job):
+        if not job.live:
+            return False
+        from .panel import fallback_pool
+        theta, se, range_low, range_high = self._score_bits(job)
+        already = set(job.judges) | set(job.retired)
+        pool = fallback_pool(job.level, already=already, ci_low=range_low, ci_high=range_high,
+                             pack_id=job.pack_id)
+        if not pool:
+            return False
+        row = pool[0]
+        ident = row["identity"]
+        with job.lock:
+            job.judges.append(ident)
+            job.panel.append(row)
+            job.judge_progress.append({
+                "judge": ident,
+                "provider": row.get("provider"),
+                "mcpk": row.get("mcpk"),
+                "rank": row.get("rank"),
+                "state": "PENDING",
+                "calls": 0,
+                "ok": 0,
+                "failed": 0,
+                "last_outcome": None,
+                "error_code": None,
+                "stage": None,
+                "stage_ci": None,
+            })
+            job.models[ident] = ident
+        return True
+
+    def _maybe_fallback(self, job):
+        failed_n = len(job.failed_judges)
+        exhausted = self._next_judge(job, 0) is None
+        if failed_n > 1 or exhausted:
+            return self._append_fallback(job)
+        return False
+
+    def _relabel_pending(self, job):
+        with job.lock:
+            if job.certainty:
+                job.judge_progress = [row for row in job.judge_progress if row.get("state") != "PENDING"]
+                return
+            for row in job.judge_progress:
+                if row.get("state") == "PENDING":
+                    row["state"] = "NOT_NEEDED"
+                    row["last_outcome"] = NOT_NEEDED_NOTE
+
     def _finish(self, job, stopped, limit_stop, started, dollars_counted):
+        self._relabel_pending(job)
         with job.lock:
             if stopped == "limited":
                 job.adaptive_stop = limit_stop
@@ -338,21 +613,24 @@ class JobManager:
     def _run(self, job, text):
         with job.lock:
             job.status = "running"
+            job.attempts_cap = attempts_cap_for(self._usable_target(job) if self._panel_active(job) or job.certainty
+                                                else job.reads_requested)
         if job.certainty:
             self._run_adaptive(job, text)
             return
         stopped = None
         judges = job.judges if (job.live or self._panel_active(job)) else [job.judge]
         job.judges = list(judges)
-        total = job.reads_requested * len(judges)
+        usable_target = self._usable_target(job)
         started = monotonic()
         dollars_counted = 0.0
         limit_stop = None
         cursor = 0
-        made = 0
-        while made < total:
+        while job.reads_ok < usable_target and job.calls_made < job.attempts_cap:
             identity = self._next_judge(job, cursor)
             if identity is None:
+                if self._maybe_fallback(job):
+                    continue
                 break
             limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
             if limit_stop is not None:
@@ -361,129 +639,168 @@ class JobManager:
             if job.cancel_event.is_set():
                 stopped = "canceled"
                 break
-            outcome, dollars_counted, err = self._one_read(job, identity, text, made, dollars_counted)
-            made += 1
+            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
             cursor += 1
             if outcome == "failed":
                 stopped = "failed"
                 job.error = err
                 break
+            if job.reads_ok < usable_target:
+                self._maybe_fallback(job)
         self._finish(job, stopped, limit_stop, started, dollars_counted)
 
-    def _run_adaptive(self, job, text):
-        if self._panel_active(job):
-            self._run_adaptive_panel(job, text)
-            return
+    def _adaptive_cfg(self, job):
+        from dataclasses import replace
+        from aim.deploy.tools.live_judge import load_adaptive_config
+        mode = job.certainty or "full"
+        base = "full" if mode == "strict" else mode
+        cfg = load_adaptive_config(base)
+        updates = {"max_reads": int(job.reads_requested)}
+        if mode == "strict":
+            updates["boundary_z"] = certainty_z("strict")
+        return replace(cfg, **updates)
+
+    def _routable(self, job, identity):
+        if hasattr(self._provider, "route_for"):
+            route = self._provider.route_for(identity)
+            if not isinstance(route, dict) or route.get("skip"):
+                return False
+            return True
+        routes = job.routes or {}
+        if routes and identity not in routes:
+            return False
+        row = routes.get(identity)
+        if isinstance(row, dict) and row.get("skip"):
+            return False
+        return True
+
+    def _queryable_at(self, job, level):
+        from .panel import _row_meta, _scored_seatable, level_rows
+        rows, routes = level_rows(level, job.pack_id)
+        out = []
+        seen = set()
+        for row in rows:
+            ident = row.get("identity")
+            if not isinstance(ident, str) or ident in seen or not _scored_seatable(row):
+                continue
+            if job.live and not self._routable(job, ident):
+                continue
+            seen.add(ident)
+            meta = _row_meta(row, routes, live=bool(job.live))
+            meta["level"] = level
+            out.append(meta)
+        out.sort(key=lambda m: (m.get("rank") is None, m.get("rank") if m.get("rank") is not None else 10 ** 9, m["identity"]))
+        return out
+
+    def _refresh_pool_total(self, job):
+        seen = set()
+        for level in sorted(job.scoring_levels_seen):
+            for meta in self._queryable_at(job, level):
+                seen.add(meta["identity"])
+        job.pool_total = len(seen)
+
+    def _scoring_ratings(self, job):
+        from .panel import scored_seatable_identities
+        start = _level_number(job.level)
+        level = int(getattr(job, "scoring_level", start) or start)
+        allowed = set(scored_seatable_identities(level, job.pack_id))
+        ratings = [(ident, cat) for ident, cat in job.ratings if ident in allowed]
+        if ratings:
+            return level, ratings
+        best_level = start
+        best = []
+        from .seats import LEVEL_TEXTS
+        for candidate in (int(text) for text in LEVEL_TEXTS):
+            allowed_c = set(scored_seatable_identities(candidate, job.pack_id))
+            picked = [(ident, cat) for ident, cat in job.ratings if ident in allowed_c]
+            if len(picked) > len(best) or (len(picked) == len(best) and candidate == start and picked):
+                best = picked
+                best_level = candidate
+        if best:
+            job.scoring_level = best_level
+            job.scoring_levels_seen.add(best_level)
+            return best_level, best
+        return level, []
+
+    def _refresh_scoring_level(self, job):
+        from .panel import scored_seatable_identities
+        from .stages import stage_for_logit
+        theta, _se, _lo, _hi = self._score_bits(job)
+        start = _level_number(job.level)
+        mapped = None
+        if theta is not None and job.scale_id == "mhc":
+            stage = stage_for_logit(theta)
+            if stage and stage.get("level") is not None:
+                mapped = max(8, min(12, int(stage["level"])))
+        counts = {}
+        from .seats import LEVEL_TEXTS
+        for candidate in (int(text) for text in LEVEL_TEXTS):
+            allowed = set(scored_seatable_identities(candidate, job.pack_id))
+            counts[candidate] = sum(1 for ident, _cat in job.ratings if ident in allowed)
+        if mapped is not None and counts.get(mapped, 0) > 0:
+            job.scoring_level = mapped
+        else:
+            best = start
+            from .seats import LEVEL_TEXTS
+            for candidate in (int(text) for text in LEVEL_TEXTS):
+                if counts[candidate] > counts[best] or (counts[candidate] == counts[best] and candidate == start):
+                    best = candidate
+            job.scoring_level = best if counts.get(best, 0) else start
+        job.scoring_levels_seen.add(int(job.scoring_level))
+        self._refresh_pool_total(job)
+
+    def _mode_a_pick(self, job, queried):
+        from .panel import resolve_calibrated_panel
+        self._refresh_scoring_level(job)
+        scoring = int(job.scoring_level)
+        allowed = {meta["identity"]: meta for meta in self._queryable_at(job, scoring)}
+        theta, _se = self._running_score(job)
+        stage = scoring
+        if theta is not None and job.scale_id == "mhc":
+            from .stages import stage_for_logit
+            mapped = stage_for_logit(theta)
+            if mapped and mapped.get("level") is not None:
+                stage = max(8, min(12, int(mapped["level"])))
+        if job.live and job.auto_pool:
+            for row in resolve_calibrated_panel(stage, job.pack_id):
+                ident = row.get("identity")
+                if ident and ident in allowed and ident not in queried:
+                    return ident, allowed[ident]
+            for meta in self._queryable_at(job, scoring):
+                ident = meta["identity"]
+                if ident not in queried:
+                    return ident, meta
+            return None, None
+        for ident in job.judges:
+            if ident not in queried and (not job.live or ident in allowed or not allowed):
+                return ident, self._meta(job, ident)
+        return None, None
+
+    def _mode_a_isolated(self, job):
+        if not job.live or job.scale_id != "mhc":
+            return False
+        theta, se, low, high = self._score_bits(job)
+        if theta is None or se is None or low is None or high is None:
+            return False
+        from .stages import stage_for_logit
+        left = stage_for_logit(low)
+        right = stage_for_logit(high)
+        return bool(left and right and left.get("level") == right.get("level"))
+
+    def _run_mode_a(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
-        from aim.deploy.tools.live_judge import AdaptiveCanceled, collect_adaptive_ratings
 
-        judges = job.judges if job.live else [job.judge]
-        key = self._keys.get()
-        if not key:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["NO_KEY"]
-            return
-        cost_table = None
-        if job.max_dollars is not None:
+        key = None
+        if hasattr(self._keys, "get"):
             try:
-                cost_table = job.cost_table if isinstance(job.cost_table, dict) else load_cost_table(job.cost_table)
-            except Exception:
-                with job.lock:
-                    job.status = "failed"
-                    job.error = REFUSALS["COST_TABLE"]
-                return
-        pack_id = job.pack_id
-        if not pack_id:
-            from aim.deploy.live.rating import load_pack_manifest
-            pack_id, _manifest, _index = load_pack_manifest(None)
-        prompt = job.prompt
-        if not prompt:
-            from aim.deploy.live.rating import load_prompt
-            prompt = load_prompt(None)
-        sys_prompt, user_template = prompt
-        routes = job.routes or {ident: job.models.get(ident, ident) for ident in judges}
-
-        def rate_fn(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
-            self._mark_running(job, identity)
-            started = monotonic()
-            kwargs = dict(judge=identity, text=text, key=key, read_index=job.calls_made)
-            if job.live:
-                kwargs["prompt"] = job.prompt
-                kwargs["model"] = model
-                kwargs["surfaces"] = job.surfaces
-            try:
-                reply = self._provider.complete(**kwargs)
+                key = self._keys.get()
             except TypeError:
-                reply = self._provider.complete(judge=identity, text=text, key=key, read_index=job.calls_made)
-            except ProviderError as exc:
-                latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
-                note = self._redactor(str(exc))
-                with job.lock:
-                    job.calls_made += 1
-                    job.reads_failed += 1
-                    job.failure_notes.append(note)
-                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
-                                       error_code=getattr(exc, "code", None) or "UNPARSEABLE")
-                return {"identity": identity, "category": None}
-            latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
-            cat = parse_category(reply)
-            with job.lock:
-                job.calls_made += 1
-                if cat is None:
-                    job.reads_failed += 1
-                    job.failure_notes.append("no usable category")
-                else:
-                    job.reads_ok += 1
-                    job.categories.append(cat)
-                    job.ratings.append((identity, cat))
-            if cat is None:
-                self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
-                                       latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
-                return {"identity": identity, "category": None}
-            self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
-            return {"identity": identity, "category": cat}
-
-        try:
-            ratings, stop, _calls = collect_adaptive_ratings(
-                texts=[text], judges=judges, level=_level_number(job.level), routes=routes,
-                sys_prompt=sys_prompt, user_template=user_template, key=key,
-                surfaces=job.surfaces or {}, pack_id=pack_id, mode=job.certainty, se_target=None,
-                max_calls=None, max_dollars=job.max_dollars, max_seconds=job.max_seconds,
-                cost_table=cost_table, rate_fn=rate_fn, should_stop=job.cancel_event.is_set,
-            )
-        except AdaptiveCanceled:
-            with job.lock:
-                job.status = "canceled"
-            return
-        except Exception:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["RUN_FAILED"]
-            return
-        with job.lock:
-            if job.cancel_event.is_set():
-                job.status = "canceled"
-                return
-            if not job.ratings:
-                job.ratings = [(row["identity"], row["category"]) for row in ratings]
-                job.categories = [row["category"] for row in ratings]
-                job.reads_ok = len(job.ratings)
-                job.calls_made = stop.get("calls_made") or job.calls_made
-            job.adaptive_stop = stop
-            job.status = "done"
-            job.report = build_report(job, self._seat_pipe)
-
-    def _run_adaptive_panel(self, job, text):
-        from aim.deploy.live.call_limits import load_cost_table
-        from aim.deploy.tools.live_judge import canonical_estimate, load_adaptive_config
-        from aim.deploy import sequential_test as SQ
-
-        key = self._keys.get()
+                key = None
         if not key:
             with job.lock:
                 job.status = "failed"
                 job.error = REFUSALS["NO_KEY"]
+            self._relabel_pending(job)
             return
         if job.max_dollars is not None:
             try:
@@ -493,6 +810,134 @@ class JobManager:
                 with job.lock:
                     job.status = "failed"
                     job.error = REFUSALS["COST_TABLE"]
+                self._relabel_pending(job)
+                return
+        job.scoring_level = _level_number(job.level)
+        job.scoring_levels_seen = {job.scoring_level}
+        if job.live and job.auto_pool:
+            self._refresh_pool_total(job)
+        else:
+            job.pool_total = len(set(job.judges))
+        job.attempts_cap = attempts_cap_for(job.reads_requested)
+        started = monotonic()
+        dollars_counted = 0.0
+        queried = set()
+        stop = None
+        while True:
+            if job.cancel_event.is_set():
+                with job.lock:
+                    job.status = "canceled"
+                self._relabel_pending(job)
+                return
+            if job.reads_ok >= job.reads_requested or job.calls_made >= job.attempts_cap:
+                stop = {
+                    "mode": job.certainty, "stop_reason": "READ_CAP_REACHED",
+                    "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
+                    "calls_made": job.calls_made,
+                }
+                break
+            identity, meta = self._mode_a_pick(job, queried)
+            if identity is None:
+                if job.live:
+                    stop = {
+                        "mode": job.certainty, "stop_reason": POOL_EXHAUSTED,
+                        "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
+                        "calls_made": job.calls_made, "note": POOL_EXHAUSTED_NOTE,
+                    }
+                    break
+                if not job.judges:
+                    break
+                queried.clear()
+                continue
+            limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
+            if limit_stop is not None:
+                stop = limit_stop
+                break
+            if identity not in job.models:
+                job.models[identity] = identity
+            if meta and identity not in {row.get("identity") for row in job.panel}:
+                job.panel.append(dict(meta))
+            if identity not in job.judges:
+                job.judges.append(identity)
+            before_ok = job.reads_ok
+            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            queried.add(identity)
+            if outcome == "failed":
+                with job.lock:
+                    job.status = "failed"
+                    job.error = err
+                self._relabel_pending(job)
+                return
+            if job.reads_ok > before_ok:
+                self._refresh_scoring_level(job)
+            if job.reads_ok > before_ok and self._mode_a_isolated(job):
+                stop = {
+                    "mode": job.certainty, "stop_reason": STAGE_ISOLATED,
+                    "decision_status": "DECIDED", "outcome": "DECIDED",
+                    "calls_made": job.calls_made,
+                    "certainty_z": certainty_z(job.certainty),
+                }
+                break
+        if job.cancel_event.is_set():
+            with job.lock:
+                job.status = "canceled"
+            self._relabel_pending(job)
+            return
+        if stop is None:
+            stop = {
+                "mode": job.certainty, "stop_reason": "READ_CAP_REACHED",
+                "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
+                "calls_made": job.calls_made,
+            }
+        stop["calls_made"] = job.calls_made
+        if job.certainty == "strict":
+            stop["certainty_note"] = CERTAINTY_99_NOTE
+        if job.max_dollars is not None:
+            stop["max_dollars"] = job.max_dollars
+            stop["dollars_counted"] = dollars_counted
+        if job.max_seconds is not None:
+            stop["max_seconds"] = job.max_seconds
+            stop["elapsed_seconds"] = monotonic() - started
+        self._relabel_pending(job)
+        with job.lock:
+            job.adaptive_stop = stop
+            job.status = "done"
+            job.report = build_report(job, self._seat_pipe)
+
+    def _run_adaptive(self, job, text):
+        if not job.has_target:
+            self._run_mode_a(job, text)
+            return
+        if self._panel_active(job):
+            self._run_adaptive_panel(job, text)
+            return
+        from aim.deploy.live.call_limits import load_cost_table
+        from aim.deploy.tools.live_judge import canonical_estimate, load_adaptive_config
+        from aim.deploy import sequential_test as SQ
+
+        judges = job.judges if job.live else [job.judge]
+        job.judges = list(judges)
+        key = None
+        if hasattr(self._keys, "get"):
+            try:
+                key = self._keys.get()
+            except TypeError:
+                key = None
+        if not key:
+            with job.lock:
+                job.status = "failed"
+                job.error = REFUSALS["NO_KEY"]
+            self._relabel_pending(job)
+            return
+        if job.max_dollars is not None:
+            try:
+                if not isinstance(job.cost_table, dict):
+                    job.cost_table = load_cost_table(job.cost_table)
+            except Exception:
+                with job.lock:
+                    job.status = "failed"
+                    job.error = REFUSALS["COST_TABLE"]
+                self._relabel_pending(job)
                 return
         pack_id = job.pack_id
         if not pack_id:
@@ -502,11 +947,146 @@ class JobManager:
             except Exception:
                 pack_id = None
         try:
-            cfg = load_adaptive_config(job.certainty or "full")
+            cfg = self._adaptive_cfg(job)
         except Exception:
             with job.lock:
                 job.status = "failed"
                 job.error = REFUSALS["RUN_FAILED"]
+            self._relabel_pending(job)
+            return
+        standard = 0.0
+        if job.certainty:
+            try:
+                from aim.deploy.tools.live_judge import standard_logit_for
+                standard = standard_logit_for(_level_number(job.level))
+            except Exception:
+                standard = 0.0
+        started = monotonic()
+        dollars_counted = 0.0
+        billed = []
+        item_ratings = []
+        stop = None
+        job.attempts_cap = attempts_cap_for(cfg.max_reads)
+        identity = judges[0]
+        while True:
+            if job.cancel_event.is_set():
+                with job.lock:
+                    job.status = "canceled"
+                self._relabel_pending(job)
+                return
+            if len(billed) >= cfg.max_reads:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            if job.calls_made >= job.attempts_cap:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
+            if limit_stop is not None:
+                stop = limit_stop
+                break
+            before_ok = job.reads_ok
+            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            if outcome == "failed":
+                with job.lock:
+                    job.status = "failed"
+                    job.error = err
+                self._relabel_pending(job)
+                return
+            if job.reads_ok > before_ok:
+                cat = job.categories[-1]
+                billed.append(SQ.Read(judge_id=identity, category=cat))
+                item_ratings.append({"identity": identity, "category": cat})
+            if pack_id and item_ratings and job.certainty:
+                try:
+                    est = canonical_estimate(_level_number(job.level), item_ratings, pack_id, cfg)
+                    decision = SQ.decide_on_reads(
+                        est.get("theta"), None, standard, billed, cfg, level=_level_number(job.level),
+                        finite_estimate=est.get("finite"), se_test=est.get("se_test"),
+                    )
+                except Exception:
+                    decision = None
+                    est = {"se_test": None}
+                if decision is not None and decision.stopped:
+                    stop = {
+                        "mode": job.certainty, "stop_reason": decision.reason,
+                        "decision_status": decision.outcome, "outcome": decision.outcome,
+                        "calls_made": job.calls_made, "max_calls": None,
+                        "se_test": est.get("se_test"), "se_target": None,
+                    }
+                    break
+        if job.cancel_event.is_set():
+            with job.lock:
+                job.status = "canceled"
+            self._relabel_pending(job)
+            return
+        if stop is None:
+            stop = {
+                "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+            }
+        stop["calls_made"] = job.calls_made
+        if job.max_dollars is not None:
+            stop["max_dollars"] = job.max_dollars
+            stop["dollars_counted"] = dollars_counted
+        if job.max_seconds is not None:
+            stop["max_seconds"] = job.max_seconds
+            stop["elapsed_seconds"] = monotonic() - started
+        self._relabel_pending(job)
+        with job.lock:
+            job.adaptive_stop = stop
+            job.status = "done"
+            job.report = build_report(job, self._seat_pipe)
+
+    def _run_adaptive_panel(self, job, text):
+        from aim.deploy.live.call_limits import load_cost_table
+        from aim.deploy.tools.live_judge import canonical_estimate, load_adaptive_config
+        from aim.deploy import sequential_test as SQ
+
+        key = None
+        if hasattr(self._keys, "get"):
+            try:
+                key = self._keys.get()
+            except TypeError:
+                key = None
+        if not key:
+            with job.lock:
+                job.status = "failed"
+                job.error = REFUSALS["NO_KEY"]
+            self._relabel_pending(job)
+            return
+        if job.max_dollars is not None:
+            try:
+                if not isinstance(job.cost_table, dict):
+                    job.cost_table = load_cost_table(job.cost_table)
+            except Exception:
+                with job.lock:
+                    job.status = "failed"
+                    job.error = REFUSALS["COST_TABLE"]
+                self._relabel_pending(job)
+                return
+        pack_id = job.pack_id
+        if not pack_id:
+            try:
+                from aim.deploy.live.rating import load_pack_manifest
+                pack_id, _manifest, _index = load_pack_manifest(None)
+            except Exception:
+                pack_id = None
+        try:
+            cfg = self._adaptive_cfg(job)
+        except Exception:
+            with job.lock:
+                job.status = "failed"
+                job.error = REFUSALS["RUN_FAILED"]
+            self._relabel_pending(job)
             return
         standard = 0.0
         if job.live and job.certainty:
@@ -521,12 +1101,21 @@ class JobManager:
         billed = []
         item_ratings = []
         stop = None
+        job.attempts_cap = attempts_cap_for(cfg.max_reads)
         while True:
             if job.cancel_event.is_set():
                 with job.lock:
                     job.status = "canceled"
+                self._relabel_pending(job)
                 return
-            if len(billed) >= cfg.max_reads or job.calls_made >= cfg.max_reads:
+            if len(billed) >= cfg.max_reads:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            if job.calls_made >= job.attempts_cap:
                 stop = {
                     "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
                     "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
@@ -535,6 +1124,8 @@ class JobManager:
                 break
             identity = self._next_judge(job, cursor)
             if identity is None:
+                if self._maybe_fallback(job):
+                    continue
                 stop = {
                     "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
                     "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
@@ -552,11 +1143,14 @@ class JobManager:
                 with job.lock:
                     job.status = "failed"
                     job.error = err
+                self._relabel_pending(job)
                 return
             if job.reads_ok > before_ok:
                 cat = job.categories[-1]
                 billed.append(SQ.Read(judge_id=identity, category=cat))
                 item_ratings.append({"identity": identity, "category": cat})
+            else:
+                self._maybe_fallback(job)
             if job.live and pack_id and item_ratings and job.certainty:
                 try:
                     est = canonical_estimate(_level_number(job.level), item_ratings, pack_id, cfg)
@@ -578,6 +1172,7 @@ class JobManager:
         if job.cancel_event.is_set():
             with job.lock:
                 job.status = "canceled"
+            self._relabel_pending(job)
             return
         if stop is None:
             stop = {
@@ -592,6 +1187,7 @@ class JobManager:
         if job.max_seconds is not None:
             stop["max_seconds"] = job.max_seconds
             stop["elapsed_seconds"] = monotonic() - started
+        self._relabel_pending(job)
         with job.lock:
             job.adaptive_stop = stop
             job.status = "done"
@@ -684,6 +1280,8 @@ def _stopping_rules(job):
         "max_dollars": job.max_dollars,
         "max_seconds": job.max_seconds,
         "reads_requested": job.reads_requested,
+        "has_target": bool(job.has_target),
+        "certainty_z": certainty_z(job.certainty) if job.certainty else None,
     }
 
 
@@ -692,12 +1290,78 @@ def _attach_trace(report, job):
     report["iterations"] = [dict(row) for row in job.iterations]
     report["judge_progress"] = [dict(row) for row in job.judge_progress]
     report["stopping_rules"] = _stopping_rules(job)
+    report["pool_total"] = job.pool_total
+    report["judges_used"] = sum(1 for row in job.judge_progress if row.get("calls"))
+    report["has_target"] = bool(job.has_target)
+    report["scoring_level"] = int(getattr(job, "scoring_level", _level_number(job.level)))
+    report["scoring_levels_seen"] = sorted(int(n) for n in getattr(job, "scoring_levels_seen", []) or [])
+    if job.certainty == "strict":
+        report["certainty_note"] = CERTAINTY_99_NOTE
+    report["reads_requested"] = job.reads_requested
+    report["reads_ok"] = job.reads_ok
+    report["calls_made"] = job.calls_made
+    report["calls_failed"] = job.calls_failed
+    report["attempts_cap"] = job.attempts_cap
+    if job.routed_via_non_venice:
+        report["routed_via_non_venice"] = True
+        report["non_venice_host_note"] = job.non_venice_host_note or NON_VENICE_NOTE
     return report
+
+
+def _attach_score_stage(report, job):
+    score = report.get("score")
+    if not isinstance(score, dict):
+        report["stage"] = None
+        report["stage_ci"] = None
+        return
+    location = None
+    range_low = None
+    range_high = None
+    if job.live:
+        doc = score.get("document") if isinstance(score.get("document"), dict) else {}
+        location = doc.get("location")
+        range_low = doc.get("range_low")
+        range_high = doc.get("range_high")
+        se = doc.get("se")
+        z = certainty_z(job.certainty) if job.certainty else 1.96
+        if location is not None and isinstance(se, (int, float)) and not isinstance(se, bool):
+            range_low = location - z * se
+            range_high = location + z * se
+    if job.scale_id != "mhc" or not job.live or location is None:
+        score["stage"] = None
+        score["stage_ci"] = None
+        score["stage_range"] = None
+        report["stage"] = None
+        report["stage_ci"] = None
+        report["stage_range"] = None
+        return
+    from .stages import stage_ci_for_range, stage_for_logit
+    score["stage"] = stage_for_logit(location)
+    score["stage_ci"] = stage_ci_for_range(range_low, range_high) if range_low is not None else None
+    report["stage"] = score["stage"]
+    report["stage_ci"] = score["stage_ci"]
+    report["stage_range"] = score["stage_ci"]
+    score["stage_range"] = score["stage_ci"]
 
 
 def build_report(job, seat_pipe=None):
     if job.live:
-        scored = calibrated_score(_level_number(job.level), list(job.ratings), seat_pipe)
+        from .panel import scored_seatable_identities
+        level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
+        allowed = set(scored_seatable_identities(level, job.pack_id))
+        ratings = [(ident, cat) for ident, cat in job.ratings if ident in allowed]
+        if not ratings and job.ratings:
+            start = _level_number(job.level)
+            best_level, best = start, []
+            from .seats import LEVEL_TEXTS
+            for candidate in (int(text) for text in LEVEL_TEXTS):
+                allowed_c = set(scored_seatable_identities(candidate, job.pack_id))
+                picked = [(ident, cat) for ident, cat in job.ratings if ident in allowed_c]
+                if len(picked) > len(best) or (len(picked) == len(best) and candidate == start and picked):
+                    best, best_level = picked, candidate
+            if best:
+                level, ratings = best_level, best
+        scored = calibrated_score(level, ratings, seat_pipe)
         report = {
             "labels": {
                 "trial": LABELS["trial"],
@@ -723,14 +1387,17 @@ def build_report(job, seat_pipe=None):
                 "calls_made": job.calls_made,
                 "ok": job.reads_ok,
                 "failed": job.reads_failed,
+                "calls_failed": job.calls_failed,
+                "attempts_cap": job.attempts_cap,
                 "cap": READS_MAX,
-                "note": "Live reads that fail are shown here and counted toward the cap.",
+                "note": USABLE_NOTE,
             },
             "score": scored,
             "order": scored.get("order"),
             "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},
         }
         _attach_stop(report, job)
+        _attach_score_stage(report, job)
         return _attach_trace(report, job)
     score = placeholder_score(list(job.categories))
     report = {
@@ -757,12 +1424,18 @@ def build_report(job, seat_pipe=None):
             "calls_made": job.calls_made,
             "ok": job.reads_ok,
             "failed": job.reads_failed,
+            "calls_failed": job.calls_failed,
+            "attempts_cap": job.attempts_cap,
             "cap": READS_MAX,
-            "note": "Mock reads that fail are shown here and counted toward the cap.",
+            "note": USABLE_NOTE,
         },
         "score": score,
         "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},
+        "stage": None,
+        "stage_ci": None,
     }
+    score["stage"] = None
+    score["stage_ci"] = None
     _attach_stop(report, job)
     return _attach_trace(report, job)
 

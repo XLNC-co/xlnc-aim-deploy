@@ -19,6 +19,8 @@
     keyOk: false,
     keySource: null,
     keyEnvName: null,
+    keys: [],
+    activeKeyProvider: "venice",
     madeUp: false,
     level: "L10",
     judge: null,
@@ -402,7 +404,7 @@
     var rated = byId("ratedText");
     if (rated) { rated.placeholder = "Paste the task prompt, rubric response, or gold-standard work sample to locate on " + sd.shortName + "…"; }
     var certLabel = byId("certaintyLabel");
-    if (certLabel) { certLabel.textContent = "Certainty about the location on " + sd.shortName; }
+    if (certLabel) { certLabel.textContent = "certainty about the location on " + sd.shortName; }
     var runBtn = byId("runBtn");
     if (runBtn) { runBtn.textContent = "Measure on " + sd.shortName; }
     var h4 = byId("h4");
@@ -857,10 +859,8 @@
     if (simBanner) { simBanner.hidden = !isSim; }
     var sevSec = byId("severitySection");
     if (sevSec) { sevSec.hidden = !isSim; }
-    var promptBox = byId("promptBox");
-    if (promptBox) { promptBox.hidden = isSim; }
     var h0 = byId("h0");
-    if (h0) { h0.textContent = "Connect Venice.ai key"; }
+    if (h0) { h0.textContent = "Connect API keys"; }
     var keyNote = byId("keyScreenNote");
     if (keyNote) { keyNote.hidden = isSim; }
     var pasteLive = byId("pasteKeyLive");
@@ -892,6 +892,9 @@
     S.view = viewName;
     var mainEl = byId("workbenchMain");
     if (mainEl) { mainEl.setAttribute("data-view", viewName); }
+    var accKeys = byId("accessConnectedKeys");
+    if (accKeys) { accKeys.hidden = viewName !== "access"; }
+    if (viewName === "access") { renderProviderKeys(); }
     var navHighlight = viewName === "panel" ? "measure" : viewName;
     Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
       var active = btn.getAttribute("data-view-target") === navHighlight;
@@ -916,14 +919,43 @@
     btn.addEventListener("click", function () { setView(btn.getAttribute("data-view-target")); });
   });
 
+  function connectedProviderList() {
+    if (!Array.isArray(S.keys) || !S.keys.length) { return []; }
+    var anyExplicit = S.keys.some(function (k) { return k && k.explicit_connected; });
+    return S.keys.filter(function (k) {
+      if (!k) { return false; }
+      if (anyExplicit) { return !!k.explicit_connected; }
+      return !!k.key_present;
+    });
+  }
+
+  function hasAnyLiveKey() {
+    if (S.madeUp) { return false; }
+    var connected = connectedProviderList();
+    return connected.length > 0 || !!S.keyOk;
+  }
+
+  function connectedSummaryLabel() {
+    var connected = connectedProviderList();
+    if (!connected.length) {
+      return S.keyOk ? "Venice.ai connected (hidden)" : "Add an API key to begin";
+    }
+    if (connected.length === 1) {
+      return connected[0].label + " connected (hidden)";
+    }
+    return connected.length + " providers connected (hidden)";
+  }
+
   function syncKeyDrawerVisibility() {
     var drawer = byId("keyDrawer");
     var btn = byId("keyDrawerBtn");
     if (!drawer) { return; }
-    var hasLiveKey = S.keyOk && !S.madeUp;
+    var hasLiveKey = hasAnyLiveKey();
     if (S.view === "measure" && !hasLiveKey && !S.keyDrawerDismissed) {
       drawer.hidden = false;
-    } else if (hasLiveKey || S.view !== "measure") {
+    } else if (hasLiveKey && S.keyDrawerDismissed) {
+      drawer.hidden = true;
+    } else if (S.view !== "measure" && S.view !== "access") {
       drawer.hidden = true;
     }
     if (btn) { btn.setAttribute("aria-expanded", String(!drawer.hidden)); }
@@ -938,28 +970,39 @@
     drawer.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
     if (open) {
+      renderProviderKeys();
       var inp = byId("keyPaste");
-      if (inp) { inp.value = ""; inp.focus(); }
+      if (inp) { inp.value = ""; }
+      var pinp = byId("providerKeyInput");
+      if (pinp) { pinp.value = ""; }
+      if (S.activeKeyProvider === "venice" && inp) { inp.focus(); }
     }
   }
 
   byId("keyDrawerBtn").addEventListener("click", function () {
-    if (S.view !== "measure") { setView("measure"); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
     toggleKeyDrawer(true);
   });
   byId("keyDrawerClose").addEventListener("click", function () { toggleKeyDrawer(false); });
   byId("keyReplaceBtn").addEventListener("click", function () {
-    if (S.view !== "measure") { setView("measure"); }
-    S.keyDrawerDismissed = false;
-    var drawer = byId("keyDrawer");
-    if (drawer) { drawer.hidden = false; }
-    var inp = byId("keyPaste");
-    if (inp) { inp.value = ""; inp.focus(); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
+    toggleKeyDrawer(true);
   });
   byId("keyForgetQuickBtn").addEventListener("click", function () {
+    var connected = connectedProviderList();
+    if (connected.length === 1 && connected[0].provider !== "venice") {
+      forgetProviderById(connected[0].provider);
+      return;
+    }
     var forgetBtn = byId("keyForget");
     if (forgetBtn) { forgetBtn.click(); }
   });
+  var accManageBtn = byId("accessManageKeysBtn");
+  if (accManageBtn) {
+    accManageBtn.addEventListener("click", function () {
+      toggleKeyDrawer(true);
+    });
+  }
   byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
   byId("panelBackBtn").addEventListener("click", function () { setView("measure"); });
   byId("openSeatScorerLink").addEventListener("click", function () { setView("seats"); });
@@ -968,13 +1011,21 @@
   function updateKeyPill() {
     var btn = byId("keyDrawerBtn");
     var lbl = byId("keyPillLabel");
+    var alertMark = byId("keyPillAlert");
     var savedBar = byId("keySavedBar");
     var savedLbl = byId("keySavedLabel");
-    var hasLiveKey = S.keyOk && !S.madeUp;
+    var hasLiveKey = hasAnyLiveKey();
+    var banner = byId("keyStepBanner");
+    var runNote = byId("runKeyNote");
+    var runBtn = byId("runBtn");
+    var needsKey = S.live && !hasLiveKey && !(S.madeUp && S.keyOk);
+    if (banner) { banner.hidden = !needsKey; }
+    if (runNote) { runNote.hidden = !needsKey; }
+    if (runBtn && needsKey) { runBtn.disabled = true; }
     if (savedBar) {
       savedBar.hidden = !hasLiveKey;
       if (savedLbl && hasLiveKey) {
-        savedLbl.textContent = "Venice key saved (hidden)";
+        savedLbl.textContent = connectedSummaryLabel();
       }
     }
     if (btn && lbl) {
@@ -982,15 +1033,313 @@
       if (S.madeUp && S.keyOk) {
         btn.className = "key-pill is-set";
         lbl.textContent = "Simulation key";
+        if (alertMark) { alertMark.hidden = true; }
+      } else if (needsKey) {
+        btn.className = "key-pill is-error";
+        lbl.textContent = "Add an API key to begin";
+        if (alertMark) { alertMark.hidden = false; }
+        btn.hidden = false;
       } else {
         btn.className = "key-pill";
-        lbl.textContent = "Connect Venice key";
+        lbl.textContent = "Connect API key";
+        if (alertMark) { alertMark.hidden = true; }
       }
     }
     var simBadge = byId("simKeyBadge");
     if (simBadge) {
       simBadge.textContent = S.keyOk ? (S.madeUp ? "Demo key active for simulation" : "Key ready for simulation") : "Click to set a made-up key";
     }
+  }
+
+  function findProviderSpec(providerId) {
+    for (var i = 0; i < S.keys.length; i++) {
+      if (S.keys[i].provider === providerId) { return S.keys[i]; }
+    }
+    return null;
+  }
+
+  function openProviderEditor(providerId) {
+    var spec = findProviderSpec(providerId);
+    if (!spec) { return; }
+    S.activeKeyProvider = providerId;
+    var veniceGrid = byId("veniceKeyGrid");
+    var editor = byId("providerKeyEditor");
+    var statusEl = byId("providerEditorStatus");
+    if (statusEl) { statusEl.textContent = ""; }
+    if (providerId === "venice") {
+      if (editor) { editor.hidden = true; }
+      if (veniceGrid) { veniceGrid.hidden = false; }
+      var vp = byId("keyPaste");
+      if (vp) { vp.value = ""; vp.focus(); }
+      return;
+    }
+    if (veniceGrid) { veniceGrid.hidden = true; }
+    if (!editor) { return; }
+    editor.hidden = false;
+    say("providerEditorTitle", (spec.key_present ? "Replace " : "Connect ") + spec.label + " key");
+    say("providerEditorNote", "Judges calibrated on Venice.ai and routed through " + spec.label + " will display a clear non-Venice host notice on the measurement result.");
+    say("providerPasteLegend", "Paste " + spec.label + " key for this session");
+    say("providerKeyLabel", spec.label + " API key");
+    var urlWrap = byId("providerBaseUrlWrap");
+    var urlInput = byId("providerBaseUrl");
+    if (urlWrap && urlInput) {
+      urlWrap.hidden = !spec.supports_base_url;
+      urlInput.value = spec.base_url || "";
+    }
+    var envInput = byId("providerEnvName");
+    if (envInput) { envInput.value = spec.env_name || ""; }
+    var keyInput = byId("providerKeyInput");
+    if (keyInput) { keyInput.value = ""; }
+    var forgetBtn = byId("providerKeyForget");
+    if (forgetBtn) { forgetBtn.hidden = !spec.key_present; }
+    if (spec.supports_base_url && urlInput && !urlInput.value) {
+      urlInput.focus();
+    } else if (keyInput) {
+      keyInput.focus();
+    }
+  }
+
+  function applyKeysUpdate(keysArr, collapseOnSave) {
+    if (Array.isArray(keysArr)) {
+      S.keys = keysArr;
+      if (S.cfg) { S.cfg.keys = keysArr; }
+    }
+    var any = connectedProviderList().length > 0;
+    S.keyOk = any || !!(S.cfg && S.cfg.key && S.cfg.key.key_present);
+    var venice = findProviderSpec("venice");
+    if (venice && venice.key_present) {
+      S.keySource = venice.source;
+      S.keyEnvName = venice.env_name;
+    } else if (any) {
+      var first = connectedProviderList()[0];
+      S.keySource = first.source;
+      S.keyEnvName = first.env_name;
+    } else {
+      S.keySource = null;
+      S.keyEnvName = null;
+    }
+    if (collapseOnSave && !S.madeUp) {
+      var vp = byId("keyPaste");
+      if (vp) { vp.value = ""; }
+      var pi = byId("providerKeyInput");
+      if (pi) { pi.value = ""; }
+      var ed = byId("providerKeyEditor");
+      if (ed) { ed.hidden = true; }
+      var vg = byId("veniceKeyGrid");
+      if (vg) { vg.hidden = false; }
+      S.activeKeyProvider = "venice";
+      S.keyDrawerDismissed = true;
+      var drawer = byId("keyDrawer");
+      if (drawer) { drawer.hidden = true; }
+    }
+    renderProviderKeys();
+    updateKeyPill();
+    syncKeyDrawerVisibility();
+    updateContextRail();
+    refresh();
+  }
+
+  function syncKeysFromServer(collapseOnSave) {
+    return call("GET", "/api/config").then(function (res) {
+      if (res.status === 200 && res.data) {
+        if (S.cfg) {
+          S.cfg.key = res.data.key;
+          S.cfg.keys = res.data.keys || [];
+        }
+        applyKeysUpdate(res.data.keys || [], collapseOnSave);
+      }
+    });
+  }
+
+  function forgetProviderById(providerId) {
+    call("POST", "/api/keys/forget", { provider: providerId }).then(function (res) {
+      if (res.status === 200) {
+        S.judges = [];
+        S.judge = null;
+        if (providerId === "venice") { S.madeUp = false; }
+        syncKeysFromServer(false).then(function () {
+          var spec = findProviderSpec(providerId);
+          var lbl = spec ? spec.label : providerId;
+          if (spec && spec.key_present && spec.source === "env") {
+            say("keyStatus", "Session key forgotten for " + lbl + ". The environment variable " + spec.env_name + " is still set.");
+          } else {
+            say("keyStatus", lbl + " key forgotten for this session.");
+          }
+        });
+      } else {
+        say("keyStatus", message(res));
+      }
+    });
+  }
+
+  function useProviderEnvQuick(providerId) {
+    var spec = findProviderSpec(providerId);
+    if (!spec) { return; }
+    if (spec.supports_base_url && !spec.base_url) {
+      openProviderEditor(providerId);
+      return;
+    }
+    var payload = { provider: providerId, env_name: spec.env_name };
+    if (spec.supports_base_url && spec.base_url) { payload.base_url = spec.base_url; }
+    call("POST", "/api/keys/env", payload).then(function (res) {
+      if (res.status === 200) {
+        S.madeUp = false;
+        syncKeysFromServer(true);
+      } else {
+        say("keyStatus", message(res));
+      }
+    });
+  }
+
+  function buildProviderListInto(ulEl, isAccessSummary) {
+    if (!ulEl) { return; }
+    empty(ulEl);
+    var list = S.keys || [];
+    if (!list.length) { return; }
+    list.forEach(function (k) {
+      var li = make("li", null, "provider-key-row" + (k.key_present ? " is-connected" : ""));
+      var info = make("div", null, "provider-key-info");
+      var titleRow = make("div", null, "provider-key-title-row");
+      titleRow.appendChild(make("span", k.label, "provider-key-name"));
+      if (k.is_default) {
+        titleRow.appendChild(make("span", "Default", "provider-default-tag"));
+      }
+      var statusPill = make("span", null, "provider-status-pill " + (k.key_present ? "provider-status-pill--ok" : "provider-status-pill--idle"));
+      var glyph = make("span", k.key_present ? "✓" : "○");
+      glyph.setAttribute("aria-hidden", "true");
+      statusPill.appendChild(glyph);
+      var statusText = k.key_present
+        ? (k.source === "env" ? ("Connected (env: " + k.env_name + ")") : "Connected (session)")
+        : "Not connected";
+      statusPill.appendChild(make("span", statusText));
+      titleRow.appendChild(statusPill);
+      info.appendChild(titleRow);
+
+      if (k.supports_base_url && k.base_url) {
+        info.appendChild(make("span", "Endpoint: " + k.base_url, "provider-key-meta"));
+      } else if (!k.key_present && k.env_present) {
+        info.appendChild(make("span", "Environment variable " + k.env_name + " detected", "provider-key-meta"));
+      }
+      li.appendChild(info);
+
+      var actions = make("div", null, "provider-key-actions");
+      if (isAccessSummary) {
+        var manageBtn = make("button", k.key_present ? "Replace" : "Connect", "btn-quiet provider-row-btn");
+        manageBtn.type = "button";
+        manageBtn.addEventListener("click", function () {
+          toggleKeyDrawer(true);
+          openProviderEditor(k.provider);
+        });
+        actions.appendChild(manageBtn);
+        if (k.key_present) {
+          var fBtn = make("button", "Forget", "btn-quiet provider-row-btn");
+          fBtn.type = "button";
+          fBtn.addEventListener("click", function () { forgetProviderById(k.provider); });
+          actions.appendChild(fBtn);
+        }
+      } else {
+        if (!k.key_present && k.env_present) {
+          var envBtn = make("button", "Use " + k.env_name, "btn-quiet provider-row-btn");
+          envBtn.type = "button";
+          envBtn.addEventListener("click", function () { useProviderEnvQuick(k.provider); });
+          actions.appendChild(envBtn);
+        }
+        var editBtn = make("button", k.key_present ? "Replace" : "Connect", "btn-quiet provider-row-btn");
+        editBtn.type = "button";
+        editBtn.addEventListener("click", function () { openProviderEditor(k.provider); });
+        actions.appendChild(editBtn);
+        if (k.key_present) {
+          var forgetBtn = make("button", "Forget", "btn-quiet provider-row-btn");
+          forgetBtn.type = "button";
+          forgetBtn.addEventListener("click", function () { forgetProviderById(k.provider); });
+          actions.appendChild(forgetBtn);
+        }
+      }
+      li.appendChild(actions);
+      ulEl.appendChild(li);
+    });
+  }
+
+  function renderProviderKeys() {
+    buildProviderListInto(byId("providerKeyList"), false);
+    buildProviderListInto(byId("accessProviderList"), true);
+  }
+
+  var pSaveBtn = byId("providerKeySave");
+  if (pSaveBtn) {
+    pSaveBtn.addEventListener("click", function () {
+      var providerId = S.activeKeyProvider;
+      var spec = findProviderSpec(providerId);
+      if (!spec) { return; }
+      var keyInp = byId("providerKeyInput");
+      var typed = keyInp ? keyInp.value : "";
+      if (keyInp) { keyInp.value = ""; }
+      var payload = { provider: providerId, api_key: typed };
+      if (spec.supports_base_url) {
+        var urlInp = byId("providerBaseUrl");
+        payload.base_url = urlInp ? urlInp.value.trim() : "";
+      }
+      call("POST", "/api/keys", payload).then(function (res) {
+        typed = "";
+        if (res.status === 200) {
+          S.madeUp = false;
+          say("providerEditorStatus", "");
+          syncKeysFromServer(true);
+        } else {
+          say("providerEditorStatus", message(res));
+        }
+      });
+    });
+  }
+
+  var pEnvBtn = byId("providerEnvUse");
+  if (pEnvBtn) {
+    pEnvBtn.addEventListener("click", function () {
+      var providerId = S.activeKeyProvider;
+      var spec = findProviderSpec(providerId);
+      if (!spec) { return; }
+      var envInp = byId("providerEnvName");
+      var payload = { provider: providerId, env_name: envInp ? envInp.value.trim() : "" };
+      if (spec.supports_base_url) {
+        var urlInp = byId("providerBaseUrl");
+        payload.base_url = urlInp ? urlInp.value.trim() : "";
+      }
+      call("POST", "/api/keys/env", payload).then(function (res) {
+        if (res.status === 200) {
+          S.madeUp = false;
+          say("providerEditorStatus", "");
+          syncKeysFromServer(true);
+        } else {
+          say("providerEditorStatus", message(res));
+        }
+      });
+    });
+  }
+
+  var pForgetBtn = byId("providerKeyForget");
+  if (pForgetBtn) {
+    pForgetBtn.addEventListener("click", function () {
+      var providerId = S.activeKeyProvider;
+      var ed = byId("providerKeyEditor");
+      if (ed) { ed.hidden = true; }
+      var vg = byId("veniceKeyGrid");
+      if (vg) { vg.hidden = false; }
+      S.activeKeyProvider = "venice";
+      forgetProviderById(providerId);
+    });
+  }
+
+  var pCancelBtn = byId("providerEditorCancel");
+  if (pCancelBtn) {
+    pCancelBtn.addEventListener("click", function () {
+      var pi = byId("providerKeyInput");
+      if (pi) { pi.value = ""; }
+      var ed = byId("providerKeyEditor");
+      if (ed) { ed.hidden = true; }
+      var vg = byId("veniceKeyGrid");
+      if (vg) { vg.hidden = false; }
+      S.activeKeyProvider = "venice";
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -1052,7 +1401,7 @@
         certSel.disabled = true;
       } else {
         certSel.disabled = false;
-        if (!certSel.value) { certSel.value = "full"; }
+        if (!certSel.value) { certSel.value = "99%"; }
       }
     }
 
@@ -1101,8 +1450,9 @@
     var parts = [];
     var certVal = byId("certainty") ? byId("certainty").value : "";
     var sName = getScaleDisplay().shortName;
-    if (certVal === "full") { parts.push("95% " + sName + " certainty"); }
-    else if (certVal === "fast") { parts.push("80% " + sName + " certainty"); }
+    if (certVal === "full" || certVal === "95" || certVal === "95%") { parts.push("95% " + sName + " certainty"); }
+    else if (certVal === "fast" || certVal === "80" || certVal === "80%") { parts.push("80% " + sName + " certainty"); }
+    else if (certVal === "strict" || certVal === "99" || certVal === "99%") { parts.push("99% " + sName + " certainty"); }
     else { parts.push("Fixed reads"); }
 
     var maxD = byId("maxDollars") ? byId("maxDollars").value.trim() : "";
@@ -1127,7 +1477,15 @@
     var rows = [];
     rows.push(["Scale", getScaleDisplay().fullName]);
     rows.push(["Intent", S.measureMode === "compare" ? "Evaluate LLMs" : "Measure a sample"]);
-    rows.push(["Key", S.keyOk ? (S.keySource === "env" ? "Env variable" : (S.madeUp ? "Demo key" : "Session key")) : "Not set"]);
+    var connKeys = connectedProviderList();
+    var keyRailText = S.madeUp
+      ? "Demo key"
+      : (connKeys.length > 1
+        ? (connKeys.length + " providers connected")
+        : (connKeys.length === 1
+          ? (connKeys[0].label + " (" + connKeys[0].source + ")")
+          : (S.keyOk ? (S.keySource === "env" ? "Env variable" : "Session key") : "Not set")));
+    rows.push(["Key", keyRailText]);
     var pInfo = packSummaryInfo(S.level || "L10");
     rows.push(["Pool", pInfo.staying ? (pInfo.staying + " staying at " + pInfo.level + " \u00b7 " + pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")") : (pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")")]);
 
@@ -1166,8 +1524,10 @@
     S.live = !S.cfg.provider.mock;
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
-    byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Mock reads that fail are shown and counted toward the cap.";
-    byId("h0").textContent = "Connect Venice.ai key";
+    byId("readsNote").textContent = S.live
+      ? ("Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + " usable reads. Failed or timed-out calls do not count toward the usable-reads cap.")
+      : ("Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Mock reads that fail are shown and counted toward the cap.");
+    byId("h0").textContent = "Connect API keys";
     syncModeChrome();
     updatePackSummaryDisplays();
     updateContextRail();
@@ -1199,6 +1559,18 @@
     }
     updateKeyPill();
     syncKeyDrawerVisibility();
+    if (S.cfg && Array.isArray(S.cfg.keys)) {
+      S.keys = S.cfg.keys.map(function (item) {
+        if (item.provider !== "venice") { return item; }
+        return Object.assign({}, item, {
+          key_present: !!st.key_present,
+          source: st.key_present ? st.source : null,
+          env_name: st.env_name || item.env_name
+        });
+      });
+      S.cfg.keys = S.keys;
+      renderProviderKeys();
+    }
     refresh();
   }
   byId("envCheck").addEventListener("click", function () {
@@ -1536,7 +1908,7 @@
       ? (String(capped) + " live reads will be requested across the calibrated panel.")
       : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
     byId("runMsg").textContent = callsLine;
-    byId("runBtn").disabled = !validateCostInput();
+    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput();
     updateContextRail();
   }
   byId("reads").addEventListener("input", drawReview);
@@ -1572,38 +1944,42 @@
      FMEA error-state pill classifier (provider vs judge-output attribution)
      ------------------------------------------------------------------ */
   var OUTCOME_KINDS = {
-    OK:            { label: "OK",           icon: "✓", mod: "ok",      group: null,          attr: "",                      phrase: "ok" },
-    RUNNING:       { label: "RUNNING",      icon: "●", mod: "running", group: null,          attr: "",                      phrase: "running" },
-    SKIPPED:       { label: "SKIPPED",      icon: "–", mod: "skipped", group: "skipped",     attr: "Skipped",               phrase: "skipped" },
-    PENDING:       { label: "PENDING",      icon: "○", mod: "pending", group: null,          attr: "",                      phrase: "pending" },
-    TIMEOUT:       { label: "TIMED OUT",    icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "timed out" },
-    NETWORK:       { label: "UNAVAILABLE",  icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "unavailable" },
-    HTTP_429:      { label: "RATE LIMITED", icon: "!", mod: "skipped", group: "provider",    attr: "Provider issue",        phrase: "rate limited" },
-    AUTH:          { label: "AUTH ERROR",   icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "auth error" },
-    NO_CREDITS:    { label: "NO CREDITS",   icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "no credits" },
-    REJECTED:      { label: "REJECTED",     icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "rejected" },
-    WRONG_MODEL:   { label: "WRONG MODEL",  icon: "✕", mod: "error",   group: "calibration", attr: "Calibration integrity", phrase: "wrong model" },
-    TRUNCATED:     { label: "TRUNCATED",    icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "truncated" },
-    REFUSED:       { label: "REFUSED",      icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "refused" },
-    EMPTY:         { label: "EMPTY",        icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "empty" },
-    OFF_SCALE:     { label: "OFF SCALE",    icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "off scale" },
-    UNPARSEABLE:   { label: "UNPARSEABLE",  icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "unparseable" },
-    ERROR:         { label: "ERROR",        icon: "✕", mod: "error",   group: "other",       attr: "Measurement issue",     phrase: "other error" }
+    OK:            { label: "Done",                icon: "✓", mod: "ok",         group: null,          attr: "",                      phrase: "done" },
+    DONE:          { label: "Done",                icon: "✓", mod: "ok",         group: null,          attr: "",                      phrase: "done" },
+    RUNNING:       { label: "Running",             icon: "●", mod: "running",    group: null,          attr: "",                      phrase: "running" },
+    SKIPPED:       { label: "Skipped",             icon: "–", mod: "skipped",    group: "skipped",     attr: "Skipped",               phrase: "skipped" },
+    NOT_NEEDED:    { label: "Skipped: not needed", icon: "–", mod: "not-needed", group: null,          attr: "",                      phrase: "skipped: not needed" },
+    PENDING:       { label: "Pending",             icon: "○", mod: "pending",    group: null,          attr: "",                      phrase: "pending" },
+    TIMEOUT:       { label: "Timed out",           icon: "✕", mod: "error",      group: "provider",    attr: "Provider issue",        phrase: "timed out" },
+    NETWORK:       { label: "Unavailable",         icon: "✕", mod: "error",      group: "provider",    attr: "Provider issue",        phrase: "unavailable" },
+    HTTP_429:      { label: "Rate limited",        icon: "!", mod: "skipped",    group: "provider",    attr: "Provider issue",        phrase: "rate limited" },
+    AUTH:          { label: "Auth error",          icon: "✕", mod: "error",      group: "provider",    attr: "Provider issue",        phrase: "auth error" },
+    NO_CREDITS:    { label: "No credits",          icon: "✕", mod: "error",      group: "provider",    attr: "Provider issue",        phrase: "no credits" },
+    REJECTED:      { label: "Rejected",            icon: "✕", mod: "error",      group: "provider",    attr: "Provider issue",        phrase: "rejected" },
+    WRONG_MODEL:   { label: "Wrong model",         icon: "✕", mod: "error",      group: "calibration", attr: "Calibration integrity", phrase: "wrong model" },
+    TRUNCATED:     { label: "Truncated",           icon: "✕", mod: "error",      group: "judge",       attr: "Judge output issue",    phrase: "truncated" },
+    REFUSED:       { label: "Refused",             icon: "✕", mod: "error",      group: "judge",       attr: "Judge output issue",    phrase: "refused" },
+    EMPTY:         { label: "Empty",               icon: "✕", mod: "error",      group: "judge",       attr: "Judge output issue",    phrase: "empty" },
+    OFF_SCALE:     { label: "Off scale",           icon: "✕", mod: "error",      group: "judge",       attr: "Judge output issue",    phrase: "off scale" },
+    UNPARSEABLE:   { label: "Unparseable",         icon: "✕", mod: "error",      group: "judge",       attr: "Judge output issue",    phrase: "unparseable" },
+    ERROR:         { label: "Failed",              icon: "✕", mod: "error",      group: "other",       attr: "Measurement issue",     phrase: "failed" }
   };
 
-  function classifyOutcome(state, outcomeOrError, errorCode) {
+  function classifyOutcome(state, outcomeOrError, errorCode, isTerminal) {
     var st = String(state || "").toUpperCase();
     var text = outcomeOrError === null || outcomeOrError === undefined ? "" : String(outcomeOrError);
     var code = String(errorCode || "").toUpperCase().trim();
     var both = code + " " + text;
-    var failed = st === "ERROR" || st === "FAILED" || (st !== "OK" && st !== "RUNNING" && st !== "PENDING" && st !== "SKIPPED" && text !== "" && text.toUpperCase() !== "OK");
+    var failed = st === "ERROR" || st === "FAILED" || st === "TIMED_OUT" || (st !== "OK" && st !== "DONE" && st !== "RUNNING" && st !== "PENDING" && st !== "SKIPPED" && st !== "NOT_NEEDED" && text !== "" && text.toUpperCase() !== "OK");
     var key = null;
 
-    if (st === "SKIPPED") { key = "SKIPPED"; }
-    else if (st === "OK" && !code) { key = "OK"; }
+    if (st === "NOT_NEEDED") { key = "NOT_NEEDED"; }
+    else if (st === "SKIPPED") { key = "SKIPPED"; }
+    else if (st === "TIMED_OUT") { key = "TIMEOUT"; }
+    else if ((st === "OK" || st === "DONE") && !code) { key = "DONE"; }
     else if (st === "RUNNING") { key = "RUNNING"; }
-    else if (st === "PENDING" && !code && (text === "" || text.toUpperCase() === "PENDING")) { key = "PENDING"; }
-    else if (st === "" && !code && text === "") { key = "PENDING"; }
+    else if (st === "PENDING" && !code && (text === "" || text.toUpperCase() === "PENDING")) { key = isTerminal ? "NOT_NEEDED" : "PENDING"; }
+    else if (st === "" && !code && text === "") { key = isTerminal ? "NOT_NEEDED" : "PENDING"; }
     else {
       if (code === "TIMEOUT" || /timed out/i.test(both)) { key = "TIMEOUT"; }
       else if (code === "NETWORK" || code === "HOST_REFUSED" || /HTTP_5\d\d|status 5\d\d|could not be completed|unavailable|host is not allowed/i.test(both)) { key = "NETWORK"; }
@@ -1633,8 +2009,8 @@
     return { key: key, label: k.label, icon: k.icon, mod: k.mod, group: k.group, attribution: k.attr, phrase: k.phrase, tooltip: tip, isIssue: !!k.group };
   }
 
-  function makeOutcomePill(state, outcomeOrError, errorCode) {
-    var c = classifyOutcome(state, outcomeOrError, errorCode);
+  function makeOutcomePill(state, outcomeOrError, errorCode, isTerminal) {
+    var c = classifyOutcome(state, outcomeOrError, errorCode, isTerminal);
     var pill = make("span", null, "state-pill state-pill--" + c.mod);
     var glyph = make("span", c.icon);
     glyph.setAttribute("aria-hidden", "true");
@@ -1658,7 +2034,7 @@
     }
     (judgeProgress || []).forEach(function (jp) {
       var st = String(jp.state || "").toUpperCase();
-      var bad = (jp.failed || 0) > 0 || (st !== "OK" && st !== "PENDING" && st !== "RUNNING" && st !== "");
+      var bad = (jp.failed || 0) > 0 || (st !== "OK" && st !== "DONE" && st !== "PENDING" && st !== "RUNNING" && st !== "NOT_NEEDED" && st !== "");
       if (!bad) { return; }
       if (its.length && (jp.failed || 0) > 0 && st !== "SKIPPED") { return; }
       if (its.length && st === "SKIPPED") {
@@ -1712,7 +2088,12 @@
      Confidence interval + stopping-rule helpers
      ------------------------------------------------------------------ */
   function ciSpec(certainty) {
-    if (certainty === "fast") { return { level: "80%", z: 1.2816, certainty: "fast" }; }
+    if (certainty === "fast" || certainty === "80" || certainty === "80%") {
+      return { level: "80%", z: 1.2816, certainty: "fast" };
+    }
+    if (certainty === "strict" || certainty === "99" || certainty === "99%") {
+      return { level: "99%", z: 2.5758, certainty: "strict" };
+    }
     return { level: "95%", z: 1.96, certainty: certainty || null };
   }
   function reportCi(rep) {
@@ -1742,16 +2123,18 @@
     var st = (rep && rep.adaptive_stop) || {};
     var reason = st.stop_reason || null;
     if (!reason && (statusHint === "canceled" || (rep && rep.status === "canceled"))) { reason = "CANCELED"; }
-    var certOn = sr.certainty === "full" || sr.certainty === "fast";
-    var certLevel = sr.certainty === "fast" ? "80%" : "95%";
+    var certOn = !!(sr.certainty);
+    var certLevel = ciSpec(sr.certainty).level;
     var budgetOn = sr.max_dollars !== null && sr.max_dollars !== undefined;
     var timeOn = sr.max_seconds !== null && sr.max_seconds !== undefined;
-    var readsCap = sr.reads_requested;
+    var readsCap = sr.reads_requested || (rep && rep.reads ? rep.reads.requested : null);
     var calls = st.calls_made;
     if (calls === undefined || calls === null) { calls = rep && rep.reads ? rep.reads.calls_made : null; }
+    var usableOk = rep && rep.reads && rep.reads.ok !== undefined ? rep.reads.ok : null;
+    var failedCalls = rep && rep.reads ? (rep.reads.calls_failed !== undefined ? rep.reads.calls_failed : rep.reads.failed) : 0;
     var out = { headline: "Measurement finished", tone: "neutral", detail: "", pills: [] };
     var certMet = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
-    if (reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
+    if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
       certMet = true;
       out.headline = "Stopped by: Sufficient certainty reached";
       out.detail = certLevel + " " + getScaleDisplay().shortName + " certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
@@ -1770,6 +2153,11 @@
       timeHit = true;
       out.headline = "Stopped by: Time limit reached";
       out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.tone = "warn";
+    } else if (reason === "POOL_EXHAUSTED") {
+      capHit = true;
+      out.headline = "Stopped by: Calibrated judges used";
+      out.detail = "Every distinct calibrated judge was queried. Repeating a judge on this sample would not tighten the standard error.";
       out.tone = "warn";
     } else if (reason === "READ_CAP_REACHED") {
       capHit = true;
@@ -1806,9 +2194,16 @@
       tone: timeHit ? "warn" : (timeOn ? "idle" : "off"),
       triggered: timeHit
     });
+    var capValue;
+    if (usableOk !== null && readsCap !== null && readsCap !== undefined) {
+      capValue = usableOk + " / " + readsCap + " usable";
+      if (failedCalls > 0) { capValue += " (" + failedCalls + " failed/timed out, excluded)"; }
+    } else {
+      capValue = calls !== null && calls !== undefined ? (calls + " calls") : "—";
+    }
     out.pills.push({
       label: "Read cap",
-      value: (calls !== null && calls !== undefined ? (calls + " calls") : "—") + (capHit ? " — Triggered" : ""),
+      value: capValue + (capHit ? " — Triggered" : ""),
       tone: capHit ? "warn" : "idle",
       triggered: capHit
     });
@@ -1838,21 +2233,79 @@
     return strip;
   }
 
-  function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci) {
+  function activeStageScale() {
+    if (!S.cfg || !S.cfg.stage_scale || S.cfg.stage_scale.scale_id !== "mhc") { return null; }
+    return S.cfg.stage_scale;
+  }
+
+  function formatStagePrimary(stageObj) {
+    if (!stageObj || stageObj.level === undefined || stageObj.level === null) { return null; }
+    return "L" + stageObj.level + " " + (stageObj.label || "");
+  }
+
+  function formatStageCiPrimary(stageCiObj) {
+    if (!stageCiObj || stageCiObj.low_level === undefined || stageCiObj.high_level === undefined) { return null; }
+    var lo = "L" + stageCiObj.low_level + " " + (stageCiObj.low_label || "");
+    var hi = "L" + stageCiObj.high_level + " " + (stageCiObj.high_label || "");
+    if (stageCiObj.low_level === stageCiObj.high_level) { return lo; }
+    return lo + " – " + hi;
+  }
+
+  function renderNonVeniceNotice(container, noteText) {
+    var box = make("div", null, "non-venice-notice");
+    box.setAttribute("role", "note");
+    var icon = makeSvg("svg", {
+      "class": "icon notice-icon",
+      width: "16",
+      height: "16",
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.5",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true"
+    });
+    icon.appendChild(makeSvg("circle", { cx: "8", cy: "8", r: "6" }));
+    icon.appendChild(makeSvg("path", { d: "M8 7v4" }));
+    icon.appendChild(makeSvg("circle", { cx: "8", cy: "5", r: "0.5", fill: "currentColor" }));
+    box.appendChild(icon);
+    box.appendChild(make("span", noteText || "This judge was calibrated on Venice.ai and routed through another host."));
+    container.appendChild(box);
+  }
+
+  function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci, stageObj, stageCiObj) {
     empty(container);
-    var head = make("div", null, "trace-heading-row");
+    var head = make("div", null, "trace-heading-row ruler-heading-row");
     var sName = getScaleDisplay().shortName;
+    var stageScale = !isPlaceholder ? activeStageScale() : null;
+    var showStage = !!(stageScale && stageScale.cuts && stageScale.cuts.length);
     head.appendChild(make("h3", sName + " Location Continuum", "trace-heading"));
     ci = ci || ciSpec(null);
     var hasSe = typeof se === "number" && isFinite(se);
-    var cap = (typeof theta === "number" && isFinite(theta))
-      ? ("Location " + theta.toFixed(3) + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "") + (isPlaceholder ? " (placeholder)" : " logits"))
-      : "No location estimate available";
-    head.appendChild(make("p", cap, "trace-caption"));
+    var stagePrimary = showStage ? formatStagePrimary(stageObj) : null;
+    var stageCiPrimary = showStage ? formatStageCiPrimary(stageCiObj) : null;
+
+    if (typeof theta === "number" && isFinite(theta)) {
+      if (stagePrimary) {
+        var callout = stageCiPrimary && stageCiObj && stageCiObj.low_level === stageCiObj.high_level
+          ? ("Inside " + stageCiPrimary + " (" + ci.level + " CI, display only)")
+          : (stageCiPrimary ? ("Straddles " + stageCiPrimary + " (" + ci.level + " CI, display only)") : ("Likely stage: " + stagePrimary + " (display only)"));
+        head.appendChild(make("p", callout, "trace-caption trace-caption--stage"));
+        var capSec = theta.toFixed(3) + " logits" + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "");
+        head.appendChild(make("p", capSec, "trace-caption trace-caption--secondary"));
+      } else {
+        var cap = "Location " + theta.toFixed(3) + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "") + (isPlaceholder ? " (placeholder)" : " logits");
+        head.appendChild(make("p", cap, "trace-caption"));
+      }
+    } else {
+      head.appendChild(make("p", "No location estimate available", "trace-caption"));
+    }
     container.appendChild(head);
     if (typeof theta !== "number" || !isFinite(theta)) { return; }
 
-    var W = 560, H = 76;
+    var W = 560;
+    var H = showStage ? 128 : 76;
     var padL = 24, padR = 24;
     var plotW = W - padL - padR;
     var halfR = (se || 0.5) * ci.z;
@@ -1863,14 +2316,80 @@
       return padL + ((clamped - minX) / (maxX - minX)) * plotW;
     }
 
+    var ariaText = stagePrimary
+      ? ("Likely MHC Stage " + stagePrimary + " (display only), " + theta.toFixed(3) + " logits with " + ci.level + " confidence interval " + (stageCiPrimary ? (stageCiPrimary + ", ") : "") + ciText(theta, se, ci) + " on the " + sName + " continuum")
+      : ("Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the " + sName + " continuum");
+
     var svg = makeSvg("svg", {
       "class": "ruler-svg",
       "viewBox": "0 0 " + W + " " + H,
       "role": "img",
-      "aria-label": "Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the " + sName + " continuum"
+      "aria-label": ariaText
     });
 
-    var yAxis = 38;
+    var yAxis = showStage ? 78 : 38;
+    var bandTop = 28;
+    var bandH = 52;
+
+    if (showStage) {
+      var cuts = stageScale.cuts.slice().sort(function (a, b) { return a.logit - b.logit; });
+      var levelMap = {};
+      (stageScale.levels || []).forEach(function (lv) { levelMap[lv.level] = lv.label; });
+      var ciLo = hasSe ? (theta - se * ci.z) : theta;
+      var ciHi = hasSe ? (theta + se * ci.z) : theta;
+      for (var bi = 0; bi <= cuts.length; bi++) {
+        var bLo = bi === 0 ? minX : cuts[bi - 1].logit;
+        var bHi = bi === cuts.length ? maxX : cuts[bi].logit;
+        var bLevel = bi === 0 ? cuts[0].lower_level : cuts[bi - 1].upper_level;
+        if (bHi <= minX || bLo >= maxX) { continue; }
+        var xLo = sx(Math.max(minX, bLo));
+        var xHi = sx(Math.min(maxX, bHi));
+        var overlap = !(ciHi < bLo || ciLo > bHi);
+        svg.appendChild(makeSvg("rect", {
+          "class": "ruler-band" + (bi % 2 ? " ruler-band--alt" : "") + (overlap ? " ruler-band--ci" : ""),
+          x: xLo.toFixed(1),
+          y: String(bandTop),
+          width: Math.max(0, xHi - xLo).toFixed(1),
+          height: String(bandH)
+        }));
+        var spanPx = xHi - xLo;
+        var name = levelMap[bLevel] || "";
+        var bLbl = makeSvg("text", {
+          "class": "ruler-stage-label",
+          x: ((xLo + xHi) / 2).toFixed(1),
+          y: String(bandTop + 16),
+          "text-anchor": "middle"
+        });
+        bLbl.textContent = "L" + bLevel;
+        var title = makeSvg("title");
+        title.textContent = "L" + bLevel + (name ? (" " + name) : "");
+        bLbl.appendChild(title);
+        svg.appendChild(bLbl);
+        if (spanPx >= 72 && name) {
+          var nLbl = makeSvg("text", {
+            "class": "ruler-stage-name",
+            x: ((xLo + xHi) / 2).toFixed(1),
+            y: String(bandTop + 30),
+            "text-anchor": "middle"
+          });
+          nLbl.textContent = name;
+          svg.appendChild(nLbl);
+        }
+      }
+      cuts.forEach(function (c) {
+        if (c.logit > minX && c.logit < maxX) {
+          var cxCut = sx(c.logit);
+          svg.appendChild(makeSvg("line", {
+            "class": "ruler-cut-line",
+            x1: cxCut.toFixed(1),
+            y1: String(bandTop),
+            x2: cxCut.toFixed(1),
+            y2: String(bandTop + bandH)
+          }));
+        }
+      });
+    }
+
     svg.appendChild(makeSvg("line", { "class": "ruler-track", x1: padL, y1: yAxis, x2: W - padR, y2: yAxis }));
 
     var tickCount = 5;
@@ -1879,9 +2398,14 @@
       var x = sx(val);
       svg.appendChild(makeSvg("line", { "class": "ruler-tick", x1: x.toFixed(1), y1: yAxis - 6, x2: x.toFixed(1), y2: yAxis + 6 }));
       var anchor = i === 0 ? "start" : (i === tickCount - 1 ? "end" : "middle");
-      var lbl = makeSvg("text", { "class": "chart-axis-label", x: x.toFixed(1), y: yAxis + 22, "text-anchor": anchor });
+      var lbl = makeSvg("text", { "class": showStage ? "chart-axis-label chart-axis-label--secondary" : "chart-axis-label", x: x.toFixed(1), y: yAxis + 22, "text-anchor": anchor });
       lbl.textContent = val.toFixed(1);
       svg.appendChild(lbl);
+    }
+    if (showStage) {
+      var unitLbl = makeSvg("text", { "class": "chart-axis-label chart-axis-label--secondary", x: W - padR, y: yAxis + 36, "text-anchor": "end" });
+      unitLbl.textContent = "logits (secondary)";
+      svg.appendChild(unitLbl);
     }
 
     var seVal = ((typeof se === "number" && isFinite(se)) ? se : 0) * ci.z;
@@ -1893,8 +2417,8 @@
         x: x1.toFixed(1),
         y: yAxis - 10,
         width: Math.max(4, x2 - x1).toFixed(1),
-        height: 20,
-        rx: 4
+        height: 16,
+        rx: 8
       }));
     }
 
@@ -1906,9 +2430,11 @@
     }
 
     var cx = sx(theta);
-    svg.appendChild(makeSvg("circle", { "class": "ruler-marker", cx: cx.toFixed(1), cy: yAxis, r: 6 }));
-    var tag = makeSvg("text", { "class": "chart-axis-label", x: cx.toFixed(1), y: 15, "text-anchor": "middle" });
-    tag.textContent = (labelText || "Sample") + ": " + theta.toFixed(2);
+    svg.appendChild(makeSvg("circle", { "class": "ruler-marker", cx: cx.toFixed(1), cy: yAxis, r: 5 }));
+    var tag = makeSvg("text", { "class": "chart-axis-label ruler-marker-tag", x: cx.toFixed(1), y: 14, "text-anchor": "middle" });
+    tag.textContent = stagePrimary
+      ? (stagePrimary + " (" + theta.toFixed(2) + " logits)")
+      : ((labelText || "Sample") + ": " + theta.toFixed(2));
     svg.appendChild(tag);
 
     container.appendChild(svg);
@@ -2027,26 +2553,27 @@
 
   var STATE_KEY_GROUPS = [
     { title: "Provider", rows: [
-      ["error", "✕", "TIMED OUT", "Call exceeded provider timeout."],
-      ["error", "✕", "UNAVAILABLE", "Network error or 5xx provider outage."],
-      ["skipped", "!", "RATE LIMITED", "Provider throttled requests (HTTP 429)."],
-      ["error", "✕", "AUTH ERROR", "Missing or rejected API key (401/403)."],
-      ["error", "✕", "NO CREDITS", "Provider account out of credits (402)."],
-      ["error", "✕", "REJECTED", "Bad request or retired model slug (400/404)."]
+      ["error", "✕", "Timed out", "Call exceeded provider timeout (excluded from usable-reads cap)."],
+      ["error", "✕", "Unavailable", "Network error or 5xx provider outage (excluded from cap)."],
+      ["skipped", "!", "Rate limited", "Provider throttled requests (HTTP 429)."],
+      ["error", "✕", "Auth error", "Missing or rejected API key (401/403)."],
+      ["error", "✕", "No credits", "Provider account out of credits (402)."],
+      ["error", "✕", "Rejected", "Bad request or retired model slug (400/404)."]
     ] },
     { title: "Judge output & calibration", rows: [
-      ["error", "✕", "WRONG MODEL", "Provider served a different model than requested."],
-      ["error", "✕", "TRUNCATED", "Reply cut off at token limit."],
-      ["error", "✕", "REFUSED", "Judge declined to rate the sample."],
-      ["error", "✕", "EMPTY", "Blank completion returned."],
-      ["error", "✕", "OFF SCALE", "Rating outside 0\u20138 categories."],
-      ["error", "✕", "UNPARSEABLE", "Reply had no usable category."]
+      ["error", "✕", "Wrong model", "Provider served a different model than requested."],
+      ["error", "✕", "Truncated", "Reply cut off at token limit (excluded from cap)."],
+      ["error", "✕", "Refused", "Judge declined to rate the sample."],
+      ["error", "✕", "Empty", "Blank completion returned."],
+      ["error", "✕", "Off scale", "Rating outside 0\u20138 categories."],
+      ["error", "✕", "Unparseable", "Reply had no usable category."]
     ] },
-    { title: "Normal / bypass", rows: [
-      ["ok", "✓", "OK", "Usable rating recorded."],
-      ["running", "●", "RUNNING", "Judge call in progress."],
-      ["skipped", "–", "SKIPPED", "Bypassed by failover or breaker policy."],
-      ["pending", "○", "PENDING", "Queued in adaptive pool."]
+    { title: "Run status", rows: [
+      ["ok", "✓", "Done", "Usable rating recorded."],
+      ["running", "●", "Running", "Judge call in progress."],
+      ["not-needed", "–", "Skipped: not needed", "Run stopped before this judge was needed."],
+      ["skipped", "–", "Skipped", "Bypassed by failover or breaker policy."],
+      ["pending", "○", "Pending", "Queued while the run is active."]
     ] }
   ];
 
@@ -2081,14 +2608,17 @@
     return det;
   }
 
-  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci) {
+  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
     empty(container);
-    if (!judgeProgress || !judgeProgress.length) { return; }
+    if (!judgeProgress) { judgeProgress = []; }
     ci = ci || ciSpec(null);
+    var stageScale = activeStageScale();
 
     var head = make("div", null, "trace-heading-row");
     head.appendChild(make("h3", "Judge Progress", "trace-heading"));
-    head.appendChild(make("p", judgeProgress.length + " calibrated judge" + (judgeProgress.length === 1 ? "" : "s") + " in the adaptive pool · running estimate after each judge's latest usable read", "trace-caption"));
+    var used = judgeProgress.length;
+    var poolTotal = (S.report && S.report.pool_total) || (S.cfg && S.cfg.pack_summary && S.cfg.pack_summary.calibrated_identities_total) || used;
+    head.appendChild(make("p", used + " of " + poolTotal + " calibrated judges used · selected adaptively by MCpk", "trace-caption"));
     head.appendChild(makeStateKey());
     container.appendChild(head);
 
@@ -2098,7 +2628,7 @@
     var htr = make("tr");
     renderIssueSummary(container, judgeProgress, iterations);
     ["Judge", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE", "State", "Calls"].forEach(function (col, idx) {
-      var cls = idx === 0 ? "col-judge" : (idx === 4 ? "" : "num-col");
+      var cls = idx === 0 ? "col-judge" : (idx === 1 && stageScale && S.live ? "ci-range--stage" : (idx === 4 ? "" : "num-col"));
       var th = make("th", col, cls);
       th.scope = "col";
       htr.appendChild(th);
@@ -2107,6 +2637,13 @@
     tbl.appendChild(thead);
 
     var tbody = make("tbody");
+    if (!judgeProgress.length) {
+      var emptyRow = make("tr");
+      var emptyCell = make("td", "Waiting for the adaptive panel to select the first judge…", "judge-progress-empty");
+      emptyCell.colSpan = 6;
+      emptyRow.appendChild(emptyCell);
+      tbody.appendChild(emptyRow);
+    }
     judgeProgress.forEach(function (jp) {
       var meta = panelMap[jp.judge] || {};
       var tr = make("tr");
@@ -2121,12 +2658,23 @@
       tr.appendChild(tdJudge);
 
       var est = latestJudgeEstimate(iterations, jp.judge);
-      tr.appendChild(make("td", est ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
+      var stCi = jp.stage_ci || (est && est.stage_ci) || null;
+      var stCiPrimary = (stageScale && S.live && stCi) ? formatStageCiPrimary(stCi) : null;
+      if (stCiPrimary) {
+        var tdRange = make("td", null, "num-col ci-range ci-range--stage");
+        tdRange.appendChild(make("span", stCiPrimary, "ci-stage-primary"));
+        if (est) {
+          tdRange.appendChild(make("span", ciText(est.theta, est.se, ci) + " logits", "ci-stage-logit"));
+        }
+        tr.appendChild(tdRange);
+      } else {
+        tr.appendChild(make("td", est ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
+      }
       tr.appendChild(make("td", est ? fmtNum(est.theta, 3) : "—", "num-col"));
       tr.appendChild(make("td", est ? fmtNum(est.se, 3) : "—", "num-col"));
 
       var tdState = make("td");
-      tdState.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code));
+      tdState.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code, !!isTerminal));
       tr.appendChild(tdState);
 
       tr.appendChild(make("td", String(jp.ok || 0) + " / " + String(jp.calls || 0), "num-col"));
@@ -2212,11 +2760,19 @@
     var hasData = (snap.iterations && snap.iterations.length > 0) || (snap.judge_progress && snap.judge_progress.length > 0);
     box.hidden = !hasData;
     if (!hasData) { return; }
+    var existingNotice = box.querySelector(".non-venice-notice");
+    if (existingNotice) { existingNotice.remove(); }
+    if (snap.routed_via_non_venice) {
+      var nHolder = make("div");
+      renderNonVeniceNotice(nHolder, snap.non_venice_host_note);
+      if (nHolder.firstChild) { box.insertBefore(nHolder.firstChild, box.firstChild); }
+    }
     var panelMap = buildPanelLookup(snap.panel);
     var isPlaceholder = !S.live || (snap.iterations && snap.iterations.length > 0 && !!snap.iterations[0].is_placeholder);
     var liveCi = ciSpec(S.activeCertainty);
+    var isTerminal = snap.status && snap.status !== "running" && snap.status !== "queued";
     renderTrajectory(byId("liveTrajectory"), snap.iterations, isPlaceholder, liveCi);
-    renderJudgeProgress(byId("liveJudgeProgress"), snap.judge_progress, panelMap, snap.iterations, liveCi);
+    renderJudgeProgress(byId("liveJudgeProgress"), snap.judge_progress, panelMap, snap.iterations, liveCi, isTerminal);
     renderIterations(byId("liveIterations"), snap.iterations, panelMap);
   }
 
@@ -2231,22 +2787,32 @@
     if (!S.job) { return; }
     call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
       if (res.status !== 200) {
-        byId("runBtn").disabled = false;
+        byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         byId("runMsg").textContent = message(res);
         return;
       }
       var d = res.data;
-      byId("progress").max = Math.max(1, d.reads_requested || 4);
-      byId("progress").value = d.calls_made || 0;
-      byId("progressText").textContent = "Calls made: " + d.calls_made + " of " + d.reads_requested + " (usable: " + d.reads_ok + ", failed: " + d.reads_failed + ")";
+      var reqCap = Math.max(1, d.reads_requested || 4);
+      var okCount = d.reads_ok || 0;
+      var failCount = d.calls_failed !== undefined ? d.calls_failed : (d.reads_failed || 0);
+      byId("progress").max = reqCap;
+      byId("progress").value = Math.min(reqCap, okCount);
+      var progMsg = okCount + " / " + reqCap + " usable reads";
+      if (failCount > 0) {
+        progMsg += " · " + failCount + " failed/timed out (excluded from cap)";
+      }
+      if (d.attempts_cap) {
+        progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
+      }
+      byId("progressText").textContent = progMsg;
       renderLiveTrace(d);
 
       if (d.status === "running") {
         S.timer = setTimeout(poll, 150);
         return;
       }
-      byId("runBtn").disabled = false;
+      byId("runBtn").disabled = S.live && !hasAnyLiveKey();
       byId("cancelBtn").hidden = true;
       if (d.status === "done" && d.report) {
         S.report = d.report;
@@ -2262,7 +2828,7 @@
   byId("runBtn").addEventListener("click", function () {
     if (!S.keyOk) {
       toggleKeyDrawer(true);
-      byId("runMsg").textContent = S.live ? "Set a Venice API key above before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
+      byId("runMsg").textContent = S.live ? "Add an API key for Venice.ai or another supported provider in Step 1 before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
       return;
     }
     if (!validateCostInput()) { return; }
@@ -2278,12 +2844,8 @@
       body.judges = S.picked.slice();
       body.judge = S.judge;
       body.severity = severityNumber();
-    } else {
-      var pp = byId("promptPath").value.trim();
-      var pt = byId("promptText").value.trim();
-      if (pp) { body.prompt_path = pp; }
-      if (pt) { body.prompt = pt; }
     }
+    body.has_target = false;
     var certVal = byId("certainty").value;
     S.activeCertainty = certVal || null;
     if (certVal) { body.certainty = certVal; }
@@ -2306,7 +2868,7 @@
 
     call("POST", "/api/run", body).then(function (res) {
       if (res.status !== 200) {
-        byId("runBtn").disabled = false;
+        byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         byId("progressBox").hidden = true;
         byId("runMsg").textContent = message(res);
@@ -2356,12 +2918,19 @@
     line(warn, r.labels.coverage, "warnline");
     root.appendChild(warn);
 
+    if (r.routed_via_non_venice) {
+      renderNonVeniceNotice(root, r.non_venice_host_note);
+    }
+
     // MHC Location Continuum Ruler
     var loc = extractReportLocation(r);
+    var stageScale = activeStageScale();
+    var repStage = r.stage || (r.score && r.score.stage) || null;
+    var repStageCi = r.stage_ci || (r.score && r.score.stage_ci) || null;
     var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
     var rulerWrap = make("div", null, "ruler-wrap");
     var repCi = reportCi(r);
-    renderMhcRuler(rulerWrap, loc.theta, loc.se, loc.isPlaceholder, stdName || "Sample", repCi);
+    renderMhcRuler(rulerWrap, loc.theta, loc.se, loc.isPlaceholder, stdName || "Sample", repCi, repStage, repStageCi);
     root.appendChild(rulerWrap);
 
     // Stopping rule outcome strip
@@ -2373,9 +2942,48 @@
     var value;
     if (S.live) {
       var doc = sc.document || {};
-      value = doc.scored ? String((doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : ""))) : "No calibrated score";
-      line(box, "Calibrated seat score: " + value, "scorevalue");
-      if (doc.block_lines) { doc.block_lines.forEach(function (t) { line(box, t); }); }
+      var stagePrimary = (stageScale && repStage) ? formatStagePrimary(repStage) : null;
+      var stageCiPrimary = (stageScale && repStageCi) ? formatStageCiPrimary(repStageCi) : null;
+      if (stagePrimary) {
+        var readout = make("div", null, "stage-readout");
+        var kickerRow = make("div", null, "stage-readout-kicker-row");
+        kickerRow.appendChild(make("span", "Likely MHC Stage", "stage-readout-kicker"));
+        kickerRow.appendChild(make("span", "Display only", "stage-display-pill"));
+        readout.appendChild(kickerRow);
+        readout.appendChild(make("p", stagePrimary, "stage-readout-primary"));
+        if (stageCiPrimary) {
+          readout.appendChild(make("p", repCi.level + " CI: " + stageCiPrimary, "stage-readout-ci"));
+        }
+        if (loc.theta !== null) {
+          var secLine = loc.theta.toFixed(3) + " logits"
+            + (loc.se !== null ? (" · " + repCi.level + " CI " + ciText(loc.theta, loc.se, repCi) + " · SE " + loc.se.toFixed(3)) : "");
+          readout.appendChild(make("p", secLine, "stage-readout-secondary"));
+        }
+        if (stageScale.display_only_note) {
+          readout.appendChild(make("p", stageScale.display_only_note, "stage-display-note"));
+        }
+        var takeaway = make("div", null, "plain-takeaway");
+        var ciLow = (loc.theta !== null && loc.se !== null) ? (loc.theta - repCi.z * loc.se) : null;
+        var ciHigh = (loc.theta !== null && loc.se !== null) ? (loc.theta + repCi.z * loc.se) : null;
+        var single = !!(repStageCi && repStageCi.low_level === repStageCi.high_level);
+        var sentence1 = single
+          ? ("This sample sits cleanly inside " + stagePrimary + ", with " + repCi.level + " confidence inside that stage"
+            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."))
+          : ("This sample most likely sits at " + stagePrimary + ", with " + repCi.level + " confidence spanning "
+            + (stageCiPrimary || "nearby stages")
+            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."));
+        var stop = stopOutcome(r, null);
+        var sentence2 = stop.detail || stop.headline || "The measurement stopped after the selected reads.";
+        var sentence3 = "Display-only stage labels come from Oct 25 linked cuts on an unsigned open pack and are not an XLNC credential.";
+        takeaway.appendChild(make("p", sentence1));
+        takeaway.appendChild(make("p", sentence2));
+        takeaway.appendChild(make("p", sentence3));
+        box.appendChild(readout);
+        box.appendChild(takeaway);
+      } else {
+        value = doc.scored ? String((doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : ""))) : "No calibrated score";
+        line(box, "Calibrated seat score: " + value, "scorevalue");
+      }
     } else {
       if (sc.location === null) {
         value = sc.state === "EXTREME" ? "No location (all reads gave the same category)" : "No location (no usable reads)";
@@ -2385,10 +2993,19 @@
       line(box, "Placeholder score (not a result): " + value, "scorevalue");
       line(box, "Standard error: " + (sc.standard_error === null ? "not available" : String(sc.standard_error)) + " (placeholder)");
     }
-    line(box, r.labels.se_note);
-    line(box, r.labels.stop_status);
-    line(box, r.level_claim.label);
-    line(box, r.level_claim.message);
+    var audit = make("details", null, "audit-details");
+    var auditSum = make("summary", "Technical & audit details");
+    auditSum.className = "audit-details-summary";
+    audit.appendChild(auditSum);
+    line(audit, r.labels.se_note);
+    line(audit, r.labels.stop_status);
+    line(audit, r.level_claim.label);
+    line(audit, r.level_claim.message);
+    if (r.certainty_note) { line(audit, r.certainty_note); }
+    if (S.live && sc && sc.document && sc.document.block_lines) {
+      sc.document.block_lines.forEach(function (t) { line(audit, t); });
+    }
+    box.appendChild(audit);
     root.appendChild(box);
 
     var panelMap = buildPanelLookup(r.panel);
@@ -2398,11 +3015,9 @@
       root.appendChild(chartWrap);
     }
 
-    if (r.judge_progress && r.judge_progress.length > 0) {
-      var jpSec = make("div", null, "trace-section");
-      renderJudgeProgress(jpSec, r.judge_progress, panelMap, r.iterations, repCi);
-      root.appendChild(jpSec);
-    }
+    var jpSec = make("div", null, "trace-section");
+    renderJudgeProgress(jpSec, r.judge_progress || [], panelMap, r.iterations, repCi, true);
+    root.appendChild(jpSec);
 
     if (r.iterations && r.iterations.length > 0) {
       var itSec = make("div", null, "trace-section");
@@ -2411,12 +3026,17 @@
     }
 
     var rd = make("div");
-    line(rd, "Reads requested: " + r.reads.requested + (r.reads.clamped ? " (limited to the cap of " + r.reads.cap + ")" : "") + ". Calls made: " + r.reads.calls_made + ". Usable: " + r.reads.ok + ". Failed: " + r.reads.failed + ".");
+    var rFailed = r.reads.calls_failed !== undefined ? r.reads.calls_failed : (r.reads.failed || 0);
+    var usableLine = r.reads.ok + " / " + r.reads.requested + " usable reads"
+      + (r.reads.clamped ? (" (capped at " + r.reads.cap + ")") : "")
+      + (rFailed > 0 ? (" · " + rFailed + " failed/timed out (excluded from cap)") : "")
+      + " · " + r.reads.calls_made + (r.reads.attempts_cap ? (" / " + r.reads.attempts_cap) : "") + " total attempts.";
+    line(rd, usableLine, "reads-summary-line");
     line(rd, r.reads.note);
     if (r.stopping_rules) {
       var sr = r.stopping_rules;
       var srParts = [];
-      srParts.push("Certainty: " + (sr.certainty === "full" ? "95% (full)" : sr.certainty === "fast" ? "80% (fast)" : "off (fixed reads)"));
+      srParts.push("Certainty: " + (sr.certainty ? (ciSpec(sr.certainty).level) : "off (fixed reads)"));
       if (sr.max_dollars !== null && sr.max_dollars !== undefined) { srParts.push("Cost limit: $" + sr.max_dollars); }
       if (sr.max_seconds !== null && sr.max_seconds !== undefined) { srParts.push("Time limit: " + sr.max_seconds + " s"); }
       line(rd, "Stopping rules: " + srParts.join(" · ") + ".");
@@ -2429,9 +3049,10 @@
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
 
-    var lb = make("div");
-    [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(lb, t); });
-    root.appendChild(lb);
+    var auditBox = root.querySelector("details.audit-details");
+    if (auditBox) {
+      [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(auditBox, t); });
+    }
   }
 
   byId("saveAsStandardBtn").addEventListener("click", function () {
@@ -2704,7 +3325,7 @@
   byId("cmpCertCheck").addEventListener("change", function () {
     var sel = byId("cmpCertainty");
     if (!byId("cmpCertCheck").checked) { sel.value = ""; sel.disabled = true; }
-    else { sel.disabled = false; if (!sel.value) { sel.value = "fast"; } }
+    else { sel.disabled = false; if (!sel.value) { sel.value = "99%"; } }
     drawCompareReview();
     updateContextRail();
   });
@@ -2730,7 +3351,7 @@
       ["Candidate LLMs", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
-      ["Stopping rule", (certVal === "full" ? ("95% " + getScaleDisplay().shortName + " certainty") : certVal === "fast" ? ("80% " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
+      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
     ];
     rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
@@ -2754,6 +3375,7 @@
       }
 
       if (certaintyVal) { body.certainty = certaintyVal; }
+      body.has_target = !!(byId("cmpUseTarget") && byId("cmpUseTarget").checked);
 
       call("POST", "/api/run", body).then(function (res) {
         if (res.status !== 200) {
@@ -3377,9 +3999,11 @@
 
   call("GET", "/api/config").then(function (res) {
     S.cfg = res.data;
+    S.keys = Array.isArray(S.cfg.keys) ? S.cfg.keys : [];
     fillText();
     syncStoppingControls();
     showKey(S.cfg.key);
+    renderProviderKeys();
     drawLevels();
     fetchJudges();
     updateSampleCounter();

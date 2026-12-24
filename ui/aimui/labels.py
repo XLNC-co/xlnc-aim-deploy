@@ -116,9 +116,11 @@ REFUSALS = {
     "RUN_FAILED": "The run stopped before it finished.",
     "COST_TABLE": "The local cost table could not be read.",
     "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number.",
-    "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, or left blank.",
+    "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.",
     "INTERNAL": "Something went wrong. Nothing was sent.",
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",
     "ACCESS_REFUSED": "The reach command did not accept these rows or this time. Its own line is shown as given.",
     "ACCESS_NOT_STARTED": "The reach command could not be started or returned no document. Nothing was looked up.",
+    "PROVIDER_UNKNOWN": "That provider name is not one this app accepts.",
+    "BASE_URL_INVALID": "The custom base URL must be HTTPS, with no embedded credentials and no spaces.",
 }

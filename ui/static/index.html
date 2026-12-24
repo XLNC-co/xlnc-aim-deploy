@@ -64,14 +64,15 @@
       <div class="key-topbar-controls">
         <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
           <span class="key-pill-dot" aria-hidden="true"></span>
-          <span id="keyPillLabel">Connect Venice key</span>
+          <span id="keyPillAlert" class="key-pill-alert" aria-hidden="true" hidden>!</span>
+          <span id="keyPillLabel">Connect API key</span>
         </button>
         <div id="keySavedBar" class="key-saved-bar" role="status" aria-live="polite" hidden>
           <span class="key-saved-pill">
             <span class="key-pill-dot" aria-hidden="true"></span>
-            <span id="keySavedLabel">Venice key saved (hidden)</span>
+            <span id="keySavedLabel">Key saved (hidden)</span>
           </span>
-          <button type="button" id="keyReplaceBtn" class="btn-quiet key-saved-action">Replace</button>
+          <button type="button" id="keyReplaceBtn" class="btn-quiet key-saved-action">Manage keys</button>
           <button type="button" id="keyForgetQuickBtn" class="btn-quiet key-saved-action">Forget</button>
         </div>
       </div>
@@ -244,21 +245,73 @@
     <p id="accessCannotTell" data-label="access_cannot_tell"></p>
   </section>
 
+  <section id="accessConnectedKeys" class="access-connected-keys" aria-labelledby="accessConnectedHeading" hidden>
+    <div class="access-connected-head">
+      <div>
+        <h2 id="accessConnectedHeading">Connected provider keys</h2>
+        <p class="help-copy">Keys are held in memory for this session only and hidden immediately after saving. Connect Venice.ai (default) or another OpenAI-compatible provider.</p>
+      </div>
+      <button type="button" id="accessManageKeysBtn" class="btn-primary">Connect or manage keys</button>
+    </div>
+    <ul id="accessProviderList" class="provider-key-list" aria-label="Provider key connection status"></ul>
+  </section>
+
   <!-- Early One-Time Venice.ai Key Setup Step (auto-skipped when key is set, auto-hidden on save) -->
   <section class="screen" data-screen="0" id="keyDrawer" aria-labelledby="h0" hidden>
     <div class="key-drawer-head">
       <div>
-        <p class="key-step-kicker">Step 0 · One-time setup</p>
+        <p class="key-step-kicker">Step 1 · One-time setup</p>
         <h1 id="h0">Mock wizard: the key is not used</h1>
       </div>
       <button type="button" id="keyDrawerClose" class="btn-quiet">Hide</button>
     </div>
-    <p class="help-copy">Connect a Venice.ai API key to run live measurements. On save, the input clears and hides immediately so your key stays safe during screen-shared demos.</p>
+    <div id="keyStepBanner" class="key-step-banner" role="alert" hidden>
+      <span class="key-step-banner-icon" aria-hidden="true">!</span>
+      <div>
+        <strong>Step 1: Add an API key to begin</strong>
+        <p>Connect Venice.ai or another supported provider to run live measurements.</p>
+      </div>
+    </div>
+    <p class="help-copy">Connect Venice.ai (default) or another OpenAI-compatible provider to run live measurements. On save, every key clears and hides immediately so secrets stay safe during screen-shared demos.</p>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
     <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
     <p id="pasteKeyLive" data-label="paste_key_live" hidden></p>
-    <div class="key-drawer-grid">
+    <ul id="providerKeyList" class="provider-key-list" aria-label="API key providers"></ul>
+
+    <div id="providerKeyEditor" class="provider-key-editor" hidden>
+      <div class="provider-editor-head">
+        <h2 id="providerEditorTitle" class="provider-editor-title">Connect provider</h2>
+        <button type="button" id="providerEditorCancel" class="btn-quiet">Cancel</button>
+      </div>
+      <p id="providerEditorNote" class="help-copy"></p>
+      <div class="key-drawer-grid">
+        <fieldset>
+          <legend id="providerPasteLegend">Paste API key for this session</legend>
+          <div id="providerBaseUrlWrap" hidden>
+            <label for="providerBaseUrl">HTTPS base URL</label>
+            <input id="providerBaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1">
+          </div>
+          <label for="providerKeyInput" id="providerKeyLabel">API key</label>
+          <input id="providerKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key (cleared and hidden immediately on save)">
+          <div class="button-group">
+            <button id="providerKeySave" type="button" class="btn-primary">Save key for this session</button>
+            <button id="providerKeyForget" type="button" class="btn-quiet" hidden>Forget key</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Or use an environment variable</legend>
+          <label for="providerEnvName">Variable name</label>
+          <div class="input-action-row">
+            <input id="providerEnvName" type="text" autocomplete="off" spellcheck="false">
+            <button id="providerEnvUse" type="button">Use variable</button>
+          </div>
+        </fieldset>
+      </div>
+      <p id="providerEditorStatus" class="field-error" aria-live="polite"></p>
+    </div>
+
+    <div id="veniceKeyGrid" class="key-drawer-grid">
       <fieldset>
         <legend>Paste a Venice.ai key for this session</legend>
         <label for="keyPaste">Venice.ai API key</label>
@@ -372,13 +425,7 @@
             <button type="button" id="inspectPanelBtn" class="link-btn">Inspect pool →</button>
           </div>
 
-          <div id="promptBox" class="form-section" hidden>
-            <p class="help-copy" data-label="prompt_help"></p>
-            <label for="promptPath">Prompt file path</label>
-            <input id="promptPath" type="text" autocomplete="off" spellcheck="false">
-            <label for="promptText">Or paste the prompt</label>
-            <textarea id="promptText" rows="6"></textarea>
-          </div>
+          <p id="bundledPromptNote" class="help-copy">Scoring prompt is bundled with the selected scale pack (MHC built in).</p>
         </section>
 
         <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
@@ -388,19 +435,21 @@
             <legend>When should AIM stop measuring?</legend>
             <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
             <div class="rule-list">
-              <div class="rule-row">
+              <div class="rule-row certainty-inline">
                 <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
                   <input id="stopCertaintyCheck" type="checkbox" checked>
-                  <span id="certaintyLabel">Certainty about the location on MHC</span>
+                  <span>Stop at</span>
                 </label>
                 <div class="rule-control" id="stopCertaintyControl">
                   <label class="sr-only" for="certainty">Adaptive certainty level</label>
                   <select id="certainty">
-                    <option value="full" selected>95% one-sided (high-stakes)</option>
-                    <option value="fast">80% one-sided (medium-stakes)</option>
-                    <option value="">Off: use the fixed Reads count</option>
+                    <option value="99%" selected>99%</option>
+                    <option value="95%">95%</option>
+                    <option value="80%">80%</option>
+                    <option value="">Off</option>
                   </select>
                 </div>
+                <span id="certaintyLabel">certainty about the location on MHC</span>
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopCostCheck">
@@ -456,12 +505,13 @@
           </fieldset>
           <div class="form-section">
             <label for="reads">Maximum reads</label>
-            <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off" class="input-measure">
+            <input id="reads" type="text" inputmode="numeric" value="30" autocomplete="off" class="input-measure" max="100">
             <p id="readsNote" class="help-copy"></p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
             </div>
+            <p id="runKeyNote" class="run-key-note" hidden>Add an API key in Step 1 to run a live measurement.</p>
             <div id="progressBox" hidden>
               <progress id="progress" value="0" max="4"></progress>
               <p id="progressText" aria-live="polite"></p>
@@ -550,8 +600,9 @@
                 <div class="rule-control">
                   <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
                   <select id="cmpCertainty">
-                    <option value="fast" selected>80% one-sided (medium-stakes)</option>
-                    <option value="full">95% one-sided (high-stakes)</option>
+                    <option value="99%" selected>99%</option>
+                    <option value="95%">95%</option>
+                    <option value="80%">80%</option>
                     <option value="">Off: fixed reads per sample</option>
                   </select>
                 </div>

@@ -7,7 +7,7 @@ import argparse
 import errno
 import sys
 
-from .adapter import MockProvider, VeniceProvider
+from .adapter import MockProvider, RoutingProvider
 from .server import App, make_server
 
 DEFAULT_PORT = 8765
@@ -47,7 +47,10 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     use_live = not args.mock
     if use_live:
-        app = App(provider=VeniceProvider(), mock_delay=args.mock_delay)
+        app = App(mock_delay=args.mock_delay)
+        app.provider = RoutingProvider(keystore=app.keys)
+        app.live_mode = True
+        app.jobs.set_provider(app.provider)
     else:
         app = App(provider=MockProvider(delay=args.mock_delay), mock_delay=args.mock_delay)
     if args.port is not None:

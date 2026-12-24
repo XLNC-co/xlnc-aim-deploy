@@ -99,9 +99,10 @@ held files must already be in these categories.
 - The range is the location plus or minus 2 standard errors. It is a range, not
   a bound, and the standard error leaves out known sources of uncertainty, so
   the true uncertainty can be larger. See [docs/CERTAINTY.md](CERTAINTY.md).
-- A seat result does not say which MHC level a text reaches. There is no rule in
-  this repository for choosing the level of a text whose level is not known, and
-  the cut values in this repository were not set for seat results.
+- A seat result does not say which MHC level a text reaches as a claim. The local
+  app may show a Likely MHC Stage from the Oct 25 linked cuts as a display-only
+  indicator, labeled display only. It is not a level claim. Held claims remain
+  L10 and L11 only; L12 is not covered.
 
 ## Limits that stay in place
 
