@@ -290,7 +290,14 @@ def tool_list_seats(args: dict) -> dict:
         return _text_result({"error": str(exc)}, True)
     from aim.deploy.pack_signature import pack_status
     from aim.deploy.live.rating import repo_root
-    status = pack_status(repo_root() / "packs" / pid)
+    from aim.deploy.pack_select import is_shipped_root, resolve
+    root, _resolved = resolve(pid)
+    if is_shipped_root(root):
+        status = pack_status(repo_root() / "packs" / pid)
+    else:
+        from aim.deploy.local_packs import reverify_installed
+        verified = reverify_installed(pid)
+        status = {"status": verified["status_label"], "notice": verified["status_label"]}
     return _text_result({
         "pack_id": pid,
         "level": level,
@@ -318,14 +325,23 @@ def tool_score_order(args: dict) -> dict:
     else:
         return _text_result({"error": "order must be an object or JSON text"}, True)
     data = None
+    from aim.deploy.pack_select import PackSelectError, load_seat_data as load_resolved_seat_data
     if pack_id:
         try:
-            data = sd.load_seat_data(pack_id=pack_id)
+            data = load_resolved_seat_data(pack_id=pack_id)
         except sd.SeatDataRefused as exc:
             doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
             return _text_result(doc, True)
+        except PackSelectError as exc:
+            return _text_result({"error": str(exc)}, True)
     else:
-        data = sd.load_seat_data()
+        try:
+            data = load_resolved_seat_data()
+        except sd.SeatDataRefused as exc:
+            doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+            return _text_result(doc, True)
+        except PackSelectError as exc:
+            return _text_result({"error": str(exc)}, True)
     doc = seat_scoring.score_order_document(text, data=data)
     out = {
         "scored": doc.get("scored"),
@@ -463,7 +479,8 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     if args.get("score", True):
         from aim.deploy import seat_data as sd
         from aim.deploy import seat_scoring
-        data = sd.load_seat_data(pack_id=pack_id)
+        from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
+        data = load_resolved_seat_data(pack_id=pack_id)
         doc = seat_scoring.score_order_document(dumps_order(order), data=data)
         out["score"] = doc.get("location")
         out["se"] = doc.get("se")
