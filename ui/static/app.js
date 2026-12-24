@@ -38,7 +38,15 @@
     cmpActiveJob: null,
     cmpResults: null,
     cmpExpandedModel: null,
-    cmpExpandedSample: 0
+    cmpExpandedSample: 0,
+    packsApiAvailable: false,
+    packsData: null,
+    activeScaleId: "mhc",
+    activePackId: null,
+    packSheetFile: null,
+    packSheetBuffer: null,
+    packSheetVerify: null,
+    packSheetReturnFocus: null
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -66,10 +74,19 @@
   }
 
   function call(method, path, body) {
+    var extraHeaders = arguments[3];
     var opts = { method: method, cache: "no-store", headers: {} };
+    if (extraHeaders) {
+      Object.keys(extraHeaders).forEach(function (k) { opts.headers[k] = extraHeaders[k]; });
+    }
     if (body !== undefined) {
-      opts.headers["Content-Type"] = "application/json";
-      opts.body = typeof body === "string" ? body : JSON.stringify(body);
+      if (typeof ArrayBuffer !== "undefined" && body instanceof ArrayBuffer) {
+        opts.headers["Content-Type"] = "application/octet-stream";
+        opts.body = body;
+      } else {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = typeof body === "string" ? body : JSON.stringify(body);
+      }
     }
     return fetch(path, opts).then(function (resp) {
       return resp.text().then(function (text) {
@@ -86,6 +103,11 @@
     });
   }
   window.aimCall = call;
+
+  function callBinary(method, path, buffer, extraHeaders) {
+    return call(method, path, buffer, extraHeaders);
+  }
+
   function message(res) {
     return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
   }
@@ -179,19 +201,37 @@
     return String(rawId);
   }
 
+  /* The API's calibration_version is an internal fingerprint
+     (engine prefix, pack id and hash). Show the human release label instead. */
+  function displayVersion(pack) {
+    if (!pack) { return formatPackLabel(null); }
+    var fromId = formatPackLabel(pack.pack_id);
+    var rel = typeof pack.release_label === "string" ? pack.release_label.trim() : "";
+    var ver = typeof pack.calibration_version === "string" ? pack.calibration_version.trim() : "";
+    var fp = "aim-deploy-" + "seats-";
+    if (fromId !== String(pack.pack_id || "")) { return fromId; }
+    if (rel && rel.indexOf(fp) !== 0) { return rel; }
+    if (ver && ver.indexOf(fp) !== 0) { return ver; }
+    return fromId;
+  }
+
   function packSummaryInfo(levelId) {
     var lv = levelId || S.level || "L10";
     var ps = S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary : null;
-    var packId = formatPackLabel(ps && ps.pack_id);
-    var totalCal = (ps && typeof ps.calibrated_identities_total === "number") ? ps.calibrated_identities_total : 22;
-    var levelRange = "L8\u2013L12";
-    if (ps && Array.isArray(ps.levels) && ps.levels.length >= 2) {
+    var activeSd = S.packsApiAvailable ? getScaleDisplay() : null;
+    var packMatchesCfg = !activeSd || !ps || ps.pack_id === activeSd.packId;
+    var packId = activeSd ? activeSd.calVersion : formatPackLabel(ps && ps.pack_id);
+    var totalCal = activeSd
+      ? activeSd.totalCal
+      : ((ps && typeof ps.calibrated_identities_total === "number") ? ps.calibrated_identities_total : 22);
+    var levelRange = activeSd ? formatLevelList(activeSd.levels) : "L8\u2013L12";
+    if (!activeSd && ps && Array.isArray(ps.levels) && ps.levels.length >= 2) {
       var fmtLv = function (x) { return typeof x === "number" ? ("L" + x) : String(x); };
       levelRange = fmtLv(ps.levels[0]) + "\u2013" + fmtLv(ps.levels[ps.levels.length - 1]);
     }
-    var staying = S.picked.length;
-    var seatable = S.panelSeats.length;
-    if (ps && ps.by_level && ps.by_level[lv]) {
+    var staying = packMatchesCfg ? S.picked.length : 0;
+    var seatable = packMatchesCfg ? S.panelSeats.length : 0;
+    if (packMatchesCfg && ps && ps.by_level && ps.by_level[lv]) {
       if (typeof ps.by_level[lv].staying === "number") { staying = ps.by_level[lv].staying; }
       if (typeof ps.by_level[lv].seatable === "number") { seatable = ps.by_level[lv].seatable; }
     }
@@ -223,6 +263,587 @@
       panelMeta.textContent = lineText + " \u00b7 ranked by MCpk.";
     }
   }
+
+  /* ------------------------------------------------------------------
+     Active Scale & Offline Pack Manager (/api/packs)
+     ------------------------------------------------------------------ */
+  function formatLevelList(levels) {
+    if (!Array.isArray(levels) || !levels.length) { return "L8–L12"; }
+    var nums = levels.map(function (x) { return typeof x === "number" ? x : Number(String(x).replace(/^L/i, "")); }).filter(function (n) { return isFinite(n); });
+    if (!nums.length) { return "L8–L12"; }
+    nums.sort(function (a, b) { return a - b; });
+    if (nums.length === 1) { return "L" + nums[0]; }
+    return "L" + nums[0] + "–L" + nums[nums.length - 1];
+  }
+
+  function formatUtcDate(iso) {
+    if (!iso) { return "Not specified"; }
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) { return String(iso); }
+    return d.toISOString().slice(0, 10) + " UTC";
+  }
+
+  function formatFileBytes(bytes) {
+    if (typeof bytes !== "number" || !isFinite(bytes)) { return ""; }
+    if (bytes < 1024) { return bytes + " B"; }
+    if (bytes < 1024 * 1024) { return (bytes / 1024).toFixed(1) + " KB"; }
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  function shortScaleName(scaleId, scaleName) {
+    var name = String(scaleName || "").trim();
+    var id = String(scaleId || "").toLowerCase();
+    if (id === "mhc" || name.indexOf("(MHC)") !== -1) { return "MHC"; }
+    return name || scaleId || "Scale";
+  }
+
+  function trustPillSpec(pack) {
+    var status = String((pack && pack.status_label) || "").toUpperCase();
+    var trust = String((pack && pack.trust) || "").toUpperCase();
+    var ver = displayVersion(pack);
+    if (trust === "XLNC_SIGNED" && status.indexOf("UPDATE") !== -1) {
+      return {
+        cls: "trust-pill trust-pill--update",
+        text: "● Update available · " + ver,
+        shortText: "● Update available",
+        title: "Signed XLNC pack past local validity date; still runnable offline."
+      };
+    }
+    if (trust === "XLNC_SIGNED" || status.indexOf("SIGNED / CURRENT") !== -1) {
+      return {
+        cls: "trust-pill trust-pill--signed",
+        text: "✓ Signed · " + ver,
+        shortText: "✓ Signed",
+        title: "Verified offline against XLNC bundled public key."
+      };
+    }
+    return {
+      cls: "trust-pill trust-pill--unsigned",
+      text: "Unsigned · " + ver,
+      shortText: "Unsigned",
+      title: "Unsigned pack (COMMUNITY / UNSIGNED). Not certified, validated, or credentialed."
+    };
+  }
+
+  function getActiveScaleObj() {
+    if (S.packsData && Array.isArray(S.packsData.scales) && S.packsData.scales.length) {
+      var found = S.packsData.scales.filter(function (sc) { return sc.scale_id === S.activeScaleId; })[0];
+      return found || S.packsData.scales[0];
+    }
+    var ps = S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary : null;
+    return {
+      scale_id: "mhc",
+      scale_name: "Model of Hierarchical Complexity (MHC)",
+      active_pack_id: (ps && ps.pack_id) ? ps.pack_id : "cal_2027_01_b9offset_only_r5",
+      active_source: "shipped"
+    };
+  }
+
+  function getActivePackObj() {
+    var sc = getActiveScaleObj();
+    if (S.packsData && Array.isArray(S.packsData.packs)) {
+      var byIdMatch = S.packsData.packs.filter(function (p) { return p.pack_id === sc.active_pack_id; })[0];
+      if (byIdMatch) { return byIdMatch; }
+      var byScale = S.packsData.packs.filter(function (p) { return p.scale_id === sc.scale_id && p.active; })[0];
+      if (byScale) { return byScale; }
+    }
+    var ps = S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary : null;
+    var pid = sc.active_pack_id || "cal_2027_01_b9offset_only_r5";
+    return {
+      pack_id: pid,
+      source: "shipped",
+      scale_id: sc.scale_id || "mhc",
+      release_label: formatPackLabel(pid),
+      calibration_version: formatPackLabel(pid),
+      levels: (ps && Array.isArray(ps.levels) && ps.levels.length) ? ps.levels : [],
+      trust: "UNSIGNED",
+      status_label: "COMMUNITY / UNSIGNED",
+      key_id: null,
+      valid_until_utc: null,
+      calibrated_identities_total: (ps && typeof ps.calibrated_identities_total === "number") ? ps.calibrated_identities_total : 22,
+      manifest_sha256: null,
+      supersedes: [],
+      installed_at_utc: null,
+      active: true,
+      removable: false
+    };
+  }
+
+  function getScaleDisplay() {
+    var sc = getActiveScaleObj();
+    var pk = getActivePackObj();
+    var shortName = shortScaleName(sc.scale_id, sc.scale_name);
+    var fullName = sc.scale_name || shortName;
+    var calVersion = displayVersion(pk);
+    return {
+      id: sc.scale_id || "mhc",
+      shortName: shortName,
+      fullName: fullName,
+      packId: pk.pack_id,
+      calVersion: calVersion,
+      trust: pk.trust || "UNSIGNED",
+      statusLabel: pk.status_label || "COMMUNITY / UNSIGNED",
+      keyId: pk.key_id || null,
+      validUntil: pk.valid_until_utc || null,
+      levels: Array.isArray(pk.levels) && pk.levels.length ? pk.levels : [],
+      totalCal: typeof pk.calibrated_identities_total === "number" ? pk.calibrated_identities_total : 22,
+      source: pk.source || "shipped"
+    };
+  }
+  window.aimActivePack = getScaleDisplay;
+
+  function applyActiveScaleCopy() {
+    var sd = getScaleDisplay();
+    var footnote = byId("scaleActiveFootnote");
+    if (footnote) { footnote.textContent = "Active: " + sd.fullName; }
+
+    var h2 = byId("h2");
+    if (h2) { h2.textContent = "Measure a work sample on " + sd.shortName; }
+    var rated = byId("ratedText");
+    if (rated) { rated.placeholder = "Paste the task prompt, rubric response, or gold-standard work sample to locate on " + sd.shortName + "…"; }
+    var certLabel = byId("certaintyLabel");
+    if (certLabel) { certLabel.textContent = "Certainty about the location on " + sd.shortName; }
+    var runBtn = byId("runBtn");
+    if (runBtn) { runBtn.textContent = "Measure on " + sd.shortName; }
+    var h4 = byId("h4");
+    if (h4) { h4.textContent = sd.shortName + " measurement"; }
+
+    var cmpIntro = byId("cmpIntroHelp");
+    if (cmpIntro) {
+      cmpIntro.textContent = "Measure candidate LLMs on " + sd.shortName + " using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.";
+    }
+    var cmpLegend = byId("cmpTargetLegend");
+    if (cmpLegend) { cmpLegend.textContent = "Target " + sd.shortName + " standard (optional)"; }
+    var cmpThetaLabel = byId("cmpTargetThetaLabel");
+    if (cmpThetaLabel) { cmpThetaLabel.textContent = "Target " + sd.shortName + " location"; }
+    var cmpCertLabel = byId("cmpCertaintyLabel");
+    if (cmpCertLabel) { cmpCertLabel.textContent = "Certainty about the location on " + sd.shortName; }
+
+    var poolPill = byId("poolScalePill");
+    if (poolPill) { poolPill.textContent = "Active: " + sd.fullName + " · " + sd.calVersion; }
+    var poolRegion = byId("poolRegionHeading");
+    if (poolRegion) { poolRegion.textContent = sd.shortName + " region"; }
+
+    var seatPill = byId("seatScalePill");
+    if (seatPill) {
+      seatPill.textContent = sd.shortName + " · " + sd.calVersion + " · " + sd.statusLabel;
+      seatPill.hidden = false;
+    }
+    var accessPill = byId("accessScalePill");
+    if (accessPill) {
+      accessPill.textContent = sd.shortName + " · " + sd.calVersion + " · " + sd.statusLabel;
+      accessPill.hidden = false;
+    }
+
+    updatePackSummaryDisplays();
+    updateContextRail();
+    if (S.screen === 3 && S.measureMode === "standard") { drawReview(); }
+    if (S.screen === 4 && S.report && S.measureMode === "standard") { drawReport(); }
+    if (S.measureMode === "compare" && S.cmpStep === 1) { drawCompareReview(); }
+    if (S.measureMode === "compare" && S.cmpStep === 2 && S.cmpResults) { drawCompareResults(); }
+
+    try {
+      document.dispatchEvent(new CustomEvent("aim:packchange", { detail: sd }));
+    } catch (err) { /* ignore */ }
+  }
+
+  function renderScaleSwitcher() {
+    var list = empty(byId("scaleList"));
+    if (!list) { return; }
+    var scales = (S.packsData && Array.isArray(S.packsData.scales) && S.packsData.scales.length)
+      ? S.packsData.scales
+      : [getActiveScaleObj()];
+    var packs = (S.packsData && Array.isArray(S.packsData.packs))
+      ? S.packsData.packs
+      : [getActivePackObj()];
+
+    var countEl = byId("scaleActiveCount");
+    if (countEl) {
+      countEl.textContent = scales.length === 1 ? "1 scale" : (scales.length + " scales");
+    }
+
+    scales.forEach(function (sc) {
+      var isSelected = sc.scale_id === S.activeScaleId;
+      var scalePacks = packs.filter(function (p) { return p.scale_id === sc.scale_id; });
+      var activePk = scalePacks.filter(function (p) { return p.pack_id === sc.active_pack_id; })[0] || scalePacks[0] || getActivePackObj();
+      var pill = trustPillSpec(activePk);
+
+      var entry = make("div", null, "scale-entry");
+      var btn = make("button", null, "scale-item" + (isSelected ? " is-active" : ""));
+      btn.type = "button";
+      btn.setAttribute("role", "radio");
+      btn.setAttribute("aria-checked", isSelected ? "true" : "false");
+      if (sc.scale_id === "mhc") { btn.id = "scaleMhcBtn"; }
+      btn.appendChild(make("span", shortScaleName(sc.scale_id, sc.scale_name), "scale-item-name"));
+      var pillEl = make("span", null, pill.cls);
+      pillEl.appendChild(make("span", pill.shortText + " ·"));
+      pillEl.appendChild(make("span", displayVersion(activePk), "trust-pill-ver"));
+      pillEl.title = pill.title;
+      btn.appendChild(pillEl);
+
+      btn.addEventListener("click", function () {
+        if (S.activeScaleId === sc.scale_id && S.activePackId === activePk.pack_id) { return; }
+        selectScaleAndPack(sc.scale_id, activePk.pack_id);
+      });
+      entry.appendChild(btn);
+
+      if (scalePacks.length > 1 || scalePacks.some(function (p) { return p.removable; })) {
+        var det = make("details", null, "scale-versions");
+        var sum = make("summary", scalePacks.length > 1 ? ("Versions (" + scalePacks.length + ")") : "Manage pack", "scale-versions-summary");
+        det.appendChild(sum);
+        var vList = make("div", null, "scale-version-list");
+
+        scalePacks.forEach(function (pk) {
+          var row = make("div", null, "scale-version-row");
+          var top = make("div", null, "scale-version-top");
+          var vLabel = displayVersion(pk);
+          top.appendChild(make("span", vLabel, "scale-version-label"));
+          var vp = trustPillSpec(pk);
+          var vPill = make("span", vp.shortText, vp.cls);
+          vPill.title = vp.title;
+          top.appendChild(vPill);
+          row.appendChild(top);
+
+          var isCurrent = pk.pack_id === sc.active_pack_id;
+          var metaText = (pk.source === "shipped" ? "Shipped" : "Local") +
+            " · " + formatLevelList(pk.levels) +
+            (isCurrent ? " · Active" : "");
+          row.appendChild(make("span", metaText, "scale-version-meta"));
+
+          if (!isCurrent || pk.removable) {
+            var actions = make("div", null, "scale-version-actions");
+            if (!isCurrent) {
+              var useBtn = make("button", "Use", "scale-version-btn");
+              useBtn.type = "button";
+              useBtn.addEventListener("click", function () {
+                selectScaleAndPack(sc.scale_id, pk.pack_id);
+              });
+              actions.appendChild(useBtn);
+            }
+            if (pk.removable) {
+              var rmBtn = make("button", "Remove", "scale-version-btn scale-version-btn--danger");
+              rmBtn.type = "button";
+              rmBtn.addEventListener("click", function () {
+                removeLocalPack(pk.pack_id);
+              });
+              actions.appendChild(rmBtn);
+            }
+            row.appendChild(actions);
+          }
+          vList.appendChild(row);
+        });
+        det.appendChild(vList);
+        entry.appendChild(det);
+      }
+
+      list.appendChild(entry);
+    });
+  }
+
+  function refreshConfigAfterPackChange() {
+    var cfgPath = "/api/config";
+    if (S.packsApiAvailable && S.activePackId) {
+      cfgPath += "?pack=" + encodeURIComponent(S.activePackId);
+    }
+    return call("GET", cfgPath).then(function (res) {
+      if (res.status === 200 && res.data) {
+        S.cfg = res.data;
+        drawLevels();
+        fetchJudges();
+      }
+      applyActiveScaleCopy();
+    });
+  }
+
+  function loadPacks(preferredScaleId) {
+    return call("GET", "/api/packs").then(function (res) {
+      if (res.status === 200 && res.data && Array.isArray(res.data.scales)) {
+        S.packsApiAvailable = true;
+        S.packsData = res.data;
+        var scales = res.data.scales;
+        if (preferredScaleId && scales.some(function (sc) { return sc.scale_id === preferredScaleId; })) {
+          S.activeScaleId = preferredScaleId;
+        } else if (!scales.some(function (sc) { return sc.scale_id === S.activeScaleId; })) {
+          S.activeScaleId = scales.length ? scales[0].scale_id : "mhc";
+        }
+        var cur = getActiveScaleObj();
+        S.activePackId = cur.active_pack_id || null;
+      } else {
+        S.packsApiAvailable = false;
+        S.packsData = null;
+        S.activeScaleId = "mhc";
+        S.activePackId = getActiveScaleObj().active_pack_id;
+      }
+      renderScaleSwitcher();
+      applyActiveScaleCopy();
+    });
+  }
+
+  function selectScaleAndPack(scaleId, packId) {
+    S.activeScaleId = scaleId;
+    S.activePackId = packId;
+    if (!S.packsApiAvailable) {
+      renderScaleSwitcher();
+      applyActiveScaleCopy();
+      return Promise.resolve();
+    }
+    return call("POST", "/api/packs/select", { scale_id: scaleId, pack_id: packId }).then(function (res) {
+      if (res.status === 200) {
+        say("scaleActionMsg", "");
+        return loadPacks(scaleId).then(refreshConfigAfterPackChange);
+      }
+      say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
+    });
+  }
+
+  function removeLocalPack(packId) {
+    if (!S.packsApiAvailable) { return; }
+    call("POST", "/api/packs/remove", { pack_id: packId }).then(function (res) {
+      if (res.status === 200) {
+        say("scaleActionMsg", "");
+        loadPacks(S.activeScaleId).then(refreshConfigAfterPackChange);
+      } else {
+        say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     2-Step Local .aimpack Import Sheet
+     ------------------------------------------------------------------ */
+  function packErrorExplanation(code, serverMessage) {
+    var map = {
+      PACK_SIGNATURE_INVALID: "The cryptographic signature did not verify against XLNC's bundled public key. This file may have been altered or signed by an unrecognized key.",
+      PACK_HASH_MISMATCH: "One or more files inside this pack do not match the signed SHA-256 manifest.",
+      PACK_ARCHIVE_UNSAFE: "This archive contains unsafe paths or symlinks and was blocked before extraction.",
+      PACK_TOO_LARGE: "This pack exceeds the local 32 MiB upload limit.",
+      PACK_SCHEMA_UNSUPPORTED: "This pack uses an unsupported schema or levels outside the supported range (L8–L12).",
+      PACK_ID_RESERVED: "This pack ID is reserved by a shipped pack and cannot be overwritten.",
+      PACK_ALREADY_INSTALLED: "This exact pack is already installed in your local store.",
+      NO_TRUSTED_KEY: "No trusted XLNC public key is configured for this pack's signer key ID."
+    };
+    if (serverMessage) { return serverMessage; }
+    return map[code] || "This file could not be verified as a valid local pack.";
+  }
+
+  function resetPackSheetToStepOne() {
+    S.packSheetFile = null;
+    S.packSheetBuffer = null;
+    S.packSheetVerify = null;
+    var kicker = byId("packSheetStepKicker");
+    if (kicker) { kicker.textContent = "Step 1 of 2 · Local file verification"; }
+    var s1 = byId("packStepSelect");
+    var s2 = byId("packStepVerify");
+    if (s1) { s1.hidden = false; }
+    if (s2) { s2.hidden = true; }
+    var inp = byId("packFileInput");
+    if (inp) { inp.value = ""; }
+    empty(byId("packVerifyResult"));
+    say("packInstallMsg", "");
+    var optBox = byId("packUnsignedOptInBox");
+    var optCheck = byId("packUnsignedOptIn");
+    if (optBox) { optBox.hidden = true; }
+    if (optCheck) { optCheck.checked = false; }
+    var bSw = byId("packInstallSwitchBtn");
+    var bOnly = byId("packInstallOnlyBtn");
+    var bUns = byId("packInstallUnsignedBtn");
+    if (bSw) { bSw.hidden = true; bSw.disabled = false; }
+    if (bOnly) { bOnly.hidden = true; bOnly.disabled = false; }
+    if (bUns) { bUns.hidden = true; bUns.disabled = true; }
+  }
+
+  function openPackSheet(fileToVerify) {
+    S.packSheetReturnFocus = document.activeElement;
+    resetPackSheetToStepOne();
+    var overlay = byId("packImportOverlay");
+    if (overlay) { overlay.hidden = false; }
+    if (fileToVerify) {
+      handlePackFileChosen(fileToVerify);
+    } else {
+      var closeBtn = byId("packSheetClose");
+      if (closeBtn) { closeBtn.focus(); }
+    }
+  }
+
+  function closePackSheet() {
+    var overlay = byId("packImportOverlay");
+    if (overlay) { overlay.hidden = true; }
+    resetPackSheetToStepOne();
+    if (S.packSheetReturnFocus && typeof S.packSheetReturnFocus.focus === "function") {
+      S.packSheetReturnFocus.focus();
+    }
+    S.packSheetReturnFocus = null;
+  }
+
+  function renderPackMetaList(container, items) {
+    var dl = make("dl", null, "pack-meta-dl");
+    items.forEach(function (pair) {
+      dl.appendChild(make("dt", pair[0]));
+      var dd = make("dd", pair[1], pair[2] || "");
+      dl.appendChild(dd);
+    });
+    container.appendChild(dl);
+  }
+
+  function renderPackVerifyResult(res) {
+    var root = empty(byId("packVerifyResult"));
+    var optBox = byId("packUnsignedOptInBox");
+    var optCheck = byId("packUnsignedOptIn");
+    var bSw = byId("packInstallSwitchBtn");
+    var bOnly = byId("packInstallOnlyBtn");
+    var bUns = byId("packInstallUnsignedBtn");
+    if (optBox) { optBox.hidden = true; }
+    if (optCheck) { optCheck.checked = false; }
+    if (bSw) { bSw.hidden = true; bSw.disabled = false; }
+    if (bOnly) { bOnly.hidden = true; bOnly.disabled = false; }
+    if (bUns) { bUns.hidden = true; bUns.disabled = true; }
+
+    var d = res.data || {};
+    var card = make("div", null, "pack-verify-card");
+
+    if (res.status === 404) {
+      var b404 = make("div", null, "pack-verify-banner pack-verify-banner--refused");
+      b404.appendChild(make("p", "Local pack verification endpoint unavailable", "pack-verify-banner-title"));
+      b404.appendChild(make("p", "This server build does not expose /api/packs yet. Update the local backend to verify and install .aimpack files.", "pack-verify-banner-sub"));
+      card.appendChild(b404);
+      root.appendChild(card);
+      return;
+    }
+
+    if (res.status !== 200 || d.ok !== true) {
+      var code = d.code || (d.error && d.error.code) || "PACK_VERIFY_FAILED";
+      var msgText = packErrorExplanation(code, d.message || (d.error && d.error.message));
+      var errBanner = make("div", null, "pack-verify-banner pack-verify-banner--refused");
+      errBanner.appendChild(make("p", "Pack refused — not installed", "pack-verify-banner-title"));
+      errBanner.appendChild(make("p", code + ": " + msgText, "pack-verify-banner-sub"));
+      card.appendChild(errBanner);
+      if (Array.isArray(d.problems) && d.problems.length) {
+        var ul = make("ul", null, "pack-problems-list");
+        d.problems.forEach(function (pr) { ul.appendChild(make("li", String(pr))); });
+        card.appendChild(ul);
+      }
+      root.appendChild(card);
+      return;
+    }
+
+    S.packSheetVerify = d;
+    var trust = String(d.trust || "UNSIGNED").toUpperCase();
+    var isSigned = trust === "XLNC_SIGNED";
+    var isUpdate = Array.isArray(d.would_supersede) && d.would_supersede.length > 0;
+    var actionSummary = isUpdate
+      ? ("Updates existing scale (supersedes " + d.would_supersede.join(", ") + ")")
+      : "Adds a new measurement scale to your local library";
+
+    if (isSigned) {
+      var isPastValid = String(d.status_label || "").toUpperCase().indexOf("UPDATE") !== -1;
+      var sBanner = make("div", null, "pack-verify-banner " + (isPastValid ? "pack-verify-banner--unsigned" : "pack-verify-banner--signed"));
+      sBanner.appendChild(make("p", isPastValid ? "● XLNC Signed · Update available" : "✓ XLNC Signed · Verified offline", "pack-verify-banner-title"));
+      sBanner.appendChild(make("p", isPastValid
+        ? "Signature verified on this computer. Local clock is past the pack validity date; the scale is still runnable offline."
+        : "Signature and SHA-256 manifest verified offline against XLNC's bundled public key.", "pack-verify-banner-sub"));
+      card.appendChild(sBanner);
+
+      renderPackMetaList(card, [
+        ["Scale", (d.scale_name || d.scale_id) + (d.scale_id ? (" (" + d.scale_id + ")") : "")],
+        ["Calibration", displayVersion(d) + (d.pack_id ? (" · " + d.pack_id) : "")],
+        ["Covered levels", formatLevelList(d.levels)],
+        ["Calibrated judges", typeof d.calibrated_identities_total === "number" ? String(d.calibrated_identities_total) : "See pack"],
+        ["Signer key", d.key_id || "XLNC bundled key", "pack-meta-mono"],
+        ["Valid through", formatUtcDate(d.valid_until_utc)],
+        ["Action", actionSummary]
+      ]);
+      root.appendChild(card);
+
+      if (bSw) { bSw.hidden = false; }
+      if (bOnly) { bOnly.hidden = false; }
+    } else {
+      var uBanner = make("div", null, "pack-verify-banner pack-verify-banner--unsigned");
+      uBanner.appendChild(make("p", "Unsigned pack (" + (d.status_label || "COMMUNITY / UNSIGNED") + ")", "pack-verify-banner-title"));
+      uBanner.appendChild(make("p", "No XLNC signature found. Unsigned packs are not certified, validated, or credentialed.", "pack-verify-banner-sub"));
+      card.appendChild(uBanner);
+
+      renderPackMetaList(card, [
+        ["Scale", (d.scale_name || d.scale_id) + (d.scale_id ? (" (" + d.scale_id + ")") : "")],
+        ["Calibration", displayVersion(d) + (d.pack_id ? (" · " + d.pack_id) : "")],
+        ["Covered levels", formatLevelList(d.levels)],
+        ["Calibrated judges", typeof d.calibrated_identities_total === "number" ? String(d.calibrated_identities_total) : "See pack"],
+        ["Trust status", d.status_label || "COMMUNITY / UNSIGNED"],
+        ["Action", actionSummary]
+      ]);
+      root.appendChild(card);
+
+      if (optBox) { optBox.hidden = false; }
+      if (bUns) { bUns.hidden = false; bUns.disabled = true; }
+    }
+  }
+
+  function handlePackFileChosen(file) {
+    if (!file) { return; }
+    S.packSheetFile = file;
+    S.packSheetVerify = null;
+    var kicker = byId("packSheetStepKicker");
+    if (kicker) { kicker.textContent = "Step 2 of 2 · Verify & install"; }
+    var s1 = byId("packStepSelect");
+    var s2 = byId("packStepVerify");
+    if (s1) { s1.hidden = true; }
+    if (s2) { s2.hidden = false; }
+    say("packFileName", file.name || "local.aimpack");
+    say("packFileSize", formatFileBytes(file.size));
+    say("packInstallMsg", "");
+    empty(byId("packVerifyResult"));
+    var loading = byId("packVerifyLoading");
+    if (loading) { loading.hidden = false; }
+
+    var reader = new FileReader();
+    reader.onload = function () {
+      S.packSheetBuffer = reader.result;
+      callBinary("POST", "/api/packs/verify", S.packSheetBuffer).then(function (res) {
+        if (loading) { loading.hidden = true; }
+        renderPackVerifyResult(res);
+      });
+    };
+    reader.onerror = function () {
+      if (loading) { loading.hidden = true; }
+      renderPackVerifyResult({ status: 400, data: { ok: false, code: "FILE_READ_FAILED", message: "Could not read the selected local file." } });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function runPackInstall(options) {
+    if (!S.packSheetBuffer) { return; }
+    var allowUnsigned = !!(options && options.allowUnsigned);
+    var switchAfter = !!(options && options.switchAfter);
+    var headers = allowUnsigned ? { "X-AIM-Allow-Unsigned": "1" } : null;
+    var bSw = byId("packInstallSwitchBtn");
+    var bOnly = byId("packInstallOnlyBtn");
+    var bUns = byId("packInstallUnsignedBtn");
+    if (bSw) { bSw.disabled = true; }
+    if (bOnly) { bOnly.disabled = true; }
+    if (bUns) { bUns.disabled = true; }
+    say("packInstallMsg", "");
+
+    callBinary("POST", "/api/packs/install", S.packSheetBuffer, headers).then(function (res) {
+      var d = res.data || {};
+      if ((res.status === 201 || res.status === 200) && d.ok === true) {
+        var newScaleId = d.scale_id || (S.packSheetVerify && S.packSheetVerify.scale_id) || S.activeScaleId;
+        var newPackId = d.pack_id || (S.packSheetVerify && S.packSheetVerify.pack_id);
+        if (switchAfter && newScaleId && newPackId) {
+          return selectScaleAndPack(newScaleId, newPackId).then(function () {
+            closePackSheet();
+          });
+        }
+        return loadPacks(S.activeScaleId).then(function () {
+          closePackSheet();
+        });
+      }
+      var code = d.code || (d.error && d.error.code) || "PACK_INSTALL_FAILED";
+      say("packInstallMsg", code + ": " + packErrorExplanation(code, d.message || (d.error && d.error.message)));
+      if (bSw) { bSw.disabled = false; }
+      if (bOnly) { bOnly.disabled = false; }
+      if (bUns) { bUns.disabled = !(byId("packUnsignedOptIn") && byId("packUnsignedOptIn").checked); }
+    });
+  }
+
 
   /* ------------------------------------------------------------------
      Top-bar 3-Tab View Switcher, Live/Simulation Mode & API Key Setup
@@ -479,8 +1100,9 @@
   function stoppingSummaryText() {
     var parts = [];
     var certVal = byId("certainty") ? byId("certainty").value : "";
-    if (certVal === "full") { parts.push("95% MHC certainty"); }
-    else if (certVal === "fast") { parts.push("80% MHC certainty"); }
+    var sName = getScaleDisplay().shortName;
+    if (certVal === "full") { parts.push("95% " + sName + " certainty"); }
+    else if (certVal === "fast") { parts.push("80% " + sName + " certainty"); }
     else { parts.push("Fixed reads"); }
 
     var maxD = byId("maxDollars") ? byId("maxDollars").value.trim() : "";
@@ -503,7 +1125,7 @@
     var dl = empty(byId("contextList"));
     if (!dl) { return; }
     var rows = [];
-    rows.push(["Scale", "MHC (Hierarchical Complexity)"]);
+    rows.push(["Scale", getScaleDisplay().fullName]);
     rows.push(["Intent", S.measureMode === "compare" ? "Evaluate LLMs" : "Measure a sample"]);
     rows.push(["Key", S.keyOk ? (S.keySource === "env" ? "Env variable" : (S.madeUp ? "Demo key" : "Session key")) : "Not set"]);
     var pInfo = packSummaryInfo(S.level || "L10");
@@ -750,7 +1372,7 @@
       card.appendChild(metrics);
 
       var foot = make("div", null, "judge-card-foot");
-      foot.appendChild(make("span", isOptimal ? pInfo.label : (retiring ? "Excluded by hosting cutoff" : "Cal-2027.01 staying judge")));
+      foot.appendChild(make("span", isOptimal ? pInfo.label : (retiring ? "Excluded by hosting cutoff" : (getScaleDisplay().calVersion + " staying judge"))));
       if (!retiring) {
         foot.appendChild(make("span", "In adaptive pool", "judge-pool-indicator"));
       }
@@ -895,7 +1517,7 @@
     var dl = empty(byId("reviewSummary"));
     var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
     var rows = [
-      ["Scale", "MHC — Hierarchical Complexity"],
+      ["Scale", getScaleDisplay().fullName],
       ["Sample label", stdName || "Untitled work sample"],
       ["Sample length", String(byId("ratedText").value.trim().length) + " characters"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
@@ -1132,7 +1754,7 @@
     if (reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
       certMet = true;
       out.headline = "Stopped by: Sufficient certainty reached";
-      out.detail = certLevel + " MHC certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
+      out.detail = certLevel + " " + getScaleDisplay().shortName + " certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
       out.tone = "ok";
     } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
       budgetHit = true;
@@ -1219,7 +1841,8 @@
   function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci) {
     empty(container);
     var head = make("div", null, "trace-heading-row");
-    head.appendChild(make("h3", "MHC Location Continuum", "trace-heading"));
+    var sName = getScaleDisplay().shortName;
+    head.appendChild(make("h3", sName + " Location Continuum", "trace-heading"));
     ci = ci || ciSpec(null);
     var hasSe = typeof se === "number" && isFinite(se);
     var cap = (typeof theta === "number" && isFinite(theta))
@@ -1244,7 +1867,7 @@
       "class": "ruler-svg",
       "viewBox": "0 0 " + W + " " + H,
       "role": "img",
-      "aria-label": "Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the MHC continuum"
+      "aria-label": "Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the " + sName + " continuum"
     });
 
     var yAxis = 38;
@@ -1474,7 +2097,7 @@
     var thead = make("thead");
     var htr = make("tr");
     renderIssueSummary(container, judgeProgress, iterations);
-    ["Judge", "MHC range (" + ci.level + " CI)", "Theta", "SE", "State", "Calls"].forEach(function (col, idx) {
+    ["Judge", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE", "State", "Calls"].forEach(function (col, idx) {
       var cls = idx === 0 ? "col-judge" : (idx === 4 ? "" : "num-col");
       var th = make("th", col, cls);
       th.scope = "col";
@@ -1650,6 +2273,7 @@
       text: byId("ratedText").value,
       reads: reads === "" ? S.cfg.limits.reads_default : reads
     };
+    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
     if (!S.live) {
       body.judges = S.picked.slice();
       body.judge = S.judge;
@@ -1718,7 +2342,17 @@
       line(warn, r.labels.scoring_placeholder, "warnline");
       line(warn, r.labels.example_severity, "warnline");
     }
-    line(warn, r.labels.trial, "warnline");
+    var sdRep = getScaleDisplay();
+    if (sdRep.trust === "XLNC_SIGNED") {
+      var isUpd = String(sdRep.statusLabel || "").toUpperCase().indexOf("UPDATE") !== -1;
+      line(
+        warn,
+        (isUpd ? "● " : "✓ ") + "XLNC Signed pack (" + sdRep.statusLabel + " · " + sdRep.calVersion + (sdRep.keyId ? (" · key " + sdRep.keyId) : "") + "). Verified offline on this computer.",
+        isUpd ? "trustline-update" : "trustline-signed"
+      );
+    } else {
+      line(warn, r.labels.trial, "warnline");
+    }
     line(warn, r.labels.coverage, "warnline");
     root.appendChild(warn);
 
@@ -2091,12 +2725,12 @@
     var tVal = byId("cmpTargetTheta").value.trim();
     var certVal = byId("cmpCertainty").value;
     var rows = [
-      ["Scale", "MHC — Hierarchical Complexity"],
-      ["Target standard", useTarget ? (tName + " (" + tVal + ")") : "None (compare raw MHC locations)"],
+      ["Scale", getScaleDisplay().fullName],
+      ["Target standard", useTarget ? (tName + " (" + tVal + ")") : ("None (compare raw " + getScaleDisplay().shortName + " locations)")],
       ["Candidate LLMs", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
-      ["Stopping rule", (certVal === "full" ? "95% MHC certainty" : certVal === "fast" ? "80% MHC certainty" : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
+      ["Stopping rule", (certVal === "full" ? ("95% " + getScaleDisplay().shortName + " certainty") : certVal === "fast" ? ("80% " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
     ];
     rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
@@ -2112,6 +2746,7 @@
         text: text,
         reads: readsVal
       };
+      if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
       if (!S.live) {
         body.judges = S.picked.slice();
         body.judge = S.judge;
@@ -2165,7 +2800,7 @@
     var rawT = byId("cmpTargetTheta").value.trim();
     var targetTheta = useTarget ? Number(rawT) : null;
     if (!valid.length || (useTarget && (rawT === "" || !isFinite(targetTheta)))) {
-      say("cmpRunMsg", useTarget ? "Add a numeric target MHC location and at least one candidate sample." : "Add at least one candidate LLM output sample.");
+      say("cmpRunMsg", useTarget ? ("Add a numeric target " + getScaleDisplay().shortName + " location and at least one candidate sample.") : "Add at least one candidate LLM output sample.");
       return;
     }
     var targetName = useTarget ? (byId("cmpTargetName").value.trim() || "Target standard") : "";
@@ -2259,7 +2894,7 @@
       });
       S.cmpResults = {
         useTarget: useTarget,
-        scale: "MHC",
+        scale: getScaleDisplay().shortName,
         targetName: targetName,
         targetTheta: targetTheta,
         isPlaceholder: !S.live,
@@ -2291,7 +2926,8 @@
     empty(container);
     var hasTarget = !!results.useTarget && typeof results.targetTheta === "number" && isFinite(results.targetTheta);
     var head = make("div", null, "trace-heading-row");
-    head.appendChild(make("h3", hasTarget ? "MHC Comparison Against Target Standard" : "MHC Location Comparison", "trace-heading"));
+    var sCmp = results.scale || getScaleDisplay().shortName;
+    head.appendChild(make("h3", hasTarget ? (sCmp + " Comparison Against Target Standard") : (sCmp + " Location Comparison"), "trace-heading"));
     head.appendChild(make("p", hasTarget
       ? (results.targetName + " = " + results.targetTheta.toFixed(3) + (results.isPlaceholder ? " (placeholder)" : " logits"))
       : ("No target standard · pure scale locations" + (results.isPlaceholder ? " (placeholder)" : "")), "trace-caption"));
@@ -2324,7 +2960,7 @@
       "class": "compare-svg",
       "viewBox": "0 0 " + W + " " + H,
       "role": "img",
-      "aria-label": hasTarget ? ("Comparison of " + models.length + " candidate LLMs against target standard " + results.targetTheta.toFixed(2)) : ("MHC location comparison of " + models.length + " candidate LLMs")
+      "aria-label": hasTarget ? ("Comparison of " + models.length + " candidate LLMs against target standard " + results.targetTheta.toFixed(2)) : (sCmp + " location comparison of " + models.length + " candidate LLMs")
     });
 
     // Vertical grid ticks
@@ -2409,7 +3045,7 @@
     tHeadRow.appendChild(make("h3", hasTarget ? "Ranked Candidate Verdicts" : "Ranked Candidate Locations", "trace-heading"));
     tHeadRow.appendChild(make("p", hasTarget
       ? ("Sorted by consistency north of " + res.targetName + " (" + res.targetTheta.toFixed(2) + ")")
-      : "Sorted by mean MHC location (no target standard)", "trace-caption"));
+      : ("Sorted by mean " + (res.scale || getScaleDisplay().shortName) + " location (no target standard)"), "trace-caption"));
     tableSec.appendChild(tHeadRow);
 
     var wrap = make("div", null, "table-wrap");
@@ -2545,7 +3181,7 @@
     if (S.measureMode === "compare" && S.cmpStep === 0) {
       var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
       return useTarget
-        ? "Set a numeric target MHC location and add at least one candidate LLM output to continue."
+        ? ("Set a numeric target " + getScaleDisplay().shortName + " location and add at least one candidate LLM output to continue.")
         : "Add at least one candidate LLM output to continue.";
     }
     if (S.screen === 0) { return S.live ? S.cfg.labels.paste_key_live : "Set a key to continue. A made-up key works: this wizard is a mock."; }
@@ -2627,6 +3263,118 @@
     if (S.measureMode === "compare") { go(S.cmpStep - 1); } else { go(S.screen - 1); }
   });
 
+
+  /* ------------------------------------------------------------------
+     Pack Sheet & Left-Rail Drag-and-Drop Event Bindings
+     ------------------------------------------------------------------ */
+  if (byId("addPackBtn")) {
+    byId("addPackBtn").addEventListener("click", function () { openPackSheet(null); });
+  }
+  if (byId("packSheetClose")) {
+    byId("packSheetClose").addEventListener("click", closePackSheet);
+  }
+  if (byId("packCancelBtn")) {
+    byId("packCancelBtn").addEventListener("click", closePackSheet);
+  }
+  if (byId("packImportOverlay")) {
+    byId("packImportOverlay").addEventListener("click", function (ev) {
+      if (ev.target === byId("packImportOverlay")) { closePackSheet(); }
+    });
+  }
+  if (byId("packPickBtn") && byId("packFileInput")) {
+    byId("packPickBtn").addEventListener("click", function () { byId("packFileInput").click(); });
+    byId("packFileInput").addEventListener("change", function (ev) {
+      var f = ev.target.files && ev.target.files[0];
+      if (f) { handlePackFileChosen(f); }
+    });
+  }
+  if (byId("packChooseAnotherBtn")) {
+    byId("packChooseAnotherBtn").addEventListener("click", function () {
+      resetPackSheetToStepOne();
+      if (byId("packPickBtn")) { byId("packPickBtn").focus(); }
+    });
+  }
+  if (byId("packUnsignedOptIn") && byId("packInstallUnsignedBtn")) {
+    byId("packUnsignedOptIn").addEventListener("change", function () {
+      byId("packInstallUnsignedBtn").disabled = !byId("packUnsignedOptIn").checked;
+    });
+  }
+  if (byId("packInstallSwitchBtn")) {
+    byId("packInstallSwitchBtn").addEventListener("click", function () {
+      runPackInstall({ allowUnsigned: false, switchAfter: true });
+    });
+  }
+  if (byId("packInstallOnlyBtn")) {
+    byId("packInstallOnlyBtn").addEventListener("click", function () {
+      runPackInstall({ allowUnsigned: false, switchAfter: false });
+    });
+  }
+  if (byId("packInstallUnsignedBtn")) {
+    byId("packInstallUnsignedBtn").addEventListener("click", function () {
+      if (!byId("packUnsignedOptIn") || !byId("packUnsignedOptIn").checked) { return; }
+      runPackInstall({ allowUnsigned: true, switchAfter: false });
+    });
+  }
+
+  function wireFileDropTarget(el, onDropFile, hintEl) {
+    if (!el) { return; }
+    var depth = 0;
+    el.addEventListener("dragenter", function (ev) {
+      ev.preventDefault();
+      depth += 1;
+      el.classList.add("is-dragover");
+      if (hintEl) { hintEl.hidden = false; }
+    });
+    el.addEventListener("dragover", function (ev) {
+      ev.preventDefault();
+    });
+    el.addEventListener("dragleave", function (ev) {
+      ev.preventDefault();
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) {
+        el.classList.remove("is-dragover");
+        if (hintEl) { hintEl.hidden = true; }
+      }
+    });
+    el.addEventListener("drop", function (ev) {
+      ev.preventDefault();
+      depth = 0;
+      el.classList.remove("is-dragover");
+      if (hintEl) { hintEl.hidden = true; }
+      var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) { onDropFile(f); }
+    });
+  }
+
+  wireFileDropTarget(byId("scalePanel"), function (file) { openPackSheet(file); }, byId("scaleDropHint"));
+  wireFileDropTarget(byId("packDropZone"), function (file) { handlePackFileChosen(file); }, null);
+
+  document.addEventListener("keydown", function (ev) {
+    var overlay = byId("packImportOverlay");
+    if (!overlay || overlay.hidden) { return; }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePackSheet();
+      return;
+    }
+    if (ev.key === "Tab") {
+      var focusables = Array.prototype.filter.call(
+        overlay.querySelectorAll('button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"])'),
+        function (node) { return node.offsetParent !== null; }
+      );
+      if (!focusables.length) { return; }
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      if (ev.shiftKey && document.activeElement === first) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && document.activeElement === last) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   call("GET", "/api/config").then(function (res) {
     S.cfg = res.data;
     fillText();
@@ -2635,6 +3383,7 @@
     drawLevels();
     fetchJudges();
     updateSampleCounter();
+    loadPacks(null);
     if (S.cfg.provider && S.cfg.provider.mock) {
       switchBackendMode(false);
     } else {
