@@ -1,0 +1,45 @@
+name: Scale or judge calibration request
+description: Request a working session, judge calibration update, or custom scale onboarding for a measurement scale your team already uses.
+title: "[Calibration]: "
+labels: ["calibration"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AIM Deploy ships with the open MHC scale. XLNC calibrates judge panels for custom scales and for ongoing model updates, so a team can keep measuring on a scale it already uses.
+
+        Calibration is done at the measurement-instrument level: a judge panel is calibrated on that scale, and instrument drift is separated from model drift. A panel that gets harsher or more lenient after an endpoint update can otherwise look like a change in the work being measured. Signed `.aimpack` updates carry those judge-panel calibrations.
+
+        Confidential inquiries can go directly to [matt@xlnc.co](mailto:matt@xlnc.co?subject=Request%20a%20calibration).
+  - type: textarea
+    id: scale
+    attributes:
+      label: Measurement scale or rubric
+      description: What measurement scale or rubric your team already uses, and what you measure on it.
+    validations:
+      required: true
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: Request type
+      options:
+        - Free working session (reviewing your existing local results)
+        - Paid judge calibration update for an existing scale
+        - Custom scale onboarding (new calibration pack)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: endpoints
+    attributes:
+      label: Target judge endpoints and deployment needs
+      description: Hosted APIs, behind-the-firewall or self-hosted endpoints, and whether you need offline `.aimpack` delivery.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Timeline, sample-set availability, or additional notes
+      description: Optional context that helps scope the calibration.
+    validations:
+      required: false

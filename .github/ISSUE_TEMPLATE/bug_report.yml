@@ -1,0 +1,68 @@
+name: Bug report
+description: Report unexpected behavior in AIM Deploy on the CLI, local UI, MCP server, or a harness adapter.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      description: Which part of AIM Deploy showed the problem?
+      options:
+        - CLI
+        - Local UI
+        - MCP server
+        - Harbor adapter
+        - Inspect adapter
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and Python 3.12+ version.
+      placeholder: macOS 15, Python 3.12.8
+    validations:
+      required: true
+  - type: dropdown
+    id: provider_mode
+    attributes:
+      label: Provider mode
+      description: Which judge provider or simulation mode were you using?
+      options:
+        - Offline / Simulation (--mock)
+        - Venice.ai
+        - OpenRouter
+        - OpenAI
+        - xAI
+        - Custom HTTPS endpoint
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact command or steps to reproduce.
+      placeholder: |
+        1. Command or UI path
+        2. Inputs used
+        3. What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. actual behavior
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output or logs
+      description: Paste error output or logs. Remove any API keys before pasting.
+      render: shell
+    validations:
+      required: false
