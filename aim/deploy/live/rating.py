@@ -18,11 +18,22 @@ ORDER_SCHEMA = "aim.deploy.seat_order.v1"
 SURFACE_CHAT = "chat_completions"
 SURFACE_DECISIONS = "venice_decisions"
 DEFAULT_SURFACES = {"clef-api": SURFACE_DECISIONS}
-STAGE_LINE = re.compile(r"(?im)^\s*STAGE:\s*([0-9]+(?:\.[05])?)\s*$")
-STAGE_ANY = re.compile(r"(?i)STAGE:\s*([0-9]+(?:\.[05])?)")
-ORDER_LABEL = re.compile(r"(?i)MHC order\s+([0-9]+(?:\.[05])?)")
+# Markdown bold/italic/backticks and whitespace may sit around the label, colon, or value.
+_MARK = r"[\s*_`]*"
+_ORDER_NUM = r"([0-9]+(?:\.[05])?)"
+LABELED_ORDER = re.compile(
+    r"(?i)(?:"
+    r"STAGE" + _MARK + r":?" + _MARK + r"(?:ORDER" + _MARK + r")?" + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
+    r"|"
+    r"MHC" + _MARK + r"(?:ORDER|STAGE)" + _MARK + r":?" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
+    r"|"
+    r"(?<![A-Za-z])ORDER" + _MARK + r":?" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
+    r")"
+)
 DATE_SUFFIX = re.compile(r"@\d{4}-\d{2}-\d{2}$")
 LEVELS = (8, 9, 10, 11, 12)
+ORDER_MIN = 5.0
+ORDER_MAX = 13.0
 REFUSAL_PATTERNS = (
     "i cannot",
     "i can't",
@@ -36,7 +47,12 @@ REFUSAL_PATTERNS = (
     "against my",
     "violates my",
 )
-OFF_SCALE_NUMBER = re.compile(r"(?<![0-9.])-?[0-9]+(?![0-9.])")
+UNUSABLE_MESSAGES = {
+    "EMPTY": "The live reply was empty.",
+    "REFUSED": "The judge refused to rate the text.",
+    "OFF_SCALE": "The labeled order is outside 5 to 13.",
+    "UNPARSEABLE": "The live reply had no usable STAGE line.",
+}
 
 
 def round_half_up(value: float) -> int:
@@ -51,20 +67,28 @@ def order_to_category(order: float) -> int:
     return max(0, min(8, round_half_up(float(order) - 5.0)))
 
 
-def parse_stage_order(reply: str) -> Optional[float]:
-    """The MHC order from a STAGE: N line, or None when the reply has no usable stage."""
+def extract_labeled_order(reply: str) -> Optional[float]:
+    """The labeled MHC order from a reply, including values outside 5..13, or None."""
     if not isinstance(reply, str):
         return None
-    match = STAGE_LINE.search(reply)
+    match = LABELED_ORDER.search(reply)
     if match is None:
-        match = STAGE_ANY.search(reply)
-    if match is None:
+        return None
+    raw = next((group for group in match.groups() if group), None)
+    if raw is None:
         return None
     try:
-        order = float(match.group(1))
+        return float(raw)
     except ValueError:
         return None
-    if order < 5 or order > 13:
+
+
+def parse_stage_order(reply: str) -> Optional[float]:
+    """The MHC order from a labeled STAGE/order line, or None when the reply has no usable stage."""
+    order = extract_labeled_order(reply)
+    if order is None:
+        return None
+    if order < ORDER_MIN or order > ORDER_MAX:
         return None
     return order
 
@@ -73,20 +97,17 @@ def parse_decision_order(choice: str) -> Optional[float]:
     """The MHC order from answers.q1.choice (or selected), or None."""
     if not isinstance(choice, str):
         return None
-    match = ORDER_LABEL.search(choice)
-    if match is None:
+    order = extract_labeled_order(choice)
+    if order is None:
         stripped = choice.strip()
         if re.fullmatch(r"[0-9]+(?:\.[05])?", stripped):
-            match_order = stripped
+            try:
+                order = float(stripped)
+            except ValueError:
+                return None
         else:
             return None
-    else:
-        match_order = match.group(1)
-    try:
-        order = float(match_order)
-    except ValueError:
-        return None
-    if order < 5 or order > 13:
+    if order < ORDER_MIN or order > ORDER_MAX:
         return None
     return order
 
@@ -107,20 +128,24 @@ def parse_decision_category(choice: str) -> Optional[int]:
 
 
 def classify_unusable_reply(reply) -> str:
-    """EMPTY, REFUSED, OFF_SCALE, or UNPARSEABLE for a reply with no valid 0-8 category."""
+    """EMPTY, REFUSED, OFF_SCALE, or UNPARSEABLE for a reply with no valid 0-8 category.
+
+    OFF_SCALE is reserved for a labeled order outside 5..13. A whole number in prose,
+    including a bare integer, stays UNPARSEABLE when no labeled STAGE or order line is present.
+    """
     if not isinstance(reply, str) or not reply.strip():
         return "EMPTY"
     lowered = reply.lower()
     if any(pattern in lowered for pattern in REFUSAL_PATTERNS):
         return "REFUSED"
-    for match in OFF_SCALE_NUMBER.finditer(reply):
-        try:
-            number = int(match.group(0))
-        except ValueError:
-            continue
-        if number < 0 or number > 8:
-            return "OFF_SCALE"
+    order = extract_labeled_order(reply)
+    if order is not None and (order < ORDER_MIN or order > ORDER_MAX):
+        return "OFF_SCALE"
     return "UNPARSEABLE"
+
+
+def unusable_reply_message(code: str) -> str:
+    return UNUSABLE_MESSAGES.get(code, UNUSABLE_MESSAGES["UNPARSEABLE"])
 
 
 def base_identity(identity: str) -> str:
@@ -234,13 +259,7 @@ def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_temp
     if category is None:
         text = got["choice"] if surface == SURFACE_DECISIONS else got["content"]
         code = classify_unusable_reply(text)
-        messages = {
-            "EMPTY": "The live reply was empty.",
-            "REFUSED": "The judge refused to rate the text.",
-            "OFF_SCALE": "The live reply was outside the 0 to 8 category scale.",
-            "UNPARSEABLE": "The live reply could not be parsed.",
-        }
-        raise LiveError(code, messages.get(code, messages["UNPARSEABLE"]))
+        raise LiveError(code, unusable_reply_message(code))
     return {"identity": identity, "category": category, "order": order, "surface": surface}
 
 

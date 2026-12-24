@@ -22,7 +22,10 @@ from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
     pack_calibrated_summary, resolve_calibrated_panel,
 )
-from .runner import CALL_TIMEOUT_DEFAULT, READS_DEFAULT, READS_MAX, JobManager, clamp_reads, normalize_certainty
+from .runner import (
+    CALL_TIMEOUT_DEFAULT, JobManager, clamp_reads, normalize_certainty,
+    reads_default_for_cap, reads_max_for_pack,
+)
 from .stages import stage_scale
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
 from aim.deploy import local_packs as LP
@@ -341,7 +344,11 @@ class App:
             "key": self.keys.status(),
             "keys": keys_status,
             "connected_count": self.keys.connected_count() if hasattr(self.keys, "connected_count") else 0,
-            "limits": {"reads_default": READS_DEFAULT, "reads_max": READS_MAX, "text_max_chars": MAX_TEXT_CHARS},
+            "limits": {
+                "reads_default": reads_default_for_cap(reads_max_for_pack(resolved, mock=bool(self.provider.is_mock))),
+                "reads_max": reads_max_for_pack(resolved, mock=bool(self.provider.is_mock)),
+                "text_max_chars": MAX_TEXT_CHARS,
+            },
             "levels": self._levels(),
             "labels": LABELS,
             "refusals": {"L12_NOT_COVERED": REFUSALS["L12_NOT_COVERED"], "LEVEL_HELD": REFUSALS["LEVEL_HELD"]},
@@ -538,7 +545,8 @@ class App:
         if len(text) > MAX_TEXT_CHARS:
             raise ApiError(400, "TEXT_TOO_LONG")
         try:
-            reads, clamped = clamp_reads(body.get("reads"))
+            reads_cap = reads_max_for_pack(requested_pack, mock=False)
+            reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
         limits = _parse_run_limits(body)
@@ -566,7 +574,7 @@ class App:
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
                               surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
-                              scale_id=scale_id, auto_pool=auto_pool, **limits)
+                              scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -619,7 +627,8 @@ class App:
         if len(text) > MAX_TEXT_CHARS:
             raise ApiError(400, "TEXT_TOO_LONG")
         try:
-            reads, clamped = clamp_reads(body.get("reads"))
+            reads_cap = reads_max_for_pack(None, mock=True)
+            reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
         limits = _parse_run_limits(body)
@@ -627,7 +636,7 @@ class App:
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
                               judges=judges, models=models, panel=panel_meta,
-                              auto_pool=not panel_mode, **limits)
+                              auto_pool=not panel_mode, reads_cap=reads_cap, **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):

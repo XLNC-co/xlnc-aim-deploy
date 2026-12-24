@@ -329,6 +329,10 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertIn('value="80%"', html)
         self.assertIn('value="95%"', html)
         self.assertIn('value="99%"', html)
+        self.assertIn('value="95%" selected', html)
+        self.assertNotIn('value="99%" selected', html)
+        self.assertIn('if (!certSel.value) { certSel.value = "95%"; }', src)
+        self.assertIn('if (!sel.value) { sel.value = "95%"; }', src)
         self.assertNotIn(">fast</option>", html)
         self.assertNotIn(">full</option>", html)
         self.assertIn("80%", html)
@@ -336,6 +340,20 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertIn("99%", html)
         self.assertNotIn("Prompt file path", html)
         self.assertNotIn("Or paste the prompt", html)
+        self.assertNotIn("connected (hidden)", src)
+        self.assertNotIn("Venice.ai connected (hidden)", src)
+        self.assertIn('connected[0].label + " connected"', src)
+        self.assertIn("Failed or timed-out calls do not count toward the usable-reads cap.", src)
+        self.assertNotIn("Default 30, up to 100 usable reads.", src)
+        self.assertIn("function readsMax()", src)
+        self.assertIn("applyReadsCap()", src)
+        self.assertIn("Likely \" + getScaleDisplay().shortName + \" Stage", src)
+        self.assertIn("chart-threshold", src)
+        self.assertIn("activeStageScale()", src)
+        pool_block = src[src.index('} else if (reason === "POOL_EXHAUSTED") {'):src.index('} else if (reason === "READ_CAP_REACHED") {')]
+        self.assertNotIn("capHit = true", pool_block)
+        cap_block = src[src.index('} else if (reason === "READ_CAP_REACHED") {'):src.index('} else if (reason === "CANCELED") {')]
+        self.assertIn("capHit = true", cap_block)
 
     def test_omitted_limits_keep_fixed_reads_default(self):
         app = App(provider=MockProvider(), environ={})

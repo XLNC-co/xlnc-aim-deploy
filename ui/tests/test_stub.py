@@ -251,32 +251,40 @@ class TestBind(Base):
 
 
 class TestReads(Base):
-    def test_read_count_clamped_to_100(self):
+    def test_read_count_clamped_to_pack_judge_count(self):
+        from aimui.panel import pack_calibrated_summary
+        cap = pack_calibrated_summary()["calibrated_identities_total"]
         lv = self.keyed()
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["limits"]["reads_max"], cap)
         st, run = lv.j("POST", "/api/run", good_run(reads=1000))
         self.assertEqual(st, 200)
-        self.assertEqual(run["reads_requested"], 100)
+        self.assertEqual(run["reads_requested"], cap)
         self.assertTrue(run["reads_clamped"])
         snap = lv.wait(run["job"])
-        self.assertEqual(snap["reads_ok"], 100)
-        self.assertGreaterEqual(snap["calls_made"], 100)
-        self.assertEqual(snap["report"]["reads"]["requested"], 100)
-        self.assertEqual(snap["report"]["reads"]["cap"], 100)
-        self.assertEqual(snap["report"]["reads"]["ok"], 100)
+        self.assertEqual(snap["reads_ok"], cap)
+        self.assertGreaterEqual(snap["calls_made"], cap)
+        self.assertEqual(snap["report"]["reads"]["requested"], cap)
+        self.assertEqual(snap["report"]["reads"]["cap"], cap)
+        self.assertEqual(snap["report"]["reads"]["ok"], cap)
 
-    def test_read_default_is_30_and_low_values_clamp_to_1(self):
+    def test_read_default_tracks_cap_and_low_values_clamp_to_1(self):
+        from aimui.panel import pack_calibrated_summary
+        cap = pack_calibrated_summary()["calibrated_identities_total"]
+        expected_default = min(30, cap)
         lv = self.keyed()
         st, run = lv.j("POST", "/api/run", good_run())
-        self.assertEqual(run["reads_requested"], 30)
-        self.assertFalse(run["reads_clamped"])
+        self.assertEqual(run["reads_requested"], expected_default)
+        self.assertEqual(run["reads_clamped"], expected_default != 30)
         lv.wait(run["job"])
         st, run = lv.j("POST", "/api/run", good_run(reads=0))
         self.assertEqual(run["reads_requested"], 1)
         self.assertTrue(run["reads_clamped"])
         lv.wait(run["job"])
-        self.assertEqual(runner.clamp_reads(100), (100, False))
-        self.assertEqual(runner.clamp_reads(101), (100, True))
-        self.assertEqual(runner.clamp_reads("12"), (12, False))
+        self.assertEqual(runner.clamp_reads(cap, max_reads=cap), (cap, False))
+        self.assertEqual(runner.clamp_reads(cap + 1, max_reads=cap), (cap, True))
+        self.assertEqual(runner.clamp_reads("12", max_reads=cap), (12, False))
 
     def test_bad_read_counts_refused(self):
         lv = self.keyed()
@@ -289,7 +297,7 @@ class TestReads(Base):
         st, run = lv.j("POST", "/api/run", good_run())
         snap = lv.wait(run["job"])
         rd = snap["report"]["reads"]
-        self.assertEqual(rd["ok"], 30)
+        self.assertEqual(rd["ok"], min(30, rd["cap"]))
         self.assertGreaterEqual(rd["failed"], 1)
         self.assertEqual(rd["ok"] + rd["failed"], rd["calls_made"])
         self.assertIn("do not count toward the usable-reads cap", rd["note"])
@@ -323,7 +331,7 @@ class TestRefusals(Base):
     def test_refusal_wording(self):
         lv = self.keyed()
         st, err = lv.j("POST", "/api/run", good_run(level="L12"))
-        self.assertEqual(err["error"]["message"], "L12 isn't covered by this open pack.")
+        self.assertEqual(err["error"]["message"], "L12 is exploratory (13 seated judges in Cal-2027.01 r5).")
         st, snap_run = lv.j("POST", "/api/run", good_run())
         snap = lv.wait(snap_run["job"])
         self.assertEqual(snap["report"]["level_claim"]["message"],
@@ -425,7 +433,7 @@ class TestReport(Base):
         rep = lv.wait(run["job"])["report"]
         lab = rep["labels"]
         self.assertEqual(lab["trial"], "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).")
-        self.assertEqual(lab["coverage"], "This open pack makes level claims at L10 and L11 only. L12 is not covered.")
+        self.assertEqual(lab["coverage"], "This open pack makes level claims at L10 and L11. L12 is exploratory (13 seated judges in Cal-2027.01 r5).")
         self.assertEqual(lab["l12_state"], "L12: not measured.")
         self.assertIn("No stopping test was run.", lab["stop_status"])
         self.assertIn("EXAMPLE SEVERITY", lab["example_severity"])
