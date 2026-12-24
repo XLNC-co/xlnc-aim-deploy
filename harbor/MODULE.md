@@ -31,6 +31,8 @@ Code comments and test file names call four parts of the add-on tracks:
 
 ## Install
 
+Python 3.12 or newer is required for the virtual environments below.
+
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest                # the release (numpy), and pytest for the tests
 python3 -m venv .venv-harbor && .venv-harbor/bin/pip install -r harbor/requirements-harbor.txt   # Harbor 0.28.0

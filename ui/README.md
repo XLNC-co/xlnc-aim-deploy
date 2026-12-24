@@ -2,6 +2,8 @@
 <!-- Copyright 2026 XLNC LLC -->
 # XLNC AIM Deploy local app
 
+Python 3.12 or newer is required. From the top of the clone, run `./start.sh`. That command creates `.venv`, installs numpy, sets `AIM_UI_SCORER_PYTHON`, and opens the local UI. From this folder, `./start.sh` is the fallback and runs the same bootstrap.
+
 This folder holds the local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
 
 ## What is in this folder
@@ -48,7 +50,7 @@ The tests remove the scratch files they create (`scratch/testtmp/`), so the fold
 
 The key comes from an environment variable or is pasted for the session. It is held in memory only, never saved to disk and never shown again.
 
-The mock demo wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer. Live mode sends the key only to the allowed judge host, and only when you run a live read. Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt; a prompt file or pasted prompt overrides that default.
+The mock demo wizard asks for a key only to show where one would go. It checks that one was supplied, and the key does not leave this computer. Live mode sends the key only to the allowed judge host, and only when you run a live read. Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt.
 
 The Judge access screen keeps no key value and has no field for one. It is told only whether a variable is set, and it shows which judges your keys would reach, from the lists you give. This screen makes no live judge call.
 
