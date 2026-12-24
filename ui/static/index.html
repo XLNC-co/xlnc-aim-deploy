@@ -46,36 +46,37 @@
           </svg>
           <span>Measure</span>
         </button>
-        <button type="button" class="nav-tab" data-view-target="panel">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2.25" y="2.75" width="4.75" height="4.75" rx="1"/>
-            <rect x="9" y="2.75" width="4.75" height="4.75" rx="1"/>
-            <rect x="2.25" y="9.5" width="4.75" height="4.25" rx="1"/>
-            <rect x="9" y="9.5" width="4.75" height="4.25" rx="1"/>
-          </svg>
-          <span>Calibrated panel</span>
-        </button>
-        <button type="button" class="nav-tab" data-view-target="seats">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2.5 13h11"/>
-            <path d="M4 13V8.5M8 13V4M12 13V6.5"/>
-          </svg>
-          <span>Seat scorer</span>
-        </button>
         <button type="button" class="nav-tab" data-view-target="access">
           <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="5.5" cy="8" r="2.75"/>
             <path d="M8.25 8H14M11.5 8v2.25M13.5 8v1.75"/>
           </svg>
-          <span>Judge access</span>
+          <span>Judge Access</span>
+        </button>
+        <button type="button" class="nav-tab" data-view-target="simulation">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5.5 2.5h5"/>
+            <path d="M6.5 2.5v3.25L3.25 11.5A1.5 1.5 0 0 0 4.55 13.5h6.9a1.5 1.5 0 0 0 1.3-2L9.5 5.75V2.5"/>
+          </svg>
+          <span>Simulation</span>
         </button>
       </nav>
-      <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
-        <span class="key-pill-dot" aria-hidden="true"></span>
-        <span id="keyPillLabel">Key: Not set</span>
-      </button>
+      <div class="key-topbar-controls">
+        <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
+          <span class="key-pill-dot" aria-hidden="true"></span>
+          <span id="keyPillLabel">Connect Venice key</span>
+        </button>
+        <div id="keySavedBar" class="key-saved-bar" role="status" aria-live="polite" hidden>
+          <span class="key-saved-pill">
+            <span class="key-pill-dot" aria-hidden="true"></span>
+            <span id="keySavedLabel">Venice key saved (hidden)</span>
+          </span>
+          <button type="button" id="keyReplaceBtn" class="btn-quiet key-saved-action">Replace</button>
+          <button type="button" id="keyForgetQuickBtn" class="btn-quiet key-saved-action">Forget</button>
+        </div>
+      </div>
     </div>
-    <p class="previewline" role="note">
+    <p class="previewline" id="simPreviewLine" role="note" hidden>
       <svg class="icon notice-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M8 2.25 14 13H2L8 2.25Z"/>
         <path d="M8 6.5v3"/>
@@ -93,8 +94,11 @@
     <p class="meta-banner" data-brand="preview_banner"></p>
   </hgroup>
 
-  <!-- Secondary View: Calibrated Judge Pool Explorer -->
+  <!-- Sub-view of Measure: Calibrated Judge Pool Explorer -->
   <section id="calibratedPanelView" class="panel-explorer" aria-labelledby="h1">
+    <div class="subview-back-row">
+      <button type="button" id="panelBackBtn" class="back-link">← Back to Measure</button>
+    </div>
     <div class="panel-explorer-head">
       <div class="panel-title-row">
         <h1 id="h1">Calibrated judge pool</h1>
@@ -143,9 +147,13 @@
     </div>
   </section>
 
-  <!-- Existing View: Seat Scorer -->
+  <!-- Utility View: Seat Scorer (opened from subtle footer link) -->
   <section id="seatPanel" aria-labelledby="seatHeading">
     <h2 id="seatHeading" data-label="seat_heading"></h2>
+    <div class="subview-back-row seat-back-row">
+      <button type="button" id="seatBackBtn" class="back-link">← Back to Measure</button>
+    </div>
+    <p id="seatTopExplainer" class="screen-explainer">Already have ratings from a calibrated judge? Paste them here to get a calibrated location and range on the chosen level, with no API key and nothing sent off this computer. The table shows which judges at that level have a calibration and can be scored.</p>
     <p id="seatNoKey" data-label="seat_no_key"></p>
     <p id="seatStatus" aria-live="polite"></p>
     <p id="seatIntro" data-label="seat_intro"></p>
@@ -182,10 +190,11 @@
     <div id="seatResult" aria-live="polite"></div>
   </section>
 
-  <!-- Existing View: Judge Access -->
+  <!-- View: Judge Access -->
   <section id="accessScreen" aria-labelledby="accessHeading">
     <h2 id="accessHeading" data-label="access_heading"></h2>
     <p id="accessNotReady" data-label="access_not_ready" hidden></p>
+    <p id="accessTopExplainer" class="screen-explainer">Check which calibrated judges your API keys would reach before you run anything. Enter the names of your key variables, never the keys themselves; this screen makes no calls and sends nothing off this computer.</p>
     <p id="accessIntro" data-label="access_intro"></p>
     <p id="accessWays" data-label="access_ways"></p>
     <div class="access-methods">
@@ -233,38 +242,52 @@
     <p id="accessCannotTell" data-label="access_cannot_tell"></p>
   </section>
 
-  <!-- Collapsible API Key Drawer (accessible from any tab via top-right Key pill) -->
+  <!-- Early One-Time Venice.ai Key Setup Step (auto-skipped when key is set, auto-hidden on save) -->
   <section class="screen" data-screen="0" id="keyDrawer" aria-labelledby="h0" hidden>
     <div class="key-drawer-head">
-      <h1 id="h0">Mock wizard: the key is not used</h1>
-      <button type="button" id="keyDrawerClose" class="btn-quiet">Done</button>
+      <div>
+        <p class="key-step-kicker">Step 0 · One-time setup</p>
+        <h1 id="h0">Mock wizard: the key is not used</h1>
+      </div>
+      <button type="button" id="keyDrawerClose" class="btn-quiet">Hide</button>
     </div>
+    <p class="help-copy">Connect a Venice.ai API key to run live measurements. On save, the input clears and hides immediately so your key stays safe during screen-shared demos.</p>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
     <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
     <p id="pasteKeyLive" data-label="paste_key_live" hidden></p>
-    <p class="toggle-row"><label class="checkbox-label"><input id="demoToggle" type="checkbox"> <span data-label="demo_toggle"></span></label></p>
     <div class="key-drawer-grid">
       <fieldset>
-        <legend>Use an environment variable</legend>
-        <label for="envName">Variable name</label>
-        <div class="input-action-row">
-          <input id="envName" type="text" value="VENICE_API_KEY" autocomplete="off" spellcheck="false">
-          <button id="envCheck" type="button">Check the variable</button>
+        <legend>Paste a Venice.ai key for this session</legend>
+        <label for="keyPaste">Venice.ai API key</label>
+        <input id="keyPaste" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key (cleared and hidden immediately on save)">
+        <div class="button-group">
+          <button id="keyUse" type="button" class="btn-primary">Save key for this session</button>
+          <button id="keyForget" type="button" class="btn-quiet">Forget key</button>
         </div>
       </fieldset>
       <fieldset>
-        <legend>Or paste a key for this session</legend>
-        <label for="keyPaste">Key</label>
-        <input id="keyPaste" type="password" autocomplete="off" spellcheck="false">
-        <div class="button-group">
-          <button id="keyUse" type="button" class="btn-primary">Use this key for this session</button>
-          <button id="keyMadeUp" type="button">Use a made-up key</button>
-          <button id="keyForget" type="button" class="btn-quiet">Forget keys</button>
+        <legend>Or use an environment variable</legend>
+        <label for="envName">Variable name</label>
+        <div class="input-action-row">
+          <input id="envName" type="text" value="VENICE_API_KEY" autocomplete="off" spellcheck="false">
+          <button id="envCheck" type="button">Use variable</button>
         </div>
       </fieldset>
     </div>
     <p id="keyStatus" aria-live="polite"></p>
+  </section>
+
+  <!-- Simulation Mode Banner (shown only on the Simulation tab) -->
+  <section id="simulationBanner" class="simulation-banner" aria-labelledby="simBannerHeading" hidden>
+    <div class="simulation-banner-copy">
+      <h2 id="simBannerHeading">Simulation mode (local mock provider)</h2>
+      <p>Try the full measurement workflow with placeholder scores. No API calls are made and nothing leaves this computer.</p>
+    </div>
+    <div class="simulation-banner-actions">
+      <button id="keyMadeUp" type="button" class="btn-primary">Use a made-up key</button>
+      <span id="simKeyBadge" class="sim-key-badge" aria-live="polite"></span>
+    </div>
   </section>
 
   <!-- Primary View: 3-Step Measure Workbench (Mode A: Set a task standard + Mode B: Evaluate LLMs) -->
@@ -572,7 +595,10 @@
     </div>
   </div>
 
-  <footer id="pageFooter"><p data-brand="trademark_line"></p></footer>
+  <footer id="pageFooter">
+    <p data-brand="trademark_line"></p>
+    <button type="button" id="openSeatScorerLink" class="footer-utility-link">Advanced: Score existing ratings</button>
+  </footer>
 </main>
 <script src="app.js"></script>
 <script src="seats.js"></script>
