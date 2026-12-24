@@ -358,8 +358,8 @@ class TestPanelTrace(unittest.TestCase):
         self.assertTrue(failed)
         self.assertEqual(failed[0]["error"], "no usable category")
         self.assertEqual(failed[0]["error_code"], "UNPARSEABLE")
-        self.assertEqual(snap["judge_progress"][0]["error_code"], "UNPARSEABLE")
-        self.assertEqual(snap["report"]["iterations"][-1]["error_code"], "UNPARSEABLE")
+        self.assertTrue(any(row.get("error_code") == "UNPARSEABLE" for row in snap["iterations"]))
+        self.assertTrue(any(row.get("error_code") == "UNPARSEABLE" for row in snap["report"]["iterations"]))
 
     def test_classify_unusable_reply_and_provider_error_code(self):
         from aimui.adapter import classify_unusable_reply

@@ -28,7 +28,7 @@ CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
 GET_STARTED_HEADING = "## Get started"
 # sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
-GET_STARTED_ONWARD_SHA256 = "c8bb56c43641acd3a63c51406dd3ab1b76c3fc523cc741fd271fa2449c6a31e6"
+GET_STARTED_ONWARD_SHA256 = "76b5618f425e0ae4b1cb14c90e2b146c7255eb27449932e76ac6d13cf3d909fa"
 LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
 SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
 RM_15 = ("Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key "
@@ -51,7 +51,7 @@ KEYS_BLOCK = (
     "--help`. That command makes no call and reads no key value.",
 )
 RM_N9B = ("- The cut values in this repository belong to the Oct 25 pack and its Mode 1 rules. They were not set for seat "
-          "results. Do not compare a seat location with them to name a level.")
+          "results. A seat location is not a level claim. The local app may show a Likely MHC Stage from the Oct 25 linked cuts as a display-only indicator, labeled display only. It is not a level claim. Held claims remain L10 and L11 only; L12 is not covered.")
 RM_N21B = ("Rank 1 is not shown to be a better judge than rank 2. The MCpk gap between rank 1 and rank 2 is smaller than "
            "rank 1's own MCpk standard error at 4 of the 5 levels, and smaller than the standard error of the gap at "
            "all 5.")
@@ -259,7 +259,7 @@ SECTION_SHA256 = {
         "a205654516c6205274dd3a00d16284ad0215596bff8cbee9b09ea403bc50604f",
         "9cc2f08dd30b9744731aa20af31e999fc479cdcaeb108919f289b79a88566230",
         "c4b51404c6646e42bc39c2a6bcd719bbfd7beb148bf2ae1dddcec8d8a9c15e0c",
-        "169d9592342fcb84d3de6ceb3bdae76f50cc690a29f51999d67606f2d3949551",
+        "d63406916d763f75f2ec76d1ebc4a0a66a7121bbcd82a7e77818ee00b13a98d9",
         "06ed7f2dbb15dcc64cdf5d41d73a10cff38c36df4bf6e829c05900880aaca8aa",
         "627f6c4005a0cbfb8a7b7d6fac43f98342ebb957c781b6ec47428b42af8c1586",
         "45128e8f40106c3c39c0a549d391bced68275da19de54b5490ed0f963a3f8a65",

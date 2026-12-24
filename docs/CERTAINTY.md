@@ -18,7 +18,7 @@ No independent party has checked these numbers, and there is no external validit
 
 L12 is exploratory, and at every level, L8 and L9 included, a seat result is a location and a range only.
 
-A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location must not be compared with them to name a level.
+A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location is not a level claim. The local app may show a Likely MHC Stage from the Oct 25 linked cuts as a display-only indicator, labeled display only. It is not a level claim. Held claims remain L10 and L11 only; L12 is not covered.
 
 The fit, the admission of each cell and its MCpk used one set of step values, and the seat uses another for those 12 identities; the section "Seat versus fit" gives the size of the difference.
 

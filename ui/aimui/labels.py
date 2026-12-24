@@ -121,4 +121,6 @@ REFUSALS = {
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",
     "ACCESS_REFUSED": "The reach command did not accept these rows or this time. Its own line is shown as given.",
     "ACCESS_NOT_STARTED": "The reach command could not be started or returned no document. Nothing was looked up.",
+    "PROVIDER_UNKNOWN": "That provider name is not one this app accepts.",
+    "BASE_URL_INVALID": "The custom base URL must be HTTPS, with no embedded credentials and no spaces.",
 }

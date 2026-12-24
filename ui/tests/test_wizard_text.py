@@ -53,7 +53,7 @@ PLANNED = {
     "key_unusable": "That text cannot be used as a key. A key here is 8 to 512 printable characters with no spaces.",
     "calls_note": "4 mock reads will be made. Nothing leaves this computer and nothing is billed.",
     "reads_note": "Default 4, up to 40. Mock reads that fail are shown and counted toward the cap.",
-    "failed_reads_note": "Mock reads that fail are shown here and counted toward the cap.",
+    "failed_reads_note": "Failed, truncated, timed-out, or unavailable reads are logged transparently and do not count toward the usable-reads cap.",
     "run_canceled": "Run canceled after 2 mock reads. Nothing left this computer.",
     "key_in_memory": "Key held in memory (not tested)",
     "key_in_variable": "Key found in the variable AIM_EXAMPLE_API_KEY. This mock wizard sends it nowhere and does not test it.",

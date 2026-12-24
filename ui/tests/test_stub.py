@@ -258,9 +258,11 @@ class TestReads(Base):
         self.assertEqual(run["reads_requested"], 40)
         self.assertTrue(run["reads_clamped"])
         snap = lv.wait(run["job"])
-        self.assertEqual(snap["calls_made"], 40)
+        self.assertEqual(snap["reads_ok"], 40)
+        self.assertGreaterEqual(snap["calls_made"], 40)
         self.assertEqual(snap["report"]["reads"]["requested"], 40)
         self.assertEqual(snap["report"]["reads"]["cap"], 40)
+        self.assertEqual(snap["report"]["reads"]["ok"], 40)
 
     def test_read_default_is_4_and_low_values_clamp_to_1(self):
         lv = self.keyed()
@@ -287,8 +289,10 @@ class TestReads(Base):
         st, run = lv.j("POST", "/api/run", good_run())
         snap = lv.wait(run["job"])
         rd = snap["report"]["reads"]
-        self.assertEqual((rd["calls_made"], rd["ok"], rd["failed"]), (4, 3, 1))
+        self.assertEqual(rd["ok"], 4)
+        self.assertGreaterEqual(rd["failed"], 1)
         self.assertEqual(rd["ok"] + rd["failed"], rd["calls_made"])
+        self.assertIn("do not count toward the usable-reads cap", rd["note"])
 
     def test_cancel_and_poll(self):
         reached = threading.Event()
