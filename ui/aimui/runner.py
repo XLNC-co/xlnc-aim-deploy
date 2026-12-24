@@ -111,6 +111,8 @@ class Job:
         self.has_target = bool(has_target)
         self.auto_pool = bool(auto_pool)
         self.pool_total = 0
+        self.scoring_level = _level_number(level) if str(level).lstrip("Ll").isdigit() else 10
+        self.scoring_levels_seen = {self.scoring_level}
         self.iterations = []
         self.judge_progress = []
         self.retired = set()
@@ -269,7 +271,10 @@ class JobManager:
         if job.live:
             if not job.ratings:
                 return None, None, None, None
-            scored = calibrated_score(_level_number(job.level), list(job.ratings), self._seat_pipe)
+            level, ratings = self._scoring_ratings(job)
+            if not ratings:
+                return None, None, None, None
+            scored = calibrated_score(level, ratings, self._seat_pipe)
             doc = scored.get("document") if isinstance(scored, dict) else None
             if not isinstance(doc, dict) or not doc.get("scored"):
                 return None, None, None, None
@@ -655,10 +660,102 @@ class JobManager:
             updates["boundary_z"] = certainty_z("strict")
         return replace(cfg, **updates)
 
+    def _routable(self, job, identity):
+        if hasattr(self._provider, "route_for"):
+            route = self._provider.route_for(identity)
+            if not isinstance(route, dict) or route.get("skip"):
+                return False
+            return True
+        routes = job.routes or {}
+        if routes and identity not in routes:
+            return False
+        row = routes.get(identity)
+        if isinstance(row, dict) and row.get("skip"):
+            return False
+        return True
+
+    def _queryable_at(self, job, level):
+        from .panel import _row_meta, _scored_seatable, level_rows
+        rows, routes = level_rows(level, job.pack_id)
+        out = []
+        seen = set()
+        for row in rows:
+            ident = row.get("identity")
+            if not isinstance(ident, str) or ident in seen or not _scored_seatable(row):
+                continue
+            if job.live and not self._routable(job, ident):
+                continue
+            seen.add(ident)
+            meta = _row_meta(row, routes, live=bool(job.live))
+            meta["level"] = level
+            out.append(meta)
+        out.sort(key=lambda m: (m.get("rank") is None, m.get("rank") if m.get("rank") is not None else 10 ** 9, m["identity"]))
+        return out
+
+    def _refresh_pool_total(self, job):
+        seen = set()
+        for level in sorted(job.scoring_levels_seen):
+            for meta in self._queryable_at(job, level):
+                seen.add(meta["identity"])
+        job.pool_total = len(seen)
+
+    def _scoring_ratings(self, job):
+        from .panel import scored_seatable_identities
+        start = _level_number(job.level)
+        level = int(getattr(job, "scoring_level", start) or start)
+        allowed = set(scored_seatable_identities(level, job.pack_id))
+        ratings = [(ident, cat) for ident, cat in job.ratings if ident in allowed]
+        if ratings:
+            return level, ratings
+        best_level = start
+        best = []
+        from .seats import LEVEL_TEXTS
+        for candidate in (int(text) for text in LEVEL_TEXTS):
+            allowed_c = set(scored_seatable_identities(candidate, job.pack_id))
+            picked = [(ident, cat) for ident, cat in job.ratings if ident in allowed_c]
+            if len(picked) > len(best) or (len(picked) == len(best) and candidate == start and picked):
+                best = picked
+                best_level = candidate
+        if best:
+            job.scoring_level = best_level
+            job.scoring_levels_seen.add(best_level)
+            return best_level, best
+        return level, []
+
+    def _refresh_scoring_level(self, job):
+        from .panel import scored_seatable_identities
+        from .stages import stage_for_logit
+        theta, _se, _lo, _hi = self._score_bits(job)
+        start = _level_number(job.level)
+        mapped = None
+        if theta is not None and job.scale_id == "mhc":
+            stage = stage_for_logit(theta)
+            if stage and stage.get("level") is not None:
+                mapped = max(8, min(12, int(stage["level"])))
+        counts = {}
+        from .seats import LEVEL_TEXTS
+        for candidate in (int(text) for text in LEVEL_TEXTS):
+            allowed = set(scored_seatable_identities(candidate, job.pack_id))
+            counts[candidate] = sum(1 for ident, _cat in job.ratings if ident in allowed)
+        if mapped is not None and counts.get(mapped, 0) > 0:
+            job.scoring_level = mapped
+        else:
+            best = start
+            from .seats import LEVEL_TEXTS
+            for candidate in (int(text) for text in LEVEL_TEXTS):
+                if counts[candidate] > counts[best] or (counts[candidate] == counts[best] and candidate == start):
+                    best = candidate
+            job.scoring_level = best if counts.get(best, 0) else start
+        job.scoring_levels_seen.add(int(job.scoring_level))
+        self._refresh_pool_total(job)
+
     def _mode_a_pick(self, job, queried):
-        from .panel import fallback_pool, resolve_calibrated_panel
+        from .panel import resolve_calibrated_panel
+        self._refresh_scoring_level(job)
+        scoring = int(job.scoring_level)
+        allowed = {meta["identity"]: meta for meta in self._queryable_at(job, scoring)}
         theta, _se = self._running_score(job)
-        stage = 10
+        stage = scoring
         if theta is not None and job.scale_id == "mhc":
             from .stages import stage_for_logit
             mapped = stage_for_logit(theta)
@@ -667,15 +764,15 @@ class JobManager:
         if job.live and job.auto_pool:
             for row in resolve_calibrated_panel(stage, job.pack_id):
                 ident = row.get("identity")
-                if ident and ident not in queried:
-                    return ident, row
-            for row in fallback_pool(stage, already=list(queried), pack_id=job.pack_id):
-                ident = row.get("identity")
-                if ident and ident not in queried:
-                    return ident, row
+                if ident and ident in allowed and ident not in queried:
+                    return ident, allowed[ident]
+            for meta in self._queryable_at(job, scoring):
+                ident = meta["identity"]
+                if ident not in queried:
+                    return ident, meta
             return None, None
         for ident in job.judges:
-            if ident not in queried:
+            if ident not in queried and (not job.live or ident in allowed or not allowed):
                 return ident, self._meta(job, ident)
         return None, None
 
@@ -692,7 +789,6 @@ class JobManager:
 
     def _run_mode_a(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
-        from .panel import pack_calibrated_summary
 
         key = None
         if hasattr(self._keys, "get"):
@@ -716,13 +812,12 @@ class JobManager:
                     job.error = REFUSALS["COST_TABLE"]
                 self._relabel_pending(job)
                 return
-        try:
-            summary = pack_calibrated_summary(job.pack_id)
-            job.pool_total = int(summary.get("calibrated_identities_total") or 0)
-        except Exception:
-            job.pool_total = len(job.judges)
-        if not job.live or not job.auto_pool:
-            job.pool_total = max(job.pool_total, len(set(job.judges)))
+        job.scoring_level = _level_number(job.level)
+        job.scoring_levels_seen = {job.scoring_level}
+        if job.live and job.auto_pool:
+            self._refresh_pool_total(job)
+        else:
+            job.pool_total = len(set(job.judges))
         job.attempts_cap = attempts_cap_for(job.reads_requested)
         started = monotonic()
         dollars_counted = 0.0
@@ -773,6 +868,8 @@ class JobManager:
                     job.error = err
                 self._relabel_pending(job)
                 return
+            if job.reads_ok > before_ok:
+                self._refresh_scoring_level(job)
             if job.reads_ok > before_ok and self._mode_a_isolated(job):
                 stop = {
                     "mode": job.certainty, "stop_reason": STAGE_ISOLATED,
@@ -1196,6 +1293,8 @@ def _attach_trace(report, job):
     report["pool_total"] = job.pool_total
     report["judges_used"] = sum(1 for row in job.judge_progress if row.get("calls"))
     report["has_target"] = bool(job.has_target)
+    report["scoring_level"] = int(getattr(job, "scoring_level", _level_number(job.level)))
+    report["scoring_levels_seen"] = sorted(int(n) for n in getattr(job, "scoring_levels_seen", []) or [])
     if job.certainty == "strict":
         report["certainty_note"] = CERTAINTY_99_NOTE
     report["reads_requested"] = job.reads_requested
@@ -1231,19 +1330,38 @@ def _attach_score_stage(report, job):
     if job.scale_id != "mhc" or not job.live or location is None:
         score["stage"] = None
         score["stage_ci"] = None
+        score["stage_range"] = None
         report["stage"] = None
         report["stage_ci"] = None
+        report["stage_range"] = None
         return
     from .stages import stage_ci_for_range, stage_for_logit
     score["stage"] = stage_for_logit(location)
     score["stage_ci"] = stage_ci_for_range(range_low, range_high) if range_low is not None else None
     report["stage"] = score["stage"]
     report["stage_ci"] = score["stage_ci"]
+    report["stage_range"] = score["stage_ci"]
+    score["stage_range"] = score["stage_ci"]
 
 
 def build_report(job, seat_pipe=None):
     if job.live:
-        scored = calibrated_score(_level_number(job.level), list(job.ratings), seat_pipe)
+        from .panel import scored_seatable_identities
+        level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
+        allowed = set(scored_seatable_identities(level, job.pack_id))
+        ratings = [(ident, cat) for ident, cat in job.ratings if ident in allowed]
+        if not ratings and job.ratings:
+            start = _level_number(job.level)
+            best_level, best = start, []
+            from .seats import LEVEL_TEXTS
+            for candidate in (int(text) for text in LEVEL_TEXTS):
+                allowed_c = set(scored_seatable_identities(candidate, job.pack_id))
+                picked = [(ident, cat) for ident, cat in job.ratings if ident in allowed_c]
+                if len(picked) > len(best) or (len(picked) == len(best) and candidate == start and picked):
+                    best, best_level = picked, candidate
+            if best:
+                level, ratings = best_level, best
+        scored = calibrated_score(level, ratings, seat_pipe)
         report = {
             "labels": {
                 "trial": LABELS["trial"],

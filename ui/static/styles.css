@@ -3677,11 +3677,21 @@ td.ci-range {
   color: var(--error);
   font-size: 13px;
 }
+.stopping-rules .rule-row.certainty-inline {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.stopping-rules .certainty-inline .rule-toggle {
+  flex: 0 0 auto;
+}
 .certainty-inline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
+}
+.certainty-inline .rule-control {
+  flex: 0 0 auto;
 }
 .certainty-inline select {
   min-height: 44px;
@@ -3723,7 +3733,16 @@ td.ci-range {
   align-items: center;
   cursor: pointer;
   font-weight: 600;
+  list-style: none;
 }
+.audit-details summary::-webkit-details-marker { display: none; }
+.audit-details summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  margin-right: 6px;
+}
+.audit-details[open] summary::before { content: "▾"; }
 .judge-progress-empty { color: var(--label-tertiary); }
 @media (min-width: 768px) {
   .judge-progress-table {

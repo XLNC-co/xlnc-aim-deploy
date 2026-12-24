@@ -207,8 +207,9 @@ class KeyStore:
         raw = self._environ.get("OPENAI_BASE_URL")
         if not isinstance(raw, str) or not raw.strip():
             return False
-        host = urlsplit(raw.strip()).hostname
-        if not host:
+        parts = urlsplit(raw.strip())
+        host = parts.hostname
+        if parts.scheme.lower() != "https" or not host:
             return True
         return host.lower().rstrip(".") != "api.openai.com"
 

@@ -421,6 +421,9 @@ class TestCheckpointRulings(unittest.TestCase):
         self.assertEqual(store.connected_count(), 1)
         official = KeyStore(environ={"OPENAI_API_KEY": fake, "OPENAI_BASE_URL": "https://api.openai.com/v1"})
         self.assertTrue(official.provider_status("openai")["key_present"])
+        insecure = KeyStore(environ={"OPENAI_API_KEY": fake, "OPENAI_BASE_URL": "http://api.openai.com/v1"})
+        self.assertFalse(insecure.provider_status("openai")["key_present"])
+        self.assertIsNone(insecure.get("openai"))
 
     def test_certainty_aliases_and_reads_limits(self):
         from aimui.runner import READS_DEFAULT, READS_MAX, certainty_z, clamp_reads, normalize_certainty
@@ -515,6 +518,76 @@ class TestCheckpointRulings(unittest.TestCase):
         self.assertIn(snap["report"]["adaptive_stop"]["stop_reason"], (
             "ONE_SIDED_BOUNDARY_CROSSED", "READ_CAP_REACHED", "SE_TEST_BACKSTOP",
         ))
+
+    def test_mode_a_pool_exhausted_scores_every_level(self):
+        from aimui import seats
+        from aimui.adapter import VeniceProvider
+        from aimui.keystore import KeyHolder
+        from aimui.panel import level_rows, scored_seatable_identities
+        from aim.deploy.live.rating import load_pack_manifest, load_routes
+
+        pack_id, manifest, _index = load_pack_manifest(None)
+        routes = load_routes(manifest)
+
+        def queryable(level):
+            allowed = set(scored_seatable_identities(level, pack_id))
+            rows, _routes = level_rows(level, pack_id)
+            out = []
+            for row in rows:
+                ident = row.get("identity")
+                if ident in allowed and ident in routes and ident not in out:
+                    out.append(ident)
+            return out
+
+        holder = KeyHolder(environ={})
+        holder.set_session_key("".join(["vn-", "fake-", "key-", "4001"]))
+        calls = {"n": 0}
+
+        def transport(url, headers, body, timeout):
+            calls["n"] += 1
+            stage = 8 + (calls["n"] % 5)
+            payload = {"choices": [{"message": {"content": "STAGE: %d" % stage}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        pipe = seats.SeatPipe()
+        app = App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={}, seat_pipe=pipe)
+        lv = self.live(app)
+        for level in (8, 9, 10, 11, 12):
+            calls["n"] = 0
+            st, run = lv.j("POST", "/api/run", {
+                "level": "L%d" % level,
+                "text": "A short writing sample for the offline pool test.",
+                "prompt": "SYS PROMPT FOR TEST",
+                "certainty": "99",
+                "reads": 30,
+                "has_target": False,
+            })
+            self.assertEqual(st, 200, run)
+            snap = lv.wait(run["job"], limit=20000)
+            self.assertEqual(snap["status"], "done", snap)
+            report = snap["report"]
+            blob = json.dumps(report)
+            self.assertNotIn("IDENTITY_NOT_SEATABLE", blob)
+            self.assertNotIn("IDENTITY_STRING_MISMATCH", blob)
+            self.assertEqual(report["adaptive_stop"]["stop_reason"], "POOL_EXHAUSTED", report["adaptive_stop"])
+            doc = report["score"]["document"]
+            self.assertTrue(doc.get("scored"), doc)
+            self.assertIsNotNone(doc.get("location"))
+            self.assertIsNotNone(doc.get("se"))
+            self.assertIsNotNone(report.get("stage"))
+            self.assertIsNotNone(report.get("stage_range"))
+            start_pool = set(queryable(level))
+            seen_levels = report.get("scoring_levels_seen") or [level]
+            expected = set()
+            for seen in seen_levels:
+                expected.update(queryable(int(seen)))
+            self.assertEqual(report["pool_total"], len(expected))
+            self.assertLess(report["pool_total"], 22)
+            self.assertGreaterEqual(report["pool_total"], len(start_pool))
+            scored_ids = {row["identity"] for row in report["order"]["ratings"]}
+            seatable = set(scored_seatable_identities(report["order"]["level"], pack_id))
+            self.assertTrue(scored_ids)
+            self.assertTrue(scored_ids <= seatable)
 
 
 if __name__ == "__main__":

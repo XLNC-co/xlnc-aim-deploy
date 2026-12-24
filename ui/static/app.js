@@ -1908,7 +1908,7 @@
       ? (String(capped) + " live reads will be requested across the calibrated panel.")
       : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
     byId("runMsg").textContent = callsLine;
-    byId("runBtn").disabled = !validateCostInput();
+    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput();
     updateContextRail();
   }
   byId("reads").addEventListener("input", drawReview);
@@ -2289,8 +2289,8 @@
     if (typeof theta === "number" && isFinite(theta)) {
       if (stagePrimary) {
         var callout = stageCiPrimary && stageCiObj && stageCiObj.low_level === stageCiObj.high_level
-          ? ("Inside " + stageCiPrimary + " (" + ci.level + " CI)")
-          : (stageCiPrimary ? ("Straddles " + stageCiPrimary + " (" + ci.level + " CI)") : ("Likely stage: " + stagePrimary));
+          ? ("Inside " + stageCiPrimary + " (" + ci.level + " CI, display only)")
+          : (stageCiPrimary ? ("Straddles " + stageCiPrimary + " (" + ci.level + " CI, display only)") : ("Likely stage: " + stagePrimary + " (display only)"));
         head.appendChild(make("p", callout, "trace-caption trace-caption--stage"));
         var capSec = theta.toFixed(3) + " logits" + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "");
         head.appendChild(make("p", capSec, "trace-caption trace-caption--secondary"));
@@ -2787,7 +2787,7 @@
     if (!S.job) { return; }
     call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
       if (res.status !== 200) {
-        byId("runBtn").disabled = false;
+        byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         byId("runMsg").textContent = message(res);
         return;
@@ -2812,7 +2812,7 @@
         S.timer = setTimeout(poll, 150);
         return;
       }
-      byId("runBtn").disabled = false;
+      byId("runBtn").disabled = S.live && !hasAnyLiveKey();
       byId("cancelBtn").hidden = true;
       if (d.status === "done" && d.report) {
         S.report = d.report;
@@ -2828,7 +2828,7 @@
   byId("runBtn").addEventListener("click", function () {
     if (!S.keyOk) {
       toggleKeyDrawer(true);
-      byId("runMsg").textContent = S.live ? "Set a Venice API key above before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
+      byId("runMsg").textContent = S.live ? "Add an API key for Venice.ai or another supported provider in Step 1 before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
       return;
     }
     if (!validateCostInput()) { return; }
@@ -2868,7 +2868,7 @@
 
     call("POST", "/api/run", body).then(function (res) {
       if (res.status !== 200) {
-        byId("runBtn").disabled = false;
+        byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         byId("progressBox").hidden = true;
         byId("runMsg").textContent = message(res);
@@ -2995,6 +2995,7 @@
     }
     var audit = make("details", null, "audit-details");
     var auditSum = make("summary", "Technical & audit details");
+    auditSum.className = "audit-details-summary";
     audit.appendChild(auditSum);
     line(audit, r.labels.se_note);
     line(audit, r.labels.stop_status);
@@ -3048,9 +3049,10 @@
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
 
-    var lb = make("div");
-    [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(lb, t); });
-    root.appendChild(lb);
+    var auditBox = root.querySelector("details.audit-details");
+    if (auditBox) {
+      [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(auditBox, t); });
+    }
   }
 
   byId("saveAsStandardBtn").addEventListener("click", function () {

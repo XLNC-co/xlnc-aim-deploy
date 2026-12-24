@@ -256,6 +256,20 @@ def fallback_pool(level, *, already=None, ci_low=None, ci_high=None, pack_id=Non
     return out
 
 
+def scored_seatable_identities(level, pack_id=None):
+    """Exact identity strings that are scored and seatable at one level."""
+    rows, _routes = level_rows(level, pack_id)
+    out = []
+    seen = set()
+    for row in rows:
+        ident = row.get("identity")
+        if not isinstance(ident, str) or ident in seen or not _scored_seatable(row):
+            continue
+        seen.add(ident)
+        out.append(ident)
+    return out
+
+
 def order_identities(identities, panel_meta):
     rank = {row["identity"]: row.get("rank") for row in panel_meta}
     return sorted(identities, key=lambda ident: (

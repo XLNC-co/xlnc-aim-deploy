@@ -554,11 +554,12 @@ class App:
         models = {ident: model_id_for(ident, routes) for ident in judges}
         if auto_pool and not limits.get("has_target"):
             try:
-                from .panel import fallback_pool
-                for row in fallback_pool(int(level_num), already=[], pack_id=pack_id):
-                    ident = row.get("identity")
-                    if ident and ident not in models:
-                        models[ident] = model_id_for(ident, routes)
+                from .panel import scored_seatable_identities
+                from .seats import LEVEL_TEXTS as _LEVELS
+                for lv_text in _LEVELS:
+                    for ident in scored_seatable_identities(int(lv_text), pack_id):
+                        if ident not in models:
+                            models[ident] = model_id_for(ident, routes)
             except Exception:
                 pass
         scale_id = self._scale_id_for_pack(pack_id)
