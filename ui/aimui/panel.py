@@ -44,8 +44,10 @@ def _level_number(level):
 def _pack_table(pack_id=None):
     from aim.deploy.live.rating import load_pack_manifest, load_routes
     from aim.deploy import pack_index as pi
+    from aim.deploy.pack_select import resolve
     used_id, manifest, _index = load_pack_manifest(pack_id)
-    raw = pi.read_pack_file(_REPO, manifest, "table")
+    root, _resolved = resolve(used_id)
+    raw = pi.read_pack_file(root, manifest, "table")
     doc = json.loads(raw.decode("utf-8"))
     release_no = manifest["files"]["table"]["release_no"]
     release = next(r for r in doc["calibrations"]["releases"] if r.get("release_no") == release_no)
@@ -181,9 +183,9 @@ def pack_calibrated_summary(pack_id=None):
     }
 
 
-def mock_allowed_identities(level):
+def mock_allowed_identities(level, pack_id=None):
     allowed = set(OPEN_JUDGES)
-    allowed.update(calibrated_identities(level))
+    allowed.update(calibrated_identities(level, pack_id))
     return allowed
 
 
