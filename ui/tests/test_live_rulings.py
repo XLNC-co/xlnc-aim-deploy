@@ -311,15 +311,15 @@ class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
             self.assertGreaterEqual(snap["reads_failed"], 3, mode)
             self.assertGreater(snap["reads_ok"], 0, mode)
             self.assertGreater(snap["calls_made"], snap["reads_ok"], mode)
-            self.assertLessEqual(snap["reads_ok"], cfg.max_reads, mode)
-            self.assertEqual(snap["attempts_cap"], attempts_cap_for(cfg.max_reads), mode)
+            self.assertLessEqual(snap["reads_ok"], snap["reads_requested"], mode)
+            self.assertEqual(snap["attempts_cap"], attempts_cap_for(snap["reads_requested"]), mode)
             stop = snap["report"]["adaptive_stop"]
             self.assertEqual(stop["mode"], mode)
             self.assertIn(stop["stop_reason"], (
-                "ONE_SIDED_BOUNDARY_CROSSED", "READ_CAP_REACHED", "READ_CAP",
+                "STAGE_ISOLATED", "POOL_EXHAUSTED", "READ_CAP_REACHED", "READ_CAP",
             ))
-            if stop["stop_reason"] != "ONE_SIDED_BOUNDARY_CROSSED":
-                self.assertEqual(snap["reads_ok"], cfg.max_reads, snap)
+            if stop["stop_reason"] == "READ_CAP_REACHED":
+                self.assertEqual(snap["reads_ok"], snap["reads_requested"], snap)
 
             app = App(provider=TimeoutThenOk(), environ={}, call_timeout=0.02)
             lv = self.keyed_mock(app)
@@ -345,7 +345,7 @@ class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
 
         for mode in ("full", "fast"):
             cfg = load_adaptive_config(mode)
-            cap = attempts_cap_for(cfg.max_reads)
+            cap = attempts_cap_for(30)
             lv = self.keyed_mock(App(provider=AlwaysFail(), environ={}))
             st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
             snap = lv.wait(run["job"])
@@ -399,6 +399,122 @@ class TestRedirectAndMetadataHardening(unittest.TestCase):
         self.assertEqual(validate_base_url("https://10.0.0.5/v1"), "https://10.0.0.5/v1")
         self.assertEqual(validate_base_url("https://192.168.1.10/v1"), "https://192.168.1.10/v1")
         self.assertEqual(validate_base_url("https://llm.internal.corp/v1"), "https://llm.internal.corp/v1")
+
+
+class TestCheckpointRulings(unittest.TestCase):
+    def live(self, app):
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        return lv
+
+    def test_openai_ambient_key_ignored_when_base_url_is_not_openai(self):
+        fake = "".join(["oa-", "fake-", "key-", "2001"])
+        store = KeyStore(environ={
+            "OPENAI_API_KEY": fake,
+            "OPENAI_BASE_URL": "http://localhost:4000",
+        })
+        row = store.provider_status("openai")
+        self.assertFalse(row["key_present"])
+        self.assertIsNone(row["source"])
+        self.assertIsNone(store.get("openai"))
+        store.set_session_key("venice", FAKE_VENICE)
+        self.assertEqual(store.connected_count(), 1)
+        official = KeyStore(environ={"OPENAI_API_KEY": fake, "OPENAI_BASE_URL": "https://api.openai.com/v1"})
+        self.assertTrue(official.provider_status("openai")["key_present"])
+
+    def test_certainty_aliases_and_reads_limits(self):
+        from aimui.runner import READS_DEFAULT, READS_MAX, certainty_z, clamp_reads, normalize_certainty
+        from aimui.labels import REFUSALS
+        self.assertEqual(READS_DEFAULT, 30)
+        self.assertEqual(READS_MAX, 100)
+        self.assertEqual(clamp_reads(None), (30, False))
+        self.assertEqual(normalize_certainty("99%"), "strict")
+        self.assertEqual(normalize_certainty("95"), "full")
+        self.assertEqual(normalize_certainty("80%"), "fast")
+        self.assertEqual(certainty_z("strict"), 2.5758)
+        self.assertIn("99%", REFUSALS["CERTAINTY_INVALID"])
+        app = App(provider=MockProvider(), environ={})
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, err = lv.j("POST", "/api/run", test_stub.good_run(certainty="maybe"))
+        self.assertEqual((st, err["error"]["code"]), (400, "CERTAINTY_INVALID"))
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty="99%", reads=4))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["report"]["stopping_rules"]["certainty"], "strict")
+        self.assertEqual(snap["report"]["stopping_rules"]["certainty_z"], 2.5758)
+        self.assertNotIn("PENDING", [row["state"] for row in snap["judge_progress"]])
+        self.assertNotIn("NOT_NEEDED", [row["state"] for row in snap["judge_progress"]])
+
+    def test_mode_a_does_not_stop_on_one_sided_boundary(self):
+        holder = __import__("aimui.keystore", fromlist=["KeyHolder"]).KeyHolder(environ={})
+        fake = "".join(["vn-", "fake-", "key-", "3001"])
+        holder.set_session_key(fake)
+
+        def transport(url, headers, body, timeout):
+            doc = json.loads(body.decode("utf-8"))
+            payload = {"model": doc.get("model"), "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        from aimui.adapter import VeniceProvider
+        app = App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={})
+        lv = self.live(app)
+        st, listed = lv.j("GET", "/api/judges?level=10")
+        self.assertEqual(st, 200, listed)
+        judge = listed["judges"][0]["id"]
+        st, run = lv.j("POST", "/api/run", {
+            "level": "L10",
+            "judges": [judge],
+            "text": "A short writing sample for the offline test.",
+            "prompt": "SYS PROMPT FOR TEST",
+            "certainty": "99%",
+            "reads": 8,
+        })
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        stop = snap["report"]["adaptive_stop"]
+        self.assertNotEqual(stop["stop_reason"], "ONE_SIDED_BOUNDARY_CROSSED")
+        self.assertIn(stop["stop_reason"], ("STAGE_ISOLATED", "POOL_EXHAUSTED", "READ_CAP_REACHED"))
+        self.assertFalse(snap["report"]["has_target"])
+        self.assertGreaterEqual(snap["pool_total"], 1)
+        self.assertEqual(snap["judges_used"], 1)
+        self.assertNotIn("NOT_NEEDED", [row["state"] for row in snap["judge_progress"]])
+        self.assertNotIn("PENDING", [row["state"] for row in snap["report"]["judge_progress"]])
+
+    def test_mode_b_keeps_target_boundary_with_99_percent(self):
+        holder = __import__("aimui.keystore", fromlist=["KeyHolder"]).KeyHolder(environ={})
+        fake = "".join(["vn-", "fake-", "key-", "3002"])
+        holder.set_session_key(fake)
+
+        def transport(url, headers, body, timeout):
+            doc = json.loads(body.decode("utf-8"))
+            payload = {"model": doc.get("model"), "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        from aimui.adapter import VeniceProvider
+        app = App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={})
+        lv = self.live(app)
+        st, listed = lv.j("GET", "/api/judges?level=10")
+        judge = listed["judges"][0]["id"]
+        st, run = lv.j("POST", "/api/run", {
+            "level": "L10",
+            "judges": [judge],
+            "text": "A short writing sample for the offline test.",
+            "prompt": "SYS PROMPT FOR TEST",
+            "certainty": "99%",
+            "has_target": True,
+            "reads": 12,
+        })
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap)
+        self.assertTrue(snap["report"]["has_target"])
+        self.assertEqual(snap["report"]["adaptive_stop"]["mode"], "strict")
+        self.assertIn(snap["report"]["adaptive_stop"]["stop_reason"], (
+            "ONE_SIDED_BOUNDARY_CROSSED", "READ_CAP_REACHED", "SE_TEST_BACKSTOP",
+        ))
 
 
 if __name__ == "__main__":

@@ -64,6 +64,7 @@
       <div class="key-topbar-controls">
         <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
           <span class="key-pill-dot" aria-hidden="true"></span>
+          <span id="keyPillAlert" class="key-pill-alert" aria-hidden="true" hidden>!</span>
           <span id="keyPillLabel">Connect API key</span>
         </button>
         <div id="keySavedBar" class="key-saved-bar" role="status" aria-live="polite" hidden>
@@ -264,6 +265,13 @@
       </div>
       <button type="button" id="keyDrawerClose" class="btn-quiet">Hide</button>
     </div>
+    <div id="keyStepBanner" class="key-step-banner" role="alert" hidden>
+      <span class="key-step-banner-icon" aria-hidden="true">!</span>
+      <div>
+        <strong>Step 1: Add an API key to begin</strong>
+        <p>Connect Venice.ai or another supported provider to run live measurements.</p>
+      </div>
+    </div>
     <p class="help-copy">Connect Venice.ai (default) or another OpenAI-compatible provider to run live measurements. On save, every key clears and hides immediately so secrets stay safe during screen-shared demos.</p>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
@@ -417,13 +425,7 @@
             <button type="button" id="inspectPanelBtn" class="link-btn">Inspect pool →</button>
           </div>
 
-          <div id="promptBox" class="form-section" hidden>
-            <p class="help-copy" data-label="prompt_help"></p>
-            <label for="promptPath">Prompt file path</label>
-            <input id="promptPath" type="text" autocomplete="off" spellcheck="false">
-            <label for="promptText">Or paste the prompt</label>
-            <textarea id="promptText" rows="6"></textarea>
-          </div>
+          <p id="bundledPromptNote" class="help-copy">Scoring prompt is bundled with the selected scale pack (MHC built in).</p>
         </section>
 
         <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
@@ -433,19 +435,21 @@
             <legend>When should AIM stop measuring?</legend>
             <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
             <div class="rule-list">
-              <div class="rule-row">
+              <div class="rule-row certainty-inline">
                 <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
                   <input id="stopCertaintyCheck" type="checkbox" checked>
-                  <span id="certaintyLabel">Certainty about the location on MHC</span>
+                  <span>Stop at</span>
                 </label>
                 <div class="rule-control" id="stopCertaintyControl">
                   <label class="sr-only" for="certainty">Adaptive certainty level</label>
                   <select id="certainty">
-                    <option value="full" selected>95% one-sided (high-stakes)</option>
-                    <option value="fast">80% one-sided (medium-stakes)</option>
-                    <option value="">Off: use the fixed Reads count</option>
+                    <option value="99%" selected>99%</option>
+                    <option value="95%">95%</option>
+                    <option value="80%">80%</option>
+                    <option value="">Off</option>
                   </select>
                 </div>
+                <span id="certaintyLabel">certainty about the location on MHC</span>
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopCostCheck">
@@ -501,12 +505,13 @@
           </fieldset>
           <div class="form-section">
             <label for="reads">Maximum reads</label>
-            <input id="reads" type="text" inputmode="numeric" value="4" autocomplete="off" class="input-measure">
+            <input id="reads" type="text" inputmode="numeric" value="30" autocomplete="off" class="input-measure" max="100">
             <p id="readsNote" class="help-copy"></p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
             </div>
+            <p id="runKeyNote" class="run-key-note" hidden>Add an API key in Step 1 to run a live measurement.</p>
             <div id="progressBox" hidden>
               <progress id="progress" value="0" max="4"></progress>
               <p id="progressText" aria-live="polite"></p>
@@ -595,8 +600,9 @@
                 <div class="rule-control">
                   <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
                   <select id="cmpCertainty">
-                    <option value="fast" selected>80% one-sided (medium-stakes)</option>
-                    <option value="full">95% one-sided (high-stakes)</option>
+                    <option value="99%" selected>99%</option>
+                    <option value="95%">95%</option>
+                    <option value="80%">80%</option>
                     <option value="">Off: fixed reads per sample</option>
                   </select>
                 </div>

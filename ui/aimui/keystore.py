@@ -148,6 +148,7 @@ class KeyStore:
                 "session_key": None,
                 "env_name": spec["env_name"],
                 "base_url": None,
+                "explicit_env": False,
             }
 
     def _require_provider(self, provider):
@@ -186,6 +187,7 @@ class KeyStore:
             raise KeyError_("BASE_URL_INVALID")
         with self._lock:
             self._slots[provider]["env_name"] = env_name
+            self._slots[provider]["explicit_env"] = True
             if cleaned is not None:
                 self._slots[provider]["base_url"] = cleaned
 
@@ -195,11 +197,24 @@ class KeyStore:
             for name in names:
                 self._slots[name]["session_key"] = None
                 self._slots[name]["env_name"] = PROVIDERS[name]["env_name"]
+                self._slots[name]["explicit_env"] = False
                 if provider is not None or name == "custom":
                     if name == "custom":
                         self._slots[name]["base_url"] = None
 
+    def _openai_ambient_blocked(self):
+        """Ignore ambient OPENAI_API_KEY when OPENAI_BASE_URL points away from api.openai.com."""
+        raw = self._environ.get("OPENAI_BASE_URL")
+        if not isinstance(raw, str) or not raw.strip():
+            return False
+        host = urlsplit(raw.strip()).hostname
+        if not host:
+            return True
+        return host.lower().rstrip(".") != "api.openai.com"
+
     def _env_value(self, provider):
+        if provider == "openai" and self._openai_ambient_blocked() and not self._slots[provider].get("explicit_env"):
+            return None
         name = self._slots[provider]["env_name"]
         value = self._environ.get(name)
         return value if looks_like_key(value) else None
@@ -272,16 +287,22 @@ class KeyStore:
             has_session = self._slots[provider]["session_key"] is not None
             env_name = self._slots[provider]["env_name"]
             base_url = self._slots[provider]["base_url"]
+            explicit_env = bool(self._slots[provider].get("explicit_env"))
+        usable_env = self._env_value(provider) is not None
         env_present = looks_like_key(self._environ.get(env_name))
+        if provider == "openai" and self._openai_ambient_blocked() and not explicit_env:
+            env_present = False
+            usable_env = False
         if has_session:
             source = "session"
             key_present = True
-        elif env_present:
+        elif usable_env:
             source = "env"
             key_present = True
         else:
             source = None
             key_present = False
+        explicit_connected = bool(has_session or (explicit_env and usable_env))
         if provider == "custom" and key_present and not base_url:
             # A custom key without a validated base URL cannot be used yet.
             pass
@@ -295,10 +316,20 @@ class KeyStore:
             "base_url": base_url,
             "supports_base_url": spec["supports_base_url"],
             "is_default": spec["is_default"],
+            "explicit_connected": explicit_connected,
         }
 
     def keys_status(self):
         return [self.provider_status(name) for name in PROVIDER_ORDER]
+
+    def connected_count(self):
+        """Session keys and explicitly bound env vars. Ambient shell keys are not counted
+        once any session key is saved, and a blocked OpenAI ambient key is never counted."""
+        rows = self.keys_status()
+        explicit = [row for row in rows if row.get("explicit_connected")]
+        if explicit:
+            return len(explicit)
+        return sum(1 for row in rows if row.get("key_present") and (row.get("provider") != "custom" or row.get("base_url")))
 
     def status(self):
         """Legacy Venice status: presence and source only, never the secret."""

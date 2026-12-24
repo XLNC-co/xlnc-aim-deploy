@@ -22,10 +22,9 @@ from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
     pack_calibrated_summary, resolve_calibrated_panel,
 )
-from .runner import CALL_TIMEOUT_DEFAULT, READS_DEFAULT, READS_MAX, JobManager, clamp_reads
+from .runner import CALL_TIMEOUT_DEFAULT, READS_DEFAULT, READS_MAX, JobManager, clamp_reads, normalize_certainty
 from .stages import stage_scale
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
-from aim.deploy.tools.live_judge import parse_mode
 from aim.deploy import local_packs as LP
 from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
@@ -236,8 +235,10 @@ def _parse_run_limits(body):
     certainty = body.get("certainty")
     if certainty in ("", None):
         certainty = None
-    elif not isinstance(certainty, str) or parse_mode(certainty) is None:
+    elif not isinstance(certainty, str) or normalize_certainty(certainty) is None:
         raise ApiError(400, "CERTAINTY_INVALID")
+    else:
+        certainty = normalize_certainty(certainty)
     max_dollars = body.get("max_dollars")
     if max_dollars in ("", None):
         max_dollars = None
@@ -269,7 +270,21 @@ def _parse_run_limits(body):
         "max_dollars": max_dollars,
         "max_seconds": max_seconds,
         "cost_table": cost_table,
+        "has_target": _parse_has_target(body),
     }
+
+
+def _parse_has_target(body):
+    raw = body.get("has_target")
+    if raw is None:
+        raw = body.get("target_mode")
+    if raw in (None, ""):
+        return False
+    if raw is True or raw in (1, "1", "true", "True"):
+        return True
+    if raw is False or raw in (0, "0", "false", "False"):
+        return False
+    raise ApiError(400, "BAD_REQUEST")
 
 
 class App:
@@ -325,6 +340,7 @@ class App:
             "brand": BRAND,
             "key": self.keys.status(),
             "keys": keys_status,
+            "connected_count": self.keys.connected_count() if hasattr(self.keys, "connected_count") else 0,
             "limits": {"reads_default": READS_DEFAULT, "reads_max": READS_MAX, "text_max_chars": MAX_TEXT_CHARS},
             "levels": self._levels(),
             "labels": LABELS,
@@ -534,12 +550,22 @@ class App:
             surfaces = load_surfaces(body.get("surfaces_path"), manifest)
         except Exception:
             raise ApiError(400, "BAD_REQUEST")
+        auto_pool = body.get("judges") is None and not (isinstance(body.get("judge"), str) and body.get("judge"))
         models = {ident: model_id_for(ident, routes) for ident in judges}
+        if auto_pool and not limits.get("has_target"):
+            try:
+                from .panel import fallback_pool
+                for row in fallback_pool(int(level_num), already=[], pack_id=pack_id):
+                    ident = row.get("identity")
+                    if ident and ident not in models:
+                        models[ident] = model_id_for(ident, routes)
+            except Exception:
+                pass
         scale_id = self._scale_id_for_pack(pack_id)
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
                               surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
-                              scale_id=scale_id, **limits)
+                              scale_id=scale_id, auto_pool=auto_pool, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -599,7 +625,8 @@ class App:
         models = {ident: ident for ident in judges}
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
-                              judges=judges, models=models, panel=panel_meta, **limits)
+                              judges=judges, models=models, panel=panel_meta,
+                              auto_pool=not panel_mode, **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):

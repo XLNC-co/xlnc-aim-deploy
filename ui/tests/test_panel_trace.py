@@ -457,6 +457,7 @@ class TestPanelTrace(unittest.TestCase):
             "text": "A short writing sample for the offline test.",
             "prompt": PROMPT,
             "certainty": "fast",
+            "has_target": True,
         })
         self.assertEqual(st, 200, run)
         snap = lv.wait(run["job"])
