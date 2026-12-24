@@ -64,14 +64,14 @@
       <div class="key-topbar-controls">
         <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
           <span class="key-pill-dot" aria-hidden="true"></span>
-          <span id="keyPillLabel">Connect Venice key</span>
+          <span id="keyPillLabel">Connect API key</span>
         </button>
         <div id="keySavedBar" class="key-saved-bar" role="status" aria-live="polite" hidden>
           <span class="key-saved-pill">
             <span class="key-pill-dot" aria-hidden="true"></span>
-            <span id="keySavedLabel">Venice key saved (hidden)</span>
+            <span id="keySavedLabel">Key saved (hidden)</span>
           </span>
-          <button type="button" id="keyReplaceBtn" class="btn-quiet key-saved-action">Replace</button>
+          <button type="button" id="keyReplaceBtn" class="btn-quiet key-saved-action">Manage keys</button>
           <button type="button" id="keyForgetQuickBtn" class="btn-quiet key-saved-action">Forget</button>
         </div>
       </div>
@@ -244,6 +244,17 @@
     <p id="accessCannotTell" data-label="access_cannot_tell"></p>
   </section>
 
+  <section id="accessConnectedKeys" class="access-connected-keys" aria-labelledby="accessConnectedHeading" hidden>
+    <div class="access-connected-head">
+      <div>
+        <h2 id="accessConnectedHeading">Connected provider keys</h2>
+        <p class="help-copy">Keys are held in memory for this session only and hidden immediately after saving. Connect Venice.ai (default) or another OpenAI-compatible provider.</p>
+      </div>
+      <button type="button" id="accessManageKeysBtn" class="btn-primary">Connect or manage keys</button>
+    </div>
+    <ul id="accessProviderList" class="provider-key-list" aria-label="Provider key connection status"></ul>
+  </section>
+
   <!-- Early One-Time Venice.ai Key Setup Step (auto-skipped when key is set, auto-hidden on save) -->
   <section class="screen" data-screen="0" id="keyDrawer" aria-labelledby="h0" hidden>
     <div class="key-drawer-head">
@@ -253,12 +264,46 @@
       </div>
       <button type="button" id="keyDrawerClose" class="btn-quiet">Hide</button>
     </div>
-    <p class="help-copy">Connect a Venice.ai API key to run live measurements. On save, the input clears and hides immediately so your key stays safe during screen-shared demos.</p>
+    <p class="help-copy">Connect Venice.ai (default) or another OpenAI-compatible provider to run live measurements. On save, every key clears and hides immediately so secrets stay safe during screen-shared demos.</p>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
     <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
     <p id="pasteKeyLive" data-label="paste_key_live" hidden></p>
-    <div class="key-drawer-grid">
+    <ul id="providerKeyList" class="provider-key-list" aria-label="API key providers"></ul>
+
+    <div id="providerKeyEditor" class="provider-key-editor" hidden>
+      <div class="provider-editor-head">
+        <h2 id="providerEditorTitle" class="provider-editor-title">Connect provider</h2>
+        <button type="button" id="providerEditorCancel" class="btn-quiet">Cancel</button>
+      </div>
+      <p id="providerEditorNote" class="help-copy"></p>
+      <div class="key-drawer-grid">
+        <fieldset>
+          <legend id="providerPasteLegend">Paste API key for this session</legend>
+          <div id="providerBaseUrlWrap" hidden>
+            <label for="providerBaseUrl">HTTPS base URL</label>
+            <input id="providerBaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1">
+          </div>
+          <label for="providerKeyInput" id="providerKeyLabel">API key</label>
+          <input id="providerKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste key (cleared and hidden immediately on save)">
+          <div class="button-group">
+            <button id="providerKeySave" type="button" class="btn-primary">Save key for this session</button>
+            <button id="providerKeyForget" type="button" class="btn-quiet" hidden>Forget key</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Or use an environment variable</legend>
+          <label for="providerEnvName">Variable name</label>
+          <div class="input-action-row">
+            <input id="providerEnvName" type="text" autocomplete="off" spellcheck="false">
+            <button id="providerEnvUse" type="button">Use variable</button>
+          </div>
+        </fieldset>
+      </div>
+      <p id="providerEditorStatus" class="field-error" aria-live="polite"></p>
+    </div>
+
+    <div id="veniceKeyGrid" class="key-drawer-grid">
       <fieldset>
         <legend>Paste a Venice.ai key for this session</legend>
         <label for="keyPaste">Venice.ai API key</label>
