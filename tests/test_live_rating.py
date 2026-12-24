@@ -16,6 +16,8 @@ from aim.deploy.live.rating import (
     parse_decision_category,
     parse_decision_order,
     parse_stage_order,
+    classify_unusable_reply,
+    extract_labeled_order,
     surface_for,
 )
 
@@ -31,6 +33,46 @@ class TestParsersAndMapping(unittest.TestCase):
         self.assertEqual(parse_chat_category("STAGE: 10"), 5)
         self.assertEqual(order_to_category(5.5), 1)
         self.assertEqual(order_to_category(12.5), 8)
+
+    def test_labeled_order_variants_map_for_every_judge_reply(self):
+        labeled = (
+            "STAGE: 12",
+            "STAGE: L12",
+            "STAGE: Order 12",
+            "**STAGE:** L12",
+            "MHC order 12",
+            "MHC stage: 12",
+            "Order 12",
+            "stage: 12",
+            "`STAGE:` 12",
+            "*STAGE*: 12",
+            "**STAGE:** **12**",
+            "STAGE:L12",
+            "notes\nSTAGE: 12\nmore",
+        )
+        for reply in labeled:
+            self.assertEqual(parse_stage_order(reply), 12.0, reply)
+            self.assertEqual(parse_chat_category(reply), 7, reply)
+            self.assertEqual(parse_decision_order(reply), 12.0, reply)
+        self.assertEqual(parse_stage_order("STAGE: 5.5"), 5.5)
+        self.assertEqual(parse_stage_order("MHC Order 12.5"), 12.5)
+
+    def test_bare_unlabeled_integers_are_rejected(self):
+        for reply in ("7", "12", "bare 7 in prose", "the score is 12", "category 7"):
+            self.assertIsNone(parse_stage_order(reply), reply)
+            self.assertIsNone(extract_labeled_order(reply), reply)
+            self.assertEqual(classify_unusable_reply(reply), "UNPARSEABLE", reply)
+        self.assertEqual(parse_decision_order("7"), 7.0)
+        self.assertIsNone(parse_decision_order("4"))
+
+    def test_off_scale_only_for_labeled_orders_outside_5_to_13(self):
+        for reply in ("STAGE: 4", "STAGE: 14", "STAGE: L3", "MHC order 14", "Order 4"):
+            self.assertIsNone(parse_stage_order(reply), reply)
+            self.assertEqual(classify_unusable_reply(reply), "OFF_SCALE", reply)
+        for reply in ("Rating: 9", "score: -2", "the model scored 12 points", "whole number 9 in prose"):
+            self.assertEqual(classify_unusable_reply(reply), "UNPARSEABLE", reply)
+        self.assertEqual(classify_unusable_reply("NS"), "UNPARSEABLE")
+        self.assertEqual(classify_unusable_reply("STAGE: 10"), "UNPARSEABLE")
 
     def test_decision_choice_and_selected_shape(self):
         self.assertEqual(parse_decision_order("MHC order 10"), 10.0)
@@ -103,14 +145,19 @@ class TestParsersAndMapping(unittest.TestCase):
             rate_one(transport=chat_transport("I cannot rate this sample."), **kwargs)
         self.assertEqual(refused.exception.code, "REFUSED")
         with self.assertRaises(LiveError) as off:
-            rate_one(transport=chat_transport("Rating: 9"), **kwargs)
+            rate_one(transport=chat_transport("STAGE: 14"), **kwargs)
         self.assertEqual(off.exception.code, "OFF_SCALE")
-        with self.assertRaises(LiveError) as off_neg:
-            rate_one(transport=chat_transport("score: -2"), **kwargs)
-        self.assertEqual(off_neg.exception.code, "OFF_SCALE")
+        with self.assertRaises(LiveError) as off_low:
+            rate_one(transport=chat_transport("STAGE: L3"), **kwargs)
+        self.assertEqual(off_low.exception.code, "OFF_SCALE")
+        with self.assertRaises(LiveError) as prose:
+            rate_one(transport=chat_transport("Rating: 9"), **kwargs)
+        self.assertEqual(prose.exception.code, "UNPARSEABLE")
         with self.assertRaises(LiveError) as other:
             rate_one(transport=chat_transport("no stage here"), **kwargs)
         self.assertEqual(other.exception.code, "UNPARSEABLE")
+        got_labeled = rate_one(transport=chat_transport("**STAGE:** L12"), **kwargs)
+        self.assertEqual(got_labeled["category"], 7)
         got = rate_one(transport=chat_transport("I cannot skip this. STAGE: 10"), **kwargs)
         self.assertEqual(got["category"], 5)
 

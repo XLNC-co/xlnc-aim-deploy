@@ -16,7 +16,7 @@ if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
 READS_DEFAULT = 30
-READS_MAX = 100
+READS_MAX_FALLBACK = 100
 MIN_READS = 1
 CERTAINTY_Z = {"fast": 1.2816, "full": 1.96, "strict": 2.5758}
 CERTAINTY_ALIASES = {
@@ -63,10 +63,37 @@ def attempts_cap_for(reads_requested):
     return max(3 * reads_requested, reads_requested + 6)
 
 
-def clamp_reads(value):
+def reads_max_for_pack(pack_id=None, mock=False):
+    """Usable-reads cap: distinct calibrated judges in the active pack.
+
+    Simulation/mock mode uses the same pack count when it can be read, and falls
+    back to READS_MAX_FALLBACK when the pack count is unavailable.
+    """
+    try:
+        from .panel import pack_calibrated_summary
+        total = pack_calibrated_summary(pack_id).get("calibrated_identities_total")
+        if isinstance(total, int) and not isinstance(total, bool) and total >= MIN_READS:
+            return total
+    except Exception:
+        pass
+    return READS_MAX_FALLBACK
+
+
+def reads_default_for_cap(max_reads):
+    cap = int(max_reads) if isinstance(max_reads, int) and not isinstance(max_reads, bool) else READS_MAX_FALLBACK
+    if cap < MIN_READS:
+        cap = MIN_READS
+    return min(READS_DEFAULT, cap)
+
+
+def clamp_reads(value, max_reads=None):
     """Return (reads, clamped). Missing means the default. Raises ValueError for a non-integer."""
+    cap = reads_max_for_pack() if max_reads is None else int(max_reads)
+    if cap < MIN_READS:
+        cap = MIN_READS
+    default = reads_default_for_cap(cap)
     if value is None:
-        return READS_DEFAULT, False
+        return default, default != READS_DEFAULT
     if isinstance(value, bool):
         raise ValueError("reads")
     if isinstance(value, str):
@@ -79,7 +106,7 @@ def clamp_reads(value):
         value = int(value)
     if not isinstance(value, int):
         raise ValueError("reads")
-    clamped = min(max(value, MIN_READS), READS_MAX)
+    clamped = min(max(value, MIN_READS), cap)
     return clamped, clamped != value
 
 
@@ -87,7 +114,7 @@ class Job:
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
                  max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
-                 scale_id="mhc", has_target=False, auto_pool=False):
+                 scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None):
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -96,6 +123,7 @@ class Job:
         self.severity = severity
         self.reads_requested = reads
         self.reads_clamped = clamped
+        self.reads_cap = reads_cap if isinstance(reads_cap, int) and not isinstance(reads_cap, bool) else reads_max_for_pack(pack_id)
         self.live = live
         self.prompt = prompt
         self.models = models or {}
@@ -205,7 +233,7 @@ class JobManager:
     def start(self, *, level, judge, text, severity, reads, clamped, judges=None, live=False,
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
-              scale_id="mhc", has_target=False, auto_pool=False):
+              scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None):
         with self._lock:
             self._counter += 1
             job_id = "job-%d" % self._counter
@@ -213,7 +241,7 @@ class JobManager:
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
                       pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
-                      has_target=has_target, auto_pool=auto_pool)
+                      has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap)
             self._jobs[job_id] = job
         job.thread = threading.Thread(target=self._run, args=(job, text), daemon=True)
         job.thread.start()
@@ -1389,7 +1417,7 @@ def build_report(job, seat_pipe=None):
                 "failed": job.reads_failed,
                 "calls_failed": job.calls_failed,
                 "attempts_cap": job.attempts_cap,
-                "cap": READS_MAX,
+                "cap": job.reads_cap,
                 "note": USABLE_NOTE,
             },
             "score": scored,
@@ -1426,7 +1454,7 @@ def build_report(job, seat_pipe=None):
             "failed": job.reads_failed,
             "calls_failed": job.calls_failed,
             "attempts_cap": job.attempts_cap,
-            "cap": READS_MAX,
+            "cap": job.reads_cap,
             "note": USABLE_NOTE,
         },
         "score": score,

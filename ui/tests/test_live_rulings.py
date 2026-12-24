@@ -345,10 +345,10 @@ class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
 
         for mode in ("full", "fast"):
             cfg = load_adaptive_config(mode)
-            cap = attempts_cap_for(30)
             lv = self.keyed_mock(App(provider=AlwaysFail(), environ={}))
             st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
             snap = lv.wait(run["job"])
+            cap = attempts_cap_for(snap["reads_requested"])
             self.assertEqual(snap["status"], "done", snap)
             self.assertEqual(snap["reads_ok"], 0, mode)
             self.assertEqual(snap["calls_made"], cap, mode)
@@ -358,6 +358,7 @@ class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
             lv = self.keyed_mock(App(provider=AlwaysTimeout(), environ={}, call_timeout=0.02))
             st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
             snap = lv.wait(run["job"])
+            cap = attempts_cap_for(snap["reads_requested"])
             self.assertEqual(snap["status"], "done", snap)
             self.assertEqual(snap["reads_ok"], 0, mode)
             self.assertEqual(snap["calls_made"], cap, mode)
@@ -426,11 +427,20 @@ class TestCheckpointRulings(unittest.TestCase):
         self.assertIsNone(insecure.get("openai"))
 
     def test_certainty_aliases_and_reads_limits(self):
-        from aimui.runner import READS_DEFAULT, READS_MAX, certainty_z, clamp_reads, normalize_certainty
+        from aimui.runner import READS_DEFAULT, certainty_z, clamp_reads, normalize_certainty, reads_max_for_pack
         from aimui.labels import REFUSALS
+        from aimui.panel import pack_calibrated_summary
+        cap = pack_calibrated_summary()["calibrated_identities_total"]
         self.assertEqual(READS_DEFAULT, 30)
-        self.assertEqual(READS_MAX, 100)
-        self.assertEqual(clamp_reads(None), (30, False))
+        self.assertEqual(reads_max_for_pack(), cap)
+        self.assertEqual(clamp_reads(None, max_reads=cap), (min(30, cap), min(30, cap) != 30))
+        app = App(provider=MockProvider(), environ={})
+        lv_cfg = self.live(app)
+        st, cfg = lv_cfg.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["limits"]["reads_max"], cap)
+        self.assertEqual(cfg["pack_summary"]["calibrated_identities_total"], cap)
+        self.assertEqual(cfg["limits"]["reads_default"], min(30, cap))
         self.assertEqual(normalize_certainty("99%"), "strict")
         self.assertEqual(normalize_certainty("95"), "full")
         self.assertEqual(normalize_certainty("80%"), "fast")

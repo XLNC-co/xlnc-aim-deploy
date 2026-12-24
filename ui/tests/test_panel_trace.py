@@ -366,8 +366,10 @@ class TestPanelTrace(unittest.TestCase):
         self.assertEqual(classify_unusable_reply("   "), "EMPTY")
         self.assertEqual(classify_unusable_reply(""), "EMPTY")
         self.assertEqual(classify_unusable_reply("I cannot rate this."), "REFUSED")
-        self.assertEqual(classify_unusable_reply("Rating: 9"), "OFF_SCALE")
-        self.assertEqual(classify_unusable_reply("score: -2"), "OFF_SCALE")
+        self.assertEqual(classify_unusable_reply("STAGE: 14"), "OFF_SCALE")
+        self.assertEqual(classify_unusable_reply("STAGE: 4"), "OFF_SCALE")
+        self.assertEqual(classify_unusable_reply("Rating: 9"), "UNPARSEABLE")
+        self.assertEqual(classify_unusable_reply("score: -2"), "UNPARSEABLE")
         self.assertEqual(classify_unusable_reply("NS"), "UNPARSEABLE")
         err = ProviderError("plain", code="HTTP_401")
         self.assertEqual(err.code, "HTTP_401")
@@ -378,7 +380,8 @@ class TestPanelTrace(unittest.TestCase):
             ({"finish_reason": "length", "content": "STAGE: 10"}, "TRUNCATED"),
             ({"content": "   "}, "EMPTY"),
             ({"content": "I cannot fulfill this request."}, "REFUSED"),
-            ({"content": "Rating: 9"}, "OFF_SCALE"),
+            ({"content": "STAGE: 14"}, "OFF_SCALE"),
+            ({"content": "Rating: 9"}, "UNPARSEABLE"),
         )
         for spec, code in cases:
             def transport(url, headers, body, timeout, spec=spec):

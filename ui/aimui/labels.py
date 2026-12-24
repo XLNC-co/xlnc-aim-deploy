@@ -4,7 +4,7 @@
 Refusals of the wizard are the UI's own words. The seat scorer panel shows the base's refusal messages as given."""
 
 LEVEL_HELD = "Level test isn't available in this release. The score and its standard error are shown."
-L12_NOT_COVERED = "L12 isn't covered by this open pack."
+L12_NOT_COVERED = "L12 is exploratory (13 seated judges in Cal-2027.01 r5)."
 
 # The two prefixes of the scorer's warning line and remedy line. This app cannot import the scorer, so it holds these
 # two literals and nothing else of the scorer's message table; ui/tests/test_seats.py holds them equal to the scorer's.
@@ -13,7 +13,7 @@ REMEDY_PREFIX = "What to do: "
 
 LABELS = {
     "trial": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
-    "coverage": "This open pack makes level claims at L10 and L11 only. L12 is not covered.",
+    "coverage": "This open pack makes level claims at L10 and L11. L12 is exploratory (13 seated judges in Cal-2027.01 r5).",
     "l12_state": "L12: not measured.",
     "plug_in": "Users plug in their own judge calls and a severity for each judge.",
     "picker": "The judge picker is included in the open-source code; it seats only judges whose provider is hosted.",

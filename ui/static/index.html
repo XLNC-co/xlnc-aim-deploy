@@ -105,7 +105,7 @@
         <h1 id="h1">Calibrated judge pool</h1>
         <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
-      <p class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the full calibrated pool by MCpk. Browse by MHC region below to inspect how the pool ranks.</p>
+      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the full calibrated pool by MCpk. Browse by MHC region below to inspect how the pool ranks.</p>
     </div>
     <div class="form-section">
       <h2 id="poolRegionHeading">MHC region</h2>
@@ -443,9 +443,9 @@
                 <div class="rule-control" id="stopCertaintyControl">
                   <label class="sr-only" for="certainty">Adaptive certainty level</label>
                   <select id="certainty">
-                    <option value="99%" selected>99%</option>
-                    <option value="95%">95%</option>
+                    <option value="95%" selected>95%</option>
                     <option value="80%">80%</option>
+                    <option value="99%">99%</option>
                     <option value="">Off</option>
                   </select>
                 </div>
@@ -505,7 +505,7 @@
           </fieldset>
           <div class="form-section">
             <label for="reads">Maximum reads</label>
-            <input id="reads" type="text" inputmode="numeric" value="30" autocomplete="off" class="input-measure" max="100">
+            <input id="reads" type="text" inputmode="numeric" value="22" autocomplete="off" class="input-measure" max="22">
             <p id="readsNote" class="help-copy"></p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
@@ -600,9 +600,9 @@
                 <div class="rule-control">
                   <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
                   <select id="cmpCertainty">
-                    <option value="99%" selected>99%</option>
-                    <option value="95%">95%</option>
+                    <option value="95%" selected>95%</option>
                     <option value="80%">80%</option>
+                    <option value="99%">99%</option>
                     <option value="">Off: fixed reads per sample</option>
                   </select>
                 </div>

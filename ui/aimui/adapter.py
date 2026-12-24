@@ -301,9 +301,9 @@ class OpenAICompatibleProvider(Provider):
             raise ProviderError("The live reply was empty.", code="EMPTY")
         category = parse_chat_category(content)
         if category is None:
-            from aim.deploy.live.rating import classify_unusable_reply
+            from aim.deploy.live.rating import classify_unusable_reply, unusable_reply_message
             code = classify_unusable_reply(content)
-            raise ProviderError("The live reply could not be parsed.", code=code)
+            raise ProviderError(unusable_reply_message(code), code=code)
         return str(category)
 
 
