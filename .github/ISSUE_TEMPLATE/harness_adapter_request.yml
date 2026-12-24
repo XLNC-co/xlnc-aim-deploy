@@ -1,0 +1,33 @@
+name: Eval-harness or adapter request
+description: Request an integration or adapter so an evaluation harness can run AIM Deploy measurements.
+title: "[Adapter]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      description: Which evaluation harness or client should the adapter support?
+      options:
+        - Harbor
+        - Inspect
+        - Promptfoo
+        - Braintrust
+        - MCP client
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Integration or adapter behavior
+      description: What integration or adapter behavior you need, and how your team runs evaluations.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Expected format or example
+      description: Expected input/output format, a link to harness docs, or an example command.
+    validations:
+      required: false

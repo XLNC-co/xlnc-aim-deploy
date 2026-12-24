@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: AIM Deploy documentation and overview
+    url: https://xlnc.co/aim-deploy
+    about: Instrument overview, quickstart, and scale calibration details.
+  - name: Confidential custom-scale or calibration inquiry
+    url: mailto:matt@xlnc.co?subject=Request%20a%20calibration
+    about: Email XLNC directly for private scale onboarding, judge calibration updates, or behind-the-firewall deployments.
