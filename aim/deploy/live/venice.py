@@ -210,11 +210,15 @@ def _chat_content(doc: dict) -> str:
     first = choices[0]
     if not isinstance(first, dict):
         raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
+    if first.get("finish_reason") == "length":
+        raise LiveError("TRUNCATED", "The live reply was cut off at the token limit.")
     message = first.get("message")
     if not isinstance(message, dict):
         raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
     content = message.get("content")
-    if not isinstance(content, str) or not content.strip():
+    if content is None or (isinstance(content, str) and not content.strip()):
+        raise LiveError("EMPTY", "The live reply was empty.")
+    if not isinstance(content, str):
         raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
     return content
 
@@ -264,7 +268,9 @@ def _decision_choice(doc: dict) -> str:
     choice = q1.get("choice")
     if not isinstance(choice, str) or not choice.strip():
         choice = q1.get("selected")
-    if not isinstance(choice, str) or not choice.strip():
+    if choice is None or (isinstance(choice, str) and not choice.strip()):
+        raise LiveError("EMPTY", "The live reply was empty.")
+    if not isinstance(choice, str):
         raise LiveError("UNPARSEABLE", "The live reply could not be parsed.")
     return choice
 

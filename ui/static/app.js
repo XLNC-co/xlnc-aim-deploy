@@ -4,10 +4,42 @@
 // Text is placed with textContent only. The key is sent once and never kept in the page.
 (function () {
   "use strict";
+  /* Scale: the Model of Hierarchical Complexity (MHC) scale */
 
   var SAMPLE = "This is a placeholder sentence for the early preview. It is not a calibration text.";
   var MADE_UP_KEY = "made_up_key_not_real";
-  var S = { screen: 0, cfg: null, keyOk: false, keySource: null, madeUp: false, level: null, judge: null, judges: [], picked: [], job: null, report: null, timer: null, live: false };
+  var SVG_NS = "http://www.w3.org/2000/svg";
+
+  var S = {
+    screen: 2,
+    view: "measure",
+    measureMode: "standard",
+    cmpStep: 0,
+    cfg: null,
+    keyOk: false,
+    keySource: null,
+    keyEnvName: null,
+    madeUp: false,
+    level: "L10",
+    judge: null,
+    judges: [],
+    picked: [],
+    panelSeats: [],
+    seatMap: {},
+    showAllJudges: false,
+    job: null,
+    report: null,
+    timer: null,
+    live: false,
+    savedStandards: [],
+    cmpModels: [],
+    cmpRunning: false,
+    cmpCanceled: false,
+    cmpActiveJob: null,
+    cmpResults: null,
+    cmpExpandedModel: null,
+    cmpExpandedSample: 0
+  };
 
   function byId(id) { return document.getElementById(id); }
   function make(tag, text, cls) {
@@ -16,7 +48,22 @@
     if (text !== undefined && text !== null) { node.textContent = String(text); }
     return node;
   }
-  function empty(node) { while (node.firstChild) { node.removeChild(node.firstChild); } return node; }
+  function makeSvg(tag, attrs) {
+    var el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, String(attrs[k])); });
+    }
+    return el;
+  }
+  function empty(node) {
+    if (!node) { return node; }
+    while (node.firstChild) { node.removeChild(node.firstChild); }
+    return node;
+  }
+  function say(id, text) {
+    var el = byId(id);
+    if (el) { el.textContent = text || ""; }
+  }
 
   function call(method, path, body) {
     var opts = { method: method, cache: "no-store", headers: {} };
@@ -43,6 +90,306 @@
     return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
   }
 
+  /* ------------------------------------------------------------------
+     Provider mark mapping (dynamic from family_group / identity)
+     ------------------------------------------------------------------ */
+  function providerInfo(familyGroup, identity) {
+    var fam = String(familyGroup || "").toLowerCase();
+    var id = String(identity || "").toLowerCase();
+    if (fam.indexOf("nvidia") !== -1 || id.indexOf("nvidia") !== -1 || id.indexOf("nemotron") !== -1) {
+      return { slug: "nvidia", label: "NVIDIA", badge: "NV" };
+    }
+    if (fam.indexOf("mistral") !== -1 || id.indexOf("mistral") !== -1) {
+      return { slug: "mistral", label: "Mistral AI", badge: "MI" };
+    }
+    if (fam.indexOf("alibaba") !== -1 || fam.indexOf("qwen") !== -1 || id.indexOf("qwen") !== -1) {
+      return { slug: "qwen", label: "Alibaba / Qwen", badge: "QW" };
+    }
+    if (fam.indexOf("meta") !== -1 || id.indexOf("llama") !== -1) {
+      return { slug: "meta", label: "Meta", badge: "ME" };
+    }
+    if (fam.indexOf("zhipu") !== -1 || fam.indexOf("z.ai") !== -1 || id.indexOf("glm") !== -1 || id.indexOf("z-ai") !== -1) {
+      return { slug: "zai", label: "Zhipu AI / Z.ai", badge: "Z" };
+    }
+    if (fam.indexOf("cloudflare") !== -1 || id.indexOf("clef") !== -1) {
+      return { slug: "cloudflare", label: "Cloudflare", badge: "CF" };
+    }
+    if (fam.indexOf("anthropic") !== -1 || id.indexOf("claude") !== -1) {
+      return { slug: "anthropic", label: "Anthropic", badge: "AI" };
+    }
+    if (fam.indexOf("google") !== -1 || id.indexOf("gemma") !== -1 || id.indexOf("gemini") !== -1) {
+      return { slug: "google", label: "Google", badge: "G" };
+    }
+    if (fam.indexOf("thinking") !== -1 || id.indexOf("inkling") !== -1) {
+      return { slug: "", label: "Thinking Machines", badge: "TM" };
+    }
+    if (fam.indexOf("deepseek") !== -1 || id.indexOf("deepseek") !== -1) {
+      return { slug: "", label: "DeepSeek", badge: "DS" };
+    }
+    if (fam.indexOf("amazon") !== -1 || id.indexOf("amazon") !== -1) {
+      return { slug: "", label: "Amazon", badge: "AM" };
+    }
+    var fallback = (familyGroup && familyGroup !== "unknown") ? familyGroup : "Judge";
+    return { slug: "", label: fallback, badge: fallback.slice(0, 2).toUpperCase() };
+  }
+
+  function makeProviderMark(familyGroup, identity, small) {
+    var info = providerInfo(familyGroup, identity);
+    var cls = "provider-mark" + (small ? " provider-mark--sm" : "");
+    if (info.slug) { cls += " provider-mark--" + info.slug; }
+    var el = make("span", info.slug ? "" : info.badge, cls);
+    el.setAttribute("aria-hidden", "true");
+    el.title = info.label;
+    return el;
+  }
+
+  function fmtNum(v, digits) {
+    if (v === null || v === undefined || typeof v !== "number" || !isFinite(v)) { return "—"; }
+    return v.toFixed(digits === undefined ? 4 : digits);
+  }
+
+  function levelNumber(lv) {
+    if (!lv) { return "10"; }
+    return String(lv).replace(/^L/i, "");
+  }
+
+  function extractReportLocation(rep) {
+    if (!rep || !rep.score) { return { theta: null, se: null, isPlaceholder: !S.live }; }
+    var sc = rep.score;
+    if (S.live) {
+      var doc = sc.document || {};
+      var th = doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : null);
+      var se = doc.standard_error !== undefined ? doc.standard_error : (doc.se !== undefined ? doc.se : null);
+      return { theta: typeof th === "number" ? th : null, se: typeof se === "number" ? se : null, isPlaceholder: false };
+    }
+    return {
+      theta: typeof sc.location === "number" ? sc.location : null,
+      se: typeof sc.standard_error === "number" ? sc.standard_error : null,
+      isPlaceholder: true
+    };
+  }
+
+  /* ------------------------------------------------------------------
+     Top-bar 4-Tab View Switcher & API Key Drawer
+     ------------------------------------------------------------------ */
+  function setView(viewName) {
+    S.view = viewName;
+    var mainEl = byId("workbenchMain");
+    if (mainEl) { mainEl.setAttribute("data-view", viewName); }
+    Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
+      var active = btn.getAttribute("data-view-target") === viewName;
+      if (active) { btn.setAttribute("aria-current", "page"); } else { btn.removeAttribute("aria-current"); }
+    });
+    if (viewName === "panel") {
+      drawLevels();
+      drawJudges();
+    }
+    window.scrollTo(0, 0);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
+    btn.addEventListener("click", function () { setView(btn.getAttribute("data-view-target")); });
+  });
+
+  function toggleKeyDrawer(forceOpen) {
+    var drawer = byId("keyDrawer");
+    var btn = byId("keyDrawerBtn");
+    if (!drawer || !btn) { return; }
+    var open = forceOpen !== undefined ? !!forceOpen : drawer.hidden;
+    drawer.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      var h = byId("h0");
+      if (h) { h.tabIndex = -1; h.focus(); }
+    }
+  }
+
+  byId("keyDrawerBtn").addEventListener("click", function () { toggleKeyDrawer(); });
+  byId("keyDrawerClose").addEventListener("click", function () { toggleKeyDrawer(false); });
+  byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
+
+  function updateKeyPill() {
+    var btn = byId("keyDrawerBtn");
+    var lbl = byId("keyPillLabel");
+    if (!btn || !lbl) { return; }
+    if (S.keyOk) {
+      btn.className = "key-pill is-set";
+      if (S.keySource === "env") {
+        lbl.textContent = "Key: Env";
+      } else if (S.madeUp) {
+        lbl.textContent = "Key: Demo";
+      } else {
+        lbl.textContent = "Key: Session";
+      }
+    } else {
+      btn.className = "key-pill";
+      lbl.textContent = "Key: Not set";
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     Measure Intent Switcher (Mode A: Standard vs Mode B: Evaluate LLMs)
+     ------------------------------------------------------------------ */
+  function setMeasureMode(mode) {
+    S.measureMode = mode === "compare" ? "compare" : "standard";
+    Array.prototype.forEach.call(document.querySelectorAll(".mode-tab"), function (btn) {
+      btn.setAttribute("aria-selected", String(btn.getAttribute("data-mode") === S.measureMode));
+    });
+    byId("standardFlow").hidden = S.measureMode !== "standard";
+    byId("compareFlow").hidden = S.measureMode !== "compare";
+    if (S.measureMode === "compare") {
+      renderSavedStandardsDropdown();
+      if (S.cmpModels.length === 0) {
+        S.cmpModels = [
+          { name: "Candidate A", samples: [""] },
+          { name: "Candidate B", samples: [""] }
+        ];
+        renderCompareModels();
+      }
+      if (S.cmpStep === 1) { drawCompareReview(); }
+    }
+    refresh();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".mode-tab"), function (btn) {
+    btn.addEventListener("click", function () {
+      setMeasureMode(btn.getAttribute("data-mode"));
+    });
+  });
+
+  /* ------------------------------------------------------------------
+     Stopping Rules Synchronization
+     ------------------------------------------------------------------ */
+  function validateCostInput() {
+    var costCheck = byId("stopCostCheck");
+    var costSel = byId("stopCostSelect");
+    var costInput = byId("maxDollars");
+    if (!costCheck || !costCheck.checked || !costSel || costSel.value !== "custom") {
+      say("stopCostError", "");
+      return true;
+    }
+    var raw = costInput.value.trim();
+    if (!raw || !/^[0-9]+(\.[0-9]{1,2})?$/.test(raw) || Number(raw) <= 0) {
+      say("stopCostError", "Enter a positive dollar amount.");
+      return false;
+    }
+    say("stopCostError", "");
+    return true;
+  }
+
+  function syncStoppingControls() {
+    var certCheck = byId("stopCertaintyCheck");
+    var certSel = byId("certainty");
+    if (certCheck && certSel) {
+      if (!certCheck.checked) {
+        certSel.value = "";
+        certSel.disabled = true;
+      } else {
+        certSel.disabled = false;
+        if (!certSel.value) { certSel.value = "full"; }
+      }
+    }
+
+    var costCheck = byId("stopCostCheck");
+    var costCtrl = byId("stopCostControl");
+    var costSel = byId("stopCostSelect");
+    var costWrap = byId("stopCostCustomWrap");
+    var costInput = byId("maxDollars");
+    var costTableRow = byId("costTableRow");
+    if (costCheck && costCtrl && costSel && costWrap && costInput) {
+      costCtrl.hidden = !costCheck.checked;
+      if (costTableRow) { costTableRow.hidden = !costCheck.checked; }
+      if (!costCheck.checked) {
+        costInput.value = "";
+        say("stopCostError", "");
+      } else if (costSel.value === "custom") {
+        costWrap.hidden = false;
+        validateCostInput();
+      } else {
+        costWrap.hidden = true;
+        costInput.value = costSel.value;
+        say("stopCostError", "");
+      }
+    }
+
+    var timeCheck = byId("stopTimeCheck");
+    var timeCtrl = byId("stopTimeControl");
+    var timeSel = byId("stopTimeSelect");
+    var timeWrap = byId("stopTimeCustomWrap");
+    var timeInput = byId("maxSeconds");
+    if (timeCheck && timeCtrl && timeSel && timeWrap && timeInput) {
+      timeCtrl.hidden = !timeCheck.checked;
+      if (!timeCheck.checked) {
+        timeInput.value = "";
+      } else if (timeSel.value === "custom") {
+        timeWrap.hidden = false;
+      } else {
+        timeWrap.hidden = true;
+        timeInput.value = timeSel.value;
+      }
+    }
+    updateContextRail();
+  }
+
+  function stoppingSummaryText() {
+    var parts = [];
+    var certVal = byId("certainty") ? byId("certainty").value : "";
+    if (certVal === "full") { parts.push("95% MHC certainty"); }
+    else if (certVal === "fast") { parts.push("80% MHC certainty"); }
+    else { parts.push("Fixed reads"); }
+
+    var maxD = byId("maxDollars") ? byId("maxDollars").value.trim() : "";
+    if (byId("stopCostCheck") && byId("stopCostCheck").checked && maxD) {
+      parts.push("$" + maxD + " max");
+    }
+    var maxS = byId("maxSeconds") ? byId("maxSeconds").value.trim() : "";
+    if (byId("stopTimeCheck") && byId("stopTimeCheck").checked && maxS) {
+      var secs = Number(maxS);
+      if (isFinite(secs) && secs >= 60 && secs % 60 === 0) {
+        parts.push(String(secs / 60) + " min max");
+      } else {
+        parts.push(maxS + " s max");
+      }
+    }
+    return parts.join(" · ");
+  }
+
+  function updateContextRail() {
+    var dl = empty(byId("contextList"));
+    if (!dl) { return; }
+    var rows = [];
+    rows.push(["Scale", "MHC (Hierarchical Complexity)"]);
+    rows.push(["Intent", S.measureMode === "compare" ? "Evaluate LLMs" : "Measure a sample"]);
+    rows.push(["Key", S.keyOk ? (S.keySource === "env" ? "Env variable" : (S.madeUp ? "Demo key" : "Session key")) : "Not set"]);
+    rows.push(["Pool", S.picked.length ? ("Full adaptive (" + S.picked.length + " staying, MCpk)") : "Full adaptive pool"]);
+
+    if (S.measureMode === "standard") {
+      var nm = byId("standardName") ? byId("standardName").value.trim() : "";
+      if (nm) { rows.push(["Label", nm]); }
+      var txt = byId("ratedText") ? byId("ratedText").value.trim() : "";
+      rows.push(["Sample", txt ? (txt.length + " chars") : "Empty"]);
+      rows.push(["Stop", stoppingSummaryText()]);
+    } else {
+      var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+      var tName = byId("cmpTargetName") ? byId("cmpTargetName").value.trim() : "";
+      var tVal = byId("cmpTargetTheta") ? byId("cmpTargetTheta").value.trim() : "";
+      rows.push(["Target", useTarget ? ((tName || "Standard") + (tVal ? (" (" + tVal + ")") : "")) : "None (raw locations)"]);
+      var validModels = getValidCompareModels();
+      var totalS = validModels.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+      rows.push(["Candidates", validModels.length + " LLMs · " + totalS + " samples"]);
+      var cCert = byId("cmpCertainty") ? byId("cmpCertainty").value : "";
+      rows.push(["Stop", cCert === "full" ? "95% certainty" : cCert === "fast" ? "80% certainty" : "Fixed reads"]);
+    }
+
+    rows.forEach(function (pair) {
+      dl.appendChild(make("dt", pair[0]));
+      dl.appendChild(make("dd", pair[1]));
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     Config & Key Screen (verbatim test-checked paths)
+     ------------------------------------------------------------------ */
   function fillText() {
     var b = S.cfg.brand, l = S.cfg.labels;
     document.title = b.page_title;
@@ -58,6 +405,9 @@
     byId("promptBox").hidden = !S.live;
     byId("demoToggle").checked = !S.live;
     byId("keyMadeUp").hidden = S.live;
+    var sevSec = byId("severitySection");
+    if (sevSec) { sevSec.hidden = S.live; }
+    updateContextRail();
   }
 
   function keyWords(st) {
@@ -72,9 +422,11 @@
   function showKey(st) {
     S.keyOk = !!st.key_present;
     S.keySource = st.key_present ? st.source : null;
+    S.keyEnvName = st.key_present ? st.env_name : null;
     var out = byId("keyStatus");
     out.textContent = keyWords(st);
     out.className = st.key_present ? "ok" : "";
+    updateKeyPill();
     refresh();
   }
   byId("envCheck").addEventListener("click", function () {
@@ -109,7 +461,11 @@
       }
     });
   });
+  byId("demoToggle").addEventListener("change", function () { refresh(); });
 
+  /* ------------------------------------------------------------------
+     Secondary View: Calibrated Panel Explorer (auto-initialized on load)
+     ------------------------------------------------------------------ */
   function choice(text, desc, checked, disabled) {
     var btn = make("button", null, "choice");
     btn.type = "button";
@@ -120,141 +476,1117 @@
     if (disabled) { btn.setAttribute("aria-disabled", "true"); }
     return btn;
   }
+
   function drawLevels() {
     var box = empty(byId("levelGrid"));
+    if (!box || !S.cfg) { return; }
     S.cfg.levels.forEach(function (lv) {
       var btn = choice(lv.id, lv.selectable ? "" : S.cfg.refusals.L12_NOT_COVERED, S.level === lv.id, !lv.selectable);
-      if (lv.selectable) { btn.addEventListener("click", function () { S.level = lv.id; S.picked = []; S.judge = null; drawLevels(); fetchJudges(); refresh(); }); }
+      if (lv.selectable) {
+        btn.addEventListener("click", function () {
+          S.level = lv.id;
+          S.picked = [];
+          S.judge = null;
+          say("judgeMsg", "");
+          drawLevels();
+          fetchJudges();
+          refresh();
+        });
+      }
       box.appendChild(btn);
     });
   }
+
+  function selectTopCrossFamily(seats) {
+    var staying = seats.filter(function (row) {
+      return row.rank_after_hosting_cutoffs !== null && row.rank_after_hosting_cutoffs !== undefined;
+    });
+    staying.sort(function (a, b) {
+      return (a.rank_after_hosting_cutoffs || 999) - (b.rank_after_hosting_cutoffs || 999);
+    });
+    var seen = {};
+    var chosen = [];
+    staying.forEach(function (row) {
+      if (chosen.length >= 3) { return; }
+      var fam = (row.family_group || row.identity).toLowerCase();
+      if (!seen[fam]) {
+        seen[fam] = true;
+        chosen.push(row.identity);
+      }
+    });
+    staying.forEach(function (row) {
+      if (chosen.length >= 3) { return; }
+      if (chosen.indexOf(row.identity) === -1) { chosen.push(row.identity); }
+    });
+    return chosen;
+  }
+
+  function ensureMockSeverityDefault() {
+    if (S.live) { return; }
+    var sevEl = byId("severity");
+    if (sevEl && sevEl.value.trim() === "") {
+      sevEl.value = S.level === "L11" ? "-0.150" : "-0.386";
+    }
+  }
+
+  function sortPickedByRank() {
+    S.picked.sort(function (a, b) {
+      var sa = S.seatMap[a];
+      var sb = S.seatMap[b];
+      var ra = (sa && sa.rank_after_hosting_cutoffs) ? sa.rank_after_hosting_cutoffs : 999;
+      var rb = (sb && sb.rank_after_hosting_cutoffs) ? sb.rank_after_hosting_cutoffs : 999;
+      return ra - rb;
+    });
+    S.judge = S.picked.length ? S.picked[0] : null;
+  }
+
   function drawJudges() {
     var box = empty(byId("judgeGrid"));
-    byId("judgeCaption").textContent = S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable;
-    S.judges.forEach(function (j) {
-      var on = S.live ? S.picked.indexOf(j.id) !== -1 : S.judge === j.id;
-      var btn = choice(j.label, j.id + ", " + j.role, on, false);
-      btn.addEventListener("click", function () {
-        if (S.live) {
-          var at = S.picked.indexOf(j.id);
-          if (at === -1) { S.picked.push(j.id); } else { S.picked.splice(at, 1); }
-          S.judge = S.picked[0] || null;
-        } else {
-          S.judge = j.id;
-        }
-        drawJudges();
-        refresh();
-      });
-      box.appendChild(btn);
+    if (!box) { return; }
+    var rows = S.panelSeats.length ? S.panelSeats : S.judges.map(function (j, idx) {
+      return {
+        identity: j.id,
+        label: j.label,
+        family_group: j.family_group || null,
+        mcpk: j.mcpk !== undefined ? j.mcpk : null,
+        seat_se: j.seat_se !== undefined ? j.seat_se : null,
+        rank_after_hosting_cutoffs: idx + 1,
+        not_pickable_after_utc: null
+      };
     });
+
+    var stayingCount = rows.filter(function (r) {
+      return r.rank_after_hosting_cutoffs !== null && r.rank_after_hosting_cutoffs !== undefined;
+    }).length;
+
+    if (rows.length > 0 && S.level) {
+      say("panelMeta", stayingCount + " staying judges in the full adaptive pool for " + S.level + " · ranked by MCpk (higher is closer to the Rasch model)");
+      var noteEl = byId("autoPanelNote");
+      if (noteEl && stayingCount > 0) {
+        noteEl.textContent = "Full adaptive pool (" + stayingCount + " staying judges, ranked by MCpk)";
+      }
+    }
+
+    var visibleRows = S.showAllJudges ? rows : rows.slice(0, 6);
+    visibleRows.forEach(function (row) {
+      var rank = row.rank_after_hosting_cutoffs;
+      var retiring = (rank === null || rank === undefined);
+      var isOptimal = rank === 1;
+      var pInfo = providerInfo(row.family_group, row.identity);
+
+      var card = make("article", null, "judge-card judge-card-readonly" + (isOptimal ? " is-optimal" : "") + (retiring ? " is-retiring" : ""));
+      card.setAttribute("role", "listitem");
+
+      var top = make("div", null, "judge-card-top");
+      var rankGroup = make("div", null, "judge-rank-group");
+      rankGroup.appendChild(make("span", retiring ? "Retiring" : ("#" + rank), "rank-badge" + (isOptimal ? " is-first" : "")));
+      if (isOptimal) {
+        rankGroup.appendChild(make("span", "Optimal by MCpk", "optimal-tag"));
+      } else {
+        rankGroup.appendChild(make("span", pInfo.label, "judge-family"));
+      }
+      top.appendChild(rankGroup);
+      top.appendChild(makeProviderMark(row.family_group, row.identity, false));
+      card.appendChild(top);
+
+      card.appendChild(make("div", row.identity, "judge-card-name"));
+
+      var metrics = make("div", null, "judge-card-metrics");
+      var m1 = make("span", "MCpk ");
+      m1.appendChild(make("strong", fmtNum(row.mcpk, 4)));
+      metrics.appendChild(m1);
+      var m2 = make("span", "SE ");
+      m2.appendChild(make("strong", fmtNum(row.seat_se, 4)));
+      metrics.appendChild(m2);
+      card.appendChild(metrics);
+
+      var foot = make("div", null, "judge-card-foot");
+      foot.appendChild(make("span", isOptimal ? pInfo.label : (retiring ? "Excluded by hosting cutoff" : "Cal-2027.01 staying judge")));
+      if (!retiring) {
+        foot.appendChild(make("span", "In adaptive pool", "judge-pool-indicator"));
+      }
+      card.appendChild(foot);
+
+      box.appendChild(card);
+    });
+
+    if (rows.length > 6) {
+      var toggleWrap = make("div", null, "panel-expand-row");
+      var remaining = rows.length - 6;
+      var toggleBtn = make("button", S.showAllJudges ? "Show top 6 judges" : ("Show all " + rows.length + " judges (" + remaining + " more)"), "btn-quiet");
+      toggleBtn.type = "button";
+      toggleBtn.id = "panelExpandBtn";
+      toggleBtn.addEventListener("click", function () {
+        S.showAllJudges = !S.showAllJudges;
+        drawJudges();
+      });
+      toggleWrap.appendChild(toggleBtn);
+      box.appendChild(toggleWrap);
+    }
   }
+
   function fetchJudges() {
     byId("judgeMsg").textContent = "";
-    var path = "/api/judges";
-    if (S.live && S.level) { path += "?level=" + encodeURIComponent(S.level); }
-    call("GET", path).then(function (res) {
-      if (res.status === 200) { S.judges = res.data.judges; } else { S.judges = []; byId("judgeMsg").textContent = message(res); }
+    var lvNum = levelNumber(S.level || "L10");
+    var seatPath = "/api/seats?level=" + encodeURIComponent(lvNum);
+    var judgePath = "/api/judges" + (S.live && S.level ? ("?level=" + encodeURIComponent(S.level)) : "");
+
+    var judgePromise = S.keyOk ? call("GET", judgePath) : Promise.resolve({ status: 0, data: null });
+    Promise.all([call("GET", seatPath), judgePromise]).then(function (pair) {
+      var seatRes = pair[0];
+      var judgeRes = pair[1];
+      S.seatMap = {};
+      if (seatRes.status === 200 && seatRes.data && Array.isArray(seatRes.data.seats) && seatRes.data.seats.length > 0) {
+        var sorted = seatRes.data.seats.slice().sort(function (a, b) {
+          var ra = (a.rank_after_hosting_cutoffs !== null && a.rank_after_hosting_cutoffs !== undefined) ? a.rank_after_hosting_cutoffs : 999;
+          var rb = (b.rank_after_hosting_cutoffs !== null && b.rank_after_hosting_cutoffs !== undefined) ? b.rank_after_hosting_cutoffs : 999;
+          return ra - rb;
+        });
+        S.panelSeats = sorted;
+        sorted.forEach(function (row) { S.seatMap[row.identity] = row; });
+        say("judgeCaption", S.level ? ("Calibrated judge pool for " + S.level) : "Calibrated judge pool");
+        S.picked = sorted
+          .filter(function (r) { return r.rank_after_hosting_cutoffs !== null && r.rank_after_hosting_cutoffs !== undefined; })
+          .map(function (r) { return r.identity; });
+        sortPickedByRank();
+        ensureMockSeverityDefault();
+      } else {
+        S.panelSeats = [];
+      }
+
+      if (judgeRes.status === 200 && judgeRes.data && Array.isArray(judgeRes.data.judges)) {
+        S.judges = judgeRes.data.judges;
+        if (!S.panelSeats.length) {
+          byId("judgeCaption").textContent = S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable;
+          S.picked = S.judges.map(function (j) { return j.id; });
+          S.judge = S.picked[0] || null;
+          ensureMockSeverityDefault();
+        }
+      } else if (!S.panelSeats.length) {
+        S.judges = [];
+        byId("judgeMsg").textContent = message(judgeRes);
+      }
+
       drawJudges();
       refresh();
     });
   }
+
   function severityNumber() {
     var v = byId("severity").value.trim();
-    if (v === "" || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v)) { return null; }
+    if (v === "" || !/^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)$/.test(v)) { return null; }
     return Number(v);
   }
+  byId("severity").addEventListener("input", function () { refresh(); });
 
-  byId("useSample").addEventListener("click", function () { byId("ratedText").value = SAMPLE; refresh(); });
-  byId("ratedText").addEventListener("input", refresh);
-  byId("promptPath").addEventListener("input", refresh);
-  byId("promptText").addEventListener("input", refresh);
-  byId("demoToggle").addEventListener("change", function () {
-    call("POST", "/api/mode", { demo: byId("demoToggle").checked }).then(function (res) {
-      if (res.status !== 200) { byId("keyStatus").textContent = message(res); return; }
-      call("GET", "/api/config").then(function (cfgRes) {
-        S.cfg = cfgRes.data;
-        fillText();
-        showKey(S.cfg.key);
-        refresh();
-      });
-    });
+  /* ------------------------------------------------------------------
+     Mode A — Step 1: Sample Ingest (text, example, local file upload)
+     ------------------------------------------------------------------ */
+  function updateSampleCounter() {
+    var len = byId("ratedText").value.trim().length;
+    say("sampleCharCount", len + " character" + (len === 1 ? "" : "s"));
+  }
+  byId("ratedText").addEventListener("input", function () { updateSampleCounter(); refresh(); });
+  byId("standardName").addEventListener("input", function () { updateContextRail(); });
+  byId("useSample").addEventListener("click", function () {
+    byId("ratedText").value = SAMPLE;
+    if (!byId("standardName").value.trim()) {
+      byId("standardName").value = "Preview Task Standard";
+    }
+    updateSampleCounter();
+    refresh();
   });
-  byId("severity").addEventListener("input", refresh);
+  byId("uploadSampleBtn").addEventListener("click", function () {
+    byId("uploadSampleFile").click();
+  });
+  byId("uploadSampleFile").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) { return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var text = String(reader.result || "");
+      if (file.name.toLowerCase().endsWith(".json")) {
+        try {
+          var parsed = JSON.parse(text);
+          if (typeof parsed === "string") { text = parsed; }
+          else if (parsed && typeof parsed.text === "string") { text = parsed.text; }
+          else if (parsed && typeof parsed.sample === "string") { text = parsed.sample; }
+        } catch (e) { /* keep raw text */ }
+      }
+      byId("ratedText").value = text;
+      if (!byId("standardName").value.trim()) {
+        byId("standardName").value = file.name.replace(/\.[^.]+$/, "");
+      }
+      updateSampleCounter();
+      refresh();
+    };
+    reader.readAsText(file);
+    ev.target.value = "";
+  });
+
+  /* ------------------------------------------------------------------
+     Mode A — Step 2: Stopping Rules & Review
+     ------------------------------------------------------------------ */
+  byId("stopCertaintyCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
+  byId("certainty").addEventListener("change", function () {
+    var certCheck = byId("stopCertaintyCheck");
+    if (certCheck) { certCheck.checked = byId("certainty").value !== ""; }
+    syncStoppingControls();
+    drawReview();
+  });
+  byId("stopCostCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
+  byId("stopCostSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
+  byId("maxDollars").addEventListener("input", function () { validateCostInput(); updateContextRail(); });
+  byId("stopTimeCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
+  byId("stopTimeSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
+  byId("maxSeconds").addEventListener("input", function () { updateContextRail(); });
 
   function drawReview() {
     var dl = empty(byId("reviewSummary"));
-    var picked = S.judges.filter(function (j) { return j.id === S.judge; })[0];
-    var judgeText = S.live ? (S.picked.join(", ") || "") : (picked ? picked.label : S.judge);
-    [["Level", S.level], ["Judge", judgeText], ["Severity", S.live ? "calibrated seats" : (byId("severity").value + " (EXAMPLE SEVERITY, no sign applied)")]].forEach(function (pair) {
+    var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
+    var rows = [
+      ["Scale", "MHC — Hierarchical Complexity"],
+      ["Sample label", stdName || "Untitled work sample"],
+      ["Sample length", String(byId("ratedText").value.trim().length) + " characters"],
+      ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
+      ["Stopping rules", stoppingSummaryText()]
+    ];
+    rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
+
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
     var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);
-    n = Math.min(Math.max(n, 1), S.cfg.limits.reads_max);
-    byId("runMsg").textContent = S.live ? (n * Math.max(S.picked.length, 1) + " live reads will be made with your key.") : (n + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
+    var capped = Math.max(1, Math.min(S.cfg.limits.reads_max, n));
+    var callsLine = S.live
+      ? (String(capped) + " live reads will be requested across the calibrated panel.")
+      : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
+    byId("runMsg").textContent = callsLine;
+    byId("runBtn").disabled = !validateCostInput();
+    updateContextRail();
   }
   byId("reads").addEventListener("input", drawReview);
 
+  /* ------------------------------------------------------------------
+     Shared Visualization Renderers:
+       1. MHC Location Ruler (Mode A)
+       2. Theta +/- SE Trajectory (Mode A & Mode B)
+       3. Judge Progress table
+       4. Measurement Iterations — Live Trace (wide single-line Judge col)
+     ------------------------------------------------------------------ */
+  function buildPanelLookup(panelList) {
+    var map = {};
+    Object.keys(S.seatMap).forEach(function (k) { map[k] = S.seatMap[k]; });
+    (panelList || []).forEach(function (p) {
+      if (!p || !p.identity) { return; }
+      var existing = map[p.identity] || {};
+      map[p.identity] = {
+        identity: p.identity,
+        label: p.label || existing.label || p.identity,
+        provider: p.provider || existing.provider || null,
+        family_group: p.family_group || existing.family_group || null,
+        mcpk: p.mcpk !== null && p.mcpk !== undefined ? p.mcpk : existing.mcpk,
+        rank_after_hosting_cutoffs: p.rank !== null && p.rank !== undefined ? p.rank : existing.rank_after_hosting_cutoffs,
+        seat_se: p.seat_se !== null && p.seat_se !== undefined ? p.seat_se : existing.seat_se
+      };
+    });
+    return map;
+  }
+
+
+  /* ------------------------------------------------------------------
+     FMEA error-state pill classifier (provider vs judge-output attribution)
+     ------------------------------------------------------------------ */
+  var OUTCOME_KINDS = {
+    OK:            { label: "OK",           icon: "✓", mod: "ok",      group: null,          attr: "",                      phrase: "ok" },
+    RUNNING:       { label: "RUNNING",      icon: "●", mod: "running", group: null,          attr: "",                      phrase: "running" },
+    SKIPPED:       { label: "SKIPPED",      icon: "–", mod: "skipped", group: "skipped",     attr: "Skipped",               phrase: "skipped" },
+    PENDING:       { label: "PENDING",      icon: "○", mod: "pending", group: null,          attr: "",                      phrase: "pending" },
+    TIMEOUT:       { label: "TIMED OUT",    icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "timed out" },
+    NETWORK:       { label: "UNAVAILABLE",  icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "unavailable" },
+    HTTP_429:      { label: "RATE LIMITED", icon: "!", mod: "skipped", group: "provider",    attr: "Provider issue",        phrase: "rate limited" },
+    AUTH:          { label: "AUTH ERROR",   icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "auth error" },
+    NO_CREDITS:    { label: "NO CREDITS",   icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "no credits" },
+    REJECTED:      { label: "REJECTED",     icon: "✕", mod: "error",   group: "provider",    attr: "Provider issue",        phrase: "rejected" },
+    WRONG_MODEL:   { label: "WRONG MODEL",  icon: "✕", mod: "error",   group: "calibration", attr: "Calibration integrity", phrase: "wrong model" },
+    TRUNCATED:     { label: "TRUNCATED",    icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "truncated" },
+    REFUSED:       { label: "REFUSED",      icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "refused" },
+    EMPTY:         { label: "EMPTY",        icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "empty" },
+    OFF_SCALE:     { label: "OFF SCALE",    icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "off scale" },
+    UNPARSEABLE:   { label: "UNPARSEABLE",  icon: "✕", mod: "error",   group: "judge",       attr: "Judge output issue",    phrase: "unparseable" },
+    ERROR:         { label: "ERROR",        icon: "✕", mod: "error",   group: "other",       attr: "Measurement issue",     phrase: "other error" }
+  };
+
+  function classifyOutcome(state, outcomeOrError, errorCode) {
+    var st = String(state || "").toUpperCase();
+    var text = outcomeOrError === null || outcomeOrError === undefined ? "" : String(outcomeOrError);
+    var code = String(errorCode || "").toUpperCase().trim();
+    var both = code + " " + text;
+    var failed = st === "ERROR" || st === "FAILED" || (st !== "OK" && st !== "RUNNING" && st !== "PENDING" && st !== "SKIPPED" && text !== "" && text.toUpperCase() !== "OK");
+    var key = null;
+
+    if (st === "SKIPPED") { key = "SKIPPED"; }
+    else if (st === "OK" && !code) { key = "OK"; }
+    else if (st === "RUNNING") { key = "RUNNING"; }
+    else if (st === "PENDING" && !code && (text === "" || text.toUpperCase() === "PENDING")) { key = "PENDING"; }
+    else if (st === "" && !code && text === "") { key = "PENDING"; }
+    else {
+      if (code === "TIMEOUT" || /timed out/i.test(both)) { key = "TIMEOUT"; }
+      else if (code === "NETWORK" || code === "HOST_REFUSED" || /HTTP_5\d\d|status 5\d\d|could not be completed|unavailable|host is not allowed/i.test(both)) { key = "NETWORK"; }
+      else if (code === "HTTP_429" || /status 429|rate.?limit/i.test(both)) { key = "HTTP_429"; }
+      else if (/^HTTP_40[13]$/.test(code) || code === "NO_KEY" || /status 40[13]|no key was supplied|unauthorized|forbidden/i.test(both)) { key = "AUTH"; }
+      else if (code === "HTTP_402" || /status 402|credit|billing|payment/i.test(both)) { key = "NO_CREDITS"; }
+      else if (/^HTTP_40[04]$/.test(code) || /status 40[04]|bad request|not found/i.test(both)) { key = "REJECTED"; }
+      else if (code === "MODEL_REMAP" || code === "WRONG_MODEL" || /different model|model_remap|wrong_model/i.test(both)) { key = "WRONG_MODEL"; }
+      else if (code === "TRUNCATED" || /truncat|cut off at the token limit|finish_reason.*length|token cap/i.test(both)) { key = "TRUNCATED"; }
+      else if (code === "REFUSED" || /refus/i.test(both)) { key = "REFUSED"; }
+      else if (code === "EMPTY" || /empty reply|reply was empty|empty completion|^empty$/i.test(text.trim())) { key = "EMPTY"; }
+      else if (code === "OFF_SCALE" || /off.?scale|outside the 0 to 8|outside 0/i.test(both)) { key = "OFF_SCALE"; }
+      else if (code === "UNPARSEABLE" || /could not be parsed|no usable category|unparseable/i.test(both)) { key = "UNPARSEABLE"; }
+      else if (/skipped/i.test(text)) { key = "SKIPPED"; }
+      else if (failed || code) { key = "ERROR"; }
+      else if (st === "OK") { key = "OK"; }
+      else { key = "PENDING"; }
+    }
+    var k = OUTCOME_KINDS[key];
+    var detail = text && text.toUpperCase() !== "OK" ? text.trim() : "";
+    if (key === "SKIPPED") { detail = detail.replace(/^skipped\s*[:\-–]?\s*/i, ""); }
+    var tip = "";
+    if (k.attr) {
+      tip = k.attr + ": " + (detail || (k.label.charAt(0) + k.label.slice(1).toLowerCase() + "."));
+      if (detail && !/[.!?]$/.test(tip)) { tip += "."; }
+    }
+    return { key: key, label: k.label, icon: k.icon, mod: k.mod, group: k.group, attribution: k.attr, phrase: k.phrase, tooltip: tip, isIssue: !!k.group };
+  }
+
+  function makeOutcomePill(state, outcomeOrError, errorCode) {
+    var c = classifyOutcome(state, outcomeOrError, errorCode);
+    var pill = make("span", null, "state-pill state-pill--" + c.mod);
+    var glyph = make("span", c.icon);
+    glyph.setAttribute("aria-hidden", "true");
+    pill.appendChild(glyph);
+    pill.appendChild(make("span", c.label));
+    if (c.tooltip) {
+      pill.title = c.tooltip;
+      pill.setAttribute("aria-label", c.label + ". " + c.tooltip);
+    }
+    return pill;
+  }
+
+  function renderIssueSummary(container, judgeProgress, iterations) {
+    var issues = [];
+    var its = iterations || [];
+    if (its.length) {
+      its.forEach(function (it) {
+        if (!it || it.ok) { return; }
+        issues.push(classifyOutcome("ERROR", it.error, it.error_code));
+      });
+    }
+    (judgeProgress || []).forEach(function (jp) {
+      var st = String(jp.state || "").toUpperCase();
+      var bad = (jp.failed || 0) > 0 || (st !== "OK" && st !== "PENDING" && st !== "RUNNING" && st !== "");
+      if (!bad) { return; }
+      if (its.length && (jp.failed || 0) > 0 && st !== "SKIPPED") { return; }
+      if (its.length && st === "SKIPPED") {
+        issues.push(classifyOutcome(jp.state, jp.last_outcome, jp.error_code));
+        return;
+      }
+      if (!its.length) {
+        var n = Math.max(1, jp.failed || 0);
+        for (var i = 0; i < n; i++) { issues.push(classifyOutcome(st === "SKIPPED" ? "SKIPPED" : "ERROR", jp.last_outcome, jp.error_code)); }
+      }
+    });
+    if (!issues.length) { return; }
+    var groups = { provider: {}, judge: {}, calibration: {}, skipped: {}, other: {} };
+    var counts = { provider: 0, judge: 0, calibration: 0, skipped: 0, other: 0 };
+    issues.forEach(function (c) {
+      var g = c.group || "other";
+      counts[g] += 1;
+      groups[g][c.phrase] = (groups[g][c.phrase] || 0) + 1;
+    });
+    function part(g, noun) {
+      if (!counts[g]) { return null; }
+      var bits = Object.keys(groups[g]).map(function (p) { return groups[g][p] + " " + p; });
+      return counts[g] + " " + noun + " (" + bits.join(", ") + ")";
+    }
+    var parts = [part("provider", "provider"), part("judge", "judge output"), part("calibration", "calibration integrity"), part("skipped", "skipped"), part("other", "other")].filter(Boolean);
+    var strip = make("p", null, "issue-summary");
+    strip.setAttribute("role", "status");
+    strip.appendChild(make("strong", "Issues during run: "));
+    strip.appendChild(make("span", parts.join(" · ")));
+    container.appendChild(strip);
+  }
+
+  function makeStatePill(state) {
+    var st = String(state || "PENDING").toUpperCase();
+    var mod = "pending";
+    var icon = "○";
+    if (st === "OK" || st === "NORTH OF STANDARD") { mod = "ok"; icon = "✓"; }
+    else if (st === "RUNNING") { mod = "running"; icon = "●"; }
+    else if (st === "ERROR" || st === "BELOW STANDARD") { mod = "error"; icon = "✕"; }
+    else if (st === "SKIPPED" || st === "NOT DECIDED YET") { mod = "skipped"; icon = "–"; }
+    var pill = make("span", null, "state-pill state-pill--" + mod);
+    var glyph = make("span", icon);
+    glyph.setAttribute("aria-hidden", "true");
+    pill.appendChild(glyph);
+    pill.appendChild(make("span", st));
+    return pill;
+  }
+
+
+  /* ------------------------------------------------------------------
+     Confidence interval + stopping-rule helpers
+     ------------------------------------------------------------------ */
+  function ciSpec(certainty) {
+    if (certainty === "fast") { return { level: "80%", z: 1.2816, certainty: "fast" }; }
+    return { level: "95%", z: 1.96, certainty: certainty || null };
+  }
+  function reportCi(rep) {
+    var c = rep && rep.stopping_rules ? rep.stopping_rules.certainty : null;
+    return ciSpec(c);
+  }
+  function seOf(p) { return (p && typeof p.se === "number" && isFinite(p.se)) ? p.se : 0; }
+  function ciText(theta, se, ci) {
+    if (typeof theta !== "number" || !isFinite(theta)) { return "—"; }
+    if (typeof se !== "number" || !isFinite(se)) { return "—"; }
+    return "[" + (theta - ci.z * se).toFixed(2) + ", " + (theta + ci.z * se).toFixed(2) + "]";
+  }
+  function latestJudgeEstimate(iterations, judge) {
+    var found = null;
+    (iterations || []).forEach(function (it) {
+      if (it && it.judge === judge && it.ok && typeof it.theta === "number" && isFinite(it.theta)) { found = it; }
+    });
+    return found;
+  }
+  function fmtMoney(v) { return "$" + Number(v).toFixed(2); }
+  function fmtSeconds(v) {
+    var n = Number(v);
+    return n >= 60 ? ((n / 60) % 1 === 0 ? (n / 60) + " min" : (n / 60).toFixed(1) + " min") : (n + " s");
+  }
+  function stopOutcome(rep, statusHint) {
+    var sr = (rep && rep.stopping_rules) || {};
+    var st = (rep && rep.adaptive_stop) || {};
+    var reason = st.stop_reason || null;
+    if (!reason && (statusHint === "canceled" || (rep && rep.status === "canceled"))) { reason = "CANCELED"; }
+    var certOn = sr.certainty === "full" || sr.certainty === "fast";
+    var certLevel = sr.certainty === "fast" ? "80%" : "95%";
+    var budgetOn = sr.max_dollars !== null && sr.max_dollars !== undefined;
+    var timeOn = sr.max_seconds !== null && sr.max_seconds !== undefined;
+    var readsCap = sr.reads_requested;
+    var calls = st.calls_made;
+    if (calls === undefined || calls === null) { calls = rep && rep.reads ? rep.reads.calls_made : null; }
+    var out = { headline: "Measurement finished", tone: "neutral", detail: "", pills: [] };
+    var certMet = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
+    if (reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
+      certMet = true;
+      out.headline = "Stopped by: Sufficient certainty reached";
+      out.detail = certLevel + " MHC certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
+      out.tone = "ok";
+    } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
+      budgetHit = true;
+      out.headline = "Stopped by: Budget limit reached";
+      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + " cap") : "Budget cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.tone = "warn";
+    } else if (reason === "COST_UNKNOWN") {
+      budgetHit = true;
+      out.headline = "Stopped by: Budget limit (cost unknown)";
+      out.detail = "Stopped because the next call's cost could not be checked against the budget.";
+      out.tone = "warn";
+    } else if (reason === "ELAPSED_TIME_LIMIT_REACHED") {
+      timeHit = true;
+      out.headline = "Stopped by: Time limit reached";
+      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.tone = "warn";
+    } else if (reason === "READ_CAP_REACHED") {
+      capHit = true;
+      out.headline = "Stopped by: Read cap reached";
+      out.detail = "Stopped at the read cap" + (calls !== null && calls !== undefined ? (" after " + calls + " calls") : "") + (certOn ? (" before " + certLevel + " certainty was reached.") : ".");
+      out.tone = certOn ? "warn" : "neutral";
+    } else if (reason === "CANCELED") {
+      userStop = true;
+      out.headline = "Stopped by: Stopped by user";
+      out.detail = "The run was canceled before a stopping rule was met.";
+      out.tone = "neutral";
+    } else if (reason) {
+      out.headline = "Stopped by: " + String(reason).toLowerCase().replace(/_/g, " ");
+      out.detail = st.decision_status ? ("Decision status: " + st.decision_status + ".") : "";
+    } else {
+      out.headline = "Stopped after: All requested reads completed";
+      out.detail = "No adaptive stopping rule was reported for this run.";
+    }
+    out.pills.push({
+      label: "Certainty" + (certOn ? (" (" + certLevel + ")") : ""),
+      value: certOn ? (certMet ? "Met" : "Not met") : "Off",
+      tone: certMet ? "ok" : (certOn ? "idle" : "off"),
+      triggered: certMet
+    });
+    out.pills.push({
+      label: "Budget",
+      value: budgetOn ? (fmtMoney(sr.max_dollars) + (budgetHit ? " — Triggered" : "")) : "Off",
+      tone: budgetHit ? "warn" : (budgetOn ? "idle" : "off"),
+      triggered: budgetHit
+    });
+    out.pills.push({
+      label: "Time",
+      value: timeOn ? (fmtSeconds(sr.max_seconds) + (timeHit ? " — Triggered" : "")) : "Off",
+      tone: timeHit ? "warn" : (timeOn ? "idle" : "off"),
+      triggered: timeHit
+    });
+    out.pills.push({
+      label: "Read cap",
+      value: (calls !== null && calls !== undefined ? (calls + " calls") : "—") + (capHit ? " — Triggered" : ""),
+      tone: capHit ? "warn" : "idle",
+      triggered: capHit
+    });
+    if (userStop) {
+      out.pills.push({ label: "User", value: "Canceled", tone: "idle", triggered: true });
+    }
+    return out;
+  }
+  function renderStopStrip(container, rep, statusHint) {
+    var o = stopOutcome(rep, statusHint);
+    var strip = make("div", null, "stop-strip stop-strip--" + o.tone);
+    strip.setAttribute("role", "status");
+    var head = make("div", null, "stop-strip-head");
+    head.appendChild(make("strong", o.headline, "stop-strip-title"));
+    if (o.detail) { head.appendChild(make("span", o.detail, "stop-strip-detail")); }
+    strip.appendChild(head);
+    var pills = make("ul", null, "stop-rule-list");
+    pills.setAttribute("aria-label", "Stopping rules and their status");
+    o.pills.forEach(function (p) {
+      var li = make("li", null, "stop-rule-pill stop-rule-pill--" + p.tone + (p.triggered ? " is-triggered" : ""));
+      li.appendChild(make("span", p.label + ": ", "stop-rule-name"));
+      li.appendChild(make("span", p.value, "stop-rule-value"));
+      pills.appendChild(li);
+    });
+    strip.appendChild(pills);
+    container.appendChild(strip);
+    return strip;
+  }
+
+  function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci) {
+    empty(container);
+    var head = make("div", null, "trace-heading-row");
+    head.appendChild(make("h3", "MHC Location Continuum", "trace-heading"));
+    ci = ci || ciSpec(null);
+    var hasSe = typeof se === "number" && isFinite(se);
+    var cap = (typeof theta === "number" && isFinite(theta))
+      ? ("Location " + theta.toFixed(3) + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "") + (isPlaceholder ? " (placeholder)" : " logits"))
+      : "No location estimate available";
+    head.appendChild(make("p", cap, "trace-caption"));
+    container.appendChild(head);
+    if (typeof theta !== "number" || !isFinite(theta)) { return; }
+
+    var W = 560, H = 76;
+    var padL = 24, padR = 24;
+    var plotW = W - padL - padR;
+    var halfR = (se || 0.5) * ci.z;
+    var minX = isPlaceholder ? Math.min(0, Math.floor(theta - halfR - 0.5)) : Math.min(-4, Math.floor(theta - halfR - 1));
+    var maxX = isPlaceholder ? Math.max(8, Math.ceil(theta + halfR + 0.5)) : Math.max(4, Math.ceil(theta + halfR + 1));
+    function sx(v) {
+      var clamped = Math.max(minX, Math.min(maxX, v));
+      return padL + ((clamped - minX) / (maxX - minX)) * plotW;
+    }
+
+    var svg = makeSvg("svg", {
+      "class": "ruler-svg",
+      "viewBox": "0 0 " + W + " " + H,
+      "role": "img",
+      "aria-label": "Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the MHC continuum"
+    });
+
+    var yAxis = 38;
+    svg.appendChild(makeSvg("line", { "class": "ruler-track", x1: padL, y1: yAxis, x2: W - padR, y2: yAxis }));
+
+    var tickCount = 5;
+    for (var i = 0; i < tickCount; i++) {
+      var val = minX + (i / (tickCount - 1)) * (maxX - minX);
+      var x = sx(val);
+      svg.appendChild(makeSvg("line", { "class": "ruler-tick", x1: x.toFixed(1), y1: yAxis - 6, x2: x.toFixed(1), y2: yAxis + 6 }));
+      var anchor = i === 0 ? "start" : (i === tickCount - 1 ? "end" : "middle");
+      var lbl = makeSvg("text", { "class": "chart-axis-label", x: x.toFixed(1), y: yAxis + 22, "text-anchor": anchor });
+      lbl.textContent = val.toFixed(1);
+      svg.appendChild(lbl);
+    }
+
+    var seVal = ((typeof se === "number" && isFinite(se)) ? se : 0) * ci.z;
+    if (seVal > 0) {
+      var x1 = sx(theta - seVal);
+      var x2 = sx(theta + seVal);
+      svg.appendChild(makeSvg("rect", {
+        "class": "ruler-ci",
+        x: x1.toFixed(1),
+        y: yAxis - 10,
+        width: Math.max(4, x2 - x1).toFixed(1),
+        height: 20,
+        rx: 4
+      }));
+    }
+
+    var rawSe = (typeof se === "number" && isFinite(se)) ? se : 0;
+    if (rawSe > 0) {
+      [theta - rawSe, theta + rawSe].forEach(function (v) {
+        svg.appendChild(makeSvg("line", { "class": "ruler-se-mark", x1: sx(v).toFixed(1), y1: yAxis - 8, x2: sx(v).toFixed(1), y2: yAxis + 8 }));
+      });
+    }
+
+    var cx = sx(theta);
+    svg.appendChild(makeSvg("circle", { "class": "ruler-marker", cx: cx.toFixed(1), cy: yAxis, r: 6 }));
+    var tag = makeSvg("text", { "class": "chart-axis-label", x: cx.toFixed(1), y: 15, "text-anchor": "middle" });
+    tag.textContent = (labelText || "Sample") + ": " + theta.toFixed(2);
+    svg.appendChild(tag);
+
+    container.appendChild(svg);
+  }
+
+  function renderTrajectory(container, iterations, isPlaceholder, ci) {
+    empty(container);
+    var pts = (iterations || []).filter(function (it) {
+      return it && typeof it.theta === "number" && isFinite(it.theta);
+    });
+    ci = ci || ciSpec(null);
+    var head = make("div", null, "trace-heading-row");
+    head.appendChild(make("h3", "Theta & " + ci.level + " CI Trajectory", "trace-heading"));
+    if (pts.length >= 2) {
+      var firstSe = pts[0].se;
+      var last = pts[pts.length - 1];
+      var summary = "Latest θ " + fmtNum(last.theta, 3) + " · " + ci.level + " CI " + ciText(last.theta, last.se, ci) + (isPlaceholder ? " (placeholder)" : "");
+      if (typeof firstSe === "number" && typeof last.se === "number") {
+        summary += "  (SE " + fmtNum(firstSe, 3) + " → " + fmtNum(last.se, 3) + ")";
+      }
+      head.appendChild(make("p", summary, "trace-caption"));
+    } else {
+      head.appendChild(make("p", "Waiting for at least two scored reads…", "trace-caption"));
+    }
+    container.appendChild(head);
+    if (pts.length < 2) { return; }
+
+    var W = 560, H = 168;
+    var padL = 46, padR = 24, padT = 14, padB = 26;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+
+    var minStep = pts[0].step;
+    var maxStep = pts[pts.length - 1].step;
+    if (maxStep === minStep) { maxStep = minStep + 1; }
+
+    var minY = Infinity, maxY = -Infinity;
+    pts.forEach(function (p) {
+      var se = seOf(p) * ci.z;
+      if (p.theta - se < minY) { minY = p.theta - se; }
+      if (p.theta + se > maxY) { maxY = p.theta + se; }
+    });
+    var spanY = maxY - minY;
+    if (spanY < 0.2) { minY -= 0.2; maxY += 0.2; spanY = maxY - minY; }
+    minY -= spanY * 0.08;
+    maxY += spanY * 0.08;
+
+    function sx(step) { return padL + ((step - minStep) / (maxStep - minStep)) * plotW; }
+    function sy(val) { return padT + (1 - (val - minY) / (maxY - minY)) * plotH; }
+
+    var svg = makeSvg("svg", {
+      "class": "trajectory-svg",
+      "viewBox": "0 0 " + W + " " + H,
+      "role": "img",
+      "aria-label": "Theta and " + ci.level + " confidence interval trajectory across " + pts.length + " scored steps"
+    });
+
+    [0, 0.5, 1].forEach(function (frac) {
+      var v = minY + frac * (maxY - minY);
+      var y = sy(v);
+      svg.appendChild(makeSvg("line", { "class": "chart-grid", x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1) }));
+      var lbl = makeSvg("text", { "class": "chart-axis-label", x: padL - 6, y: (y + 3).toFixed(1), "text-anchor": "end" });
+      lbl.textContent = v.toFixed(2);
+      svg.appendChild(lbl);
+    });
+
+    svg.appendChild(makeSvg("line", { "class": "chart-axis", x1: padL, y1: padT + plotH, x2: W - padR, y2: padT + plotH }));
+    var xTicks = pts.length <= 8 ? pts.map(function (p) { return p.step; }) : [minStep, Math.round((minStep + maxStep) / 2), maxStep];
+    xTicks.forEach(function (st, idx) {
+      var anchor = idx === 0 ? "start" : (idx === xTicks.length - 1 ? "end" : "middle");
+      var lbl = makeSvg("text", { "class": "chart-axis-label", x: sx(st).toFixed(1), y: H - 6, "text-anchor": anchor });
+      lbl.textContent = "Step " + st;
+      svg.appendChild(lbl);
+    });
+
+    var upper = pts.map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta + seOf(p) * ci.z).toFixed(1); });
+    var lower = pts.slice().reverse().map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta - seOf(p) * ci.z).toFixed(1); });
+    svg.appendChild(makeSvg("polygon", { "class": "chart-band", points: upper.concat(lower).join(" ") }));
+    svg.appendChild(makeSvg("polyline", { "class": "chart-ci-edge", points: pts.map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta + seOf(p) * ci.z).toFixed(1); }).join(" ") }));
+    svg.appendChild(makeSvg("polyline", { "class": "chart-ci-edge", points: pts.map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta - seOf(p) * ci.z).toFixed(1); }).join(" ") }));
+    var innerUpper = pts.map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta + seOf(p)).toFixed(1); });
+    var innerLower = pts.slice().reverse().map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta - seOf(p)).toFixed(1); });
+    svg.appendChild(makeSvg("polygon", { "class": "chart-band-inner", points: innerUpper.concat(innerLower).join(" ") }));
+
+    var linePts = pts.map(function (p) { return sx(p.step).toFixed(1) + "," + sy(p.theta).toFixed(1); }).join(" ");
+    svg.appendChild(makeSvg("polyline", { "class": "chart-line", points: linePts }));
+
+    pts.forEach(function (p, i) {
+      var isLast = i === pts.length - 1;
+      if (pts.length > 16 && !isLast && i !== 0 && i % 2 !== 0) { return; }
+      svg.appendChild(makeSvg("circle", {
+        "class": isLast ? "chart-dot-final" : "chart-dot",
+        cx: sx(p.step).toFixed(1),
+        cy: sy(p.theta).toFixed(1),
+        r: isLast ? 4 : 2.75
+      }));
+    });
+
+    container.appendChild(svg);
+
+    var legend = make("div", null, "chart-legend");
+    var l1 = make("span", null, "chart-legend-item");
+    l1.appendChild(make("span", "", "legend-swatch-line"));
+    l1.appendChild(make("span", isPlaceholder ? "Running mean (placeholder)" : "Running Rasch θ (logits)"));
+    legend.appendChild(l1);
+    var l2 = make("span", null, "chart-legend-item");
+    l2.appendChild(make("span", "", "legend-swatch-band"));
+    l2.appendChild(make("span", ci.level + " confidence interval (shrinking)" + (isPlaceholder ? " · placeholder" : "")));
+    legend.appendChild(l2);
+    var l3 = make("span", null, "chart-legend-item");
+    l3.appendChild(make("span", "", "legend-swatch-inner"));
+    l3.appendChild(make("span", "±1 standard error"));
+    legend.appendChild(l3);
+    container.appendChild(legend);
+  }
+
+  var STATE_KEY_GROUPS = [
+    { title: "Provider", rows: [
+      ["error", "✕", "TIMED OUT", "Call exceeded provider timeout."],
+      ["error", "✕", "UNAVAILABLE", "Network error or 5xx provider outage."],
+      ["skipped", "!", "RATE LIMITED", "Provider throttled requests (HTTP 429)."],
+      ["error", "✕", "AUTH ERROR", "Missing or rejected API key (401/403)."],
+      ["error", "✕", "NO CREDITS", "Provider account out of credits (402)."],
+      ["error", "✕", "REJECTED", "Bad request or retired model slug (400/404)."]
+    ] },
+    { title: "Judge output & calibration", rows: [
+      ["error", "✕", "WRONG MODEL", "Provider served a different model than requested."],
+      ["error", "✕", "TRUNCATED", "Reply cut off at token limit."],
+      ["error", "✕", "REFUSED", "Judge declined to rate the sample."],
+      ["error", "✕", "EMPTY", "Blank completion returned."],
+      ["error", "✕", "OFF SCALE", "Rating outside 0\u20138 categories."],
+      ["error", "✕", "UNPARSEABLE", "Reply had no usable category."]
+    ] },
+    { title: "Normal / bypass", rows: [
+      ["ok", "✓", "OK", "Usable rating recorded."],
+      ["running", "●", "RUNNING", "Judge call in progress."],
+      ["skipped", "–", "SKIPPED", "Bypassed by failover or breaker policy."],
+      ["pending", "○", "PENDING", "Queued in adaptive pool."]
+    ] }
+  ];
+
+  function makeStateKey() {
+    var det = make("details", null, "state-key");
+    var sum = make("summary", null, "state-key-toggle");
+    sum.appendChild(make("span", "", "state-key-chevron"));
+    sum.lastChild.setAttribute("aria-hidden", "true");
+    sum.appendChild(make("span", "State key"));
+    det.appendChild(sum);
+    var panel = make("div", null, "state-key-panel");
+    STATE_KEY_GROUPS.forEach(function (g) {
+      var grp = make("div", null, "state-key-group");
+      var h = make("h4", g.title, "state-key-group-title");
+      grp.appendChild(h);
+      var dl = make("dl", null, "state-key-list");
+      g.rows.forEach(function (row) {
+        var dt = make("dt");
+        var pill = make("span", null, "state-pill state-pill--" + row[0]);
+        var glyph = make("span", row[1]);
+        glyph.setAttribute("aria-hidden", "true");
+        pill.appendChild(glyph);
+        pill.appendChild(make("span", row[2]));
+        dt.appendChild(pill);
+        dl.appendChild(dt);
+        dl.appendChild(make("dd", row[3]));
+      });
+      grp.appendChild(dl);
+      panel.appendChild(grp);
+    });
+    det.appendChild(panel);
+    return det;
+  }
+
+  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci) {
+    empty(container);
+    if (!judgeProgress || !judgeProgress.length) { return; }
+    ci = ci || ciSpec(null);
+
+    var head = make("div", null, "trace-heading-row");
+    head.appendChild(make("h3", "Judge Progress", "trace-heading"));
+    head.appendChild(make("p", judgeProgress.length + " calibrated judge" + (judgeProgress.length === 1 ? "" : "s") + " in the adaptive pool · running estimate after each judge's latest usable read", "trace-caption"));
+    head.appendChild(makeStateKey());
+    container.appendChild(head);
+
+    var wrap = make("div", null, "table-wrap");
+    var tbl = make("table", null, "judge-progress-table");
+    var thead = make("thead");
+    var htr = make("tr");
+    renderIssueSummary(container, judgeProgress, iterations);
+    ["Judge", "MHC range (" + ci.level + " CI)", "Theta", "SE", "State", "Calls"].forEach(function (col, idx) {
+      var cls = idx === 0 ? "col-judge" : (idx === 4 ? "" : "num-col");
+      var th = make("th", col, cls);
+      th.scope = "col";
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+
+    var tbody = make("tbody");
+    judgeProgress.forEach(function (jp) {
+      var meta = panelMap[jp.judge] || {};
+      var tr = make("tr");
+
+      var tdJudge = make("td", null, "col-judge");
+      var jcell = make("span", null, "judge-cell");
+      jcell.appendChild(makeProviderMark(meta.family_group, jp.judge, true));
+      var idSpan = make("span", jp.judge, "judge-cell-id");
+      idSpan.title = jp.judge;
+      jcell.appendChild(idSpan);
+      tdJudge.appendChild(jcell);
+      tr.appendChild(tdJudge);
+
+      var est = latestJudgeEstimate(iterations, jp.judge);
+      tr.appendChild(make("td", est ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
+      tr.appendChild(make("td", est ? fmtNum(est.theta, 3) : "—", "num-col"));
+      tr.appendChild(make("td", est ? fmtNum(est.se, 3) : "—", "num-col"));
+
+      var tdState = make("td");
+      tdState.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code));
+      tr.appendChild(tdState);
+
+      tr.appendChild(make("td", String(jp.ok || 0) + " / " + String(jp.calls || 0), "num-col"));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    wrap.appendChild(tbl);
+    container.appendChild(wrap);
+  }
+
+  function renderIterations(container, iterations, panelMap) {
+    empty(container);
+    if (!iterations || !iterations.length) { return; }
+
+    var head = make("div", null, "trace-heading-row");
+    head.appendChild(make("h3", "Measurement Iterations — Live Trace", "trace-heading"));
+    head.appendChild(make("p", iterations.length + " read" + (iterations.length === 1 ? "" : "s") + " recorded", "trace-caption"));
+    container.appendChild(head);
+
+    var scroll = make("div", null, "trace-table-scroll");
+    var tbl = make("table");
+    var thead = make("thead");
+    var htr = make("tr");
+    ["Step", "Judge", "Rating", "Theta", "SE", "Δ SE", "Latency", "Outcome"].forEach(function (col, idx) {
+      var cls = idx === 1 ? "col-judge" : ((idx === 0 || (idx >= 2 && idx <= 6)) ? "num-col" : "");
+      var th = make("th", col, cls);
+      th.scope = "col";
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+
+    var tbody = make("tbody");
+    iterations.forEach(function (it) {
+      var meta = panelMap[it.judge] || {};
+      var tr = make("tr");
+      tr.appendChild(make("td", String(it.step), "num-col"));
+
+      var tdJudge = make("td", null, "col-judge");
+      var jcell = make("span", null, "judge-cell");
+      jcell.appendChild(makeProviderMark(meta.family_group, it.judge, true));
+      var idSpan = make("span", it.judge, "judge-cell-id");
+      idSpan.title = it.judge;
+      jcell.appendChild(idSpan);
+      tdJudge.appendChild(jcell);
+      tr.appendChild(tdJudge);
+
+      tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
+      tr.appendChild(make("td", fmtNum(it.theta, 4), "num-col"));
+      tr.appendChild(make("td", fmtNum(it.se, 4), "num-col"));
+
+      var deltaStr = "—";
+      var deltaCls = "num-col";
+      if (typeof it.se_delta === "number" && isFinite(it.se_delta)) {
+        deltaStr = (it.se_delta > 0 ? "+" : "") + it.se_delta.toFixed(4);
+        if (it.se_delta < 0) { deltaCls += " delta-down"; }
+        else if (it.se_delta > 0) { deltaCls += " delta-up"; }
+      }
+      tr.appendChild(make("td", deltaStr, deltaCls));
+
+      var lat = (typeof it.latency_ms === "number" && isFinite(it.latency_ms)) ? (String(it.latency_ms) + " ms") : "—";
+      tr.appendChild(make("td", lat, "num-col"));
+
+      var tdOut = make("td");
+      tdOut.appendChild(makeOutcomePill(it.ok ? "OK" : "ERROR", it.error, it.error_code));
+      if (!it.ok && it.error) {
+        var det = make("span", it.error, "help-copy outcome-detail");
+        det.title = it.error;
+        tdOut.appendChild(det);
+      }
+      tr.appendChild(tdOut);
+
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    scroll.appendChild(tbl);
+    container.appendChild(scroll);
+  }
+
+  function renderLiveTrace(snap) {
+    var box = byId("liveTraceBox");
+    if (!box) { return; }
+    var hasData = (snap.iterations && snap.iterations.length > 0) || (snap.judge_progress && snap.judge_progress.length > 0);
+    box.hidden = !hasData;
+    if (!hasData) { return; }
+    var panelMap = buildPanelLookup(snap.panel);
+    var isPlaceholder = !S.live || (snap.iterations && snap.iterations.length > 0 && !!snap.iterations[0].is_placeholder);
+    var liveCi = ciSpec(S.activeCertainty);
+    renderTrajectory(byId("liveTrajectory"), snap.iterations, isPlaceholder, liveCi);
+    renderJudgeProgress(byId("liveJudgeProgress"), snap.judge_progress, panelMap, snap.iterations, liveCi);
+    renderIterations(byId("liveIterations"), snap.iterations, panelMap);
+  }
+
+  /* ------------------------------------------------------------------
+     Mode A — Run, Poll & Final Measurement Report
+     ------------------------------------------------------------------ */
   function stopPolling() {
     if (S.timer) { clearTimeout(S.timer); S.timer = null; }
-    byId("runBtn").disabled = false;
-    byId("cancelBtn").hidden = true;
   }
+
   function poll() {
+    if (!S.job) { return; }
     call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
-      if (res.status !== 200) { byId("runMsg").textContent = message(res); stopPolling(); return; }
-      var s = res.data;
-      byId("progress").value = s.calls_made;
-      byId("progressText").textContent = "Reads made: " + s.calls_made + " of " + s.reads_requested + ". Usable: " + s.reads_ok + ". Failed: " + s.reads_failed + ".";
-      if (s.status === "done") { stopPolling(); S.report = s.report; go(4); }
-      else if (s.status === "canceled") { byId("runMsg").textContent = "Run canceled after " + s.calls_made + " mock reads. Nothing left this computer."; stopPolling(); }
-      else if (s.status === "failed") { byId("runMsg").textContent = s.error || "The run stopped before it finished."; stopPolling(); }
-      else { S.timer = setTimeout(poll, 400); }
+      if (res.status !== 200) {
+        byId("runBtn").disabled = false;
+        byId("cancelBtn").hidden = true;
+        byId("runMsg").textContent = message(res);
+        return;
+      }
+      var d = res.data;
+      byId("progress").max = Math.max(1, d.reads_requested || 4);
+      byId("progress").value = d.calls_made || 0;
+      byId("progressText").textContent = "Calls made: " + d.calls_made + " of " + d.reads_requested + " (usable: " + d.reads_ok + ", failed: " + d.reads_failed + ")";
+      renderLiveTrace(d);
+
+      if (d.status === "running") {
+        S.timer = setTimeout(poll, 150);
+        return;
+      }
+      byId("runBtn").disabled = false;
+      byId("cancelBtn").hidden = true;
+      if (d.status === "done" && d.report) {
+        S.report = d.report;
+        go(4);
+      } else if (d.status === "canceled") {
+        byId("runMsg").textContent = "Run canceled after " + d.calls_made + (S.live ? " live reads." : " mock reads. Nothing left this computer.");
+      } else {
+        byId("runMsg").textContent = d.error || S.cfg.refusals.RUN_FAILED;
+      }
     });
   }
+
   byId("runBtn").addEventListener("click", function () {
-    var reads = byId("reads").value.trim();
-    var body = { level: S.level, judge: S.judge, severity: severityNumber(), text: byId("ratedText").value };
-    if (S.live) {
-      body.judges = S.picked.slice();
-      body.prompt_path = byId("promptPath").value;
-      body.prompt = byId("promptText").value;
+    if (!S.keyOk) {
+      toggleKeyDrawer(true);
+      byId("runMsg").textContent = S.live ? "Set a Venice API key above before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
+      return;
     }
-    if (reads !== "") { body.reads = reads; }
-    var certainty = byId("certainty").value;
-    if (certainty) { body.certainty = certainty; }
-    var maxDollars = byId("maxDollars").value.trim();
-    if (maxDollars !== "") { body.max_dollars = maxDollars; }
-    var costTable = byId("costTable").value.trim();
-    if (costTable !== "") { body.cost_table = costTable; }
-    var maxSeconds = byId("maxSeconds").value.trim();
-    if (maxSeconds !== "") { body.max_seconds = maxSeconds; }
+    if (!validateCostInput()) { return; }
+    ensureMockSeverityDefault();
+    var reads = byId("reads").value.trim();
+    var body = {
+      level: S.level || "L10",
+      text: byId("ratedText").value,
+      reads: reads === "" ? S.cfg.limits.reads_default : reads
+    };
+    if (!S.live) {
+      body.judges = S.picked.slice();
+      body.judge = S.judge;
+      body.severity = severityNumber();
+    } else {
+      body.demo = byId("demoToggle").checked;
+      var pp = byId("promptPath").value.trim();
+      var pt = byId("promptText").value.trim();
+      if (pp) { body.prompt_path = pp; }
+      if (pt) { body.prompt = pt; }
+    }
+    var certVal = byId("certainty").value;
+    S.activeCertainty = certVal || null;
+    if (certVal) { body.certainty = certVal; }
+    var maxD = byId("maxDollars").value.trim();
+    if (byId("stopCostCheck").checked && maxD) {
+      body.max_dollars = Number(maxD);
+      var ct = byId("costTable").value.trim();
+      if (ct) { body.cost_table = ct; }
+    }
+    var maxS = byId("maxSeconds").value.trim();
+    if (byId("stopTimeCheck").checked && maxS) {
+      body.max_seconds = Number(maxS);
+    }
+
     byId("runBtn").disabled = true;
+    byId("cancelBtn").hidden = false;
+    byId("progressBox").hidden = false;
+    byId("liveTraceBox").hidden = true;
+    byId("runMsg").textContent = "";
+
     call("POST", "/api/run", body).then(function (res) {
-      if (res.status !== 200) { byId("runMsg").textContent = message(res); byId("runBtn").disabled = false; return; }
+      if (res.status !== 200) {
+        byId("runBtn").disabled = false;
+        byId("cancelBtn").hidden = true;
+        byId("progressBox").hidden = true;
+        byId("runMsg").textContent = message(res);
+        return;
+      }
       S.job = res.data.job;
-      byId("runMsg").textContent = res.data.calls_note;
-      byId("progress").max = res.data.reads_requested;
+      byId("progress").max = res.data.reads_requested || 4;
       byId("progress").value = 0;
-      byId("progressBox").hidden = false;
-      byId("cancelBtn").hidden = false;
+      byId("progressText").textContent = "Starting adaptive calibrated panel measurement…";
+      stopPolling();
       poll();
     });
   });
-  byId("cancelBtn").addEventListener("click", function () { if (S.job) { call("POST", "/api/cancel", { job: S.job }); } });
 
-  function line(parent, text, cls) { parent.appendChild(make("p", text, cls)); }
+  byId("cancelBtn").addEventListener("click", function () {
+    if (!S.job) { return; }
+    call("POST", "/api/cancel", { job: S.job }).then(function () { poll(); });
+  });
+
+  function line(box, text, cls) {
+    if (text) { box.appendChild(make("p", text, cls)); }
+  }
+
   function drawReport() {
-    var r = S.report, root = empty(byId("report"));
-    var head = make("div");
-    line(head, "AIM Deploy local app.", "warnline");
-    line(head, r.labels.stub, "warnline");
-    line(head, r.labels.scoring_placeholder, "warnline");
-    if (!S.live) { line(head, r.labels.example_severity, "warnline"); }
-    root.appendChild(head);
-    var sc = r.score, box = make("div");
+    var root = empty(byId("report"));
+    say("savedStandardMsg", "");
+    byId("jumpToCompareBtn").hidden = true;
+    var r = S.report;
+    if (!r) { return; }
+
+    var warn = make("div");
+    if (!S.live) {
+      line(warn, r.labels.scoring_placeholder, "warnline");
+      line(warn, r.labels.example_severity, "warnline");
+    }
+    line(warn, r.labels.trial, "warnline");
+    line(warn, r.labels.coverage, "warnline");
+    root.appendChild(warn);
+
+    // MHC Location Continuum Ruler
+    var loc = extractReportLocation(r);
+    var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
+    var rulerWrap = make("div", null, "ruler-wrap");
+    var repCi = reportCi(r);
+    renderMhcRuler(rulerWrap, loc.theta, loc.se, loc.isPlaceholder, stdName || "Sample", repCi);
+    root.appendChild(rulerWrap);
+
+    // Stopping rule outcome strip
+    renderStopStrip(root, r, null);
+
+    // Score & Stopping summary
+    var box = make("div");
+    var sc = r.score;
     var value;
     if (S.live) {
       var doc = sc.document || {};
@@ -262,22 +1594,50 @@
       line(box, "Calibrated seat score: " + value, "scorevalue");
       if (doc.block_lines) { doc.block_lines.forEach(function (t) { line(box, t); }); }
     } else {
-    if (sc.location === null) {
-      value = sc.state === "EXTREME" ? "No location (all reads gave the same category)" : "No location (no usable reads)";
-    } else {
-      value = String(sc.location);
-    }
-    line(box, "Placeholder score (not a result): " + value, "scorevalue");
-    line(box, "Standard error: " + (sc.standard_error === null ? "not available" : String(sc.standard_error)) + " (placeholder)");
+      if (sc.location === null) {
+        value = sc.state === "EXTREME" ? "No location (all reads gave the same category)" : "No location (no usable reads)";
+      } else {
+        value = String(sc.location);
+      }
+      line(box, "Placeholder score (not a result): " + value, "scorevalue");
+      line(box, "Standard error: " + (sc.standard_error === null ? "not available" : String(sc.standard_error)) + " (placeholder)");
     }
     line(box, r.labels.se_note);
     line(box, r.labels.stop_status);
     line(box, r.level_claim.label);
     line(box, r.level_claim.message);
     root.appendChild(box);
+
+    var panelMap = buildPanelLookup(r.panel);
+    if (r.iterations && r.iterations.length > 0) {
+      var chartWrap = make("div", null, "trace-chart-wrap");
+      renderTrajectory(chartWrap, r.iterations, !S.live || !!r.iterations[0].is_placeholder, repCi);
+      root.appendChild(chartWrap);
+    }
+
+    if (r.judge_progress && r.judge_progress.length > 0) {
+      var jpSec = make("div", null, "trace-section");
+      renderJudgeProgress(jpSec, r.judge_progress, panelMap, r.iterations, repCi);
+      root.appendChild(jpSec);
+    }
+
+    if (r.iterations && r.iterations.length > 0) {
+      var itSec = make("div", null, "trace-section");
+      renderIterations(itSec, r.iterations, panelMap);
+      root.appendChild(itSec);
+    }
+
     var rd = make("div");
     line(rd, "Reads requested: " + r.reads.requested + (r.reads.clamped ? " (limited to the cap of " + r.reads.cap + ")" : "") + ". Calls made: " + r.reads.calls_made + ". Usable: " + r.reads.ok + ". Failed: " + r.reads.failed + ".");
     line(rd, r.reads.note);
+    if (r.stopping_rules) {
+      var sr = r.stopping_rules;
+      var srParts = [];
+      srParts.push("Certainty: " + (sr.certainty === "full" ? "95% (full)" : sr.certainty === "fast" ? "80% (fast)" : "off (fixed reads)"));
+      if (sr.max_dollars !== null && sr.max_dollars !== undefined) { srParts.push("Cost limit: $" + sr.max_dollars); }
+      if (sr.max_seconds !== null && sr.max_seconds !== undefined) { srParts.push("Time limit: " + sr.max_seconds + " s"); }
+      line(rd, "Stopping rules: " + srParts.join(" · ") + ".");
+    }
     if (r.adaptive_stop) {
       line(rd, "Stop reason: " + r.adaptive_stop.stop_reason + ". Decision status: " + r.adaptive_stop.decision_status + ".");
     }
@@ -285,63 +1645,847 @@
     if (!S.live && r.dollars_simulated) { line(rd, "Simulated dollar cost: " + String(r.dollars_counted) + "."); }
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
+
     var lb = make("div");
     [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(lb, t); });
     root.appendChild(lb);
-    line(root, "Level " + r.level + ", judge " + r.judge + ", severity " + r.severity_entered + ". " + r.severity_sign);
   }
+
+  byId("saveAsStandardBtn").addEventListener("click", function () {
+    if (!S.report) { return; }
+    var loc = extractReportLocation(S.report);
+    if (loc.theta === null) {
+      say("savedStandardMsg", "Cannot save as a target standard because this run has no numeric location.");
+      return;
+    }
+    var name = (byId("standardName").value.trim()) || ("Task Standard #" + (S.savedStandards.length + 1));
+    var entry = {
+      id: "std-" + Date.now(),
+      name: name,
+      theta: loc.theta,
+      se: loc.se,
+      level: S.level || "L10",
+      isPlaceholder: loc.isPlaceholder,
+      timestamp: new Date().toISOString(),
+      report: S.report
+    };
+    S.savedStandards.unshift(entry);
+    say("savedStandardMsg", "Saved \"" + name + "\" (" + loc.theta.toFixed(3) + (loc.se !== null ? (" ± " + loc.se.toFixed(3)) : "") + ") as a target standard for this session.");
+    byId("jumpToCompareBtn").hidden = false;
+    renderSavedStandardsDropdown();
+  });
+
+  byId("jumpToCompareBtn").addEventListener("click", function () {
+    S.cmpStep = 0;
+    setMeasureMode("compare");
+    if (S.savedStandards.length > 0) {
+      applySavedStandard(S.savedStandards[0]);
+    }
+  });
+
   byId("saveReport").addEventListener("click", function () {
-    var blob = new Blob([JSON.stringify(S.report, null, 2)], { type: "application/json" });
-    var a = make("a");
+    if (!S.report) { return; }
+    var exportObj = Object.assign({ standard_name: byId("standardName").value.trim() || null }, S.report);
+    var blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "aim-deploy-preview-report.json";
+    a.download = "aim-deploy-report.json";
     document.body.appendChild(a);
     a.click();
-    a.remove();
+    document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
+  /* ------------------------------------------------------------------
+     Mode B: Evaluate LLMs Against a Target Standard (Sequential Runs)
+     ------------------------------------------------------------------ */
+  function applySavedStandard(std) {
+    if (!std) { return; }
+    byId("cmpTargetName").value = std.name;
+    byId("cmpTargetTheta").value = std.theta.toFixed(4);
+    updateContextRail();
+  }
+
+  function renderSavedStandardsDropdown() {
+    var wrap = byId("savedStandardSelectWrap");
+    var sel = empty(byId("cmpSavedSelect"));
+    if (!wrap || !sel) { return; }
+    if (!S.savedStandards.length) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    S.savedStandards.forEach(function (std, idx) {
+      var opt = make("option", std.name + " (" + std.theta.toFixed(3) + ")", "");
+      opt.value = String(idx);
+      sel.appendChild(opt);
+    });
+    if (!byId("cmpTargetName").value.trim() && !byId("cmpTargetTheta").value.trim()) {
+      applySavedStandard(S.savedStandards[0]);
+    }
+  }
+
+  byId("cmpSavedSelect").addEventListener("change", function () {
+    var idx = parseInt(byId("cmpSavedSelect").value, 10);
+    if (S.savedStandards[idx]) { applySavedStandard(S.savedStandards[idx]); }
+  });
+  byId("cmpTargetName").addEventListener("input", function () { refresh(); });
+  byId("cmpTargetTheta").addEventListener("input", function () { refresh(); });
+
+  function getValidCompareModels() {
+    return S.cmpModels.map(function (m, i) {
+      return {
+        name: (m.name || "").trim() || ("Candidate " + (i + 1)),
+        samples: (m.samples || []).map(function (t) { return (t || "").trim(); }).filter(function (t) { return t.length > 0; })
+      };
+    }).filter(function (m) { return m.samples.length > 0; });
+  }
+
+  function renderCompareModels() {
+    var list = empty(byId("cmpModelsList"));
+    if (!list) { return; }
+    S.cmpModels.forEach(function (model, mIdx) {
+      var block = make("div", null, "cmp-model-block");
+      var head = make("div", null, "cmp-model-head");
+
+      var nameWrap = make("div", null, "cmp-model-name-wrap");
+      var nameId = "cmpModelName" + mIdx;
+      var lbl = make("label", "Candidate LLM name");
+      lbl.setAttribute("for", nameId);
+      var inp = make("input");
+      inp.id = nameId;
+      inp.type = "text";
+      inp.value = model.name;
+      inp.placeholder = "e.g. Candidate LLM " + (mIdx + 1);
+      inp.addEventListener("input", function () {
+        S.cmpModels[mIdx].name = inp.value;
+        refresh();
+      });
+      nameWrap.appendChild(lbl);
+      nameWrap.appendChild(inp);
+      head.appendChild(nameWrap);
+
+      var actions = make("div", null, "button-group");
+      var addSampleBtn = make("button", "+ Add output", "btn-quiet");
+      addSampleBtn.type = "button";
+      addSampleBtn.addEventListener("click", function () {
+        S.cmpModels[mIdx].samples.push("");
+        renderCompareModels();
+        refresh();
+      });
+      actions.appendChild(addSampleBtn);
+
+      if (S.cmpModels.length > 1) {
+        var rmModelBtn = make("button", "Remove model", "btn-quiet");
+        rmModelBtn.type = "button";
+        rmModelBtn.addEventListener("click", function () {
+          S.cmpModels.splice(mIdx, 1);
+          renderCompareModels();
+          refresh();
+        });
+        actions.appendChild(rmModelBtn);
+      }
+      head.appendChild(actions);
+      block.appendChild(head);
+
+      var samplesWrap = make("div", null, "cmp-samples-list");
+      model.samples.forEach(function (sampleText, sIdx) {
+        var item = make("div", null, "cmp-sample-item");
+        var sHead = make("div", null, "cmp-sample-head");
+        var sId = "cmpSample" + mIdx + "s" + sIdx;
+        var sLbl = make("label", "Output sample " + (sIdx + 1));
+        sLbl.setAttribute("for", sId);
+        sHead.appendChild(sLbl);
+        if (model.samples.length > 1) {
+          var rmS = make("button", "Remove", "link-btn");
+          rmS.type = "button";
+          rmS.addEventListener("click", function () {
+            S.cmpModels[mIdx].samples.splice(sIdx, 1);
+            renderCompareModels();
+            refresh();
+          });
+          sHead.appendChild(rmS);
+        }
+        item.appendChild(sHead);
+
+        var ta = make("textarea");
+        ta.id = sId;
+        ta.rows = 3;
+        ta.value = sampleText;
+        ta.placeholder = "Paste an output from " + (model.name || "this LLM") + "…";
+        ta.addEventListener("input", function () {
+          S.cmpModels[mIdx].samples[sIdx] = ta.value;
+          refresh();
+        });
+        item.appendChild(ta);
+        samplesWrap.appendChild(item);
+      });
+      block.appendChild(samplesWrap);
+      list.appendChild(block);
+    });
+  }
+
+  byId("cmpAddModel").addEventListener("click", function () {
+    S.cmpModels.push({ name: "Candidate " + String.fromCharCode(65 + S.cmpModels.length), samples: [""] });
+    renderCompareModels();
+    refresh();
+  });
+
+  function syncCompareTargetToggle() {
+    var on = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+    var fields = byId("cmpTargetFields");
+    if (fields) { fields.hidden = !on; }
+    refresh();
+  }
+  if (byId("cmpUseTarget")) {
+    byId("cmpUseTarget").addEventListener("change", syncCompareTargetToggle);
+  }
+
+  byId("cmpLoadExample").addEventListener("click", function () {
+    if (byId("cmpUseTarget")) {
+      byId("cmpUseTarget").checked = true;
+      var tf = byId("cmpTargetFields");
+      if (tf) { tf.hidden = false; }
+    }
+    if (!byId("cmpTargetName").value.trim()) {
+      byId("cmpTargetName").value = "Q3 Regulatory Memo Standard";
+    }
+    if (!byId("cmpTargetTheta").value.trim()) {
+      byId("cmpTargetTheta").value = "4.65";
+    }
+    S.cmpModels = [
+      {
+        name: "Candidate A (Frontier Reasoning)",
+        samples: [
+          "Systematic regulatory synthesis: cross-references statutory capital thresholds with liquidity stress pathways, quantifies second-order counterparty contagion, and proposes verifiable remediation milestones.",
+          "Integrates macro-prudential reserve rules with operational audit controls, explicitly reconciling trade-offs across quarterly disclosure windows and stress-test variance bounds."
+        ]
+      },
+      {
+        name: "Candidate B (Balanced Generalist)",
+        samples: [
+          "Summarizes the key quarterly regulatory requirements, lists main compliance risks, and recommends a staged review calendar with owner assignments.",
+          "Outlines statutory filing obligations and notes potential liquidity constraints while suggesting follow-up legal verification."
+        ]
+      },
+      {
+        name: "Candidate C (Fast Lightweight)",
+        samples: [
+          "Lists the primary compliance checklist items and reminds the team to submit quarterly filings on time.",
+          "Provides a brief bullet summary of the policy memo without analyzing cross-rule interactions."
+        ]
+      }
+    ];
+    renderCompareModels();
+    say("cmpInputMsg", "Loaded 3 example candidate LLMs (2 outputs each) against a target standard.");
+    refresh();
+  });
+
+  byId("cmpUploadBtn").addEventListener("click", function () {
+    byId("cmpUploadFile").click();
+  });
+
+  byId("cmpUploadFile").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    if (!file) { return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var raw = String(reader.result || "").trim();
+      var grouped = {};
+      try {
+        var records = raw.startsWith("[") ? JSON.parse(raw) : raw.split(/\r?\n/).filter(Boolean).map(function (ln) { return JSON.parse(ln); });
+        records.forEach(function (rec) {
+          var mName = String(rec.model || rec.candidate || rec.name || "Uploaded LLM");
+          var txt = String(rec.output || rec.text || rec.response || "").trim();
+          if (!txt) { return; }
+          if (!grouped[mName]) { grouped[mName] = []; }
+          grouped[mName].push(txt);
+        });
+        var keys = Object.keys(grouped);
+        if (keys.length > 0) {
+          S.cmpModels = keys.map(function (k) { return { name: k, samples: grouped[k] }; });
+          renderCompareModels();
+          say("cmpInputMsg", "Loaded " + keys.length + " candidate LLM(s) from " + file.name + ".");
+          refresh();
+        } else {
+          say("cmpInputMsg", "No records with model and text/output fields were found in " + file.name + ".");
+        }
+      } catch (err) {
+        say("cmpInputMsg", "Could not parse " + file.name + " as JSON or JSONL.");
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = "";
+  });
+
+  byId("cmpCertCheck").addEventListener("change", function () {
+    var sel = byId("cmpCertainty");
+    if (!byId("cmpCertCheck").checked) { sel.value = ""; sel.disabled = true; }
+    else { sel.disabled = false; if (!sel.value) { sel.value = "fast"; } }
+    drawCompareReview();
+    updateContextRail();
+  });
+  byId("cmpCertainty").addEventListener("change", function () {
+    byId("cmpCertCheck").checked = byId("cmpCertainty").value !== "";
+    drawCompareReview();
+    updateContextRail();
+  });
+  byId("cmpReads").addEventListener("input", function () { drawCompareReview(); });
+
+  function drawCompareReview() {
+    var dl = empty(byId("cmpReviewSummary"));
+    if (!dl) { return; }
+    var valid = getValidCompareModels();
+    var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+    var tName = byId("cmpTargetName").value.trim() || "Target standard";
+    var tVal = byId("cmpTargetTheta").value.trim();
+    var certVal = byId("cmpCertainty").value;
+    var rows = [
+      ["Scale", "MHC — Hierarchical Complexity"],
+      ["Target standard", useTarget ? (tName + " (" + tVal + ")") : "None (compare raw MHC locations)"],
+      ["Candidate LLMs", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
+      ["Total samples", String(totalSamples) + " sequential measurements"],
+      ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
+      ["Stopping rule", (certVal === "full" ? "95% MHC certainty" : certVal === "fast" ? "80% MHC certainty" : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
+    ];
+    rows.forEach(function (pair) {
+      dl.appendChild(make("dt", pair[0]));
+      dl.appendChild(make("dd", pair[1]));
+    });
+  }
+
+  function runSingleSamplePromise(text, certaintyVal, readsVal) {
+    return new Promise(function (resolve, reject) {
+      ensureMockSeverityDefault();
+      var body = {
+        level: S.level || "L10",
+        text: text,
+        reads: readsVal
+      };
+      if (!S.live) {
+        body.judges = S.picked.slice();
+        body.judge = S.judge;
+        body.severity = severityNumber();
+      }
+      else { body.demo = byId("demoToggle").checked; }
+      if (certaintyVal) { body.certainty = certaintyVal; }
+
+      call("POST", "/api/run", body).then(function (res) {
+        if (res.status !== 200) {
+          reject(new Error(message(res)));
+          return;
+        }
+        var jobId = res.data.job;
+        S.cmpActiveJob = jobId;
+        function check() {
+          if (S.cmpCanceled) {
+            call("POST", "/api/cancel", { job: jobId }).then(function () {
+              reject(new Error("Evaluation canceled."));
+            });
+            return;
+          }
+          call("GET", "/api/status?job=" + encodeURIComponent(jobId)).then(function (stRes) {
+            if (stRes.status !== 200) {
+              reject(new Error(message(stRes)));
+              return;
+            }
+            var d = stRes.data;
+            if (d.status === "running") {
+              setTimeout(check, 120);
+            } else if (d.status === "done" && d.report) {
+              resolve(d.report);
+            } else {
+              reject(new Error(d.error || "Sample run did not complete."));
+            }
+          });
+        }
+        check();
+      });
+    });
+  }
+
+  byId("cmpRunBtn").addEventListener("click", function () {
+    if (!S.keyOk) {
+      toggleKeyDrawer(true);
+      say("cmpRunMsg", S.live ? "Set a Venice API key above before running." : "Set a key (or click Use a made-up key) in the key panel above to run.");
+      return;
+    }
+    var valid = getValidCompareModels();
+    var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+    var rawT = byId("cmpTargetTheta").value.trim();
+    var targetTheta = useTarget ? Number(rawT) : null;
+    if (!valid.length || (useTarget && (rawT === "" || !isFinite(targetTheta)))) {
+      say("cmpRunMsg", useTarget ? "Add a numeric target MHC location and at least one candidate sample." : "Add at least one candidate LLM output sample.");
+      return;
+    }
+    var targetName = useTarget ? (byId("cmpTargetName").value.trim() || "Target standard") : "";
+    var certVal = byId("cmpCertainty").value;
+    var readsVal = byId("cmpReads").value.trim() || "6";
+    S.activeCertainty = certVal || null;
+
+    var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    S.cmpRunning = true;
+    S.cmpCanceled = false;
+    S.cmpExpandedModel = null;
+    S.cmpExpandedSample = 0;
+
+    byId("cmpRunBtn").disabled = true;
+    byId("cmpCancelBtn").hidden = false;
+    byId("cmpProgressBox").hidden = false;
+    byId("cmpProgress").max = Math.max(1, totalSamples);
+    byId("cmpProgress").value = 0;
+    say("cmpRunMsg", "");
+
+    var doneCount = 0;
+    var modelSummaries = [];
+    var chain = Promise.resolve();
+
+    valid.forEach(function (model) {
+      var sampleRuns = [];
+      model.samples.forEach(function (sampleText, sIdx) {
+        chain = chain.then(function () {
+          if (S.cmpCanceled) { throw new Error("Evaluation canceled."); }
+          say("cmpProgressText", "Measuring " + model.name + " — sample " + (sIdx + 1) + " of " + model.samples.length + " (" + (doneCount + 1) + " / " + totalSamples + ")…");
+          return runSingleSamplePromise(sampleText, certVal, readsVal).then(function (rep) {
+            doneCount += 1;
+            byId("cmpProgress").value = doneCount;
+            var loc = extractReportLocation(rep);
+            sampleRuns.push({
+              sampleIndex: sIdx + 1,
+              textPreview: sampleText.slice(0, 120),
+              theta: loc.theta,
+              se: loc.se,
+              isPlaceholder: loc.isPlaceholder,
+              report: rep
+            });
+          });
+        });
+      });
+      chain = chain.then(function () {
+        var scored = sampleRuns.filter(function (sr) { return typeof sr.theta === "number" && isFinite(sr.theta); });
+        var meanTheta = scored.length
+          ? scored.reduce(function (a, b) { return a + b.theta; }, 0) / scored.length
+          : null;
+        var pooledSe = scored.length
+          ? Math.sqrt(scored.reduce(function (a, b) { var se = b.se || 0; return a + se * se; }, 0)) / scored.length
+          : null;
+        var minTheta = scored.length ? Math.min.apply(null, scored.map(function (s) { return s.theta; })) : null;
+        var maxTheta = scored.length ? Math.max.apply(null, scored.map(function (s) { return s.theta; })) : null;
+        var spread = (minTheta !== null && maxTheta !== null) ? (maxTheta - minTheta) : null;
+        var northCount = useTarget ? scored.filter(function (s) { return s.theta >= targetTheta; }).length : 0;
+        var verdict = useTarget ? "NOT DECIDED YET" : "MEASURED";
+        if (useTarget && meanTheta !== null && pooledSe !== null) {
+          if (meanTheta - pooledSe >= targetTheta && northCount === scored.length) {
+            verdict = "NORTH OF STANDARD";
+          } else if (meanTheta + pooledSe < targetTheta) {
+            verdict = "BELOW STANDARD";
+          } else if (meanTheta >= targetTheta && northCount === scored.length) {
+            verdict = "NORTH OF STANDARD";
+          }
+        }
+        modelSummaries.push({
+          name: model.name,
+          samples: sampleRuns,
+          scoredCount: scored.length,
+          northCount: northCount,
+          meanTheta: meanTheta,
+          pooledSe: pooledSe,
+          minTheta: minTheta,
+          maxTheta: maxTheta,
+          spread: spread,
+          verdict: verdict
+        });
+      });
+    });
+
+    chain.then(function () {
+      modelSummaries.sort(function (a, b) {
+        if (useTarget) {
+          var rA = a.scoredCount ? (a.northCount / a.scoredCount) : -1;
+          var rB = b.scoredCount ? (b.northCount / b.scoredCount) : -1;
+          if (rB !== rA) { return rB - rA; }
+        }
+        return (b.meanTheta || -999) - (a.meanTheta || -999);
+      });
+      S.cmpResults = {
+        useTarget: useTarget,
+        scale: "MHC",
+        targetName: targetName,
+        targetTheta: targetTheta,
+        isPlaceholder: !S.live,
+        timestamp: new Date().toISOString(),
+        models: modelSummaries
+      };
+      S.cmpRunning = false;
+      byId("cmpRunBtn").disabled = false;
+      byId("cmpCancelBtn").hidden = true;
+      S.cmpStep = 2;
+      drawCompareResults();
+      refresh();
+    }).catch(function (err) {
+      S.cmpRunning = false;
+      byId("cmpRunBtn").disabled = false;
+      byId("cmpCancelBtn").hidden = true;
+      say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
+    });
+  });
+
+  byId("cmpCancelBtn").addEventListener("click", function () {
+    S.cmpCanceled = true;
+    if (S.cmpActiveJob) {
+      call("POST", "/api/cancel", { job: S.cmpActiveJob });
+    }
+  });
+
+  function renderComparisonPlot(container, results) {
+    empty(container);
+    var hasTarget = !!results.useTarget && typeof results.targetTheta === "number" && isFinite(results.targetTheta);
+    var head = make("div", null, "trace-heading-row");
+    head.appendChild(make("h3", hasTarget ? "MHC Comparison Against Target Standard" : "MHC Location Comparison", "trace-heading"));
+    head.appendChild(make("p", hasTarget
+      ? (results.targetName + " = " + results.targetTheta.toFixed(3) + (results.isPlaceholder ? " (placeholder)" : " logits"))
+      : ("No target standard · pure scale locations" + (results.isPlaceholder ? " (placeholder)" : "")), "trace-caption"));
+    container.appendChild(head);
+
+    var models = results.models || [];
+    if (!models.length) { return; }
+
+    var vals = hasTarget ? [results.targetTheta] : [];
+    models.forEach(function (m) {
+      if (m.meanTheta !== null) {
+        var se = m.pooledSe || 0;
+        vals.push(m.meanTheta - se, m.meanTheta + se);
+      }
+      m.samples.forEach(function (s) { if (s.theta !== null) { vals.push(s.theta); } });
+    });
+    var minX = Math.min.apply(null, vals) - 0.5;
+    var maxX = Math.max.apply(null, vals) + 0.5;
+    if (maxX - minX < 1.0) { minX -= 0.5; maxX += 0.5; }
+
+    var W = 580;
+    var rowH = 44;
+    var padL = 170, padR = 24, padT = 28, padB = 28;
+    var H = padT + models.length * rowH + padB;
+    var plotW = W - padL - padR;
+
+    function sx(v) { return padL + ((v - minX) / (maxX - minX)) * plotW; }
+
+    var svg = makeSvg("svg", {
+      "class": "compare-svg",
+      "viewBox": "0 0 " + W + " " + H,
+      "role": "img",
+      "aria-label": hasTarget ? ("Comparison of " + models.length + " candidate LLMs against target standard " + results.targetTheta.toFixed(2)) : ("MHC location comparison of " + models.length + " candidate LLMs")
+    });
+
+    // Vertical grid ticks
+    for (var t = 0; t <= 4; t++) {
+      var v = minX + (t / 4) * (maxX - minX);
+      var x = sx(v);
+      svg.appendChild(makeSvg("line", { "class": "chart-grid", x1: x.toFixed(1), y1: padT, x2: x.toFixed(1), y2: H - padB }));
+      var anchor = t === 0 ? "start" : (t === 4 ? "end" : "middle");
+      var xl = makeSvg("text", { "class": "chart-axis-label", x: x.toFixed(1), y: H - 8, "text-anchor": anchor });
+      xl.textContent = v.toFixed(2);
+      svg.appendChild(xl);
+    }
+
+    // Horizontal axis
+    svg.appendChild(makeSvg("line", { "class": "chart-axis", x1: padL, y1: H - padB, x2: W - padR, y2: H - padB }));
+
+    // Vertical dashed Target Standard line (only when comparing against a target)
+    if (hasTarget) {
+      var tx = sx(results.targetTheta);
+      svg.appendChild(makeSvg("line", { "class": "compare-target-line", x1: tx.toFixed(1), y1: padT - 6, x2: tx.toFixed(1), y2: H - padB }));
+      var tLbl = makeSvg("text", { "class": "compare-target-label", x: tx.toFixed(1), y: 15, "text-anchor": "middle" });
+      tLbl.textContent = "Target " + results.targetTheta.toFixed(2);
+      svg.appendChild(tLbl);
+    }
+
+    // Candidate LLM rows
+    models.forEach(function (m, idx) {
+      var cy = padT + idx * rowH + rowH / 2;
+      var shortName = m.name.length > 22 ? (m.name.slice(0, 21) + "…") : m.name;
+      var rLbl = makeSvg("text", { "class": "compare-row-label", x: padL - 10, y: (cy + 4).toFixed(1), "text-anchor": "end" });
+      rLbl.textContent = shortName;
+      svg.appendChild(rLbl);
+
+      if (m.meanTheta === null) { return; }
+      var barCls = m.verdict === "NORTH OF STANDARD" ? "compare-bar-north" : (m.verdict === "BELOW STANDARD" ? "compare-bar-below" : "compare-bar-mid");
+      var dotCls = m.verdict === "NORTH OF STANDARD" ? "compare-dot-north" : (m.verdict === "BELOW STANDARD" ? "compare-dot-below" : "compare-dot-mid");
+
+      var lo = m.minTheta !== null ? Math.min(m.minTheta, m.meanTheta - (m.pooledSe || 0)) : (m.meanTheta - (m.pooledSe || 0));
+      var hi = m.maxTheta !== null ? Math.max(m.maxTheta, m.meanTheta + (m.pooledSe || 0)) : (m.meanTheta + (m.pooledSe || 0));
+      var x1 = sx(lo), x2 = sx(hi);
+      svg.appendChild(makeSvg("rect", {
+        "class": barCls,
+        x: x1.toFixed(1),
+        y: (cy - 7).toFixed(1),
+        width: Math.max(6, x2 - x1).toFixed(1),
+        height: 14,
+        rx: 4
+      }));
+
+      m.samples.forEach(function (s) {
+        if (s.theta === null) { return; }
+        svg.appendChild(makeSvg("circle", { "class": "compare-sample-tick", cx: sx(s.theta).toFixed(1), cy: cy.toFixed(1), r: 2.5 }));
+      });
+
+      svg.appendChild(makeSvg("circle", { "class": dotCls, cx: sx(m.meanTheta).toFixed(1), cy: cy.toFixed(1), r: 5.5 }));
+    });
+
+    container.appendChild(svg);
+  }
+
+  function drawCompareResults() {
+    var root = empty(byId("cmpResultsRoot"));
+    var res = S.cmpResults;
+    if (!root || !res) { return; }
+
+    // 1. Honest placeholder banner in mock mode
+    if (res.isPlaceholder) {
+      var warn = make("div", null, "notice-inline");
+      warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
+      root.appendChild(warn);
+    }
+
+    // 2. MHC Comparison Plot
+    var plotWrap = make("div", null, "trace-chart-wrap");
+    renderComparisonPlot(plotWrap, res);
+    root.appendChild(plotWrap);
+
+    // 3. Ranked Verdict / Location Table
+    var hasTarget = !!res.useTarget && typeof res.targetTheta === "number" && isFinite(res.targetTheta);
+    var tableSec = make("div", null, "trace-section");
+    var tHeadRow = make("div", null, "trace-heading-row");
+    tHeadRow.appendChild(make("h3", hasTarget ? "Ranked Candidate Verdicts" : "Ranked Candidate Locations", "trace-heading"));
+    tHeadRow.appendChild(make("p", hasTarget
+      ? ("Sorted by consistency north of " + res.targetName + " (" + res.targetTheta.toFixed(2) + ")")
+      : "Sorted by mean MHC location (no target standard)", "trace-caption"));
+    tableSec.appendChild(tHeadRow);
+
+    var wrap = make("div", null, "table-wrap");
+    var tbl = make("table");
+    var thead = make("thead");
+    var htr = make("tr");
+    var cols = hasTarget
+      ? ["Rank", "Candidate LLM", "North of standard", "Mean ± SE", "Spread", "Verdict", "Trace"]
+      : ["Rank", "Candidate LLM", "Samples", "Mean ± SE", "Spread", "Trace"];
+    cols.forEach(function (col, idx) {
+      var th = make("th", col, (idx === 0 || idx === 2 || idx === 3 || idx === 4) ? "num-col" : "");
+      th.scope = "col";
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+
+    var tbody = make("tbody");
+    res.models.forEach(function (m, idx) {
+      var tr = make("tr");
+      tr.appendChild(make("td", "#" + (idx + 1), "num-col"));
+      tr.appendChild(make("td", m.name));
+      tr.appendChild(make("td", hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount), "num-col"));
+      tr.appendChild(make("td", fmtNum(m.meanTheta, 3) + " ± " + fmtNum(m.pooledSe, 3), "num-col"));
+      tr.appendChild(make("td", m.spread !== null ? m.spread.toFixed(3) : "—", "num-col"));
+
+      if (hasTarget) {
+        var tdV = make("td");
+        tdV.appendChild(makeStatePill(m.verdict));
+        tr.appendChild(tdV);
+      }
+
+      var tdT = make("td");
+      var isOpen = S.cmpExpandedModel === idx;
+      var tBtn = make("button", isOpen ? "Hide trace" : "View trace", "btn-quiet");
+      tBtn.type = "button";
+      tBtn.addEventListener("click", function () {
+        S.cmpExpandedModel = isOpen ? null : idx;
+        S.cmpExpandedSample = 0;
+        drawCompareResults();
+      });
+      tdT.appendChild(tBtn);
+      tr.appendChild(tdT);
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    wrap.appendChild(tbl);
+    tableSec.appendChild(wrap);
+    root.appendChild(tableSec);
+
+    // 4. Expandable Per-Run Adaptive Trace
+    if (S.cmpExpandedModel !== null && res.models[S.cmpExpandedModel]) {
+      var expModel = res.models[S.cmpExpandedModel];
+      var drawer = make("div", null, "cmp-trace-drawer");
+      var dHead = make("div", null, "trace-heading-row");
+      dHead.appendChild(make("h3", "Adaptive Trace — " + expModel.name, "trace-heading"));
+      drawer.appendChild(dHead);
+
+      if (expModel.samples.length > 1) {
+        var sTabs = make("div", null, "cmp-sample-tabs");
+        expModel.samples.forEach(function (smp, sIdx) {
+          var sb = make("button", "Sample " + smp.sampleIndex + " (θ " + fmtNum(smp.theta, 2) + ")", "cmp-sample-tab");
+          sb.type = "button";
+          sb.setAttribute("aria-pressed", String(S.cmpExpandedSample === sIdx));
+          sb.addEventListener("click", function () {
+            S.cmpExpandedSample = sIdx;
+            drawCompareResults();
+          });
+          sTabs.appendChild(sb);
+        });
+        drawer.appendChild(sTabs);
+      }
+
+      var curSample = expModel.samples[S.cmpExpandedSample] || expModel.samples[0];
+      if (curSample && curSample.report) {
+        var rep = curSample.report;
+        var pMap = buildPanelLookup(rep.panel);
+        renderStopStrip(drawer, rep, null);
+        var sampleCi = reportCi(rep);
+        var chartW = make("div", null, "trace-chart-wrap");
+        renderTrajectory(chartW, rep.iterations, res.isPlaceholder, sampleCi);
+        drawer.appendChild(chartW);
+
+        var jpW = make("div", null, "trace-section");
+        renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi);
+        drawer.appendChild(jpW);
+
+        var itW = make("div", null, "trace-section");
+        renderIterations(itW, rep.iterations, pMap);
+        drawer.appendChild(itW);
+      }
+      root.appendChild(drawer);
+    }
+  }
+
+  byId("cmpExportBtn").addEventListener("click", function () {
+    if (!S.cmpResults) { return; }
+    var blob = new Blob([JSON.stringify(S.cmpResults, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "aim-deploy-llm-comparison.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  byId("cmpNewRunBtn").addEventListener("click", function () {
+    S.cmpStep = 0;
+    refresh();
+  });
+
+  /* ------------------------------------------------------------------
+     3-Step Navigation & Readiness (Mode A & Mode B)
+     ------------------------------------------------------------------ */
   function ready() {
+    if (S.measureMode === "compare") {
+      if (S.cmpStep === 0) {
+        var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+        if (!useTarget) { return getValidCompareModels().length > 0; }
+        var tVal = byId("cmpTargetTheta").value.trim();
+        return tVal !== "" && isFinite(Number(tVal)) && getValidCompareModels().length > 0;
+      }
+      return false;
+    }
     if (S.screen === 0) { return S.keyOk; }
-    if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && !!S.judge && severityNumber() !== null); }
+    if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && S.picked.length > 0 && severityNumber() !== null); }
     if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
     return false;
   }
+
   function notReadyWords() {
+    if (S.measureMode === "compare" && S.cmpStep === 0) {
+      var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+      return useTarget
+        ? "Set a numeric target MHC location and add at least one candidate LLM output to continue."
+        : "Add at least one candidate LLM output to continue.";
+    }
     if (S.screen === 0) { return S.live ? S.cfg.labels.paste_key_live : "Set a key to continue. A made-up key works: this wizard is a mock."; }
     if (S.screen === 1) { return "Pick a level, a judge and a severity to continue."; }
     if (S.screen === 2) { return "Add a text to continue."; }
     return "";
   }
+
   function refresh() {
-    Array.prototype.forEach.call(document.querySelectorAll(".screen"), function (s) { s.hidden = Number(s.getAttribute("data-screen")) !== S.screen; });
-    Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li) {
-      var on = Number(li.getAttribute("data-step")) === S.screen;
-      li.className = on ? "on" : "";
+    var activeIdx = S.measureMode === "compare" ? S.cmpStep : (S.screen - 2);
+
+    // Update Mode A screens
+    Array.prototype.forEach.call(document.querySelectorAll("#standardFlow .screen"), function (s) {
+      s.hidden = Number(s.getAttribute("data-screen")) !== S.screen;
+    });
+    // Update Mode B screens
+    Array.prototype.forEach.call(document.querySelectorAll("#compareFlow .compare-screen"), function (s) {
+      s.hidden = Number(s.getAttribute("data-cmp-step")) !== S.cmpStep;
+    });
+
+    // Update 3-step rail labels & states
+    var labels = S.measureMode === "compare"
+      ? ["Target & outputs", "Stopping rules", "Compare"]
+      : ["Sample", "Stopping rules", "Measurement"];
+    Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
+      li.textContent = labels[idx];
+      var on = idx === activeIdx;
+      li.className = on ? "on" : (idx < activeIdx ? "done" : "");
       if (on) { li.setAttribute("aria-current", "step"); } else { li.removeAttribute("aria-current"); }
     });
-    byId("back").disabled = S.screen === 0 || S.screen === 4;
-    byId("next").hidden = S.screen >= 3;
+
+    if (S.measureMode === "compare") {
+      byId("back").disabled = S.cmpStep === 0 || S.cmpRunning;
+      byId("next").hidden = S.cmpStep >= 1;
+    } else {
+      byId("back").disabled = S.screen <= 2 || S.screen === 4;
+      byId("next").hidden = S.screen >= 3;
+    }
     byId("next").disabled = !ready();
     byId("nextWhy").textContent = byId("next").disabled && !byId("next").hidden ? notReadyWords() : "";
+    updateContextRail();
   }
+
   function go(n) {
-    S.screen = Math.max(0, Math.min(4, n));
-    if (S.screen === 1) { drawLevels(); fetchJudges(); }
-    if (S.screen === 3) { drawReview(); }
+    if (S.measureMode === "compare") {
+      S.cmpStep = Math.max(0, Math.min(2, n));
+      if (S.cmpStep === 1) { drawCompareReview(); }
+      if (S.cmpStep === 2) { drawCompareResults(); }
+      refresh();
+      window.scrollTo(0, 0);
+      return;
+    }
+    S.screen = Math.max(2, Math.min(4, n));
+    if (S.screen === 3) { syncStoppingControls(); drawReview(); }
     if (S.screen === 4) { drawReport(); }
     refresh();
     window.scrollTo(0, 0);
-    var h = document.querySelector('.screen[data-screen="' + S.screen + '"] h1');
+    var h = document.querySelector('#standardFlow .screen[data-screen="' + S.screen + '"] h1');
     if (h) { h.tabIndex = -1; h.focus(); }
   }
-  byId("next").addEventListener("click", function () { go(S.screen + 1); });
-  byId("back").addEventListener("click", function () { go(S.screen - 1); });
+
+  Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
+    li.addEventListener("click", function () {
+      if (S.measureMode === "compare") {
+        if (idx === 0 || (idx === 1 && ready()) || (idx === 2 && S.cmpResults)) { go(idx); }
+      } else {
+        var target = idx + 2;
+        if (target === 2 || (target === 3 && byId("ratedText").value.trim().length > 0) || (target === 4 && S.report)) {
+          go(target);
+        }
+      }
+    });
+  });
+
+  byId("next").addEventListener("click", function () {
+    if (S.measureMode === "compare") { go(S.cmpStep + 1); } else { go(S.screen + 1); }
+  });
+  byId("back").addEventListener("click", function () {
+    if (S.measureMode === "compare") { go(S.cmpStep - 1); } else { go(S.screen - 1); }
+  });
 
   call("GET", "/api/config").then(function (res) {
     S.cfg = res.data;
     fillText();
+    syncStoppingControls();
     showKey(S.cfg.key);
+    drawLevels();
+    fetchJudges();
+    updateSampleCounter();
     refresh();
   });
 })();

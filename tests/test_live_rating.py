@@ -86,6 +86,34 @@ class TestParsersAndMapping(unittest.TestCase):
         self.assertTrue(DECISIONS_URL.endswith("/api/v1/decisions"))
         self.assertTrue(CHAT_URL.endswith("/api/v1/chat/completions"))
 
+    def test_rate_one_classifies_refused_off_scale_and_unparseable(self):
+        from aim.deploy.live.rating import rate_one
+        from aim.deploy.live.venice import LiveError
+
+        def chat_transport(content):
+            def transport(url, headers, body, timeout):
+                doc = json.loads(body.decode("utf-8"))
+                payload = {"model": doc["model"], "choices": [{"message": {"content": content}}]}
+                return 200, json.dumps(payload).encode("utf-8"), {}
+            return transport
+
+        kwargs = dict(identity="example-judge-1", model="example-judge-1", text="sample",
+                      sys_prompt="SYS", user_template="{text}", key="offline-key", surfaces={})
+        with self.assertRaises(LiveError) as refused:
+            rate_one(transport=chat_transport("I cannot rate this sample."), **kwargs)
+        self.assertEqual(refused.exception.code, "REFUSED")
+        with self.assertRaises(LiveError) as off:
+            rate_one(transport=chat_transport("Rating: 9"), **kwargs)
+        self.assertEqual(off.exception.code, "OFF_SCALE")
+        with self.assertRaises(LiveError) as off_neg:
+            rate_one(transport=chat_transport("score: -2"), **kwargs)
+        self.assertEqual(off_neg.exception.code, "OFF_SCALE")
+        with self.assertRaises(LiveError) as other:
+            rate_one(transport=chat_transport("no stage here"), **kwargs)
+        self.assertEqual(other.exception.code, "UNPARSEABLE")
+        got = rate_one(transport=chat_transport("I cannot skip this. STAGE: 10"), **kwargs)
+        self.assertEqual(got["category"], 5)
+
     def test_order_document_holds_only_schema_level_ratings(self):
         order = build_order(10, [{"identity": "example-judge-1", "category": 5}])
         self.assertEqual(order["schema"], "aim.deploy.seat_order.v1")

@@ -16,6 +16,10 @@ from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
 from .keystore import KeyError_, KeyHolder
 from .labels import LABELS, REFUSALS
 from .redact import redact
+from .panel import (
+    empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
+    resolve_calibrated_panel,
+)
 from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
 from aim.deploy.tools.live_judge import parse_mode
@@ -244,11 +248,19 @@ class App:
         judges = body.get("judges")
         if judges is None and isinstance(body.get("judge"), str):
             judges = [body.get("judge")]
+        panel_meta = None
+        if judges is None:
+            panel_meta = resolve_calibrated_panel(int(level_num), body.get("pack"))
+            judges = [row["identity"] for row in panel_meta]
         if not isinstance(judges, list) or not judges or not all(isinstance(j, str) for j in judges):
             raise ApiError(400, "JUDGE_NOT_IN_PACK")
         for judge in judges:
             if judge not in allowed:
                 raise ApiError(400, "JUDGE_NOT_IN_PACK")
+        if panel_meta is None:
+            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=body.get("pack"))
+            judges = order_identities(judges, panel_meta)
+            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=body.get("pack"))
         text = body.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ApiError(400, "TEXT_EMPTY")
@@ -270,7 +282,7 @@ class App:
         models = {ident: model_id_for(ident, routes) for ident in judges}
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
-                              surfaces=surfaces, pack_id=pack_id, routes=routes, **limits)
+                              surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -286,11 +298,26 @@ class App:
             raise ApiError(400, "L12_NOT_COVERED")
         if level not in ("L10", "L11"):
             raise ApiError(400, "LEVEL_UNKNOWN")
-        judge = body.get("judge")
-        if not isinstance(judge, str) or judge not in OPEN_JUDGES:
-            raise ApiError(400, "JUDGE_NOT_IN_PACK")
-        if judge not in self.reachable():
-            raise ApiError(400, "JUDGE_NOT_REACHABLE")
+        judges = body.get("judges")
+        panel_mode = isinstance(judges, list)
+        if panel_mode:
+            if not judges or not all(isinstance(j, str) and j for j in judges):
+                raise ApiError(400, "JUDGE_NOT_IN_PACK")
+            allowed = mock_allowed_identities(level)
+            reachable = set(self.reachable())
+            for ident in judges:
+                if ident not in allowed:
+                    raise ApiError(400, "JUDGE_NOT_IN_PACK")
+                if ident in OPEN_JUDGES and ident not in reachable:
+                    raise ApiError(400, "JUDGE_NOT_REACHABLE")
+            judge = judges[0]
+        else:
+            judge = body.get("judge")
+            if not isinstance(judge, str) or judge not in OPEN_JUDGES:
+                raise ApiError(400, "JUDGE_NOT_IN_PACK")
+            if judge not in self.reachable():
+                raise ApiError(400, "JUDGE_NOT_REACHABLE")
+            judges = [judge]
         sev = body.get("severity")
         if sev is None or sev == "":
             raise ApiError(400, "SEVERITY_MISSING")
@@ -307,10 +334,12 @@ class App:
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
         limits = _parse_run_limits(body)
-        models = {judge: judge}
+        models = {ident: ident for ident in judges}
+        panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
-                              models=models, **limits)
-        note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % reads
+                              judges=judges, models=models, panel=panel_meta, **limits)
+        n = reads * len(judges)
+        note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
             note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
         return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
