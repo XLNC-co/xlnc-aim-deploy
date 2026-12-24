@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
-"""Start the stub: python3 -B -m aimui [--port N] [--mock-delay SECONDS] [--live]
-There is no host option. The server binds 127.0.0.1 only."""
+"""Start the stub: python3 -B -m aimui [--port N] [--mock-delay SECONDS] [--live] [--mock]
+There is no host option. The server binds 127.0.0.1 only.
+Live mode is the default. Pass --mock for offline demo mode. --live is accepted and keeps live mode."""
 import argparse
 import errno
 import sys
 
 from .adapter import MockProvider, VeniceProvider
-from .keystore import looks_like_key
 from .server import App, make_server
 
 DEFAULT_PORT = 8765
@@ -29,7 +29,7 @@ def build_parser():
     p = argparse.ArgumentParser(prog="aimui", description=DESCRIPTION)
     p.add_argument("--port", type=port_number, default=None)
     p.add_argument("--mock-delay", type=float, default=0.25, help="seconds per mock read, so the poll is visible")
-    p.add_argument("--live", action="store_true", help="opt-in live BYOK judge calls")
+    p.add_argument("--live", action="store_true", help="explicit live BYOK judge calls (the default)")
     p.add_argument("--mock", action="store_true", help="explicit mock demo mode")
     return p
 
@@ -45,13 +45,11 @@ def _bind(port, app):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
-    import os
-    key_present = looks_like_key(os.environ.get("VENICE_API_KEY"))
-    use_live = (args.live or key_present) and not args.mock
+    use_live = not args.mock
     if use_live:
-        app = App(provider=VeniceProvider())
+        app = App(provider=VeniceProvider(), mock_delay=args.mock_delay)
     else:
-        app = App(provider=MockProvider(delay=args.mock_delay))
+        app = App(provider=MockProvider(delay=args.mock_delay), mock_delay=args.mock_delay)
     if args.port is not None:
         server = _bind(args.port, app)
         if server is None:

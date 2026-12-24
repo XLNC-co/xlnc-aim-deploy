@@ -18,7 +18,7 @@ from .labels import LABELS, REFUSALS
 from .redact import redact
 from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
-    resolve_calibrated_panel,
+    pack_calibrated_summary, resolve_calibrated_panel,
 )
 from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
@@ -97,9 +97,17 @@ def _parse_run_limits(body):
 class App:
     """Holds the key, the provider and the jobs. Nothing here writes a file."""
 
-    def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None):
+    def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
+                 mock_delay=None):
         self.keys = keyholder if keyholder is not None else KeyHolder(environ=environ)
         self.provider = provider if provider is not None else MockProvider()
+        if mock_delay is not None:
+            self._mock_delay = mock_delay
+        elif getattr(self.provider, "is_mock", False):
+            delay = getattr(self.provider, "delay", 0.0)
+            self._mock_delay = delay if isinstance(delay, (int, float)) and not isinstance(delay, bool) else 0.0
+        else:
+            self._mock_delay = 0.0
         self.log_sink = log_sink
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
         self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats)
@@ -134,6 +142,7 @@ class App:
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
             "live": bool(self.live_mode),
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
+            "pack_summary": pack_calibrated_summary(),
         }
 
     def _levels(self):
@@ -208,7 +217,7 @@ class App:
     def set_mode(self, body):
         demo = body.get("demo")
         if demo is True:
-            self.provider = MockProvider()
+            self.provider = MockProvider(delay=self._mock_delay)
             self.live_mode = False
         elif demo is False:
             self.provider = VeniceProvider()

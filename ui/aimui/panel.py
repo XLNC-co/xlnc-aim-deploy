@@ -142,6 +142,45 @@ def resolve_calibrated_panel(level, pack_id=None):
     return panel
 
 
+def pack_calibrated_summary(pack_id=None):
+    """Pack-wide calibrated identity count and per-level staying/seatable counts.
+
+    Reads the active pack table across L8-L12. Counts come from the table, never from
+    hardcoded totals. staying is the count of seatable rows that still have a rank
+    after hosting cutoffs. seatable is the count of seatable rows at that level.
+    """
+    from .seats import LEVEL_TEXTS
+    levels = [int(n) for n in LEVEL_TEXTS]
+    try:
+        used_id, rows, _routes = _pack_table(pack_id)
+    except Exception:
+        used_id = pack_id if isinstance(pack_id, str) else ""
+        rows = []
+    identities = set()
+    by_level = {}
+    for number in levels:
+        staying = 0
+        seatable = 0
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            ident = row.get("identity")
+            lv = row.get("order", row.get("level"))
+            if not (isinstance(ident, str) and lv == number and row.get("seatable") is True):
+                continue
+            seatable += 1
+            identities.add(ident)
+            if row.get("rank_after_hosting_cutoffs") is not None:
+                staying += 1
+        by_level["L%d" % number] = {"staying": staying, "seatable": seatable}
+    return {
+        "pack_id": used_id,
+        "calibrated_identities_total": len(identities),
+        "levels": levels,
+        "by_level": by_level,
+    }
+
+
 def mock_allowed_identities(level):
     allowed = set(OPEN_JUDGES)
     allowed.update(calibrated_identities(level))
