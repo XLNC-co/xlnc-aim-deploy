@@ -576,9 +576,11 @@ class JobManager:
             self._run_adaptive_panel(job, text)
             return
         from aim.deploy.live.call_limits import load_cost_table
-        from aim.deploy.tools.live_judge import AdaptiveCanceled, collect_adaptive_ratings
+        from aim.deploy.tools.live_judge import canonical_estimate, load_adaptive_config
+        from aim.deploy import sequential_test as SQ
 
         judges = job.judges if job.live else [job.judge]
+        job.judges = list(judges)
         key = None
         if hasattr(self._keys, "get"):
             try:
@@ -591,10 +593,10 @@ class JobManager:
                 job.error = REFUSALS["NO_KEY"]
             self._relabel_pending(job)
             return
-        cost_table = None
         if job.max_dollars is not None:
             try:
-                cost_table = job.cost_table if isinstance(job.cost_table, dict) else load_cost_table(job.cost_table)
+                if not isinstance(job.cost_table, dict):
+                    job.cost_table = load_cost_table(job.cost_table)
             except Exception:
                 with job.lock:
                     job.status = "failed"
@@ -603,102 +605,106 @@ class JobManager:
                 return
         pack_id = job.pack_id
         if not pack_id:
-            from aim.deploy.live.rating import load_pack_manifest
-            pack_id, _manifest, _index = load_pack_manifest(None)
-        prompt = job.prompt
-        if not prompt:
-            from aim.deploy.live.rating import load_prompt
-            prompt = load_prompt(None)
-        sys_prompt, user_template = prompt
-        routes = job.routes or {ident: job.models.get(ident, ident) for ident in judges}
-
-        def rate_fn(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
-            self._mark_running(job, identity)
-            started = monotonic()
-            kwargs = dict(judge=identity, text=text, key=key, read_index=job.calls_made)
-            if job.live:
-                kwargs["prompt"] = job.prompt
-                kwargs["model"] = model
-                kwargs["surfaces"] = job.surfaces
-
-            def invoke():
-                try:
-                    return self._provider.complete(**kwargs)
-                except TypeError:
-                    return self._provider.complete(judge=identity, text=text, key=key, read_index=job.calls_made)
-
             try:
-                status, reply = self._call_with_timeout(invoke, self._call_timeout)
-            except ProviderError as exc:
-                latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
-                note = self._redactor(str(exc))
-                with job.lock:
-                    job.calls_made += 1
-                    job.reads_failed += 1
-                    job.calls_failed += 1
-                    job.failure_notes.append(note)
-                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
-                                       error_code=getattr(exc, "code", None) or "UNPARSEABLE")
-                return {"identity": identity, "category": None}
-            if status == "timeout":
-                latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
-                note = "The judge call timed out."
-                with job.lock:
-                    job.calls_made += 1
-                    job.reads_failed += 1
-                    job.calls_failed += 1
-                    job.failure_notes.append(note)
-                self._record_iteration(job, identity, rating=None, ok=False, error=note, latency_ms=latency_ms,
-                                       error_code="TIMED_OUT", state="TIMED_OUT")
-                return {"identity": identity, "category": None}
-            latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
-            cat = parse_category(reply)
-            with job.lock:
-                job.calls_made += 1
-                if cat is None:
-                    job.reads_failed += 1
-                    job.calls_failed += 1
-                    job.failure_notes.append("no usable category")
-                else:
-                    job.reads_ok += 1
-                    job.categories.append(cat)
-                    job.ratings.append((identity, cat))
-            if cat is None:
-                self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
-                                       latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
-                return {"identity": identity, "category": None}
-            self._record_iteration(job, identity, rating=cat, ok=True, error=None, latency_ms=latency_ms)
-            return {"identity": identity, "category": cat}
-
+                from aim.deploy.live.rating import load_pack_manifest
+                pack_id, _manifest, _index = load_pack_manifest(None)
+            except Exception:
+                pack_id = None
         try:
-            ratings, stop, _calls = collect_adaptive_ratings(
-                texts=[text], judges=judges, level=_level_number(job.level), routes=routes,
-                sys_prompt=sys_prompt, user_template=user_template, key=key,
-                surfaces=job.surfaces or {}, pack_id=pack_id, mode=job.certainty, se_target=None,
-                max_calls=None, max_dollars=job.max_dollars, max_seconds=job.max_seconds,
-                cost_table=cost_table, rate_fn=rate_fn, should_stop=job.cancel_event.is_set,
-            )
-        except AdaptiveCanceled:
-            with job.lock:
-                job.status = "canceled"
-            self._relabel_pending(job)
-            return
+            cfg = load_adaptive_config(job.certainty or "full")
         except Exception:
             with job.lock:
                 job.status = "failed"
                 job.error = REFUSALS["RUN_FAILED"]
             self._relabel_pending(job)
             return
-        with job.lock:
+        standard = 0.0
+        if job.certainty:
+            try:
+                from aim.deploy.tools.live_judge import standard_logit_for
+                standard = standard_logit_for(_level_number(job.level))
+            except Exception:
+                standard = 0.0
+        started = monotonic()
+        dollars_counted = 0.0
+        billed = []
+        item_ratings = []
+        stop = None
+        job.attempts_cap = attempts_cap_for(cfg.max_reads)
+        identity = judges[0]
+        while True:
             if job.cancel_event.is_set():
-                job.status = "canceled"
+                with job.lock:
+                    job.status = "canceled"
                 self._relabel_pending(job)
                 return
-            if not job.ratings:
-                job.ratings = [(row["identity"], row["category"]) for row in ratings]
-                job.categories = [row["category"] for row in ratings]
-                job.reads_ok = len(job.ratings)
-                job.calls_made = stop.get("calls_made") or job.calls_made
+            if len(billed) >= cfg.max_reads:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            if job.calls_made >= job.attempts_cap:
+                stop = {
+                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+                }
+                break
+            limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
+            if limit_stop is not None:
+                stop = limit_stop
+                break
+            before_ok = job.reads_ok
+            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            if outcome == "failed":
+                with job.lock:
+                    job.status = "failed"
+                    job.error = err
+                self._relabel_pending(job)
+                return
+            if job.reads_ok > before_ok:
+                cat = job.categories[-1]
+                billed.append(SQ.Read(judge_id=identity, category=cat))
+                item_ratings.append({"identity": identity, "category": cat})
+            if pack_id and item_ratings and job.certainty:
+                try:
+                    est = canonical_estimate(_level_number(job.level), item_ratings, pack_id, cfg)
+                    decision = SQ.decide_on_reads(
+                        est.get("theta"), None, standard, billed, cfg, level=_level_number(job.level),
+                        finite_estimate=est.get("finite"), se_test=est.get("se_test"),
+                    )
+                except Exception:
+                    decision = None
+                    est = {"se_test": None}
+                if decision is not None and decision.stopped:
+                    stop = {
+                        "mode": job.certainty, "stop_reason": decision.reason,
+                        "decision_status": decision.outcome, "outcome": decision.outcome,
+                        "calls_made": job.calls_made, "max_calls": None,
+                        "se_test": est.get("se_test"), "se_target": None,
+                    }
+                    break
+        if job.cancel_event.is_set():
+            with job.lock:
+                job.status = "canceled"
+            self._relabel_pending(job)
+            return
+        if stop is None:
+            stop = {
+                "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
+                "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
+                "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
+            }
+        stop["calls_made"] = job.calls_made
+        if job.max_dollars is not None:
+            stop["max_dollars"] = job.max_dollars
+            stop["dollars_counted"] = dollars_counted
+        if job.max_seconds is not None:
+            stop["max_seconds"] = job.max_seconds
+            stop["elapsed_seconds"] = monotonic() - started
+        with job.lock:
             job.adaptive_stop = stop
             job.status = "done"
             job.report = build_report(job, self._seat_pipe)

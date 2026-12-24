@@ -15,7 +15,9 @@ sys.path.insert(0, str(TREE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_stub  # noqa: E402
-from aimui.adapter import MockProvider, ProviderError, RoutingProvider  # noqa: E402
+from aimui.adapter import (  # noqa: E402
+    MockProvider, ProviderError, RoutingProvider, make_refuse_cross_host_redirect,
+)
 from aimui.keystore import KeyError_, KeyStore, validate_base_url  # noqa: E402
 from aimui.panel import fallback_pool, resolve_calibrated_panel  # noqa: E402
 from aimui.runner import attempts_cap_for  # noqa: E402
@@ -58,9 +60,18 @@ class TestMultiProviderKeys(unittest.TestCase):
             "https://example.test/v1 path",
             "https://example.test/\nv1",
             "ftp://example.test/v1",
+            "https://169.254.169.254/v1",
+            "https://[::ffff:169.254.169.254]/v1",
+            "https://[fd00:ec2::254]/v1",
         ):
             with self.assertRaises(KeyError_):
                 validate_base_url(bad)
+        for good in (
+            "https://10.0.0.5/v1",
+            "https://192.168.1.10/v1",
+            "https://llm.internal.corp/v1",
+        ):
+            self.assertEqual(validate_base_url(good), good)
 
     def test_keys_endpoints_and_config_metadata(self):
         app = App(environ={"OPENAI_API_KEY": FAKE_OR})
@@ -260,6 +271,134 @@ class TestUsableCapTimeoutFallback(unittest.TestCase):
         covered = [row for row in pool if row.get("level") in (11, 12)]
         covered_ranks = [row["rank"] for row in covered if row.get("rank") is not None]
         self.assertEqual(covered_ranks, sorted(covered_ranks))
+
+
+class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
+    def live(self, app):
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        return lv
+
+    def keyed_mock(self, app):
+        lv = self.live(app)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        return lv
+
+    def test_single_judge_certainty_ignores_leading_failures_and_timeouts(self):
+        from aim.deploy.tools.live_judge import load_adaptive_config
+
+        class FailThenOk(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                if read_index < 3:
+                    raise ProviderError("leading failure")
+                return "4" if read_index % 2 else "5"
+
+        class TimeoutThenOk(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                if read_index < 2:
+                    time.sleep(0.2)
+                return "4" if read_index % 2 else "5"
+
+        for mode in ("full", "fast"):
+            cfg = load_adaptive_config(mode)
+            app = App(provider=FailThenOk(), environ={})
+            lv = self.keyed_mock(app)
+            st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
+            self.assertEqual(st, 200, run)
+            snap = lv.wait(run["job"])
+            self.assertEqual(snap["status"], "done", snap)
+            self.assertGreaterEqual(snap["reads_failed"], 3, mode)
+            self.assertGreater(snap["reads_ok"], 0, mode)
+            self.assertGreater(snap["calls_made"], snap["reads_ok"], mode)
+            self.assertLessEqual(snap["reads_ok"], cfg.max_reads, mode)
+            self.assertEqual(snap["attempts_cap"], attempts_cap_for(cfg.max_reads), mode)
+            stop = snap["report"]["adaptive_stop"]
+            self.assertEqual(stop["mode"], mode)
+            self.assertIn(stop["stop_reason"], (
+                "ONE_SIDED_BOUNDARY_CROSSED", "READ_CAP_REACHED", "READ_CAP",
+            ))
+            if stop["stop_reason"] != "ONE_SIDED_BOUNDARY_CROSSED":
+                self.assertEqual(snap["reads_ok"], cfg.max_reads, snap)
+
+            app = App(provider=TimeoutThenOk(), environ={}, call_timeout=0.02)
+            lv = self.keyed_mock(app)
+            st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
+            snap = lv.wait(run["job"])
+            self.assertEqual(snap["status"], "done", snap)
+            self.assertGreaterEqual(snap["reads_failed"], 2, mode)
+            self.assertTrue(any(row.get("error_code") == "TIMED_OUT" for row in snap["iterations"]))
+            self.assertGreater(snap["reads_ok"], 0, mode)
+            self.assertGreater(snap["calls_made"], snap["reads_ok"], mode)
+
+    def test_single_judge_certainty_stops_at_attempts_cap(self):
+        from aim.deploy.tools.live_judge import load_adaptive_config
+
+        class AlwaysFail(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                raise ProviderError("down")
+
+        class AlwaysTimeout(MockProvider):
+            def complete(self, *, judge, text, key, read_index):
+                time.sleep(0.2)
+                return "4"
+
+        for mode in ("full", "fast"):
+            cfg = load_adaptive_config(mode)
+            cap = attempts_cap_for(cfg.max_reads)
+            lv = self.keyed_mock(App(provider=AlwaysFail(), environ={}))
+            st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
+            snap = lv.wait(run["job"])
+            self.assertEqual(snap["status"], "done", snap)
+            self.assertEqual(snap["reads_ok"], 0, mode)
+            self.assertEqual(snap["calls_made"], cap, mode)
+            self.assertEqual(snap["attempts_cap"], cap, mode)
+            self.assertNotIn("PENDING", [row["state"] for row in snap["judge_progress"]])
+
+            lv = self.keyed_mock(App(provider=AlwaysTimeout(), environ={}, call_timeout=0.02))
+            st, run = lv.j("POST", "/api/run", test_stub.good_run(certainty=mode))
+            snap = lv.wait(run["job"])
+            self.assertEqual(snap["status"], "done", snap)
+            self.assertEqual(snap["reads_ok"], 0, mode)
+            self.assertEqual(snap["calls_made"], cap, mode)
+            self.assertTrue(all(row.get("error_code") == "TIMED_OUT" for row in snap["iterations"]))
+            self.assertNotIn("PENDING", [row["state"] for row in snap["judge_progress"]])
+
+
+class TestRedirectAndMetadataHardening(unittest.TestCase):
+    def test_redirect_handler_refuses_cross_host_without_following(self):
+        handler = make_refuse_cross_host_redirect("llm.example.test")
+        req = type("Req", (), {"full_url": "https://llm.example.test/v1/chat/completions",
+                               "headers": {"Authorization": "Bearer secret-token"},
+                               "origin_req_host": "llm.example.test"})()
+        with self.assertRaises(ProviderError) as caught:
+            handler.redirect_request(
+                req, None, 302, "Found",
+                {"Location": "https://evil.example/steal"},
+                "https://evil.example/steal",
+            )
+        self.assertEqual(caught.exception.code, "HOST_REFUSED")
+        self.assertNotIn("secret-token", str(caught.exception))
+
+        same = handler.redirect_request(
+            type("Req", (), {
+                "full_url": "https://llm.example.test/v1/chat/completions",
+                "headers": {},
+                "origin_req_host": "llm.example.test",
+                "unverifiable": False,
+                "get_method": lambda self: "POST",
+            })(),
+            None, 302, "Found", {},
+            "https://llm.example.test/v1/chat/completions",
+        )
+        self.assertIsNotNone(same)
+
+    def test_validate_base_url_blocks_metadata_and_allows_lan(self):
+        with self.assertRaises(KeyError_):
+            validate_base_url("https://169.254.169.254/v1")
+        self.assertEqual(validate_base_url("https://10.0.0.5/v1"), "https://10.0.0.5/v1")
+        self.assertEqual(validate_base_url("https://192.168.1.10/v1"), "https://192.168.1.10/v1")
+        self.assertEqual(validate_base_url("https://llm.internal.corp/v1"), "https://llm.internal.corp/v1")
 
 
 if __name__ == "__main__":

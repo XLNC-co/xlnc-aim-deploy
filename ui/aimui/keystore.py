@@ -6,6 +6,7 @@ The browser only ever learns whether a key is present and where it came from."""
 import os
 import re
 import threading
+import ipaddress
 from urllib.parse import urlsplit
 
 _ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,62}KEY$")
@@ -86,7 +87,34 @@ def validate_base_url(value):
         raise KeyError_("BASE_URL_INVALID")
     if parts.port not in (None, 443):
         raise KeyError_("BASE_URL_INVALID")
+    if _is_cloud_metadata_host(parts.hostname):
+        raise KeyError_("BASE_URL_INVALID")
     return value.rstrip("/")
+
+
+_METADATA_HOSTS = frozenset((
+    "169.254.169.254",
+    "fd00:ec2::254",
+))
+
+
+def _is_cloud_metadata_host(hostname):
+    host = str(hostname or "").strip().lower().rstrip(".")
+    if host in _METADATA_HOSTS:
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if addr == ipaddress.ip_address("169.254.169.254"):
+        return True
+    if isinstance(addr, ipaddress.IPv6Address):
+        mapped = addr.ipv4_mapped
+        if mapped is not None and mapped == ipaddress.ip_address("169.254.169.254"):
+            return True
+        if addr == ipaddress.ip_address("fd00:ec2::254"):
+            return True
+    return False
 
 
 def chat_url_for(provider, base_url=None):

@@ -196,6 +196,20 @@ def openai_host_allowed(url, allowed_host):
     return True
 
 
+def make_refuse_cross_host_redirect(allowed_host):
+    import urllib.request
+
+    class RefuseCrossHostRedirect(urllib.request.HTTPRedirectHandler):
+        """Refuse a 30x that would leave the allowed HTTPS host before following it."""
+
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not openai_host_allowed(newurl, allowed_host):
+                raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    return RefuseCrossHostRedirect()
+
+
 def _openai_chat_body(model, sys_prompt, user_prompt):
     return {
         "model": model,
@@ -261,11 +275,15 @@ class OpenAICompatibleProvider(Provider):
                 for name, value in headers.items():
                     request.add_header(name, value)
                 context = ssl.create_default_context()
-                with urllib.request.urlopen(request, timeout=60, context=context) as resp:
+                host = self.allowed_host or urlsplit(url).hostname
+                opener = urllib.request.build_opener(
+                    urllib.request.HTTPSHandler(context=context),
+                    make_refuse_cross_host_redirect(host),
+                )
+                with opener.open(request, timeout=60) as resp:
                     status = getattr(resp, "status", None) or resp.getcode()
                     raw = resp.read()
                     final = resp.geturl()
-                    host = self.allowed_host or urlsplit(url).hostname
                     if not openai_host_allowed(final, host):
                         raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
         except ProviderError:
