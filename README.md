@@ -1,5 +1,7 @@
 # XLNC AIM Deploy
 
+Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and opens the local UI.
+
 XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
 
 ### Free working session on a scale you already measure
@@ -71,6 +73,16 @@ XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 [![XLNC-co/xlnc-aim-deploy MCP server](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy/badges/score.svg)](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy)
 
 `server.json`, `glama.json`, and `Dockerfile` support MCP directory indexing and containerized stdio execution.
+
+## Quickstart
+
+Python 3.12 or newer is required. Clone the repository, then from the top of the clone run:
+
+```
+./start.sh
+```
+
+`./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and opens the local UI. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
 
 ## Get started
 
