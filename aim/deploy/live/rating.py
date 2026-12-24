@@ -251,14 +251,18 @@ def repo_root() -> Path:
 def load_pack_manifest(pack_id: Optional[str] = None) -> tuple:
     """(pack_id, manifest dict) of the named or default pack. Standard library pack_index only."""
     from aim.deploy import pack_index as pi
-    root = repo_root()
-    index, entry, manifest, _sha = pi.load_chain(root, pack_id)
+    from aim.deploy.pack_select import resolve
+    root, resolved = resolve(pack_id)
+    index, entry, manifest, _sha = pi.load_chain(root, resolved)
     return entry["pack_id"], manifest, index
 
 
 def load_routes(manifest: Mapping) -> dict:
     from aim.deploy import pack_index as pi
-    raw = pi.read_pack_file(repo_root(), manifest, "routes")
+    from aim.deploy.pack_select import resolve
+    pack_id = manifest.get("pack_id") if isinstance(manifest, Mapping) else None
+    root, _resolved = resolve(pack_id if isinstance(pack_id, str) else None)
+    raw = pi.read_pack_file(root, manifest, "routes")
     doc = json.loads(raw.decode("utf-8"))
     routes = doc.get("routes") if isinstance(doc, dict) else None
     if not isinstance(routes, dict):
@@ -276,8 +280,9 @@ def model_id_for(identity: str, routes: Mapping) -> str:
 def list_level_identities(level: int, pack_id: Optional[str] = None) -> list:
     """Seatable identities of one level from the pack table, without importing numpy."""
     from aim.deploy import pack_index as pi
-    root = repo_root()
-    _index, _entry, manifest, _sha = pi.load_chain(root, pack_id)
+    from aim.deploy.pack_select import resolve
+    root, resolved = resolve(pack_id)
+    _index, _entry, manifest, _sha = pi.load_chain(root, resolved)
     raw = pi.read_pack_file(root, manifest, "table")
     doc = json.loads(raw.decode("utf-8"))
     seats = []

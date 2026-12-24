@@ -10,9 +10,11 @@ from aim_inspect.mapping import document_to_score
 
 
 def _load_data(pack: Optional[str]):
-    if pack is None:
+    from aim.deploy.pack_select import is_shipped_root, load_seat_data as load_resolved_seat_data, resolve
+    root, _resolved = resolve(pack)
+    if pack is None and is_shipped_root(root):
         return None
-    return sd.load_seat_data(pack_id=pack)
+    return load_resolved_seat_data(pack_id=pack)
 
 
 def score_seat_order(order: Any, *, pack: Optional[str] = None, score_cls: Optional[type] = None):
@@ -22,12 +24,17 @@ def score_seat_order(order: Any, *, pack: Optional[str] = None, score_cls: Optio
     seat pack; without it the default pack is used. Scoring is offline: no judge call, no key, no network.
     """
     data = None
-    if pack is not None:
-        try:
-            data = _load_data(pack)
-        except sd.SeatDataRefused as e:
-            document = ss.refusal_document(e.code, detail=e.detail, file=e.file)
-            return document_to_score(document, score_cls=score_cls)
+    try:
+        data = _load_data(pack)
+    except sd.SeatDataRefused as e:
+        document = ss.refusal_document(e.code, detail=e.detail, file=e.file)
+        return document_to_score(document, score_cls=score_cls)
+    except Exception as e:
+        from aim.deploy.pack_select import PackSelectError
+        if not isinstance(e, PackSelectError):
+            raise
+        document = ss.refusal_document("PACK_UNKNOWN", file=pack)
+        return document_to_score(document, score_cls=score_cls)
     document = ss.score_order_document(order, data=data)
     return document_to_score(document, score_cls=score_cls)
 

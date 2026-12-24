@@ -44,7 +44,11 @@ _ERROR_BY_KIND = {"order": C.AimGateFailed, "no_estimate": C.AimNoEstimate, "dat
 def seat_calibration_version() -> str:
     """The calibration version of the seat data in this tree, as the release computes it."""
     try:
-        return sd.load_seat_data().calibration_version
+        from aim.deploy.pack_select import is_shipped_root, load_seat_data as load_resolved_seat_data, resolve
+        root, _resolved = resolve()
+        if is_shipped_root(root):
+            return sd.load_seat_data().calibration_version
+        return load_resolved_seat_data().calibration_version
     except sd.SeatDataRefused as e:
         raise C.AimPreflightError(str(e)) from None
 
