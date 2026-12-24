@@ -4,8 +4,10 @@
 import json
 import os
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 from . import STUB_VERSION
 from .access import AccessPipe
@@ -23,6 +25,8 @@ from .panel import (
 from .runner import READS_DEFAULT, READS_MAX, JobManager, clamp_reads
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
 from aim.deploy.tools.live_judge import parse_mode
+from aim.deploy import local_packs as LP
+from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
 
 BIND_HOST = "127.0.0.1"
@@ -41,6 +45,64 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' 
        "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 200000
 MAX_TEXT_CHARS = 20000
+MAX_PACK_BODY = 32 * 1024 * 1024
+PACK_STORE_LABEL = "~/.aim-deploy/packs"
+PACK_OCTET_STREAM = "application/octet-stream"
+PACK_STATUS_LABELS = ("SIGNED / CURRENT", "SIGNED / UPDATE AVAILABLE", "COMMUNITY / UNSIGNED")
+PACK_ENTRY_KEYS = (
+    "pack_id", "source", "scale_id", "scale_name", "release_label", "calibration_version",
+    "levels", "trust", "status_label", "manifest_sha256", "supersedes", "installed_at_utc",
+    "active", "removable", "key_id", "valid_until_utc", "calibrated_identities_total",
+)
+PACK_HTTP = {
+    "PACK_ARCHIVE_UNSAFE": 400,
+    "PACK_ARCHIVE_BOMB": 400,
+    "PACK_ARCHIVE_INVALID": 400,
+    "PACK_LAYOUT_INVALID": 400,
+    "PACK_MANIFEST_INVALID": 400,
+    "PACK_UNREADABLE": 400,
+    "PACK_SCALE_INVALID": 400,
+    "PACK_LEVELS_UNSUPPORTED": 400,
+    "PACK_EMPTY": 400,
+    "PACK_TYPE": 415,
+    "PACK_TOO_LARGE": 413,
+    "PACK_ARCHIVE_TOO_LARGE": 413,
+    "PACK_HASH_MISMATCH": 422,
+    "PACK_SIGNATURE_INVALID": 422,
+    "PACK_SCHEMA_UNSUPPORTED": 422,
+    "NO_TRUSTED_KEY": 422,
+    "PACK_VERIFY_FAILED": 422,
+    "PACK_UNSIGNED_OPT_IN_REQUIRED": 409,
+    "PACK_ID_RESERVED": 409,
+    "PACK_SHIPPED_NOT_REMOVABLE": 409,
+    "PACK_UNKNOWN": 404,
+    "BAD_REQUEST": 400,
+}
+PACK_MESSAGES = {
+    "PACK_ARCHIVE_UNSAFE": "The pack archive is unsafe.",
+    "PACK_ARCHIVE_BOMB": "The pack archive is unsafe.",
+    "PACK_ARCHIVE_INVALID": "The pack archive could not be read.",
+    "PACK_LAYOUT_INVALID": "The pack layout is not valid.",
+    "PACK_MANIFEST_INVALID": "The pack manifest is not valid.",
+    "PACK_UNREADABLE": "The pack could not be read.",
+    "PACK_SCALE_INVALID": "The pack scale is not valid.",
+    "PACK_LEVELS_UNSUPPORTED": "The pack levels are not supported.",
+    "PACK_EMPTY": "The pack body is empty.",
+    "PACK_TYPE": "The pack body must use Content-Type application/octet-stream.",
+    "PACK_TOO_LARGE": "The pack is larger than 32 MiB.",
+    "PACK_ARCHIVE_TOO_LARGE": "The pack is larger than 32 MiB.",
+    "PACK_HASH_MISMATCH": "The pack file hashes do not match.",
+    "PACK_SIGNATURE_INVALID": "The pack signature is not valid.",
+    "PACK_SCHEMA_UNSUPPORTED": "The pack schema is not supported.",
+    "NO_TRUSTED_KEY": "The pack signature key is not trusted.",
+    "PACK_VERIFY_FAILED": "The pack failed verification.",
+    "PACK_UNSIGNED_OPT_IN_REQUIRED": "An unsigned pack needs an explicit unsigned opt-in.",
+    "PACK_ID_RESERVED": "This pack id is reserved by a shipped pack.",
+    "PACK_SHIPPED_NOT_REMOVABLE": "A shipped pack cannot be removed.",
+    "PACK_UNKNOWN": "That pack was not found.",
+    "PACK_ALREADY_INSTALLED": "That pack is already installed.",
+    "BAD_REQUEST": "That request couldn't be read.",
+}
 
 
 class ApiError(Exception):
@@ -52,6 +114,121 @@ class ApiError(Exception):
 
 def _no_constants(name):
     raise ValueError("constant")
+
+
+def _api_trust(trust):
+    if trust in ("SIGNED", "XLNC_SIGNED"):
+        return "XLNC_SIGNED"
+    return "UNSIGNED"
+
+
+def _api_status_label(trust, status_label):
+    if status_label in PACK_STATUS_LABELS:
+        if _api_trust(trust) == "UNSIGNED":
+            return "COMMUNITY / UNSIGNED"
+        return status_label
+    if _api_trust(trust) == "UNSIGNED":
+        return "COMMUNITY / UNSIGNED"
+    return "SIGNED / CURRENT"
+
+
+def _redact_pack_text(text):
+    out = str(text or "")
+    home = str(Path.home())
+    if home and home not in ("/", ""):
+        out = out.replace(home, "~")
+    try:
+        store = str(LP.store_dir())
+    except Exception:
+        store = ""
+    if store:
+        out = out.replace(store, PACK_STORE_LABEL)
+    return out
+
+
+def _api_pack_entry(item):
+    src = item if isinstance(item, dict) else {}
+    out = {key: src.get(key) for key in PACK_ENTRY_KEYS}
+    out["trust"] = _api_trust(src.get("trust"))
+    out["status_label"] = _api_status_label(src.get("trust"), src.get("status_label"))
+    if out.get("source") not in ("shipped", "local"):
+        out["source"] = "local" if src.get("source") == "local" else src.get("source")
+    return out
+
+
+def _scales_from_packs(packs):
+    scales = []
+    by_id = {}
+    for pack in packs:
+        scale_id = pack.get("scale_id")
+        if not isinstance(scale_id, str) or not scale_id:
+            continue
+        if scale_id not in by_id:
+            entry = {
+                "scale_id": scale_id,
+                "scale_name": pack.get("scale_name"),
+                "active_pack_id": None,
+                "active_source": None,
+            }
+            by_id[scale_id] = entry
+            scales.append(entry)
+        if pack.get("active"):
+            by_id[scale_id]["active_pack_id"] = pack.get("pack_id")
+            by_id[scale_id]["active_source"] = pack.get("source")
+            if pack.get("scale_name"):
+                by_id[scale_id]["scale_name"] = pack.get("scale_name")
+    return scales
+
+
+def _pack_error(code, message=None, problems=None, status=None):
+    mapped = "PACK_TOO_LARGE" if code == "PACK_ARCHIVE_TOO_LARGE" else code
+    http = PACK_HTTP.get(mapped, 400) if status is None else status
+    text = message if isinstance(message, str) and message else PACK_MESSAGES.get(mapped, "The pack request was refused.")
+    return http, {
+        "ok": False,
+        "code": mapped,
+        "message": _redact_pack_text(text),
+        "problems": [_redact_pack_text(p) for p in (problems or [])],
+    }
+
+
+def _code_from_problems(problems, fallback="PACK_VERIFY_FAILED"):
+    rows = [str(p) for p in (problems or [])]
+    joined = " ".join(rows).lower()
+    if "PACK_UNSIGNED_OPT_IN_REQUIRED" in rows:
+        return "PACK_UNSIGNED_OPT_IN_REQUIRED"
+    if any("hash mismatch" in p.lower() or "mismatch" in p.lower() or "sha256sums" in p.lower() for p in rows):
+        return "PACK_HASH_MISMATCH"
+    if "signature" in joined:
+        return "PACK_SIGNATURE_INVALID"
+    return fallback
+
+
+def _with_pack_tempfile(raw, fn):
+    handle = tempfile.NamedTemporaryFile(prefix="aimpack-", suffix=".aimpack", delete=False)
+    path = handle.name
+    try:
+        handle.write(raw)
+        handle.flush()
+        handle.close()
+        return fn(path)
+    finally:
+        try:
+            handle.close()
+        except Exception:
+            pass
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _requested_pack_id(value):
+    if value in ("", None):
+        return None
+    if not isinstance(value, str):
+        raise ApiError(400, "BAD_REQUEST")
+    return value
 
 
 def _parse_run_limits(body):
@@ -130,7 +307,12 @@ class App:
             sys.stderr.write(line + "\n")
 
     # ---- API
-    def config(self):
+    def config(self, pack_id=None):
+        pack_id = _requested_pack_id(pack_id)
+        try:
+            _root, resolved = resolve_pack(pack_id)
+        except PackSelectError:
+            raise ApiError(400, "BAD_REQUEST")
         return {
             "version": STUB_VERSION,
             "brand": BRAND,
@@ -142,7 +324,7 @@ class App:
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
             "live": bool(self.live_mode),
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
-            "pack_summary": pack_calibrated_summary(),
+            "pack_summary": pack_calibrated_summary(resolved),
         }
 
     def _levels(self):
@@ -258,8 +440,9 @@ class App:
         if judges is None and isinstance(body.get("judge"), str):
             judges = [body.get("judge")]
         panel_meta = None
+        requested_pack = _requested_pack_id(body.get("pack"))
         if judges is None:
-            panel_meta = resolve_calibrated_panel(int(level_num), body.get("pack"))
+            panel_meta = resolve_calibrated_panel(int(level_num), requested_pack)
             judges = [row["identity"] for row in panel_meta]
         if not isinstance(judges, list) or not judges or not all(isinstance(j, str) for j in judges):
             raise ApiError(400, "JUDGE_NOT_IN_PACK")
@@ -267,9 +450,9 @@ class App:
             if judge not in allowed:
                 raise ApiError(400, "JUDGE_NOT_IN_PACK")
         if panel_meta is None:
-            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=body.get("pack"))
+            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
             judges = order_identities(judges, panel_meta)
-            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=body.get("pack"))
+            panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
         text = body.get("text")
         if not isinstance(text, str) or not text.strip():
             raise ApiError(400, "TEXT_EMPTY")
@@ -283,7 +466,7 @@ class App:
         prompt = self._prompt_pair(body)
         from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
         try:
-            pack_id, manifest, _index = load_pack_manifest(body.get("pack"))
+            pack_id, manifest, _index = load_pack_manifest(requested_pack)
             routes = load_routes(manifest)
             surfaces = load_surfaces(body.get("surfaces_path"), manifest)
         except Exception:
@@ -299,6 +482,11 @@ class App:
         return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
 
     def run(self, body):
+        requested_pack = _requested_pack_id(body.get("pack"))
+        try:
+            resolve_pack(requested_pack)
+        except PackSelectError:
+            raise ApiError(400, "BAD_REQUEST")
         if not self.provider.is_mock:
             return self._live_run(body)
         self.require_key()
@@ -312,7 +500,7 @@ class App:
         if panel_mode:
             if not judges or not all(isinstance(j, str) and j for j in judges):
                 raise ApiError(400, "JUDGE_NOT_IN_PACK")
-            allowed = mock_allowed_identities(level)
+            allowed = mock_allowed_identities(level, requested_pack)
             reachable = set(self.reachable())
             for ident in judges:
                 if ident not in allowed:
@@ -395,6 +583,136 @@ class App:
         """(HTTP status, body, headers) of one reach request."""
         return self.access.reach(body, self.environ, self.seats.candidates(), LEVEL_TEXTS, self.seats.root())
 
+    def packs_list(self):
+        listed = LP.list_packs()
+        packs = [_api_pack_entry(item) for item in listed.get("packs") or []]
+        return {
+            "schema": "aimui.packs.v1",
+            "store_dir": PACK_STORE_LABEL,
+            "trusted_keys": [{"key_id": key_id} for key_id in sorted(LP.XLNC_TRUSTED_PUBLIC_KEYS)],
+            "scales": _scales_from_packs(packs),
+            "packs": packs,
+        }
+
+    def packs_verify(self, raw):
+        try:
+            result = _with_pack_tempfile(raw, lambda path: LP.verify_bundle(path, allow_unsigned=True))
+        except LP.LocalPackError as exc:
+            return _pack_error(exc.code, exc.message)
+        problems = list(result.get("problems") or [])
+        payload = {
+            "ok": bool(result.get("ok")),
+            "pack_id": result.get("pack_id"),
+            "scale_id": result.get("scale_id"),
+            "scale_name": result.get("scale_name"),
+            "trust": _api_trust(result.get("trust")),
+            "status_label": _api_status_label(result.get("trust"), result.get("status_label")),
+            "key_id": result.get("key_id"),
+            "valid_until_utc": result.get("valid_until_utc"),
+            "calibrated_identities_total": result.get("calibrated_identities_total"),
+            "problems": [_redact_pack_text(p) for p in problems],
+            "would_supersede": list(result.get("would_supersede") or result.get("supersedes") or []),
+            "requires_unsigned_opt_in": bool(result.get("requires_unsigned_opt_in")),
+            "release_label": result.get("release_label"),
+            "calibration_version": result.get("calibration_version"),
+            "levels": list(result.get("levels") or []),
+            "manifest_sha256": result.get("manifest_sha256"),
+        }
+        if not payload["ok"]:
+            payload["code"] = _code_from_problems(problems, result.get("code") or "PACK_VERIFY_FAILED")
+            payload["message"] = PACK_MESSAGES.get(payload["code"], PACK_MESSAGES["PACK_VERIFY_FAILED"])
+        return 200, payload
+
+    def packs_install(self, raw, allow_unsigned=False):
+        try:
+            preview = _with_pack_tempfile(raw, lambda path: LP.verify_bundle(path, allow_unsigned=True))
+        except LP.LocalPackError as exc:
+            return _pack_error(exc.code, exc.message)
+        pack_id = preview.get("pack_id")
+        listed = LP.list_packs()
+        existing = next((item for item in listed.get("packs") or []
+                         if item.get("pack_id") == pack_id and item.get("source") == "local"), None)
+        if existing is not None:
+            entry = _api_pack_entry(existing)
+            return 200, {
+                "ok": True,
+                "code": "PACK_ALREADY_INSTALLED",
+                "pack_id": entry.get("pack_id"),
+                "scale_id": entry.get("scale_id"),
+                "scale_name": entry.get("scale_name"),
+                "trust": entry.get("trust"),
+                "status_label": entry.get("status_label"),
+                "key_id": entry.get("key_id"),
+                "valid_until_utc": entry.get("valid_until_utc"),
+                "calibrated_identities_total": entry.get("calibrated_identities_total"),
+                "installed": True,
+                "active": bool(entry.get("active")),
+            }
+        if preview.get("requires_unsigned_opt_in") and not allow_unsigned:
+            return _pack_error("PACK_UNSIGNED_OPT_IN_REQUIRED", problems=["PACK_UNSIGNED_OPT_IN_REQUIRED"])
+        if not preview.get("ok"):
+            code = _code_from_problems(preview.get("problems"), preview.get("code") or "PACK_VERIFY_FAILED")
+            return _pack_error(code, problems=preview.get("problems") or [])
+        try:
+            installed = _with_pack_tempfile(
+                raw, lambda path: LP.install_bundle(path, allow_unsigned=allow_unsigned))
+        except LP.LocalPackError as exc:
+            problems = []
+            if ": " in str(exc.message):
+                problems = [part.strip() for part in str(exc.message).split(";") if part.strip()]
+            return _pack_error(exc.code, exc.message, problems=problems)
+        return 201, {
+            "ok": True,
+            "pack_id": installed.get("pack_id"),
+            "scale_id": installed.get("scale_id"),
+            "scale_name": installed.get("scale_name"),
+            "trust": _api_trust(installed.get("trust")),
+            "status_label": _api_status_label(installed.get("trust"), installed.get("status_label")),
+            "key_id": installed.get("key_id"),
+            "valid_until_utc": installed.get("valid_until_utc"),
+            "calibrated_identities_total": installed.get("calibrated_identities_total"),
+            "installed": True,
+            "active": False,
+        }
+
+    def packs_select(self, body):
+        scale_id = body.get("scale_id")
+        pack_id = body.get("pack_id")
+        if pack_id == "":
+            pack_id = None
+        if pack_id is not None and not isinstance(pack_id, str):
+            return _pack_error("BAD_REQUEST")
+        try:
+            LP.select_pack(scale_id, pack_id)
+        except LP.LocalPackError as exc:
+            status = 404 if exc.code == "PACK_UNKNOWN" else None
+            return _pack_error(exc.code, exc.message, status=status)
+        listing = self.packs_list()
+        scale = next((row for row in listing["scales"] if row.get("scale_id") == scale_id), None)
+        if scale is None:
+            scale = {
+                "scale_id": scale_id,
+                "scale_name": None,
+                "active_pack_id": pack_id,
+                "active_source": None,
+            }
+        return 200, {"ok": True, "scale": scale, "packs": listing["packs"]}
+
+    def packs_remove(self, body):
+        pack_id = body.get("pack_id")
+        if not isinstance(pack_id, str) or not pack_id:
+            return _pack_error("BAD_REQUEST")
+        try:
+            LP.remove_pack(pack_id)
+        except LP.LocalPackError as exc:
+            status = 404 if exc.code == "PACK_UNKNOWN" else None
+            return _pack_error(exc.code, exc.message, status=status)
+        try:
+            _root, active_pack_id = resolve_pack(None)
+        except PackSelectError:
+            active_pack_id = None
+        return 200, {"ok": True, "pack_id": pack_id, "removed": True, "active_pack_id": active_pack_id}
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "XLNCStub"
@@ -466,6 +784,26 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "BAD_REQUEST")
         return self.rfile.read(n)
 
+    def _pack_bytes(self):
+        """Raw .aimpack bytes. Size limit is 32 MiB, separate from MAX_BODY."""
+        ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+        if ctype != PACK_OCTET_STREAM:
+            return None, _pack_error("PACK_TYPE")
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return None, _pack_error("BAD_REQUEST")
+        if n > MAX_PACK_BODY:
+            return None, _pack_error("PACK_TOO_LARGE")
+        if n <= 0:
+            return None, _pack_error("PACK_EMPTY")
+        raw = self.rfile.read(n)
+        if not raw:
+            return None, _pack_error("PACK_EMPTY")
+        if len(raw) > MAX_PACK_BODY:
+            return None, _pack_error("PACK_TOO_LARGE")
+        return raw, None
+
     def _seat_answer(self, answer):
         status, body = answer
         return self._send(status, body, SEAT_DOCUMENT_TYPE)
@@ -480,7 +818,15 @@ class Handler(BaseHTTPRequestHandler):
                 name, ctype = STATIC_FILES[path]
                 return self._send(200, (STATIC_DIR / name).read_bytes(), ctype)
             if path == "/api/config":
-                return self._json(200, app.config())
+                params = parse_qs(query, keep_blank_values=True)
+                pack = None
+                if "pack" in params and params["pack"]:
+                    pack = params["pack"][0]
+                return self._json(200, app.config(pack))
+            if path == "/api/packs":
+                if not self._origin_ok():
+                    return self._error(403, "FORBIDDEN")
+                return self._json(200, app.packs_list())
             if path == "/api/judges":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._json(200, app.judges(params))
@@ -530,6 +876,25 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/access/reach":
                 status, payload, extra = app.access_reach(self._body())
                 return self._send(status, payload, SEAT_DOCUMENT_TYPE, extra)
+            if path == "/api/packs/verify":
+                raw, err = self._pack_bytes()
+                if err is not None:
+                    return self._json(err[0], err[1])
+                status, payload = app.packs_verify(raw)
+                return self._json(status, payload)
+            if path == "/api/packs/install":
+                raw, err = self._pack_bytes()
+                if err is not None:
+                    return self._json(err[0], err[1])
+                allow_unsigned = self.headers.get("X-AIM-Allow-Unsigned", "") == "1"
+                status, payload = app.packs_install(raw, allow_unsigned=allow_unsigned)
+                return self._json(status, payload)
+            if path == "/api/packs/select":
+                status, payload = app.packs_select(self._body())
+                return self._json(status, payload)
+            if path == "/api/packs/remove":
+                status, payload = app.packs_remove(self._body())
+                return self._json(status, payload)
             if path in routes:
                 return self._json(200, routes[path](self._body()))
             return self._error(404, "NOT_FOUND")

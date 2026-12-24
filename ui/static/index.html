@@ -102,12 +102,12 @@
     <div class="panel-explorer-head">
       <div class="panel-title-row">
         <h1 id="h1">Calibrated judge pool</h1>
-        <span class="scale-pill">Active: the Model of Hierarchical Complexity (MHC) scale</span>
+        <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
       <p class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the full calibrated pool by MCpk. Browse by MHC region below to inspect how the pool ranks.</p>
     </div>
     <div class="form-section">
-      <h2>MHC region</h2>
+      <h2 id="poolRegionHeading">MHC region</h2>
       <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
     </div>
     <div class="form-section">
@@ -154,6 +154,7 @@
       <button type="button" id="seatBackBtn" class="back-link">← Back to Measure</button>
     </div>
     <p id="seatTopExplainer" class="screen-explainer">Already have ratings from a calibrated judge? Paste them here to get a calibrated location and range on the chosen level, with no API key and nothing sent off this computer. The table shows which judges at that level have a calibration and can be scored.</p>
+    <p id="seatScalePill" class="scale-pill" hidden></p>
     <p id="seatNoKey" data-label="seat_no_key"></p>
     <p id="seatStatus" aria-live="polite"></p>
     <p id="seatIntro" data-label="seat_intro"></p>
@@ -195,6 +196,7 @@
     <h2 id="accessHeading" data-label="access_heading"></h2>
     <p id="accessNotReady" data-label="access_not_ready" hidden></p>
     <p id="accessTopExplainer" class="screen-explainer">Check which calibrated judges your API keys would reach before you run anything. Enter the names of your key variables, never the keys themselves; this screen makes no calls and sends nothing off this computer.</p>
+    <p id="accessScalePill" class="scale-pill" hidden></p>
     <p id="accessIntro" data-label="access_intro"></p>
     <p id="accessWays" data-label="access_ways"></p>
     <div class="access-methods">
@@ -294,22 +296,25 @@
   <div id="wizardWorkbench" class="wizard-workbench">
     <div class="wizard-rail">
       <aside id="scalePanel" class="scale-panel" aria-label="Scale and dimension selector">
-        <h2 class="context-title">Scale / Dimension</h2>
-        <p class="scale-footnote">Active: the Model of Hierarchical Complexity (MHC) scale.</p>
-        <div class="scale-list" role="group" aria-label="Measurement scale">
-          <button type="button" id="scaleMhcBtn" class="scale-item is-active" aria-pressed="true">
+        <div class="scale-panel-head">
+          <h2 class="context-title">Scale / Dimension</h2>
+          <span id="scaleActiveCount" class="scale-count-meta"></span>
+        </div>
+        <p id="scaleActiveFootnote" class="scale-footnote">Active: the Model of Hierarchical Complexity (MHC) scale.</p>
+        <div id="scaleList" class="scale-list" role="radiogroup" aria-label="Installed measurement scales">
+          <button type="button" id="scaleMhcBtn" class="scale-item is-active" role="radio" aria-checked="true">
             <span class="scale-item-name">MHC</span>
-            <span class="scale-item-sub">Hierarchical Complexity · Active</span>
-          </button>
-          <button type="button" class="scale-item is-locked" disabled title="Signed, maintained calibration updates and additional scales are available from XLNC">
-            <span class="scale-item-name">Additional XLNC scales</span>
-            <span class="scale-item-sub">Signed pack required</span>
-          </button>
-          <button type="button" class="scale-item is-locked" disabled title="Signed, maintained calibration updates and additional scales are available from XLNC">
-            <span class="scale-item-name">Add calibrated scale pack…</span>
-            <span class="scale-item-sub">Available from XLNC</span>
+            <span class="trust-pill trust-pill--unsigned">Unsigned · Cal-2027.01 r5</span>
           </button>
         </div>
+        <div id="scaleDropHint" class="scale-drop-hint" hidden>Drop .aimpack file to verify offline</div>
+        <button type="button" id="addPackBtn" class="scale-add-btn">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.25v9.5M3.25 8h9.5"/>
+          </svg>
+          <span>Add scale or calibration pack</span>
+        </button>
+        <p id="scaleActionMsg" class="field-error" aria-live="polite"></p>
         <p class="scale-footnote">Measure one dimension at a time.</p>
       </aside>
       <ol id="steps" aria-label="Measurement steps">
@@ -381,12 +386,12 @@
           <dl id="reviewSummary"></dl>
           <fieldset id="stoppingRules" class="stopping-rules">
             <legend>When should AIM stop measuring?</legend>
-            <p class="help-copy">MHC certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
+            <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
             <div class="rule-list">
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
                   <input id="stopCertaintyCheck" type="checkbox" checked>
-                  <span>Certainty about the location on the MHC</span>
+                  <span id="certaintyLabel">Certainty about the location on MHC</span>
                 </label>
                 <div class="rule-control" id="stopCertaintyControl">
                   <label class="sr-only" for="certainty">Adaptive certainty level</label>
@@ -486,10 +491,10 @@
       <div id="compareFlow" hidden>
         <section class="compare-screen" data-cmp-step="0" aria-labelledby="cmpH0">
           <h1 id="cmpH0">Candidate LLM outputs and optional target</h1>
-          <p class="help-copy">Measure candidate LLMs on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
+          <p id="cmpIntroHelp" class="help-copy">Measure candidate LLMs on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
 
           <fieldset class="target-standard-box">
-            <legend>Target MHC standard (optional)</legend>
+            <legend id="cmpTargetLegend">Target MHC standard (optional)</legend>
             <label class="checkbox-label target-toggle-label" for="cmpUseTarget">
               <input id="cmpUseTarget" type="checkbox" checked>
               <span>Compare against a target standard</span>
@@ -504,7 +509,7 @@
                 <input id="cmpTargetName" type="text" autocomplete="off" placeholder="e.g. Q3 Regulatory Memo Standard">
               </div>
               <div>
-                <label for="cmpTargetTheta">Target MHC location</label>
+                <label id="cmpTargetThetaLabel" for="cmpTargetTheta">Target MHC location</label>
                 <input id="cmpTargetTheta" type="text" inputmode="decimal" autocomplete="off" class="input-measure" placeholder="4.65">
               </div>
             </div>
@@ -540,7 +545,7 @@
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="cmpCertCheck">
                   <input id="cmpCertCheck" type="checkbox" checked>
-                  <span>Certainty about the location on the MHC</span>
+                  <span id="cmpCertaintyLabel">Certainty about the location on MHC</span>
                 </label>
                 <div class="rule-control">
                   <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
@@ -592,6 +597,75 @@
         </div>
         <span id="nextWhy" aria-live="polite"></span>
       </nav>
+    </div>
+  </div>
+
+
+  <!-- 2-Step Local .aimpack Import Sheet (strictly offline) -->
+  <div id="packImportOverlay" class="pack-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="packSheetTitle" hidden>
+    <div id="packSheetDialog" class="pack-sheet" tabindex="-1">
+      <div class="pack-sheet-head">
+        <div>
+          <p id="packSheetStepKicker" class="pack-sheet-kicker">Step 1 of 2 · Local file verification</p>
+          <h2 id="packSheetTitle" class="pack-sheet-title">Add scale or calibration pack</h2>
+        </div>
+        <button type="button" id="packSheetClose" class="pack-sheet-close" aria-label="Close pack import sheet">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="packStepSelect" class="pack-sheet-body">
+        <div id="packDropZone" class="pack-drop-zone" tabindex="0" role="region" aria-label="Drop a local pack file">
+          <svg class="pack-drop-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 16V4"/>
+            <path d="M7.5 8.5 12 4l4.5 4.5"/>
+            <path d="M4 15.5v2.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-2.5"/>
+          </svg>
+          <p class="pack-drop-title">Drop a local <code>.aimpack</code> file here</p>
+          <p class="pack-drop-sub">Signed XLNC calibration updates or purchased measurement scales.</p>
+          <button type="button" id="packPickBtn" class="btn-primary">Choose local file…</button>
+          <input id="packFileInput" type="file" accept=".aimpack,.zip" hidden>
+        </div>
+        <p class="pack-offline-note">
+          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="7" width="10" height="7" rx="1.5"/>
+            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+          </svg>
+          <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
+        </p>
+      </div>
+
+      <div id="packStepVerify" class="pack-sheet-body" hidden>
+        <div class="pack-file-bar">
+          <div class="pack-file-meta">
+            <span id="packFileName" class="pack-file-name"></span>
+            <span id="packFileSize" class="pack-file-size"></span>
+          </div>
+          <button type="button" id="packChooseAnotherBtn" class="btn-quiet">Choose another file</button>
+        </div>
+
+        <p id="packVerifyLoading" class="pack-verify-loading" aria-live="polite" hidden>Verifying archive integrity and signature on this computer…</p>
+
+        <div id="packVerifyResult" class="pack-verify-result" aria-live="polite"></div>
+
+        <div id="packUnsignedOptInBox" class="pack-optin-box" hidden>
+          <label class="checkbox-label pack-optin-label" for="packUnsignedOptIn">
+            <input id="packUnsignedOptIn" type="checkbox">
+            <span>I understand this pack is unsigned</span>
+          </label>
+        </div>
+
+        <p id="packInstallMsg" class="pack-install-msg" aria-live="polite"></p>
+
+        <div id="packSheetActions" class="pack-sheet-actions">
+          <button type="button" id="packInstallSwitchBtn" class="btn-primary" hidden>Install &amp; switch now</button>
+          <button type="button" id="packInstallOnlyBtn" hidden>Install only</button>
+          <button type="button" id="packInstallUnsignedBtn" class="btn-primary" disabled hidden>Install unsigned pack</button>
+          <button type="button" id="packCancelBtn" class="btn-quiet">Cancel</button>
+        </div>
+      </div>
     </div>
   </div>
 

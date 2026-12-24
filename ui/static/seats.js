@@ -220,6 +220,40 @@
     });
   }
 
+
+  function syncSeatLevels(packInfo) {
+    var sel = byId("seatLevel");
+    if (!sel || !packInfo || !Array.isArray(packInfo.levels) || !packInfo.levels.length) { return; }
+    var prev = sel.value;
+    empty(sel);
+    packInfo.levels.forEach(function (lv) {
+      var n = typeof lv === "number" ? lv : Number(String(lv).replace(/^L/i, ""));
+      if (!isFinite(n)) { return; }
+      var opt = document.createElement("option");
+      opt.value = String(n);
+      opt.textContent = "L" + n;
+      sel.appendChild(opt);
+    });
+    if (prev && Array.prototype.some.call(sel.options, function (o) { return o.value === prev; })) {
+      sel.value = prev;
+      loadLevel();
+    } else {
+      sel.selectedIndex = -1;
+      P.level = null;
+      empty(byId("seatTableHead"));
+      empty(byId("seatTableBody"));
+      empty(byId("seatTagGlosses"));
+      byId("seatMcpkNote").textContent = "";
+    }
+  }
+
+  document.addEventListener("aim:packchange", function (ev) {
+    syncSeatLevels(ev && ev.detail ? ev.detail : null);
+  });
+  if (typeof window.aimActivePack === "function") {
+    syncSeatLevels(window.aimActivePack());
+  }
+
   byId("seatLevel").selectedIndex = -1;
   byId("seatLevel").addEventListener("change", loadLevel);
   byId("seatExample").addEventListener("click", loadExample);
