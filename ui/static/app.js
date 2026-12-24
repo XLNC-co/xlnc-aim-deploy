@@ -170,19 +170,123 @@
   }
 
   /* ------------------------------------------------------------------
-     Top-bar 4-Tab View Switcher & API Key Drawer
+     Pack Summary (22 calibrated judges across L8-L12 + per-level counts)
      ------------------------------------------------------------------ */
+  function formatPackLabel(rawId) {
+    if (!rawId) { return "Cal-2027.01 r5"; }
+    var m = /^cal_(\d{4})_(\d{2}).*_r(\d+)$/i.exec(String(rawId));
+    if (m) { return "Cal-" + m[1] + "." + m[2] + " r" + m[3]; }
+    return String(rawId);
+  }
+
+  function packSummaryInfo(levelId) {
+    var lv = levelId || S.level || "L10";
+    var ps = S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary : null;
+    var packId = formatPackLabel(ps && ps.pack_id);
+    var totalCal = (ps && typeof ps.calibrated_identities_total === "number") ? ps.calibrated_identities_total : 22;
+    var levelRange = "L8\u2013L12";
+    if (ps && Array.isArray(ps.levels) && ps.levels.length >= 2) {
+      var fmtLv = function (x) { return typeof x === "number" ? ("L" + x) : String(x); };
+      levelRange = fmtLv(ps.levels[0]) + "\u2013" + fmtLv(ps.levels[ps.levels.length - 1]);
+    }
+    var staying = S.picked.length;
+    var seatable = S.panelSeats.length;
+    if (ps && ps.by_level && ps.by_level[lv]) {
+      if (typeof ps.by_level[lv].staying === "number") { staying = ps.by_level[lv].staying; }
+      if (typeof ps.by_level[lv].seatable === "number") { seatable = ps.by_level[lv].seatable; }
+    }
+    return {
+      level: lv,
+      packId: packId,
+      totalCal: totalCal,
+      levelRange: levelRange,
+      staying: staying,
+      seatable: seatable
+    };
+  }
+
+  function packSummaryLine(levelId) {
+    var info = packSummaryInfo(levelId);
+    if (info.seatable > 0) {
+      return info.staying + " staying at " + info.level + " of " + info.seatable + " seatable; " +
+        info.totalCal + " calibrated across " + info.levelRange + " (" + info.packId + ")";
+    }
+    return info.totalCal + " calibrated judges across " + info.levelRange + " (" + info.packId + ")";
+  }
+
+  function updatePackSummaryDisplays() {
+    var lineText = packSummaryLine(S.level || "L10");
+    var autoNote = byId("autoPanelNote");
+    if (autoNote) { autoNote.textContent = lineText; }
+    var panelMeta = byId("panelMeta");
+    if (panelMeta && S.panelSeats.length) {
+      panelMeta.textContent = lineText + " \u00b7 ranked by MCpk.";
+    }
+  }
+
+  /* ------------------------------------------------------------------
+     Top-bar 3-Tab View Switcher, Live/Simulation Mode & API Key Setup
+     ------------------------------------------------------------------ */
+  function syncModeChrome() {
+    var isSim = S.view === "simulation";
+    var isMeasure = S.view === "measure";
+    var preview = byId("simPreviewLine");
+    if (preview) { preview.hidden = true; }
+    var simBanner = byId("simulationBanner");
+    if (simBanner) { simBanner.hidden = !isSim; }
+    var sevSec = byId("severitySection");
+    if (sevSec) { sevSec.hidden = !isSim; }
+    var promptBox = byId("promptBox");
+    if (promptBox) { promptBox.hidden = isSim; }
+    var h0 = byId("h0");
+    if (h0) { h0.textContent = "Connect Venice.ai key"; }
+    var keyNote = byId("keyScreenNote");
+    if (keyNote) { keyNote.hidden = isSim; }
+    var pasteLive = byId("pasteKeyLive");
+    if (pasteLive) { pasteLive.hidden = true; }
+    var simBadge = byId("simKeyBadge");
+    if (simBadge) {
+      simBadge.textContent = S.keyOk ? (S.madeUp ? "Demo key active for simulation" : "Key ready for simulation") : "Click to set a made-up key";
+    }
+    syncKeyDrawerVisibility();
+  }
+
+  function switchBackendMode(demoFlag) {
+    var wantLive = !demoFlag;
+    S.live = wantLive;
+    syncModeChrome();
+    return call("POST", "/api/mode", { demo: !!demoFlag }).then(function (res) {
+      if (res.status === 200 && res.data) {
+        S.live = !res.data.provider.mock;
+        if (S.cfg) { S.cfg.provider = res.data.provider; fillText(); }
+      } else {
+        syncModeChrome();
+      }
+      updateContextRail();
+      refresh();
+    });
+  }
+
   function setView(viewName) {
     S.view = viewName;
     var mainEl = byId("workbenchMain");
     if (mainEl) { mainEl.setAttribute("data-view", viewName); }
+    var navHighlight = viewName === "panel" ? "measure" : viewName;
     Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
-      var active = btn.getAttribute("data-view-target") === viewName;
+      var active = btn.getAttribute("data-view-target") === navHighlight;
       if (active) { btn.setAttribute("aria-current", "page"); } else { btn.removeAttribute("aria-current"); }
     });
     if (viewName === "panel") {
       drawLevels();
       drawJudges();
+      updatePackSummaryDisplays();
+    }
+    if (viewName === "measure") {
+      switchBackendMode(false);
+    } else if (viewName === "simulation") {
+      switchBackendMode(true);
+    } else {
+      syncModeChrome();
     }
     window.scrollTo(0, 0);
   }
@@ -191,39 +295,80 @@
     btn.addEventListener("click", function () { setView(btn.getAttribute("data-view-target")); });
   });
 
+  function syncKeyDrawerVisibility() {
+    var drawer = byId("keyDrawer");
+    var btn = byId("keyDrawerBtn");
+    if (!drawer) { return; }
+    var hasLiveKey = S.keyOk && !S.madeUp;
+    if (S.view === "measure" && !hasLiveKey && !S.keyDrawerDismissed) {
+      drawer.hidden = false;
+    } else if (hasLiveKey || S.view !== "measure") {
+      drawer.hidden = true;
+    }
+    if (btn) { btn.setAttribute("aria-expanded", String(!drawer.hidden)); }
+  }
+
   function toggleKeyDrawer(forceOpen) {
     var drawer = byId("keyDrawer");
     var btn = byId("keyDrawerBtn");
     if (!drawer || !btn) { return; }
     var open = forceOpen !== undefined ? !!forceOpen : drawer.hidden;
+    if (!open) { S.keyDrawerDismissed = true; } else { S.keyDrawerDismissed = false; }
     drawer.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
     if (open) {
-      var h = byId("h0");
-      if (h) { h.tabIndex = -1; h.focus(); }
+      var inp = byId("keyPaste");
+      if (inp) { inp.value = ""; inp.focus(); }
     }
   }
 
-  byId("keyDrawerBtn").addEventListener("click", function () { toggleKeyDrawer(); });
+  byId("keyDrawerBtn").addEventListener("click", function () {
+    if (S.view !== "measure") { setView("measure"); }
+    toggleKeyDrawer(true);
+  });
   byId("keyDrawerClose").addEventListener("click", function () { toggleKeyDrawer(false); });
+  byId("keyReplaceBtn").addEventListener("click", function () {
+    if (S.view !== "measure") { setView("measure"); }
+    S.keyDrawerDismissed = false;
+    var drawer = byId("keyDrawer");
+    if (drawer) { drawer.hidden = false; }
+    var inp = byId("keyPaste");
+    if (inp) { inp.value = ""; inp.focus(); }
+  });
+  byId("keyForgetQuickBtn").addEventListener("click", function () {
+    var forgetBtn = byId("keyForget");
+    if (forgetBtn) { forgetBtn.click(); }
+  });
   byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
+  byId("panelBackBtn").addEventListener("click", function () { setView("measure"); });
+  byId("openSeatScorerLink").addEventListener("click", function () { setView("seats"); });
+  byId("seatBackBtn").addEventListener("click", function () { setView("measure"); });
 
   function updateKeyPill() {
     var btn = byId("keyDrawerBtn");
     var lbl = byId("keyPillLabel");
-    if (!btn || !lbl) { return; }
-    if (S.keyOk) {
-      btn.className = "key-pill is-set";
-      if (S.keySource === "env") {
-        lbl.textContent = "Key: Env";
-      } else if (S.madeUp) {
-        lbl.textContent = "Key: Demo";
-      } else {
-        lbl.textContent = "Key: Session";
+    var savedBar = byId("keySavedBar");
+    var savedLbl = byId("keySavedLabel");
+    var hasLiveKey = S.keyOk && !S.madeUp;
+    if (savedBar) {
+      savedBar.hidden = !hasLiveKey;
+      if (savedLbl && hasLiveKey) {
+        savedLbl.textContent = "Venice key saved (hidden)";
       }
-    } else {
-      btn.className = "key-pill";
-      lbl.textContent = "Key: Not set";
+    }
+    if (btn && lbl) {
+      btn.hidden = hasLiveKey;
+      if (S.madeUp && S.keyOk) {
+        btn.className = "key-pill is-set";
+        lbl.textContent = "Simulation key";
+      } else {
+        btn.className = "key-pill";
+        lbl.textContent = "Connect Venice key";
+      }
+    }
+    var simBadge = byId("simKeyBadge");
+    if (simBadge) {
+      simBadge.textContent = S.keyOk ? (S.madeUp ? "Demo key active for simulation" : "Key ready for simulation") : "Click to set a made-up key";
     }
   }
 
@@ -361,7 +506,8 @@
     rows.push(["Scale", "MHC (Hierarchical Complexity)"]);
     rows.push(["Intent", S.measureMode === "compare" ? "Evaluate LLMs" : "Measure a sample"]);
     rows.push(["Key", S.keyOk ? (S.keySource === "env" ? "Env variable" : (S.madeUp ? "Demo key" : "Session key")) : "Not set"]);
-    rows.push(["Pool", S.picked.length ? ("Full adaptive (" + S.picked.length + " staying, MCpk)") : "Full adaptive pool"]);
+    var pInfo = packSummaryInfo(S.level || "L10");
+    rows.push(["Pool", pInfo.staying ? (pInfo.staying + " staying at " + pInfo.level + " \u00b7 " + pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")") : (pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")")]);
 
     if (S.measureMode === "standard") {
       var nm = byId("standardName") ? byId("standardName").value.trim() : "";
@@ -399,14 +545,9 @@
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     byId("readsNote").textContent = "Default " + S.cfg.limits.reads_default + ", up to " + S.cfg.limits.reads_max + ". Mock reads that fail are shown and counted toward the cap.";
-    byId("h0").textContent = S.live ? "Live wizard: paste a Venice API key" : "Mock wizard: the key is not used";
-    byId("keyScreenNote").hidden = !S.live;
-    byId("pasteKeyLive").hidden = !(S.live && !S.cfg.key.key_present);
-    byId("promptBox").hidden = !S.live;
-    byId("demoToggle").checked = !S.live;
-    byId("keyMadeUp").hidden = S.live;
-    var sevSec = byId("severitySection");
-    if (sevSec) { sevSec.hidden = S.live; }
+    byId("h0").textContent = "Connect Venice.ai key";
+    syncModeChrome();
+    updatePackSummaryDisplays();
     updateContextRail();
   }
 
@@ -426,7 +567,16 @@
     var out = byId("keyStatus");
     out.textContent = keyWords(st);
     out.className = st.key_present ? "ok" : "";
+    if (st.key_present && !S.madeUp) {
+      byId("keyPaste").value = "";
+      S.keyDrawerDismissed = true;
+      var drawer = byId("keyDrawer");
+      if (drawer) { drawer.hidden = true; }
+    } else if (!st.key_present && S.view === "measure") {
+      S.keyDrawerDismissed = false;
+    }
     updateKeyPill();
+    syncKeyDrawerVisibility();
     refresh();
   }
   byId("envCheck").addEventListener("click", function () {
@@ -461,7 +611,6 @@
       }
     });
   });
-  byId("demoToggle").addEventListener("change", function () { refresh(); });
 
   /* ------------------------------------------------------------------
      Secondary View: Calibrated Panel Explorer (auto-initialized on load)
@@ -668,6 +817,7 @@
       }
 
       drawJudges();
+      updatePackSummaryDisplays();
       refresh();
     });
   }
@@ -1505,7 +1655,6 @@
       body.judge = S.judge;
       body.severity = severityNumber();
     } else {
-      body.demo = byId("demoToggle").checked;
       var pp = byId("promptPath").value.trim();
       var pt = byId("promptText").value.trim();
       if (pp) { body.prompt_path = pp; }
@@ -1968,7 +2117,7 @@
         body.judge = S.judge;
         body.severity = severityNumber();
       }
-      else { body.demo = byId("demoToggle").checked; }
+
       if (certaintyVal) { body.certainty = certaintyVal; }
 
       call("POST", "/api/run", body).then(function (res) {
@@ -2486,6 +2635,11 @@
     drawLevels();
     fetchJudges();
     updateSampleCounter();
-    refresh();
+    if (S.cfg.provider && S.cfg.provider.mock) {
+      switchBackendMode(false);
+    } else {
+      syncModeChrome();
+      refresh();
+    }
   });
 })();

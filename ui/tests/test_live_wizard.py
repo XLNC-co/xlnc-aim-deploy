@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Offline tests of the live wizard path. Fake transport and fake keys only."""
+import http.client
 import json
+import os
+import selectors
+import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -17,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_stub  # noqa: E402
 from aimui.adapter import MockProvider, ProviderError, VeniceProvider  # noqa: E402
 from aimui.keystore import KeyHolder  # noqa: E402
+from aimui.panel import pack_calibrated_summary  # noqa: E402
 from aimui.server import App  # noqa: E402
 
 APP_JS = ROOT / "static" / "app.js"
@@ -26,6 +32,7 @@ MADE_UP_USD_PER_CALL = 0.10
 
 FAKE_KEY = "".join(["ui-", "fake-", "key-", "0002"])
 PROMPT = "SYS PROMPT FOR TEST"
+CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def chat_transport(url, headers, body, timeout):
@@ -98,20 +105,156 @@ class TestVeniceProvider(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, str(caught.exception))
 
 
+def _free_port():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    return port
+
+
+def _child(args):
+    return [sys.executable, "-B", "-m", "aimui"] + list(args)
+
+
+def _first_line(proc):
+    got = b""
+    sel = selectors.DefaultSelector()
+    sel.register(proc.stdout, selectors.EVENT_READ)
+    for _ in range(60):
+        if got.count(b"\n") >= 1:
+            break
+        if sel.select(timeout=1.0):
+            chunk = os.read(proc.stdout.fileno(), 4096)
+            if not chunk:
+                break
+            got += chunk
+        elif proc.poll() is not None:
+            break
+    sel.close()
+    return got
+
+
+def _config_from_child(args):
+    port = _free_port()
+    proc = subprocess.Popen(_child(list(args) + ["--port", str(port)]), cwd=str(ROOT), env=CHILD_ENV,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        got = _first_line(proc)
+        if b"XLNC AIM Deploy local app." not in got:
+            raise AssertionError("the app did not start")
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % port})
+        resp = conn.getresponse()
+        raw = resp.read()
+        conn.close()
+        return resp.status, json.loads(raw.decode("utf-8")), raw
+    finally:
+        proc.terminate()
+        proc.communicate(timeout=30)
+
+
 class TestLiveWizardFlow(unittest.TestCase):
     def live(self, app):
         lv = test_stub.Live(app)
         self.addCleanup(lv.close)
         return lv
 
-    def test_keyless_default_app_stays_mock(self):
-        app = App(environ={})
-        self.assertTrue(app.provider.is_mock)
+    def test_keyless_default_startup_is_live_and_mock_flag_stays_mock(self):
+        st, cfg, raw = _config_from_child([])
+        self.assertEqual(st, 200)
+        self.assertFalse(cfg["provider"]["mock"])
+        self.assertTrue(cfg["live"])
+        self.assertEqual(cfg["provider"]["name"], "venice")
+        self.assertFalse(cfg["key"]["key_present"])
+        self.assertNotIn(FAKE_KEY.encode("utf-8"), raw)
+
+        st, live_cfg, live_raw = _config_from_child(["--live"])
+        self.assertEqual(st, 200)
+        self.assertFalse(live_cfg["provider"]["mock"])
+        self.assertTrue(live_cfg["live"])
+        self.assertNotIn(FAKE_KEY.encode("utf-8"), live_raw)
+
+        st, mock_cfg, mock_raw = _config_from_child(["--mock"])
+        self.assertEqual(st, 200)
+        self.assertTrue(mock_cfg["provider"]["mock"])
+        self.assertFalse(mock_cfg["live"])
+        self.assertEqual(mock_cfg["provider"]["name"], "mock")
+        self.assertFalse(mock_cfg["key"]["key_present"])
+        self.assertNotIn(FAKE_KEY.encode("utf-8"), mock_raw)
+
+    def test_mode_switch_between_simulation_and_live(self):
+        app = App(provider=VeniceProvider(transport=chat_transport), environ={}, mock_delay=0.25)
         lv = self.live(app)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
+        self.assertFalse(cfg["provider"]["mock"])
+        self.assertTrue(cfg["live"])
+
+        st, demo = lv.j("POST", "/api/mode", {"demo": True})
+        self.assertEqual(st, 200, demo)
+        self.assertEqual(demo, {"provider": {"name": "mock", "mock": True}, "live": False})
+        self.assertTrue(app.provider.is_mock)
+        self.assertEqual(app.provider.delay, 0.25)
+        st, cfg = lv.j("GET", "/api/config")
         self.assertTrue(cfg["provider"]["mock"])
+        self.assertFalse(cfg["live"])
+
+        st, live = lv.j("POST", "/api/mode", {"demo": False})
+        self.assertEqual(st, 200, live)
+        self.assertEqual(live, {"provider": {"name": "venice", "mock": False}, "live": True})
+        self.assertFalse(app.provider.is_mock)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertFalse(cfg["provider"]["mock"])
+        self.assertTrue(cfg["live"])
+
+        st, err = lv.j("POST", "/api/mode", {"demo": "yes"})
+        self.assertEqual(st, 400)
+        self.assertEqual(err["error"]["code"], "BAD_REQUEST")
+
+    def test_config_pack_summary_matches_the_live_pack(self):
+        expected = pack_calibrated_summary()
+        self.assertEqual(expected["calibrated_identities_total"], 22)
+        self.assertEqual(expected["levels"], [8, 9, 10, 11, 12])
+        self.assertEqual(expected["pack_id"], "cal_2027_01_b9offset_only_r5")
+        self.assertEqual(expected["by_level"]["L10"]["staying"], 15)
+        self.assertEqual(expected["by_level"]["L10"]["seatable"], 17)
+        for key in ("L8", "L9", "L10", "L11", "L12"):
+            self.assertIn(key, expected["by_level"])
+            self.assertIsInstance(expected["by_level"][key]["staying"], int)
+            self.assertIsInstance(expected["by_level"][key]["seatable"], int)
+
+        app = App(environ={})
+        lv = self.live(app)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
         self.assertFalse(cfg["key"]["key_present"])
+        summary = cfg["pack_summary"]
+        self.assertEqual(summary["calibrated_identities_total"], 22)
+        self.assertEqual(summary["levels"], [8, 9, 10, 11, 12])
+        self.assertEqual(summary["by_level"]["L10"], expected["by_level"]["L10"])
+        self.assertEqual(summary, expected)
+        blob = json.dumps(cfg)
+        self.assertNotIn(FAKE_KEY, blob)
+
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        keyed = App(provider=VeniceProvider(transport=chat_transport), keyholder=holder, environ={})
+        keyed_lv = self.live(keyed)
+        st, hd, raw = keyed_lv.req("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertNotIn(FAKE_KEY.encode("utf-8"), raw)
+        st, body = keyed_lv.j("POST", "/api/key", {"key": FAKE_KEY})
+        self.assertEqual(st, 200)
+        self.assertNotIn(FAKE_KEY, json.dumps(body))
+        st, env_body = keyed_lv.j("POST", "/api/key/env", {"name": "VENICE_API_KEY"})
+        self.assertIn(st, (200, 400))
+        self.assertNotIn(FAKE_KEY, json.dumps(env_body))
+        st, forgotten = keyed_lv.j("POST", "/api/key/forget", {})
+        self.assertEqual(st, 200)
+        self.assertNotIn(FAKE_KEY, json.dumps(forgotten))
+        everything = b"".join(keyed_lv.bodies) + "\n".join(keyed_lv.log).encode("utf-8")
+        self.assertNotIn(FAKE_KEY.encode("utf-8"), everything)
 
     def test_live_flow_scores_with_seat_scorer(self):
         holder = KeyHolder(environ={})
