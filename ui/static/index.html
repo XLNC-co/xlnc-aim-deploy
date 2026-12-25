@@ -368,7 +368,45 @@
         <section id="activeScalesSection" class="scale-mode-section" aria-labelledby="activeScalesHeading">
           <h3 id="activeScalesHeading" class="scale-mode-heading">Active Scales</h3>
           <p class="scale-mode-guidance">Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.</p>
-          <p id="activeScalesPlaceholder" class="scale-mode-empty">No active calibrated task packs are installed yet. Active calibrated task packs plug in here via Add scale or calibration pack when available.</p>
+          <p class="scale-mode-meta">Canonical MHC active task pack · <span id="activePackScaleId">canonical active pack</span> · 10 calibrated L8–L12 tasks.</p>
+          <div id="activeScaleList" class="scale-list" role="radiogroup" aria-label="Installed active measurement scales">
+            <button type="button" id="scaleActiveMhcBtn" class="scale-item" role="radio" aria-checked="false">
+              <span class="scale-item-name">MHC Active</span>
+              <span class="trust-pill trust-pill--unsigned">Apache-2.0 · 10 tasks</span>
+            </button>
+          </div>
+          <div id="activePackPanel" class="active-pack-panel" hidden>
+            <p id="activePackMeta" class="help-copy">Inspect or export the 10 calibrated task prompts, then paste or import performer responses.</p>
+            <div class="button-group">
+              <button type="button" id="activeExportJsonBtn">Copy JSON prompts</button>
+              <button type="button" id="activeExportMdBtn">Copy Markdown prompts</button>
+              <button type="button" id="activeExportTextBtn">Copy text prompts</button>
+            </div>
+            <div id="activeTaskList" class="active-task-list"></div>
+            <label for="activeImportJson">Import responses JSON keyed by task_id</label>
+            <textarea id="activeImportJson" rows="4" placeholder='{"responses": {"MHC-ACT-L08-01": "..."}}'></textarea>
+            <div class="button-group">
+              <button type="button" id="activeImportBtn">Import JSON</button>
+            </div>
+            <div id="activeElicitBox" class="active-elicit-box">
+              <p class="help-copy">Optional OpenAI-compatible target elicitation is off by default. Mock, offline, and test runs make zero network calls.</p>
+              <button type="button" id="activeElicitBtn" disabled>Elicit responses from target</button>
+              <p id="activeElicitStatus" class="help-copy" aria-live="polite">Elicitation is off.</p>
+            </div>
+            <label for="activeLsl">LSL (business goal lower limit on MHC)</label>
+            <input id="activeLsl" type="text" inputmode="decimal" autocomplete="off" placeholder="Uses the selected level cut when blank">
+            <div class="button-group">
+              <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
+            </div>
+            <p id="activeScoreStatus" class="help-copy" aria-live="polite"></p>
+            <div id="activeScoreResult" class="active-score-result"></div>
+            <div class="button-group">
+              <button type="button" id="activeExportScoreJsonBtn">Copy score JSON</button>
+              <button type="button" id="activeExportScoreHtmlBtn">Copy score HTML</button>
+              <button type="button" id="activeExportScoreMdBtn">Copy score Markdown</button>
+              <button type="button" id="activeExportScoreTextBtn">Copy score text</button>
+            </div>
+          </div>
         </section>
         <div id="scaleDropHint" class="scale-drop-hint" hidden>Drop .aimpack file to verify offline</div>
         <button type="button" id="addPackBtn" class="scale-add-btn">

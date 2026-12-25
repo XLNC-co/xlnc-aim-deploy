@@ -547,3 +547,474 @@ def select_next_triple(bank, level, judges, seats, used_triples, reads, *, n_tex
     close.sort(key=tie_key)
     chosen = close[0]
     return (chosen[2], chosen[3], chosen[4])
+
+
+def clamp_active_rho(rho) -> float:
+    """Negative active-task correlations clamp to 0 so variance never goes negative."""
+    if not _finite_number(rho):
+        return 0.0
+    value = float(rho)
+    return 0.0 if value < 0.0 else value
+
+
+def active_pack_as_bank(pack) -> dict:
+    items = []
+    for task in pack.get("tasks") or []:
+        items.append({
+            "item_id": task["task_id"],
+            "task_id": task["task_id"],
+            "target_level": task["target_level"],
+            "dimension": task.get("family"),
+            "delta_i": float(task["delta_i"]),
+            "se_delta_i": float(task["se_delta_i"]),
+            "infit_mnsq": task.get("infit_mnsq"),
+            "outfit_mnsq": task.get("outfit_mnsq"),
+            "discrimination_r": task.get("discrimination_r"),
+        })
+    clamped_matrix = {}
+    for key, value in (pack.get("rho_item_matrix") or {}).items():
+        clamped_matrix[key] = clamp_active_rho(value)
+    return {
+        "schema": pack.get("schema"),
+        "scale_id": pack.get("scale_id"),
+        "items": items,
+        "item_count": len(items),
+        "rho_item_within_text": clamp_active_rho(pack.get("rho_item_within_judge")),
+        "rho_item_within_judge": pack.get("rho_item_within_judge"),
+        "rho_item_cross_judge": clamp_active_rho(pack.get("rho_item_cross_judge")),
+        "rho_item_matrix": clamped_matrix,
+        "k_eff": pack.get("k_eff"),
+        "uncalibrated": False,
+    }
+
+
+def _active_task_id(read) -> str:
+    if not isinstance(read, Mapping):
+        return ""
+    value = read.get("task_id") or read.get("item_id") or ""
+    return str(value)
+
+
+def active_pair_correlation(pack, read_a, read_b) -> float:
+    """Same-task judge dependence stays; cross-task rho is independent after clamping negatives to 0."""
+    task_a, judge_a = _active_task_id(read_a), read_a["judge"]
+    task_b, judge_b = _active_task_id(read_b), read_b["judge"]
+    if task_a == task_b and judge_a == judge_b:
+        return float(mia.RHO_W_REPEAT_CALLS)
+    if task_a != task_b:
+        # Active tasks are independent. Pack and matrix values at or below 0 clamp to 0.
+        return 0.0
+    rho_b = rho_b_for(
+        int(read_a.get("target_level") or read_b.get("target_level") or 10),
+        read_a.get("family") or "",
+        read_b.get("family") or "",
+    )
+    rho_cross = clamp_active_rho(pack.get("rho_item_cross_judge") if isinstance(pack, Mapping) else 0.0)
+    return max(float(rho_b), float(rho_cross))
+
+
+def _seat_for_task(data, judge, level, fallback_level=None):
+    if data is None:
+        return None
+    seat = data.seats.get((judge, int(level)))
+    if seat is not None:
+        return seat
+    if fallback_level is not None:
+        seat = data.seats.get((judge, int(fallback_level)))
+        if seat is not None:
+            return seat
+    for (name, _lv), candidate in data.seats.items():
+        if name == judge:
+            return candidate
+    return None
+
+
+def prepare_active_reads(pack, raw_reads, seats_by_level, fallback_level=None) -> list:
+    tasks = {task["task_id"]: task for task in pack.get("tasks") or []}
+    prepared = []
+    for raw in raw_reads or []:
+        task_id = _active_task_id(raw)
+        task = tasks.get(task_id)
+        if task is None:
+            continue
+        judge = raw.get("judge")
+        level = int(task["target_level"])
+        seats = seats_by_level.get(level) or {}
+        seat = seats.get(judge)
+        if seat is None and fallback_level is not None:
+            seat = (seats_by_level.get(int(fallback_level)) or {}).get(judge)
+        if seat is None:
+            continue
+        category = raw.get("category")
+        if isinstance(category, bool) or not isinstance(category, int) or category < 0 or category > 8:
+            continue
+        prepared.append({
+            "task_id": task_id,
+            "item_id": task_id,
+            "judge": judge,
+            "category": int(category),
+            "family": seat.family_group,
+            "target_level": level,
+            "thresholds": mia.item_judge_thresholds(seat.steps, seat.severity, task["delta_i"]),
+            "delta_i": float(task["delta_i"]),
+            "se_delta_i": float(task["se_delta_i"]),
+            "seat": seat,
+        })
+    return prepared
+
+
+def active_honest_variance(pack, reads, theta, rho_cal_by_level=None) -> dict:
+    infos = [mia.fisher_information(theta, read["thresholds"]) for read in reads]
+    total = math.fsum(infos)
+    if total <= 0.0:
+        return {
+            "var_engine": float("inf"),
+            "var_judge_cal": 0.0,
+            "var_item_cal": 0.0,
+            "se_independence": float("inf"),
+            "se_target": float("inf"),
+            "infos": infos,
+            "k_eff": 0.0,
+        }
+    engine_num = math.fsum(infos)
+    for i, read_i in enumerate(reads):
+        for j, read_j in enumerate(reads):
+            if i == j:
+                continue
+            rho = active_pair_correlation(pack, read_i, read_j)
+            engine_num += rho * math.sqrt(max(infos[i], 0.0) * max(infos[j], 0.0))
+    var_engine = engine_num / (total * total)
+    if var_engine < 0.0:
+        var_engine = 0.0
+
+    by_judge = {}
+    seats = {}
+    for read, info in zip(reads, infos):
+        by_judge.setdefault(read["judge"], 0.0)
+        by_judge[read["judge"]] += info
+        seats[read["judge"]] = read["seat"]
+    var_judge = 0.0
+    judges = list(by_judge)
+    for judge in judges:
+        seat = seats[judge]
+        w = by_judge[judge] / total
+        se_l = float(seat.severity_se or 0.0)
+        var_judge += (w * se_l) ** 2
+    rho_cal = None
+    levels = {int(read["target_level"]) for read in reads}
+    level_key = str(sorted(levels)[0]) if levels else None
+    if rho_cal_by_level and level_key is not None:
+        if level_key in {str(k) for k in rho_cal_by_level}:
+            rho_cal = float(rho_cal_by_level.get(level_key, rho_cal_by_level.get(int(level_key))))
+        elif int(level_key) in rho_cal_by_level:
+            rho_cal = float(rho_cal_by_level[int(level_key)])
+    for a_i, ja in enumerate(judges):
+        for jb in judges[a_i + 1:]:
+            if seats[ja].role == "FIXED_ROW" or seats[jb].role == "FIXED_ROW":
+                continue
+            if rho_cal is None:
+                continue
+            wa, wb = by_judge[ja] / total, by_judge[jb] / total
+            var_judge += 2.0 * rho_cal * wa * wb * float(seats[ja].severity_se or 0.0) * float(seats[jb].severity_se or 0.0)
+
+    by_item = {}
+    se_delta = {}
+    for read, info in zip(reads, infos):
+        by_item.setdefault(read["task_id"], 0.0)
+        by_item[read["task_id"]] += info
+        se_delta[read["task_id"]] = float(read.get("se_delta_i") or 0.0)
+    var_item = 0.0
+    for item_id, info in by_item.items():
+        u = info / total
+        var_item += (u * se_delta.get(item_id, 0.0)) ** 2
+
+    se_ind_engine = 1.0 / math.sqrt(total)
+    widen = 0.0
+    for judge in judges:
+        w = by_judge[judge] / total
+        widen += (w * float(seats[judge].severity_se or 0.0)) ** 2
+    se_independence = math.sqrt(se_ind_engine ** 2 + widen)
+    se_target = max(math.sqrt(max(var_engine + var_judge + var_item, 0.0)), se_independence)
+    n_tasks = len({read["task_id"] for read in reads})
+    return {
+        "var_engine": var_engine,
+        "var_judge_cal": var_judge,
+        "var_item_cal": var_item,
+        "se_independence": se_independence,
+        "se_target": se_target,
+        "infos": infos,
+        "k_eff": float(n_tasks) if n_tasks else 0.0,
+    }
+
+
+def _score_active_reads(pack, reads, rho_cal_by_level=None, cuts=None) -> dict:
+    if not reads:
+        return {"scored": False, "location": None, "se": None, "reason": "NO_SCOREABLE_READS"}
+    interior = mia.has_interior(reads)
+    warm = (len(reads) <= 2) or mia.all_extreme(reads) or not interior
+    rho_within = clamp_active_rho(pack.get("rho_item_within_judge"))
+    eap = mia.eap_theta(reads, rho_item=rho_within)
+    reported = None
+    selection_theta = eap["theta"]
+    estimator = "eap_warm_start"
+    flag = None
+    if interior and not mia.all_extreme(reads):
+        mle = mia.mle_theta(reads)
+        flag = mle["flag"]
+        grid_lo, grid_hi = mia.GRID[0], mia.GRID[1]
+        if flag == "mle_prior_mode" or mle["theta"] <= grid_lo or mle["theta"] >= grid_hi:
+            failed = {
+                "scored": False,
+                "location": None,
+                "se": None,
+                "reason": "OUT_OF_GRID",
+                "estimator": "mle",
+                "flag": flag,
+                "selection_theta": eap["theta"],
+                "eap": eap,
+            }
+            return failed
+        reported = mle["theta"]
+        selection_theta = mle["theta"]
+        estimator = "mle"
+    elif mia.all_extreme(reads) and len(reads) > 2:
+        return {
+            "scored": False,
+            "location": None,
+            "se": None,
+            "reason": "OUT_OF_GRID",
+            "estimator": "mle_prior_mode",
+            "flag": "mle_prior_mode",
+            "selection_theta": eap["theta"],
+            "eap": eap,
+        }
+    theta_for_se = reported if reported is not None else eap["theta"]
+    var = active_honest_variance(pack, reads, theta_for_se, rho_cal_by_level)
+    se_target = var["se_target"]
+    boundary = mia.nearest_boundary(theta_for_se, cuts)
+    se_combined = None
+    p_exceed = None
+    ci_clears = None
+    location_for_ci = reported if reported is not None else selection_theta
+    if boundary and boundary.get("cut_se") is not None and location_for_ci is not None:
+        se_combined = math.sqrt(se_target ** 2 + float(boundary["cut_se"]) ** 2)
+        p_exceed = mia.exceedance_probability(location_for_ci, se_combined, boundary["cut"])
+        ci_clears = abs(location_for_ci - float(boundary["cut"])) > Z_95 * se_combined
+    return {
+        "scored": reported is not None or selection_theta is not None,
+        "location": reported if reported is not None else selection_theta,
+        "se": se_target,
+        "se_target": se_target,
+        "se_combined": se_combined,
+        "selection_theta": selection_theta,
+        "estimator": estimator,
+        "warm_start": warm and estimator != "mle",
+        "eap": eap,
+        "flag": flag,
+        "var_engine": var["var_engine"],
+        "var_judge_cal": var["var_judge_cal"],
+        "var_item_cal": var["var_item_cal"],
+        "se_independence": var["se_independence"],
+        "k_eff": var["k_eff"],
+        "boundary": boundary,
+        "p_theta_gt_cut": p_exceed,
+        "ci_clears_boundary": ci_clears,
+        "n_reads": len(reads),
+        "reason": None if (reported is not None or selection_theta is not None) else "WARM_START_ONLY",
+        "reported_mle": reported is not None,
+    }
+
+
+def _seats_by_level(data, judges, levels):
+    out = {}
+    for level in levels:
+        row = {}
+        for judge in judges:
+            seat = _seat_for_task(data, judge, level)
+            if seat is not None:
+                row[judge] = seat
+        out[int(level)] = row
+    return out
+
+
+def _per_task_summaries(pack, prepared, rho_cal_by_level, cuts):
+    grouped = {}
+    for read in prepared:
+        grouped.setdefault(read["task_id"], []).append(read)
+    rows = []
+    for task in pack.get("tasks") or []:
+        chunk = grouped.get(task["task_id"]) or []
+        if not chunk:
+            rows.append({
+                "task_id": task["task_id"],
+                "text_idx": len(rows),
+                "theta_t": None,
+                "se_engine_t": None,
+                "n_reads": 0,
+                "target_level": task["target_level"],
+            })
+            continue
+        scored = _score_active_reads(pack, chunk, rho_cal_by_level, cuts)
+        theta = scored.get("location")
+        if theta is None:
+            theta = scored.get("selection_theta")
+        rows.append({
+            "task_id": task["task_id"],
+            "text_idx": len(rows),
+            "theta_t": theta,
+            "se_engine_t": _sqrt_or_none(scored.get("var_engine")),
+            "n_reads": scored.get("n_reads") or len(chunk),
+            "target_level": task["target_level"],
+            "delta_i": task["delta_i"],
+            "se_delta_i": task["se_delta_i"],
+        })
+    return rows
+
+
+def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judges=None,
+                           rho_cal_by_level=None, cuts=None, lsl=None, target=None,
+                           fallback_level=None) -> dict:
+    """Pool active-task ratings with independent tasks and Taguchi capability.
+
+    Partial sets of the 10 tasks are allowed. Capability activates at >= 2 scored
+    tasks when a business-goal LSL is supplied. Indices stay continuous.
+    """
+    tasks = list(pack.get("tasks") or [])
+    levels = sorted({int(task["target_level"]) for task in tasks})
+    if seats_by_level is None:
+        judge_ids = list(judges or [])
+        if not judge_ids:
+            judge_ids = sorted({raw.get("judge") for raw in (raw_reads or []) if raw.get("judge")})
+        if data is None:
+            from aim.deploy.seat_data import load_seat_data
+            data = load_seat_data()
+        seats_by_level = _seats_by_level(data, judge_ids, levels)
+        if rho_cal_by_level is None:
+            rho_cal_by_level = data.rho_cal_by_level
+    prepared = prepare_active_reads(pack, raw_reads, seats_by_level, fallback_level=fallback_level)
+    per_task = _per_task_summaries(pack, prepared, rho_cal_by_level, cuts)
+    scored_rows = [row for row in per_task if row.get("n_reads")]
+    capability_rows = [
+        {"text_idx": row["text_idx"], "theta_t": row["theta_t"], "se_engine_t": row["se_engine_t"], "n_reads": row["n_reads"]}
+        for row in scored_rows
+        if _finite_number(row.get("theta_t"))
+    ]
+    if not prepared:
+        empty = {
+            "scored": False,
+            "location": None,
+            "theta_hat": None,
+            "se": None,
+            "reason": "NO_SCOREABLE_READS",
+            "n_tasks": 0,
+            "n_scored_tasks": 0,
+            "per_task": per_task,
+            "capability": compute_capability(capability_rows, lsl=lsl, target=target),
+            "scale_id": pack.get("scale_id"),
+            "pack_sha256": pack.get("sha256"),
+        }
+        return empty
+    pooled = _score_active_reads(pack, prepared, rho_cal_by_level, cuts)
+    theta = pooled.get("location")
+    se = pooled.get("se") if pooled.get("se") is not None else pooled.get("se_target")
+    capability = compute_capability(capability_rows, lsl=lsl, target=target)
+    if capability.get("available") is False and lsl is not None and len(capability_rows) < 2:
+        capability = dict(capability)
+        capability["reason"] = "Needs a business goal lower limit and at least 2 scored tasks."
+    elif capability.get("available") is False and lsl is None:
+        capability = dict(capability)
+        capability["reason"] = "Needs a business goal lower limit and at least 2 scored tasks."
+    out = dict(pooled)
+    out["theta_hat"] = theta
+    out["n_tasks"] = len(scored_rows)
+    out["n_scored_tasks"] = len(capability_rows)
+    out["se_engine"] = _sqrt_or_none(pooled.get("var_engine"))
+    out["se_judge_cal"] = _sqrt_or_none(pooled.get("var_judge_cal"))
+    out["se_item_cal"] = _sqrt_or_none(pooled.get("var_item_cal"))
+    out["ci_80"] = _ci_pair(theta, se, Z_80)
+    out["ci_95"] = _ci_pair(theta, se, Z_95)
+    out["ci_99"] = _ci_pair(theta, se, Z_99)
+    out["per_task"] = per_task
+    out["between_task_sd"] = _between_text_sd([row.get("theta_t") for row in scored_rows]) if len(scored_rows) >= 2 else None
+    out["scoring_mode"] = "active_portfolio"
+    out["capability"] = capability
+    out["scale_id"] = pack.get("scale_id")
+    out["pack_sha256"] = pack.get("sha256")
+    out["k_eff_pack"] = pack.get("k_eff")
+    out["rho_item_within_judge"] = pack.get("rho_item_within_judge")
+    out["rho_item_cross_judge"] = pack.get("rho_item_cross_judge")
+    out["note"] = (
+        "Active-task scores and Taguchi capability indices stay continuous. "
+        "They are not a pass/fail gate and they are not a credential."
+    )
+    return out
+
+
+def ratings_from_responses(pack, responses, judges, provider, key="mock"):
+    """Turn per-task performer responses into judge ratings. Offline mock providers only unless a live provider is supplied."""
+    ratings = []
+    tasks = task_order(pack)
+    read_index = 0
+    response_map = responses if isinstance(responses, Mapping) else {}
+    for task in tasks:
+        text = response_map.get(task["task_id"])
+        if not isinstance(text, str) or not text.strip():
+            continue
+        for judge in judges:
+            reply = provider.complete(judge=judge, text=text, key=key, read_index=read_index)
+            read_index += 1
+            category = None
+            if isinstance(reply, str) and reply.strip().isdigit():
+                value = int(reply.strip())
+                if 0 <= value <= 8:
+                    category = value
+            if category is None:
+                continue
+            ratings.append({
+                "task_id": task["task_id"],
+                "judge": judge,
+                "category": category,
+            })
+    return ratings
+
+
+def task_order(pack):
+    return list(pack.get("tasks") or [])
+
+
+def parse_active_import(payload, pack) -> dict:
+    """Parse JSON keyed by task_id into responses and optional ratings."""
+    known = {task["task_id"] for task in pack.get("tasks") or []}
+    responses = {}
+    ratings = []
+    if isinstance(payload, str):
+        payload = json_loads_safe(payload)
+    if not isinstance(payload, Mapping):
+        raise ValueError("Active import must be a JSON object.")
+    raw_responses = payload.get("responses") if isinstance(payload.get("responses"), Mapping) else payload
+    if isinstance(raw_responses, Mapping):
+        for key, value in raw_responses.items():
+            if key in known and isinstance(value, str):
+                responses[key] = value
+            elif key in known and isinstance(value, Mapping) and isinstance(value.get("response"), str):
+                responses[key] = value.get("response")
+                for rating in value.get("ratings") or []:
+                    if isinstance(rating, Mapping):
+                        ratings.append({
+                            "task_id": key,
+                            "judge": rating.get("judge"),
+                            "category": rating.get("category"),
+                        })
+    for rating in payload.get("ratings") or []:
+        if isinstance(rating, Mapping) and rating.get("task_id") in known:
+            ratings.append({
+                "task_id": rating.get("task_id"),
+                "judge": rating.get("judge"),
+                "category": rating.get("category"),
+            })
+    return {"responses": responses, "ratings": ratings}
+
+
+def json_loads_safe(text):
+    import json
+    return json.loads(text)

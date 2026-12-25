@@ -94,6 +94,24 @@ def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target
     return {"state": state, "document": doc, "bank": bank}
 
 
+def active_portfolio_score(ratings, pack_id=None, lsl=None, target=None, fallback_level=10):
+    """Score active-task ratings with independent-task pooling and Taguchi capability."""
+    from aim.deploy.mhc_active_tasks import load_active_task_pack
+    from aim.deploy.multi_item_adaptive import load_cut_table
+    from aim.deploy.portfolio_pooling import score_active_portfolio
+    from aim.deploy.seat_data import load_seat_data
+    pack = load_active_task_pack()
+    data = load_seat_data(pack_id=pack_id)
+    cuts = load_cut_table()
+    judges = sorted({row.get("judge") for row in ratings if row.get("judge")})
+    doc = score_active_portfolio(
+        pack, ratings, data=data, judges=judges,
+        rho_cal_by_level=data.rho_cal_by_level, cuts=cuts,
+        lsl=lsl, target=target, fallback_level=fallback_level,
+    )
+    return {"state": "ACTIVE_PORTFOLIO", "document": doc, "pack": pack}
+
+
 def calibrated_score(level, ratings, seat_pipe=None):
     """Score a live order with the existing seat scorer pipe. Returns the scorer document or an error object."""
     order = order_document(level, ratings)

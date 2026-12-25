@@ -2506,6 +2506,42 @@ main {
   color: var(--label-secondary);
 }
 
+.active-pack-panel {
+  margin-top: var(--space-2);
+}
+
+.active-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.active-task-card {
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+  background: var(--surface);
+}
+
+.active-task-card h4 {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+
+.active-task-card pre {
+  white-space: pre-wrap;
+  font-size: 11.5px;
+  margin: 0 0 8px;
+  max-height: 8.5rem;
+  overflow: auto;
+}
+
+.active-elicit-box,
+.active-score-result {
+  margin: var(--space-2) 0;
+}
+
 /* Report signed trust notice */
 .trustline-signed {
   padding: 10px 12px;

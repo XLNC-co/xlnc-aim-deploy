@@ -263,7 +263,10 @@ class TestItemsJudgesCap(unittest.TestCase):
         )
         self.assertIn("8 calibrated L8–L12 items", html)
         self.assertIn("active by default", html)
-        self.assertIn("Active calibrated task packs plug in here", html)
+        self.assertIn("canonical active pack", html)
+        self.assertIn("10 calibrated L8–L12 tasks", html)
+        self.assertIn("id=\"scaleActiveMhcBtn\"", html)
+        self.assertIn("id=\"activeScoreBtn\"", html)
         self.assertIn(HELPER_MULTI, html)
         self.assertIn(HELPER_HOLISTIC, html)
 
@@ -382,3 +385,91 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         self.assertEqual(run["reads_requested"], 352)
         self.assertTrue(run["reads_clamped"])
         lv.j("POST", "/api/cancel", {"job": run["job"]})
+
+
+class TestActiveMhcUi(unittest.TestCase):
+    def test_active_scales_frontend_hooks(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("Passive Scales", html)
+        self.assertLess(html.index("Passive Scales"), html.index("Active Scales"))
+        self.assertIn("canonical active pack", html)
+        self.assertIn("Copy JSON prompts", html)
+        self.assertIn("Copy Markdown prompts", html)
+        self.assertIn("Copy text prompts", html)
+        self.assertIn("Import responses JSON keyed by task_id", html)
+        self.assertIn("Elicitation is off", html)
+        self.assertIn("function setScaleMode(", src)
+        self.assertIn("function collectActiveResponses(", src)
+        self.assertIn("/api/active-pack", src)
+        self.assertIn("/api/active/score", src)
+        self.assertIn("setScaleMode(\"passive\")", src)
+        self.assertIn("COMMUNITY / UNSIGNED", src)
+
+    def test_active_pack_api_and_offline_score_exports(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, pack = lv.j("GET", "/api/active-pack")
+        self.assertEqual(st, 200)
+        self.assertEqual(pack.get("scale_id"), "mhc-l8l12-active-canonical")
+        self.assertEqual(pack.get("task_count"), 10)
+        self.assertEqual(len(pack.get("tasks") or []), 10)
+        self.assertTrue(pack["tasks"][0].get("prompt_text"))
+        self.assertEqual(pack.get("sha256"), "f52763a0d3b8da698e2241edb9a88e4b098841697d9d6fcf34304742c7fb3d31")
+        self.assertFalse((pack.get("elicitation") or {}).get("enabled"))
+        self.assertIn("json", pack.get("exports") or {})
+        self.assertIn("markdown", pack.get("exports") or {})
+        self.assertIn("text", pack.get("exports") or {})
+        responses = {task["task_id"]: "Performer response for " + task["task_id"] for task in pack["tasks"][:4]}
+        st, scored = lv.j("POST", "/api/active/score", {
+            "level": "L10",
+            "responses": responses,
+            "lsl": -1.33885829110746,
+        })
+        self.assertEqual(st, 200, scored)
+        self.assertEqual(scored.get("scale_mode"), "active")
+        self.assertIsInstance(scored.get("theta_hat"), float)
+        self.assertIsInstance(scored.get("se"), float)
+        cap = scored.get("capability") or {}
+        self.assertTrue(cap.get("available"), cap)
+        self.assertIsInstance(cap.get("cpl"), float)
+        self.assertIsInstance(cap.get("cpm"), float)
+        self.assertNotIn("pass", cap)
+        self.assertNotIn("fail", cap)
+        exports = scored.get("exports") or {}
+        for kind in ("json", "html", "markdown", "text"):
+            blob = exports[kind]
+            self.assertIn("COMMUNITY / UNSIGNED", blob)
+            self.assertIn("mhc-l8l12-active-canonical", blob)
+            self.assertIn("Taguchi", blob)
+        json_blob = exports["json"]
+        self.assertIn("capability", json_blob)
+        self.assertIn("per_task", json_blob)
+
+    def test_active_elicit_makes_zero_network_calls_in_mock(self):
+        app = App(provider=MockProvider(), environ={
+            "AIM_ACTIVE_TARGET_URL": "https://example.invalid/v1/chat/completions",
+            "AIM_ACTIVE_TARGET_MODEL": "local-target",
+        })
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, payload = lv.j("POST", "/api/active/elicit", {"task_ids": ["MHC-ACT-L08-01"]})
+        self.assertEqual(st, 200)
+        self.assertFalse(payload.get("ok"))
+        self.assertFalse(payload.get("network"))
+        self.assertFalse(payload.get("enabled"))
+        self.assertEqual(payload.get("responses"), {})
+
+    def test_config_keeps_passive_default_and_exposes_active_pack(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg.get("scale_mode_default"), "passive")
+        active = cfg.get("active_pack") or {}
+        self.assertTrue(active.get("present"))
+        self.assertEqual(active.get("task_count"), 10)
+        self.assertEqual(active.get("scale_id"), "mhc-l8l12-active-canonical")
+        self.assertEqual(cfg["item_count"], 8)

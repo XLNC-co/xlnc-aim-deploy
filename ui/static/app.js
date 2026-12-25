@@ -51,7 +51,10 @@
     packSheetFile: null,
     packSheetBuffer: null,
     packSheetVerify: null,
-    packSheetReturnFocus: null
+    packSheetReturnFocus: null,
+    scaleMode: "passive",
+    activePack: null,
+    activeScore: null
   };
 
   function byId(id) { return document.getElementById(id); }
@@ -404,7 +407,11 @@
   function applyActiveScaleCopy() {
     var sd = getScaleDisplay();
     var footnote = byId("scaleActiveFootnote");
-    if (footnote) { footnote.textContent = "Active: " + sd.fullName; }
+    if (footnote) {
+      footnote.textContent = S.scaleMode === "active"
+        ? "Active: MHC Active task pack."
+        : ("Active: " + sd.fullName);
+    }
 
     var h2 = byId("h2");
     if (h2) { h2.textContent = "Measure a work sample on " + sd.shortName; }
@@ -501,6 +508,7 @@
       btn.appendChild(pillEl);
 
       btn.addEventListener("click", function () {
+        setScaleMode("passive");
         if (S.activeScaleId === sc.scale_id && S.activePackId === activePk.pack_id) { return; }
         selectScaleAndPack(sc.scale_id, activePk.pack_id);
       });
@@ -595,6 +603,7 @@
       }
       renderScaleSwitcher();
       applyActiveScaleCopy();
+      setScaleMode(S.scaleMode || "passive");
     });
   }
 
@@ -4379,6 +4388,212 @@
       }
     }
   });
+
+  function copyText(text) {
+    if (!text) { return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+      return;
+    }
+    var box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    try { document.execCommand("copy"); } catch (err) { /* ignore */ }
+    document.body.removeChild(box);
+  }
+
+  function setScaleMode(mode) {
+    S.scaleMode = mode === "active" ? "active" : "passive";
+    var passiveBtn = byId("scaleMhcBtn");
+    var activeBtn = byId("scaleActiveMhcBtn");
+    var panel = byId("activePackPanel");
+    if (passiveBtn) {
+      passiveBtn.classList.toggle("is-active", S.scaleMode === "passive");
+      passiveBtn.setAttribute("aria-checked", S.scaleMode === "passive" ? "true" : "false");
+    }
+    if (activeBtn) {
+      activeBtn.classList.toggle("is-active", S.scaleMode === "active");
+      activeBtn.setAttribute("aria-checked", S.scaleMode === "active" ? "true" : "false");
+    }
+    if (panel) { panel.hidden = S.scaleMode !== "active"; }
+    var footnote = byId("scaleActiveFootnote");
+    if (footnote) {
+      footnote.textContent = S.scaleMode === "active"
+        ? "Active: MHC Active task pack."
+        : "Active: the Model of Hierarchical Complexity (MHC) scale.";
+    }
+  }
+
+  function renderActiveTasks(pack) {
+    var list = empty(byId("activeTaskList"));
+    if (!list || !pack) { return; }
+    (pack.tasks || []).forEach(function (task) {
+      var card = make("div", null, "active-task-card");
+      card.appendChild(make("h4", task.task_id + " · L" + task.target_level + " " + (task.level_name || "") + " · " + (task.title || "")));
+      var prompt = make("pre", task.prompt_text || "");
+      card.appendChild(prompt);
+      var label = make("label", "Performer response");
+      label.setAttribute("for", "activeResp-" + task.task_id);
+      card.appendChild(label);
+      var area = make("textarea");
+      area.id = "activeResp-" + task.task_id;
+      area.rows = 3;
+      area.setAttribute("data-task-id", task.task_id);
+      area.placeholder = "Paste the performer response for " + task.task_id;
+      card.appendChild(area);
+      list.appendChild(card);
+    });
+    var meta = byId("activePackMeta");
+    if (meta) {
+      meta.textContent = (pack.task_count || 10) + " calibrated tasks · SHA256 " + (pack.sha256 || "") + " · Apache-2.0";
+    }
+    var scaleIdEl = byId("activePackScaleId");
+    if (scaleIdEl && pack.scale_id) { scaleIdEl.textContent = pack.scale_id; }
+    var elicitBtn = byId("activeElicitBtn");
+    var elicitStatus = byId("activeElicitStatus");
+    var elicit = pack.elicitation || {};
+    if (elicitBtn) { elicitBtn.disabled = !elicit.enabled; }
+    if (elicitStatus) {
+      elicitStatus.textContent = elicit.enabled
+        ? "Target elicitation is configured."
+        : "Elicitation is off. Paste or import performer responses.";
+    }
+  }
+
+  function collectActiveResponses() {
+    var out = {};
+    Array.prototype.forEach.call(document.querySelectorAll("#activeTaskList textarea[data-task-id]"), function (box) {
+      var taskId = box.getAttribute("data-task-id");
+      if (taskId && box.value && box.value.trim()) { out[taskId] = box.value; }
+    });
+    return out;
+  }
+
+  function fillActiveResponses(responses) {
+    if (!responses) { return; }
+    Object.keys(responses).forEach(function (taskId) {
+      var box = byId("activeResp-" + taskId);
+      if (box && typeof responses[taskId] === "string") { box.value = responses[taskId]; }
+    });
+  }
+
+  function renderActiveScore(report) {
+    var box = empty(byId("activeScoreResult"));
+    if (!box || !report) { return; }
+    box.appendChild(make("p", "Pooled location: " + fmtMaybe(report.theta_hat, 4)
+      + " · SE " + fmtMaybe(report.se, 4)));
+    box.appendChild(make("p", "80% CI " + (report.ci_80 ? (fmtMaybe(report.ci_80[0], 3) + " to " + fmtMaybe(report.ci_80[1], 3)) : "—")
+      + " · 95% CI " + (report.ci_95 ? (fmtMaybe(report.ci_95[0], 3) + " to " + fmtMaybe(report.ci_95[1], 3)) : "—")
+      + " · 99% CI " + (report.ci_99 ? (fmtMaybe(report.ci_99[0], 3) + " to " + fmtMaybe(report.ci_99[1], 3)) : "—")));
+    var cap = report.capability || {};
+    box.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));
+    if (cap.available) {
+      box.appendChild(make("p", "LSL (business goal lower limit on MHC): " + fmtMaybe(cap.lsl, 4)));
+      box.appendChild(make("p", "Cpl: " + fmtMaybe(cap.cpl, 4)
+        + (cap.cpl_ci_95 ? (" · 95% CI " + fmtMaybe(cap.cpl_ci_95[0], 3) + " to " + fmtMaybe(cap.cpl_ci_95[1], 3)) : "")));
+      box.appendChild(make("p", "Cpl_adj: " + fmtMaybe(cap.cpl_measurement_adjusted, 4)
+        + " · Taguchi Cpm: " + fmtMaybe(cap.cpm, 4)
+        + " · lower-tail Taguchi loss: " + fmtMaybe(cap.taguchi_shortfall_loss, 4)));
+      if (cap.note) { box.appendChild(make("p", cap.note, "help-copy")); }
+    } else {
+      box.appendChild(make("p", cap.reason || "Needs a business goal lower limit and at least 2 scored tasks.", "help-copy"));
+    }
+  }
+
+  function loadActivePack() {
+    return call("GET", "/api/active-pack").then(function (res) {
+      if (res.status === 200 && res.data) {
+        S.activePack = res.data;
+        renderActiveTasks(res.data);
+      }
+    });
+  }
+
+  if (byId("scaleMhcBtn")) {
+    byId("scaleMhcBtn").addEventListener("click", function () { setScaleMode("passive"); });
+  }
+  if (byId("scaleActiveMhcBtn")) {
+    byId("scaleActiveMhcBtn").addEventListener("click", function () {
+      setScaleMode("active");
+      if (!S.activePack) { loadActivePack(); }
+    });
+  }
+  if (byId("activeExportJsonBtn")) {
+    byId("activeExportJsonBtn").addEventListener("click", function () {
+      copyText(S.activePack && S.activePack.exports ? S.activePack.exports.json : "");
+    });
+  }
+  if (byId("activeExportMdBtn")) {
+    byId("activeExportMdBtn").addEventListener("click", function () {
+      copyText(S.activePack && S.activePack.exports ? S.activePack.exports.markdown : "");
+    });
+  }
+  if (byId("activeExportTextBtn")) {
+    byId("activeExportTextBtn").addEventListener("click", function () {
+      copyText(S.activePack && S.activePack.exports ? S.activePack.exports.text : "");
+    });
+  }
+  if (byId("activeImportBtn")) {
+    byId("activeImportBtn").addEventListener("click", function () {
+      var raw = byId("activeImportJson") ? byId("activeImportJson").value : "";
+      try {
+        var parsed = JSON.parse(raw);
+        var responses = parsed.responses && typeof parsed.responses === "object" ? parsed.responses : parsed;
+        fillActiveResponses(responses);
+        say("activeScoreStatus", "Imported responses keyed by task_id.");
+      } catch (err) {
+        say("activeScoreStatus", "The JSON import could not be read.");
+      }
+    });
+  }
+  if (byId("activeElicitBtn")) {
+    byId("activeElicitBtn").addEventListener("click", function () {
+      call("POST", "/api/active/elicit", { task_ids: [] }).then(function (res) {
+        var data = res.data || {};
+        if (data.responses) { fillActiveResponses(data.responses); }
+        say("activeScoreStatus", data.reason || (data.ok ? "Elicited responses." : "Elicitation is off."));
+      });
+    });
+  }
+  if (byId("activeScoreBtn")) {
+    byId("activeScoreBtn").addEventListener("click", function () {
+      var lslRaw = byId("activeLsl") ? byId("activeLsl").value : "";
+      var body = {
+        level: S.level || "L10",
+        responses: collectActiveResponses(),
+        import_json: byId("activeImportJson") ? byId("activeImportJson").value : ""
+      };
+      if (lslRaw && lslRaw.trim()) { body.lsl = Number(lslRaw); }
+      call("POST", "/api/active/score", body).then(function (res) {
+        if (res.status !== 200 || !res.data) {
+          say("activeScoreStatus", "Active scoring did not complete.");
+          return;
+        }
+        S.activeScore = res.data;
+        renderActiveScore(res.data);
+        say("activeScoreStatus", "Scored active task responses. Indices stay continuous.");
+      });
+    });
+  }
+  function copyActiveScore(kind) {
+    var exports = S.activeScore && S.activeScore.exports ? S.activeScore.exports : {};
+    copyText(exports[kind] || "");
+  }
+  if (byId("activeExportScoreJsonBtn")) {
+    byId("activeExportScoreJsonBtn").addEventListener("click", function () { copyActiveScore("json"); });
+  }
+  if (byId("activeExportScoreHtmlBtn")) {
+    byId("activeExportScoreHtmlBtn").addEventListener("click", function () { copyActiveScore("html"); });
+  }
+  if (byId("activeExportScoreMdBtn")) {
+    byId("activeExportScoreMdBtn").addEventListener("click", function () { copyActiveScore("markdown"); });
+  }
+  if (byId("activeExportScoreTextBtn")) {
+    byId("activeExportScoreTextBtn").addEventListener("click", function () { copyActiveScore("text"); });
+  }
+  setScaleMode("passive");
+  loadActivePack();
 
   call("GET", "/api/config").then(function (res) {
     S.cfg = res.data;
