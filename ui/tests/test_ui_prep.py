@@ -559,3 +559,63 @@ class TestBoundarySeR5Ui(unittest.TestCase):
         self.assertIn("Cal-2027.01 r5 matched-panel combined boundary SE", text)
         self.assertIn("0.2147", text)
         self.assertIn("COMMUNITY / UNSIGNED — Not an XLNC credential", text)
+
+
+class TestNewMhcPackUi(unittest.TestCase):
+    def test_config_exposes_new_packs_beside_untouched_banks(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["item_count"], 8)
+        bank = cfg.get("item_bank") or {}
+        self.assertTrue(bank.get("present"))
+        self.assertEqual(bank.get("item_count"), 8)
+        active = cfg.get("active_pack") or {}
+        self.assertTrue(active.get("present"))
+        self.assertEqual(active.get("task_count"), 20)
+        r5 = cfg.get("boundary_se_r5") or {}
+        self.assertTrue(r5.get("present"))
+        self.assertEqual(r5.get("sha256"), "20c7317f8de7ab1343f275f60ce2447a1b9b1d7b846cd07f0f3c734a1b07cd9e")
+        passive = cfg.get("passive_narrowband_v1_1") or {}
+        self.assertTrue(passive.get("present"))
+        self.assertEqual(passive.get("sha256"), "1d4afbdf9ab90b16a3934f73df73f46b457a437162b8e7cb1ab268068bc2b675")
+        self.assertEqual(passive.get("version"), "1.1")
+        self.assertEqual(passive.get("item_count"), 11)
+        self.assertEqual((passive.get("admitted_counts") or {}).get("total"), 11)
+        self.assertEqual(passive.get("k_eff_admitted_bank"), 6.883)
+        self.assertIn("Guttman-like overfit", passive.get("qa_disclosure") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", passive.get("unsigned_note") or "")
+        self.assertIn("not a credential", passive.get("unsigned_note") or "")
+        cat = cfg.get("active_cat_v1") or {}
+        self.assertTrue(cat.get("present"))
+        self.assertEqual(cat.get("sha256"), "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87")
+        self.assertEqual(
+            cat.get("scope_boundary"),
+            "Active CAT probes candidate LLMs only; probing people is out of scope.",
+        )
+        self.assertEqual(cat.get("candidate_count"), 30)
+        self.assertEqual(cat.get("admitted_count"), 13)
+        self.assertEqual(cat.get("k_eff"), 12.0)
+        self.assertIn("MHC-ACT-L12-07", cat.get("qa_disclosure") or "")
+        self.assertIn("ANCHOR_UNDERFIT_DISCLOSED", cat.get("qa_disclosure") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", cat.get("unsigned_note") or "")
+        self.assertIn("not a credential", cat.get("unsigned_note") or "")
+
+    def test_ui_surfaces_instrument_level_status_without_changing_existing_copy(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("8 calibrated L8–L12 items", html)
+        self.assertIn("20 calibrated L8–L12 tasks", html)
+        self.assertIn("passiveNarrowbandNote", html)
+        self.assertIn("activeCatNote", html)
+        self.assertIn("Phase 1 Passive Narrow-Band MHC pack v1.1", html)
+        self.assertIn("Phase 2 Active MHC CAT pack v1", html)
+        self.assertIn("probing people is out of scope", html)
+        self.assertIn("COMMUNITY / UNSIGNED", html)
+        self.assertIn("Not a credential", html)
+        self.assertIn("passive_narrowband_v1_1", src)
+        self.assertIn("active_cat_v1", src)
+        self.assertIn("function renderNewMhcPackNotes(", src)
+        self.assertIn("COMMUNITY / UNSIGNED", src)
