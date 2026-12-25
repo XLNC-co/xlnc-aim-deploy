@@ -513,7 +513,11 @@ class JobManager:
             if bank and item_id:
                 for item in bank.get("items") or []:
                     if item.get("item_id") == item_id and item.get("public_rubric_prompt"):
-                        kwargs["prompt"] = item["public_rubric_prompt"]
+                        template = item.get("user_template")
+                        if not isinstance(template, str) or "{text}" not in template:
+                            existing = job.prompt
+                            template = existing[1] if isinstance(existing, (list, tuple)) and len(existing) == 2 else "{text}"
+                        kwargs["prompt"] = (item["public_rubric_prompt"], template)
                         break
             kwargs["model"] = job.models.get(identity, identity)
             kwargs["surfaces"] = job.surfaces
@@ -845,13 +849,29 @@ class JobManager:
         judges = []
         seats = {}
         meta = {}
+        allowed = None
+        if (not job.live) or (not job.auto_pool):
+            allowed = set(job.judges or [])
         for row in self._queryable_at(job, level):
             ident = row.get("identity")
             if not ident or (ident, level) not in data.seats:
                 continue
+            if allowed is not None and ident not in allowed:
+                continue
             judges.append(ident)
             seats[ident] = data.seats[(ident, level)]
             meta[ident] = row
+        for raw in job.item_reads:
+            ident = raw.get("judge")
+            if ident and ident not in seats:
+                seat = data.seats.get((ident, level))
+                if seat is None:
+                    for (name, _lv), candidate in data.seats.items():
+                        if name == ident:
+                            seat = candidate
+                            break
+                if seat is not None:
+                    seats[ident] = seat
         if not judges:
             return None
         pair = select_next_pair(
@@ -958,7 +978,7 @@ class JobManager:
                 break
             identity, meta = self._mode_a_pick(job, queried)
             if identity is None:
-                if job.live:
+                if job.live or self._ensure_item_bank(job):
                     stop = {
                         "mode": job.certainty, "stop_reason": POOL_EXHAUSTED,
                         "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
@@ -1515,7 +1535,18 @@ def build_report(job, seat_pipe=None):
             scored = {
                 "state": "MULTI_ITEM" if isinstance(doc, dict) and doc.get("scored") else "OUT_OF_GRID",
                 "document": doc,
-                "order": {"ratings": list(job.item_reads)},
+                "order": {
+                    "level": level,
+                    "ratings": [
+                        {
+                            "identity": raw.get("judge"),
+                            "judge": raw.get("judge"),
+                            "item_id": raw.get("item_id"),
+                            "category": raw.get("category"),
+                        }
+                        for raw in job.item_reads
+                    ],
+                },
             }
         else:
             scored = calibrated_score(level, ratings, seat_pipe)

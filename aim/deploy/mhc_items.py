@@ -108,6 +108,9 @@ def validate_item_bank(doc) -> dict:
         prompt = raw.get("public_rubric_prompt")
         if prompt is not None and not isinstance(prompt, str):
             raise ItemBankError("items[%d].public_rubric_prompt must be text or null." % index)
+        user_template = raw.get("user_template")
+        if user_template is not None and not isinstance(user_template, str):
+            raise ItemBankError("items[%d].user_template must be text or null." % index)
         items.append({
             "item_id": item_id,
             "target_level": level,
@@ -118,6 +121,7 @@ def validate_item_bank(doc) -> dict:
             "outfit_mnsq": _as_optional_float(raw.get("outfit_mnsq"), "items[%d].outfit_mnsq" % index),
             "discrimination_r": _as_optional_float(raw.get("discrimination_r"), "items[%d].discrimination_r" % index),
             "public_rubric_prompt": prompt,
+            "user_template": user_template,
             "provenance": raw.get("provenance") if isinstance(raw.get("provenance"), str) else None,
         })
     matrix = doc.get("rho_item_matrix")

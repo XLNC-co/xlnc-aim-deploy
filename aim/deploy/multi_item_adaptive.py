@@ -343,12 +343,26 @@ def _item_map(bank):
     return {item["item_id"]: item for item in bank.get("items") or []}
 
 
+def seat_for_judge(seats, judge, data=None, level=None):
+    if judge in seats:
+        return seats[judge]
+    if data is not None:
+        if level is not None and (judge, int(level)) in data.seats:
+            return data.seats[(judge, int(level))]
+        for (ident, _lv), seat in data.seats.items():
+            if ident == judge:
+                return seat
+    return None
+
+
 def prepare_reads(bank, level, raw_reads, seats) -> list:
     items = _item_map(bank)
     prepared = []
     for raw in raw_reads:
-        item = items[raw["item_id"]]
-        seat = seats[raw["judge"]]
+        item = items.get(raw["item_id"])
+        seat = seats.get(raw["judge"])
+        if item is None or seat is None:
+            continue
         prepared.append({
             "item_id": raw["item_id"],
             "judge": raw["judge"],

@@ -51,9 +51,15 @@ def multi_item_score(level, item_reads, pack_id=None):
     data = load_seat_data(pack_id=pack_id)
     seats = {}
     for raw in item_reads:
-        key = (raw["judge"], int(level))
+        ident = raw["judge"]
+        key = (ident, int(level))
         if key in data.seats:
-            seats[raw["judge"]] = data.seats[key]
+            seats[ident] = data.seats[key]
+            continue
+        for (name, _lv), seat in data.seats.items():
+            if name == ident:
+                seats[ident] = seat
+                break
     usable = [raw for raw in item_reads if raw.get("judge") in seats and raw.get("item_id")]
     if not usable:
         return {"state": "NO_SCOREABLE_READS", "document": None}

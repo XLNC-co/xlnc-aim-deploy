@@ -180,26 +180,51 @@ class TestCalibrationFreshness(ClockMixin, unittest.TestCase):
 class TestItemsJudgesCap(unittest.TestCase):
     def test_holistic_cap_stays_22_and_multi_item_multiplies(self):
         summary = pack_calibrated_summary()
-        self.assertEqual(summary["item_count"], 1)
+        self.assertEqual(summary["item_count"], 8)
         self.assertEqual(summary["distinct_judge_count"], 22)
-        self.assertEqual(summary["max_usable_reads"], 22)
+        self.assertEqual(summary["max_usable_reads"], 176)
         self.assertEqual(summary["calibrated_identities_total"], 22)
         self.assertEqual(max_usable_reads(1, 22), 22)
-        self.assertEqual(max_usable_reads(4, 22), 88)
-        self.assertEqual(reads_max_for_pack(), 22)
+        self.assertEqual(max_usable_reads(8, 22), 176)
+        self.assertEqual(reads_max_for_pack(), 176)
 
-    def test_missing_item_bank_stays_holistic_and_fixture_raises_cap(self):
+    def test_default_startup_loads_shipped_eight_item_bank(self):
+        import hashlib
         from aim.deploy import mhc_items
-        fixture = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "mhc_canonical_items_v1.json"
+        bank_path = Path(__file__).resolve().parents[2] / "data" / "mhc_canonical_items_v1.json"
+        digest = hashlib.sha256(bank_path.read_bytes()).hexdigest()
+        self.assertEqual(digest, "9239116f65b6b752cecb7d8b0c2a044beb9f31d0d894eb0696400aa752d0c62c")
+        bank = mhc_items.load_item_bank()
+        self.assertEqual(bank["item_count"], 8)
         app = App(provider=MockProvider(), environ={})
         lv = test_stub.Live(app)
         self.addCleanup(lv.close)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
+        self.assertEqual(cfg["item_count"], 8)
+        self.assertEqual(cfg["distinct_judge_count"], 22)
+        self.assertEqual(cfg["max_usable_reads"], 176)
+        self.assertEqual(cfg["limits"]["reads_max"], 176)
+        self.assertTrue(cfg["item_bank"]["present"])
+        self.assertEqual(cfg["item_bank"]["item_count"], 8)
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("item_count > 1", src)
+
+    def test_missing_item_bank_stays_holistic_and_fixture_raises_cap(self):
+        from aim.deploy import mhc_items
+        missing = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "does-not-exist-mhc-items.json"
+        fixture = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "mhc_canonical_items_v1.json"
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        mhc_items.set_items_path_override(missing)
+        self.addCleanup(lambda: mhc_items.set_items_path_override(None))
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
         self.assertEqual(cfg["item_count"], 1)
+        self.assertEqual(cfg["max_usable_reads"], 22)
         self.assertFalse(cfg["item_bank"]["present"])
         mhc_items.set_items_path_override(fixture)
-        self.addCleanup(lambda: mhc_items.set_items_path_override(None))
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
         self.assertEqual(cfg["item_count"], 3)
@@ -213,13 +238,34 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.addCleanup(lv.close)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
-        self.assertEqual(cfg["item_count"], 1)
+        self.assertEqual(cfg["item_count"], 8)
         self.assertEqual(cfg["distinct_judge_count"], 22)
-        self.assertEqual(cfg["max_usable_reads"], 22)
-        self.assertEqual(cfg["limits"]["reads_max"], 22)
-        self.assertEqual(cfg["pack_summary"]["item_count"], 1)
+        self.assertEqual(cfg["max_usable_reads"], 176)
+        self.assertEqual(cfg["limits"]["reads_max"], 176)
+        self.assertEqual(cfg["pack_summary"]["item_count"], 8)
         self.assertEqual(cfg["pack_summary"]["distinct_judge_count"], 22)
-        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], 22)
+        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], 176)
+
+    def test_passive_and_active_scale_sections(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        passive = "Passive Scales"
+        active = "Active Scales"
+        self.assertIn(passive, html)
+        self.assertIn(active, html)
+        self.assertLess(html.index(passive), html.index(active))
+        self.assertIn(
+            "Read the work already done — measure an existing output, conversation, or trace to set the business standard a priori or monitor work in production.",
+            html,
+        )
+        self.assertIn(
+            "Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.",
+            html,
+        )
+        self.assertIn("8 calibrated L8–L12 items", html)
+        self.assertIn("active by default", html)
+        self.assertIn("Active calibrated task packs plug in here", html)
+        self.assertIn(HELPER_MULTI, html)
+        self.assertIn(HELPER_HOLISTIC, html)
 
     def test_frontend_uses_computed_cap_and_helper_copy(self):
         src = APP_JS.read_text(encoding="utf-8")

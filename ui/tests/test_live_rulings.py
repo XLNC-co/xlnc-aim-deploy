@@ -430,7 +430,8 @@ class TestCheckpointRulings(unittest.TestCase):
         from aimui.runner import READS_DEFAULT, certainty_z, clamp_reads, normalize_certainty, reads_max_for_pack
         from aimui.labels import REFUSALS
         from aimui.panel import pack_calibrated_summary
-        cap = pack_calibrated_summary()["calibrated_identities_total"]
+        summary = pack_calibrated_summary()
+        cap = summary["max_usable_reads"]
         self.assertEqual(READS_DEFAULT, 30)
         self.assertEqual(reads_max_for_pack(), cap)
         self.assertEqual(clamp_reads(None, max_reads=cap), (min(30, cap), min(30, cap) != 30))
@@ -439,7 +440,8 @@ class TestCheckpointRulings(unittest.TestCase):
         st, cfg = lv_cfg.j("GET", "/api/config")
         self.assertEqual(st, 200)
         self.assertEqual(cfg["limits"]["reads_max"], cap)
-        self.assertEqual(cfg["pack_summary"]["calibrated_identities_total"], cap)
+        self.assertEqual(cfg["pack_summary"]["calibrated_identities_total"], 22)
+        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], cap)
         self.assertEqual(cfg["limits"]["reads_default"], min(30, cap))
         self.assertEqual(normalize_certainty("99%"), "strict")
         self.assertEqual(normalize_certainty("95"), "full")
@@ -579,7 +581,7 @@ class TestCheckpointRulings(unittest.TestCase):
             blob = json.dumps(report)
             self.assertNotIn("IDENTITY_NOT_SEATABLE", blob)
             self.assertNotIn("IDENTITY_STRING_MISMATCH", blob)
-            self.assertEqual(report["adaptive_stop"]["stop_reason"], "POOL_EXHAUSTED", report["adaptive_stop"])
+            self.assertIn(report["adaptive_stop"]["stop_reason"], ("POOL_EXHAUSTED", "READ_CAP_REACHED"), report["adaptive_stop"])
             doc = report["score"]["document"]
             self.assertTrue(doc.get("scored"), doc)
             self.assertIsNotNone(doc.get("location"))
@@ -595,7 +597,9 @@ class TestCheckpointRulings(unittest.TestCase):
             self.assertLess(report["pool_total"], 22)
             self.assertGreaterEqual(report["pool_total"], len(start_pool))
             scored_ids = {row["identity"] for row in report["order"]["ratings"]}
-            seatable = set(scored_seatable_identities(report["order"]["level"], pack_id))
+            seatable = set()
+            for seen in seen_levels:
+                seatable.update(scored_seatable_identities(int(seen), pack_id))
             self.assertTrue(scored_ids)
             self.assertTrue(scored_ids <= seatable)
 

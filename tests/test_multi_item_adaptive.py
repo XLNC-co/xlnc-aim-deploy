@@ -30,7 +30,9 @@ class ItemBankLoaderTests(unittest.TestCase):
         missing = TREE / "tests" / "fixtures" / "does-not-exist-mhc-items.json"
         self.assertIsNone(mhc_items.load_item_bank(missing))
         self.assertEqual(mhc_items.item_count_or_holistic(missing), 1)
-        self.assertIsNone(mhc_items.load_item_bank())
+        shipped = mhc_items.load_item_bank()
+        self.assertIsNotNone(shipped)
+        self.assertEqual(shipped["item_count"], 8)
 
     def test_fixture_loads_schema_v1(self):
         bank = mhc_items.load_item_bank(FIXTURE)
