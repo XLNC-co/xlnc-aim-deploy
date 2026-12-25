@@ -227,6 +227,24 @@ def _with_pack_tempfile(raw, fn):
             pass
 
 
+def _active_pack_config():
+    try:
+        from aim.deploy.mhc_active_tasks import load_active_task_pack
+        pack = load_active_task_pack()
+    except Exception:
+        return {"present": False, "task_count": 0, "scale_id": None}
+    return {
+        "present": True,
+        "task_count": pack.get("task_count"),
+        "scale_id": pack.get("scale_id"),
+        "license": pack.get("license"),
+        "sha256": pack.get("sha256"),
+        "k_eff": pack.get("k_eff"),
+        "calibration_status": pack.get("calibration_status"),
+        "level_counts": pack.get("level_counts"),
+    }
+
+
 def _item_bank_config():
     try:
         from aim.deploy.mhc_items import load_item_bank
@@ -449,6 +467,8 @@ class App:
             "scale_id": scale_id,
             "stage_scale": stage_scale(scale_id),
             "item_bank": _item_bank_config(),
+            "active_pack": _active_pack_config(),
+            "scale_mode_default": "passive",
         }
 
     def _item_bank_status(self):
@@ -1014,6 +1034,11 @@ class Handler(BaseHTTPRequestHandler):
             if path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 return self._send(200, (STATIC_DIR / name).read_bytes(), ctype)
+            if path == "/api/active-pack":
+                from .active import active_pack_payload, elicitation_config
+                payload = active_pack_payload(include_prompts=True)
+                payload["elicitation"] = elicitation_config(app.environ, mock=bool(app.provider.is_mock))
+                return self._json(200, payload)
             if path == "/api/config":
                 params = parse_qs(query, keep_blank_values=True)
                 pack = None
@@ -1095,6 +1120,16 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/packs/remove":
                 status, payload = app.packs_remove(self._body())
                 return self._json(status, payload)
+            if path == "/api/active/score":
+                from .active import score_active_request
+                return self._json(200, score_active_request(
+                    self._body(), provider=app.provider, mock=bool(app.provider.is_mock),
+                ))
+            if path == "/api/active/elicit":
+                from .active import elicit_active_responses
+                return self._json(200, elicit_active_responses(
+                    self._body(), environ=app.environ, mock=bool(app.provider.is_mock),
+                ))
             if path in routes:
                 return self._json(200, routes[path](self._body()))
             return self._error(404, "NOT_FOUND")
