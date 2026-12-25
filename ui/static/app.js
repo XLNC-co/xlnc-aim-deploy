@@ -414,6 +414,19 @@
     return n;
   }
 
+  function renderNewMhcPackNotes() {
+    var passive = S.cfg && S.cfg.passive_narrowband_v1_1;
+    var passiveNote = byId("passiveNarrowbandNote");
+    if (passiveNote && passive && passive.present && passive.qa_disclosure) {
+      passiveNote.textContent = passive.qa_disclosure + " " + (passive.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential.");
+    }
+    var cat = S.cfg && S.cfg.active_cat_v1;
+    var catNote = byId("activeCatNote");
+    if (catNote && cat && cat.present && cat.qa_disclosure) {
+      catNote.textContent = cat.qa_disclosure + " " + (cat.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential.");
+    }
+  }
+
   function applyActivePackTaskCount() {
     var n = activePackTaskCount();
     var pill = byId("activePackTaskPill");
@@ -4679,6 +4692,7 @@
     if (r5Note && r5cfg && r5cfg.upper_tail_disclosure_12_13 && r5cfg.upper_tail_disclosure_12_13.note) {
       r5Note.textContent = r5cfg.upper_tail_disclosure_12_13.note + " " + (r5cfg.unsigned_note || "");
     }
+    renderNewMhcPackNotes();
     fillText();
     syncStoppingControls();
     showKey(S.cfg.key);
