@@ -1613,15 +1613,8 @@
     }
   }
 
-  function fillText() {
-    var b = S.cfg.brand, l = S.cfg.labels;
-    document.title = b.page_title;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-brand]"), function (n) { n.textContent = b[n.getAttribute("data-brand")] || ""; });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-label]"), function (n) { n.textContent = l[n.getAttribute("data-label")] || ""; });
-    S.live = !S.cfg.provider.mock;
-    byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
-    byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
-    applyReadsCap();
+  function updateReadsNote() {
+    if (!S.cfg || !byId("readsNote")) { return; }
     var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
     var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
@@ -1634,6 +1627,18 @@
     if (!S.live) {
       byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
     }
+  }
+
+  function fillText() {
+    var b = S.cfg.brand, l = S.cfg.labels;
+    document.title = b.page_title;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-brand]"), function (n) { n.textContent = b[n.getAttribute("data-brand")] || ""; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-label]"), function (n) { n.textContent = l[n.getAttribute("data-label")] || ""; });
+    S.live = !S.cfg.provider.mock;
+    byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
+    byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
+    applyReadsCap();
+    updateReadsNote();
     var caveat = byId("itemBankCaveat");
     if (caveat) {
       var bank = S.cfg && S.cfg.item_bank;
@@ -1958,6 +1963,7 @@
       byId("portfolioSampleCount").textContent = count + " sample" + (count === 1 ? "" : "s");
     }
     applyReadsCap();
+    updateReadsNote();
     refresh();
   }
 
