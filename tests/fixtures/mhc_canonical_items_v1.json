@@ -1,0 +1,51 @@
+{
+  "schema": "aim.deploy.mhc_items.v1",
+  "scale_id": "mhc-l8l12-canonical",
+  "license": "Apache-2.0",
+  "calibration_status": "declared_uncalibrated",
+  "linked_frame_sha256": "775ed8c5f659817e7aab3bc87f0d578ea2cc1e6f29f0cf20f965c78109a6401f",
+  "judge_pack_id": "cal_2027_01_b9offset_only_r5",
+  "categories": [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  "rho_item_within_text": 0.15,
+  "rho_item_matrix_sha256": null,
+  "contains_bank_text": false,
+  "contains_per_text_values": false,
+  "items": [
+    {
+      "item_id": "MHC-L10-D1",
+      "target_level": 10,
+      "dimension": "D1_structural_coordination",
+      "delta_i": -0.9905,
+      "se_delta_i": null,
+      "infit_mnsq": null,
+      "outfit_mnsq": null,
+      "discrimination_r": null,
+      "public_rubric_prompt": "Rate how the response organizes lower-order steps into one coordinated structure.",
+      "provenance": "authored_apache2_2026-12-25"
+    },
+    {
+      "item_id": "MHC-L10-D2",
+      "target_level": 10,
+      "dimension": "D2_evidence_control_scope",
+      "delta_i": -0.8500,
+      "se_delta_i": null,
+      "infit_mnsq": null,
+      "outfit_mnsq": null,
+      "discrimination_r": null,
+      "public_rubric_prompt": "Rate how the response handles rival accounts, controls, and scope limits.",
+      "provenance": "authored_apache2_2026-12-25"
+    },
+    {
+      "item_id": "MHC-L11-D1",
+      "target_level": 11,
+      "dimension": "D1_structural_coordination",
+      "delta_i": -0.1412,
+      "se_delta_i": null,
+      "infit_mnsq": null,
+      "outfit_mnsq": null,
+      "discrimination_r": null,
+      "public_rubric_prompt": "Rate how the response coordinates a formal conditional system.",
+      "provenance": "authored_apache2_2026-12-25"
+    }
+  ]
+}

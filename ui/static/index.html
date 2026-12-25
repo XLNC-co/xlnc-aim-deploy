@@ -354,12 +354,22 @@
           <span id="scaleActiveCount" class="scale-count-meta"></span>
         </div>
         <p id="scaleActiveFootnote" class="scale-footnote">Active: the Model of Hierarchical Complexity (MHC) scale.</p>
-        <div id="scaleList" class="scale-list" role="radiogroup" aria-label="Installed measurement scales">
-          <button type="button" id="scaleMhcBtn" class="scale-item is-active" role="radio" aria-checked="true">
-            <span class="scale-item-name">MHC</span>
-            <span class="trust-pill trust-pill--unsigned">Unsigned · Cal-2027.01 r5</span>
-          </button>
-        </div>
+        <section id="passiveScalesSection" class="scale-mode-section" aria-labelledby="passiveScalesHeading">
+          <h3 id="passiveScalesHeading" class="scale-mode-heading">Passive Scales</h3>
+          <p class="scale-mode-guidance">Read the work already done — measure an existing output, conversation, or trace to set the business standard a priori or monitor work in production.</p>
+          <p class="scale-mode-meta">Canonical MHC passive scale pack · 8 calibrated L8–L12 items · active by default.</p>
+          <div id="scaleList" class="scale-list" role="radiogroup" aria-label="Installed passive measurement scales">
+            <button type="button" id="scaleMhcBtn" class="scale-item is-active" role="radio" aria-checked="true">
+              <span class="scale-item-name">MHC</span>
+              <span class="trust-pill trust-pill--unsigned">Unsigned · Cal-2027.01 r5</span>
+            </button>
+          </div>
+        </section>
+        <section id="activeScalesSection" class="scale-mode-section" aria-labelledby="activeScalesHeading">
+          <h3 id="activeScalesHeading" class="scale-mode-heading">Active Scales</h3>
+          <p class="scale-mode-guidance">Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.</p>
+          <p id="activeScalesPlaceholder" class="scale-mode-empty">No active calibrated task packs are installed yet. Active calibrated task packs plug in here via Add scale or calibration pack when available.</p>
+        </section>
         <div id="scaleDropHint" class="scale-drop-hint" hidden>Drop .aimpack file to verify offline</div>
         <button type="button" id="addPackBtn" class="scale-add-btn">
           <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -368,7 +378,10 @@
           <span>Add scale or calibration pack</span>
         </button>
         <p id="scaleActionMsg" class="field-error" aria-live="polite"></p>
+        <div id="packFreshnessBox" class="pack-freshness" aria-live="polite"></div>
         <p class="scale-footnote">Measure one dimension at a time.</p>
+        <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
+        <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output. Use for early prompt prototyping and rough checks before a dimension gates releases.</p>
       </aside>
       <ol id="steps" aria-label="Measurement steps">
         <li data-step="2">Sample</li>
@@ -507,6 +520,7 @@
             <label for="reads">Maximum reads</label>
             <input id="reads" type="text" inputmode="numeric" value="22" autocomplete="off" class="input-measure" max="22">
             <p id="readsNote" class="help-copy"></p>
+            <p id="itemBankCaveat" class="help-copy" hidden></p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
@@ -518,7 +532,6 @@
               <div id="liveTraceBox" class="trace-live" hidden>
                 <div id="liveTrajectory" class="trace-chart-wrap"></div>
                 <div id="liveJudgeProgress" class="trace-section"></div>
-                <div id="liveIterations" class="trace-section"></div>
               </div>
             </div>
             <p id="runMsg" aria-live="polite"></p>

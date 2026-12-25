@@ -15,8 +15,9 @@ import test_panel_trace  # noqa: E402
 import test_seats  # noqa: E402
 import test_stub  # noqa: E402
 import test_wizard_text  # noqa: E402
+import test_ui_prep  # noqa: E402
 
-TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings)
+TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep)
 
 
 def main():

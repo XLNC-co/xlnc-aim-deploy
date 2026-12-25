@@ -161,8 +161,15 @@ progress::-moz-progress-bar {
 }
 
 #report > div:first-child {
-  padding-top: 0;
+  padding-top: var(--space-3);
   border-top: 0;
+}
+
+#report .pack-freshness,
+#report .unsigned-stamp,
+#report .freshness-date,
+#report .upgrade-line {
+  margin: 0 0 4px;
 }
 
 #report > div:nth-child(2) {

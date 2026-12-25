@@ -253,7 +253,8 @@ class TestBind(Base):
 class TestReads(Base):
     def test_read_count_clamped_to_pack_judge_count(self):
         from aimui.panel import pack_calibrated_summary
-        cap = pack_calibrated_summary()["calibrated_identities_total"]
+        summary = pack_calibrated_summary()
+        cap = summary["max_usable_reads"]
         lv = self.keyed()
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
@@ -271,7 +272,7 @@ class TestReads(Base):
 
     def test_read_default_tracks_cap_and_low_values_clamp_to_1(self):
         from aimui.panel import pack_calibrated_summary
-        cap = pack_calibrated_summary()["calibrated_identities_total"]
+        cap = pack_calibrated_summary()["max_usable_reads"]
         expected_default = min(30, cap)
         lv = self.keyed()
         st, run = lv.j("POST", "/api/run", good_run())

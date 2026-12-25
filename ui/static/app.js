@@ -7,6 +7,8 @@
   /* Scale: the Model of Hierarchical Complexity (MHC) scale */
 
   var SAMPLE = "This is a placeholder sentence for the early preview. It is not a calibration text.";
+  var UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential";
+  var UPGRADE_LINE = "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co";
   var MADE_UP_KEY = "made_up_key_not_real";
   var SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -447,6 +449,7 @@
     }
 
     updatePackSummaryDisplays();
+    renderPackFreshness(byId("packFreshnessBox"), currentCalibrationAudit());
     updateContextRail();
     if (S.screen === 3 && S.measureMode === "standard") { drawReview(); }
     if (S.screen === 4 && S.report && S.measureMode === "standard") { drawReport(); }
@@ -1526,25 +1529,43 @@
      Config & Key Screen (verbatim test-checked paths)
      ------------------------------------------------------------------ */
   function readsMax() {
+    if (S.cfg && typeof S.cfg.max_usable_reads === "number" && isFinite(S.cfg.max_usable_reads) && S.cfg.max_usable_reads >= 1) {
+      return S.cfg.max_usable_reads;
+    }
+    if (S.cfg && S.cfg.pack_summary && typeof S.cfg.pack_summary.max_usable_reads === "number" && isFinite(S.cfg.pack_summary.max_usable_reads) && S.cfg.pack_summary.max_usable_reads >= 1) {
+      return S.cfg.pack_summary.max_usable_reads;
+    }
     if (S.cfg && S.cfg.limits && typeof S.cfg.limits.reads_max === "number" && isFinite(S.cfg.limits.reads_max) && S.cfg.limits.reads_max >= 1) {
       return S.cfg.limits.reads_max;
     }
-    var total = S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary.calibrated_identities_total : null;
-    if (typeof total === "number" && isFinite(total) && total >= 1) { return total; }
+    var items = 1;
+    if (S.cfg && typeof S.cfg.item_count === "number" && isFinite(S.cfg.item_count) && S.cfg.item_count >= 1) {
+      items = S.cfg.item_count;
+    }
+    var judges = S.cfg && typeof S.cfg.distinct_judge_count === "number" ? S.cfg.distinct_judge_count : (S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary.calibrated_identities_total : null);
+    if (typeof judges === "number" && isFinite(judges) && judges >= 1) { return items * judges; }
     return 100;
   }
 
   function applyReadsCap() {
-    var input = byId("reads");
-    if (!input) { return; }
     var cap = readsMax();
-    input.setAttribute("max", String(cap));
-    var fallbackDefault = (S.cfg && S.cfg.limits && S.cfg.limits.reads_default) ? S.cfg.limits.reads_default : Math.min(30, cap);
-    if (input.getAttribute("data-reads-defaulted") !== "1") {
-      input.value = String(fallbackDefault);
-      input.setAttribute("data-reads-defaulted", "1");
-    } else if (/^[0-9]+$/.test(String(input.value).trim()) && parseInt(input.value, 10) > cap) {
-      input.value = String(cap);
+    var input = byId("reads");
+    if (input) {
+      input.setAttribute("max", String(cap));
+      var fallbackDefault = (S.cfg && S.cfg.limits && S.cfg.limits.reads_default) ? S.cfg.limits.reads_default : Math.min(30, cap);
+      if (input.getAttribute("data-reads-defaulted") !== "1") {
+        input.value = String(fallbackDefault);
+        input.setAttribute("data-reads-defaulted", "1");
+      } else if (/^[0-9]+$/.test(String(input.value).trim()) && parseInt(input.value, 10) > cap) {
+        input.value = String(cap);
+      }
+    }
+    var cmp = byId("cmpReads");
+    if (cmp) {
+      cmp.setAttribute("max", String(cap));
+      if (/^[0-9]+$/.test(String(cmp.value).trim()) && parseInt(cmp.value, 10) > cap) {
+        cmp.value = String(cap);
+      }
     }
   }
 
@@ -1557,12 +1578,27 @@
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     applyReadsCap();
+    var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
+    var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
+    var capLine = "Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".";
     byId("readsNote").textContent = S.live
-      ? "Failed or timed-out calls do not count toward the usable-reads cap."
+      ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
       : ("Default " + S.cfg.limits.reads_default + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
+    if (!S.live) {
+      byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
+    }
+    var caveat = byId("itemBankCaveat");
+    if (caveat) {
+      var bank = S.cfg && S.cfg.item_bank;
+      caveat.hidden = !(bank && bank.uncalibrated);
+      caveat.textContent = (bank && bank.uncalibrated)
+        ? "Item locations are declared uncalibrated. Scores use provisional item difficulties until a calibrated bank is installed."
+        : "";
+    }
     byId("h0").textContent = "Connect API keys";
     syncModeChrome();
     updatePackSummaryDisplays();
+    renderPackFreshness(byId("packFreshnessBox"), currentCalibrationAudit());
     updateContextRail();
   }
 
@@ -1950,8 +1986,7 @@
      Shared Visualization Renderers:
        1. MHC Location Ruler (Mode A)
        2. Theta +/- SE Trajectory (Mode A & Mode B)
-       3. Judge Progress table
-       4. Measurement Iterations — Live Trace (wide single-line Judge col)
+       3. Judge Progress table (unified live trace)
      ------------------------------------------------------------------ */
   function buildPanelLookup(panelList) {
     var map = {};
@@ -2668,17 +2703,82 @@
     return det;
   }
 
+  function currentCalibrationAudit() {
+    if (S.report && S.report.calibration_audit) { return S.report.calibration_audit; }
+    if (S.cfg && S.cfg.calibration_audit) { return S.cfg.calibration_audit; }
+    return null;
+  }
+
+  function renderPackFreshness(container, audit) {
+    if (!container) { return; }
+    empty(container);
+    if (!audit) { return; }
+    if (audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
+      container.appendChild(make("p", audit.unsigned_stamp || UNSIGNED_STAMP, "unsigned-stamp"));
+    }
+    if (audit.display) {
+      container.appendChild(make("p", audit.display, "freshness-date"));
+    }
+    if (audit.freshness_notice) {
+      var cls = audit.freshness_tier === "stale" ? "freshness-stale" : "freshness-aging";
+      container.appendChild(make("p", audit.freshness_notice, cls));
+    }
+    if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
+      container.appendChild(make("p", audit.upgrade_line || UPGRADE_LINE, "upgrade-line"));
+    }
+  }
+
+  function showItemColumn(iterations) {
+    var count = 1;
+    if (S.cfg && typeof S.cfg.item_count === "number" && isFinite(S.cfg.item_count)) {
+      count = S.cfg.item_count;
+    } else if (S.cfg && S.cfg.pack_summary && typeof S.cfg.pack_summary.item_count === "number") {
+      count = S.cfg.pack_summary.item_count;
+    }
+    if (count > 1 || (S.cfg && S.cfg.item_count > 1) || (S.cfg && S.cfg.pack_summary && S.cfg.pack_summary.item_count > 1)) { return true; }
+    var rows = iterations || [];
+    for (var i = 0; i < rows.length; i++) {
+      var it = rows[i];
+      if (!it) { continue; }
+      if (it.item_id || it.item || (typeof it.item_index === "number")) { return true; }
+    }
+    return false;
+  }
+
+  function itemLabel(row) {
+    if (!row) { return "—"; }
+    if (row.item_id) { return String(row.item_id); }
+    if (row.item) { return String(row.item); }
+    if (typeof row.item_index === "number") { return String(row.item_index); }
+    return "—";
+  }
+
+  function progressByJudge(judgeProgress) {
+    var map = {};
+    (judgeProgress || []).forEach(function (jp) {
+      if (jp && jp.judge) { map[jp.judge] = jp; }
+    });
+    return map;
+  }
+
   function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
     empty(container);
     if (!judgeProgress) { judgeProgress = []; }
+    if (!iterations) { iterations = []; }
     ci = ci || ciSpec(null);
     var stageScale = activeStageScale();
+    var withItem = showItemColumn(iterations);
+    var jpMap = progressByJudge(judgeProgress);
 
     var head = make("div", null, "trace-heading-row");
     head.appendChild(make("h3", "Judge Progress", "trace-heading"));
     var used = judgeProgress.length;
     var poolTotal = (S.report && S.report.pool_total) || (S.cfg && S.cfg.pack_summary && S.cfg.pack_summary.calibrated_identities_total) || used;
-    head.appendChild(make("p", used + " of " + poolTotal + " calibrated judges used · selected adaptively by MCpk", "trace-caption"));
+    var caption = used + " of " + poolTotal + " calibrated judges used · selected adaptively by MCpk";
+    if (iterations.length) {
+      caption += " · " + iterations.length + " read" + (iterations.length === 1 ? "" : "s") + " recorded";
+    }
+    head.appendChild(make("p", caption, "trace-caption"));
     head.appendChild(makeStateKey());
     container.appendChild(head);
 
@@ -2687,8 +2787,12 @@
     var thead = make("thead");
     var htr = make("tr");
     renderIssueSummary(container, judgeProgress, iterations);
-    ["Judge", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE", "State", "Calls"].forEach(function (col, idx) {
-      var cls = idx === 0 ? "col-judge" : (idx === 1 && stageScale && S.live ? "ci-range--stage" : (idx === 4 ? "" : "num-col"));
+    var cols = ["Step", "Judge"];
+    if (withItem) { cols.push("Item"); }
+    cols = cols.concat(["Rating", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE / ΔSE", "Latency", "Outcome"]);
+    cols.forEach(function (col, idx) {
+      var cls = (col === "Judge") ? "col-judge" : ((col === "Outcome") ? "" : "num-col");
+      if (col.indexOf(" range (") !== -1 && stageScale && S.live) { cls = "ci-range--stage"; }
       var th = make("th", col, cls);
       th.scope = "col";
       htr.appendChild(th);
@@ -2697,121 +2801,108 @@
     tbl.appendChild(thead);
 
     var tbody = make("tbody");
-    if (!judgeProgress.length) {
+    var colCount = cols.length;
+    if (!iterations.length && !judgeProgress.length) {
       var emptyRow = make("tr");
       var emptyCell = make("td", "Waiting for the adaptive panel to select the first judge…", "judge-progress-empty");
-      emptyCell.colSpan = 6;
+      emptyCell.colSpan = colCount;
       emptyRow.appendChild(emptyCell);
       tbody.appendChild(emptyRow);
     }
-    judgeProgress.forEach(function (jp) {
-      var meta = panelMap[jp.judge] || {};
-      var tr = make("tr");
 
+    function appendJudgeCell(tr, judge) {
+      var meta = panelMap[judge] || {};
       var tdJudge = make("td", null, "col-judge");
       var jcell = make("span", null, "judge-cell");
-      jcell.appendChild(makeProviderMark(meta.family_group, jp.judge, true));
-      var idSpan = make("span", jp.judge, "judge-cell-id");
-      idSpan.title = jp.judge;
+      jcell.appendChild(makeProviderMark(meta.family_group, judge, true));
+      var idSpan = make("span", judge, "judge-cell-id");
+      idSpan.title = judge;
       jcell.appendChild(idSpan);
       tdJudge.appendChild(jcell);
       tr.appendChild(tdJudge);
+    }
 
-      var est = latestJudgeEstimate(iterations, jp.judge);
-      var stCi = jp.stage_ci || (est && est.stage_ci) || null;
+    function appendRangeCell(tr, est, jp) {
+      var stCi = (jp && jp.stage_ci) || (est && est.stage_ci) || null;
       var stCiPrimary = (stageScale && S.live && stCi) ? formatStageCiPrimary(stCi) : null;
       if (stCiPrimary) {
         var tdRange = make("td", null, "num-col ci-range ci-range--stage");
         tdRange.appendChild(make("span", stCiPrimary, "ci-stage-primary"));
-        if (est) {
+        if (est && typeof est.theta === "number") {
           tdRange.appendChild(make("span", ciText(est.theta, est.se, ci) + " logits", "ci-stage-logit"));
         }
         tr.appendChild(tdRange);
       } else {
-        tr.appendChild(make("td", est ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
+        tr.appendChild(make("td", est && typeof est.theta === "number" ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
       }
-      tr.appendChild(make("td", est ? fmtNum(est.theta, 3) : "—", "num-col"));
-      tr.appendChild(make("td", est ? fmtNum(est.se, 3) : "—", "num-col"));
+    }
 
-      var tdState = make("td");
-      tdState.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code, !!isTerminal));
-      tr.appendChild(tdState);
-
-      tr.appendChild(make("td", String(jp.ok || 0) + " / " + String(jp.calls || 0), "num-col"));
-      tbody.appendChild(tr);
-    });
-    tbl.appendChild(tbody);
-    wrap.appendChild(tbl);
-    container.appendChild(wrap);
-  }
-
-  function renderIterations(container, iterations, panelMap) {
-    empty(container);
-    if (!iterations || !iterations.length) { return; }
-
-    var head = make("div", null, "trace-heading-row");
-    head.appendChild(make("h3", "Measurement Iterations — Live Trace", "trace-heading"));
-    head.appendChild(make("p", iterations.length + " read" + (iterations.length === 1 ? "" : "s") + " recorded", "trace-caption"));
-    container.appendChild(head);
-
-    var scroll = make("div", null, "trace-table-scroll");
-    var tbl = make("table");
-    var thead = make("thead");
-    var htr = make("tr");
-    ["Step", "Judge", "Rating", "Theta", "SE", "Δ SE", "Latency", "Outcome"].forEach(function (col, idx) {
-      var cls = idx === 1 ? "col-judge" : ((idx === 0 || (idx >= 2 && idx <= 6)) ? "num-col" : "");
-      var th = make("th", col, cls);
-      th.scope = "col";
-      htr.appendChild(th);
-    });
-    thead.appendChild(htr);
-    tbl.appendChild(thead);
-
-    var tbody = make("tbody");
-    iterations.forEach(function (it) {
-      var meta = panelMap[it.judge] || {};
-      var tr = make("tr");
-      tr.appendChild(make("td", String(it.step), "num-col"));
-
-      var tdJudge = make("td", null, "col-judge");
-      var jcell = make("span", null, "judge-cell");
-      jcell.appendChild(makeProviderMark(meta.family_group, it.judge, true));
-      var idSpan = make("span", it.judge, "judge-cell-id");
-      idSpan.title = it.judge;
-      jcell.appendChild(idSpan);
-      tdJudge.appendChild(jcell);
-      tr.appendChild(tdJudge);
-
-      tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
-      tr.appendChild(make("td", fmtNum(it.theta, 4), "num-col"));
-      tr.appendChild(make("td", fmtNum(it.se, 4), "num-col"));
-
+    function appendSeCell(tr, se, delta) {
+      var td = make("td", null, "num-col");
+      var box = make("span", null, "se-delta-cell");
+      box.appendChild(make("span", (typeof se === "number" && isFinite(se)) ? fmtNum(se, 4) : "—"));
       var deltaStr = "—";
-      var deltaCls = "num-col";
-      if (typeof it.se_delta === "number" && isFinite(it.se_delta)) {
-        deltaStr = (it.se_delta > 0 ? "+" : "") + it.se_delta.toFixed(4);
-        if (it.se_delta < 0) { deltaCls += " delta-down"; }
-        else if (it.se_delta > 0) { deltaCls += " delta-up"; }
+      var deltaCls = "";
+      if (typeof delta === "number" && isFinite(delta)) {
+        deltaStr = "ΔSE " + (delta > 0 ? "+" : "") + delta.toFixed(4);
+        if (delta < 0) { deltaCls = "delta-down"; }
+        else if (delta > 0) { deltaCls = "delta-up"; }
+      } else {
+        deltaStr = "ΔSE —";
       }
-      tr.appendChild(make("td", deltaStr, deltaCls));
+      box.appendChild(make("span", deltaStr, deltaCls));
+      td.appendChild(box);
+      tr.appendChild(td);
+    }
 
+    iterations.forEach(function (it) {
+      var jp = jpMap[it.judge] || {};
+      var tr = make("tr");
+      tr.appendChild(make("td", it.step === null || it.step === undefined ? "—" : String(it.step), "num-col"));
+      appendJudgeCell(tr, it.judge);
+      if (withItem) { tr.appendChild(make("td", itemLabel(it), "num-col")); }
+      tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
+      appendRangeCell(tr, it, jp);
+      tr.appendChild(make("td", typeof it.theta === "number" ? fmtNum(it.theta, 4) : "—", "num-col"));
+      appendSeCell(tr, it.se, it.se_delta);
       var lat = (typeof it.latency_ms === "number" && isFinite(it.latency_ms)) ? (String(it.latency_ms) + " ms") : "—";
       tr.appendChild(make("td", lat, "num-col"));
-
       var tdOut = make("td");
-      tdOut.appendChild(makeOutcomePill(it.ok ? "OK" : "ERROR", it.error, it.error_code));
+      tdOut.appendChild(makeOutcomePill(it.ok ? "OK" : "ERROR", it.error, it.error_code, !!isTerminal));
       if (!it.ok && it.error) {
         var det = make("span", it.error, "help-copy outcome-detail");
         det.title = it.error;
         tdOut.appendChild(det);
       }
       tr.appendChild(tdOut);
-
       tbody.appendChild(tr);
     });
+
+    var seen = {};
+    iterations.forEach(function (it) { if (it && it.judge) { seen[it.judge] = true; } });
+    judgeProgress.forEach(function (jp) {
+      if (!jp || !jp.judge) { return; }
+      if (seen[jp.judge] && jp.state !== "RUNNING" && jp.state !== "PENDING") { return; }
+      if (seen[jp.judge] && jp.state !== "RUNNING") { return; }
+      var tr = make("tr");
+      tr.appendChild(make("td", "—", "num-col"));
+      appendJudgeCell(tr, jp.judge);
+      if (withItem) { tr.appendChild(make("td", itemLabel(jp), "num-col")); }
+      tr.appendChild(make("td", "—", "num-col"));
+      appendRangeCell(tr, latestJudgeEstimate(iterations, jp.judge), jp);
+      var est = latestJudgeEstimate(iterations, jp.judge);
+      tr.appendChild(make("td", est ? fmtNum(est.theta, 4) : "—", "num-col"));
+      appendSeCell(tr, est ? est.se : null, null);
+      tr.appendChild(make("td", "—", "num-col"));
+      var tdOut = make("td");
+      tdOut.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code, !!isTerminal));
+      tr.appendChild(tdOut);
+      tbody.appendChild(tr);
+    });
+
     tbl.appendChild(tbody);
-    scroll.appendChild(tbl);
-    container.appendChild(scroll);
+    wrap.appendChild(tbl);
+    container.appendChild(wrap);
   }
 
   function renderLiveTrace(snap) {
@@ -2833,7 +2924,6 @@
     var isTerminal = snap.status && snap.status !== "running" && snap.status !== "queued";
     renderTrajectory(byId("liveTrajectory"), snap.iterations, isPlaceholder, liveCi);
     renderJudgeProgress(byId("liveJudgeProgress"), snap.judge_progress, panelMap, snap.iterations, liveCi, isTerminal);
-    renderIterations(byId("liveIterations"), snap.iterations, panelMap);
   }
 
   /* ------------------------------------------------------------------
@@ -2975,6 +3065,10 @@
     } else {
       line(warn, r.labels.trial, "warnline");
     }
+    renderPackFreshness(warn, r.calibration_audit || currentCalibrationAudit());
+    if (r.uncalibrated_item_caveat) {
+      line(warn, "Item locations are declared uncalibrated. Scores use provisional item difficulties until a calibrated bank is installed.", "warnline");
+    }
     line(warn, r.labels.coverage, "warnline");
     root.appendChild(warn);
 
@@ -3013,6 +3107,10 @@
         readout.appendChild(make("p", stagePrimary, "stage-readout-primary"));
         if (stageCiPrimary) {
           readout.appendChild(make("p", repCi.level + " CI: " + stageCiPrimary, "stage-readout-ci"));
+        }
+        if (typeof r.p_theta_gt_cut === "number" && isFinite(r.p_theta_gt_cut)) {
+          var cutLabel = (r.boundary && r.boundary.boundary) ? r.boundary.boundary : "the nearest boundary";
+          readout.appendChild(make("p", "P(theta > " + cutLabel + " | data) = " + r.p_theta_gt_cut.toFixed(3) + " (secondary readout beside the 95% CI).", "boundary-probability"));
         }
         if (loc.theta !== null) {
           var secLine = loc.theta.toFixed(3) + " logits"
@@ -3079,12 +3177,6 @@
     renderJudgeProgress(jpSec, r.judge_progress || [], panelMap, r.iterations, repCi, true);
     root.appendChild(jpSec);
 
-    if (r.iterations && r.iterations.length > 0) {
-      var itSec = make("div", null, "trace-section");
-      renderIterations(itSec, r.iterations, panelMap);
-      root.appendChild(itSec);
-    }
-
     var rd = make("div");
     var rFailed = r.reads.calls_failed !== undefined ? r.reads.calls_failed : (r.reads.failed || 0);
     var usableLine = r.reads.ok + " / " + r.reads.requested + " usable reads"
@@ -3150,6 +3242,8 @@
   byId("saveReport").addEventListener("click", function () {
     if (!S.report) { return; }
     var exportObj = Object.assign({ standard_name: byId("standardName").value.trim() || null }, S.report);
+    if (S.report.calibration_audit) { exportObj.calibration_audit = S.report.calibration_audit; }
+    if (S.report.exports) { exportObj.exports = S.report.exports; }
     var blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -3812,12 +3906,11 @@
         drawer.appendChild(chartW);
 
         var jpW = make("div", null, "trace-section");
-        renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi);
+        renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi, true);
         drawer.appendChild(jpW);
-
-        var itW = make("div", null, "trace-section");
-        renderIterations(itW, rep.iterations, pMap);
-        drawer.appendChild(itW);
+        var freshW = make("div", null, "pack-freshness");
+        renderPackFreshness(freshW, rep.calibration_audit || currentCalibrationAudit());
+        drawer.appendChild(freshW);
       }
       root.appendChild(drawer);
     }
@@ -3825,7 +3918,11 @@
 
   byId("cmpExportBtn").addEventListener("click", function () {
     if (!S.cmpResults) { return; }
-    var blob = new Blob([JSON.stringify(S.cmpResults, null, 2)], { type: "application/json" });
+    var exportCmp = Object.assign({}, S.cmpResults, {
+      calibration_audit: currentCalibrationAudit(),
+      unsigned_stamp: (currentCalibrationAudit() && currentCalibrationAudit().unsigned_stamp) || null
+    });
+    var blob = new Blob([JSON.stringify(exportCmp, null, 2)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "aim-deploy-llm-comparison.json";
