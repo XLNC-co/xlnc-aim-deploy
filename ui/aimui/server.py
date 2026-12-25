@@ -227,6 +227,14 @@ def _with_pack_tempfile(raw, fn):
             pass
 
 
+def _boundary_se_r5_config():
+    try:
+        from aim.deploy.mhc_boundary_se_r5 import public_config_view
+        return public_config_view()
+    except Exception:
+        return {"present": False, "artifact_id": None, "sha256": None}
+
+
 def _active_pack_config():
     try:
         from aim.deploy.mhc_active_tasks import load_active_task_pack
@@ -468,6 +476,7 @@ class App:
             "stage_scale": stage_scale(scale_id),
             "item_bank": _item_bank_config(),
             "active_pack": _active_pack_config(),
+            "boundary_se_r5": _boundary_se_r5_config(),
             "scale_mode_default": "passive",
         }
 
