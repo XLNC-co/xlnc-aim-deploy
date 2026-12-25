@@ -5,6 +5,7 @@ unsigned-pack stamps, and the items-by-judges usable-reads cap."""
 import json
 import sys
 import unittest
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -187,6 +188,25 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.assertEqual(max_usable_reads(4, 22), 88)
         self.assertEqual(reads_max_for_pack(), 22)
 
+    def test_missing_item_bank_stays_holistic_and_fixture_raises_cap(self):
+        from aim.deploy import mhc_items
+        fixture = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "mhc_canonical_items_v1.json"
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["item_count"], 1)
+        self.assertFalse(cfg["item_bank"]["present"])
+        mhc_items.set_items_path_override(fixture)
+        self.addCleanup(lambda: mhc_items.set_items_path_override(None))
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["item_count"], 3)
+        self.assertEqual(cfg["max_usable_reads"], 66)
+        self.assertTrue(cfg["item_bank"]["present"])
+        self.assertTrue(cfg["item_bank"]["uncalibrated"])
+
     def test_config_exposes_item_judge_and_cap_fields(self):
         app = App(provider=MockProvider(), environ={})
         lv = test_stub.Live(app)
@@ -211,3 +231,5 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.assertIn("function readsMax()", src)
         reads_fn = src[src.index("function readsMax()"):src.index("function readsMax()") + 500]
         self.assertIn("max_usable_reads", reads_fn)
+        self.assertIn("Max reads:", src)
+        self.assertIn("P(theta >", src)

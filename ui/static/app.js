@@ -1578,9 +1578,23 @@
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     applyReadsCap();
+    var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
+    var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
+    var capLine = "Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".";
     byId("readsNote").textContent = S.live
-      ? "Failed or timed-out calls do not count toward the usable-reads cap."
+      ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
       : ("Default " + S.cfg.limits.reads_default + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
+    if (!S.live) {
+      byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
+    }
+    var caveat = byId("itemBankCaveat");
+    if (caveat) {
+      var bank = S.cfg && S.cfg.item_bank;
+      caveat.hidden = !(bank && bank.uncalibrated);
+      caveat.textContent = (bank && bank.uncalibrated)
+        ? "Item locations are declared uncalibrated. Scores use provisional item difficulties until a calibrated bank is installed."
+        : "";
+    }
     byId("h0").textContent = "Connect API keys";
     syncModeChrome();
     updatePackSummaryDisplays();
@@ -3052,6 +3066,9 @@
       line(warn, r.labels.trial, "warnline");
     }
     renderPackFreshness(warn, r.calibration_audit || currentCalibrationAudit());
+    if (r.uncalibrated_item_caveat) {
+      line(warn, "Item locations are declared uncalibrated. Scores use provisional item difficulties until a calibrated bank is installed.", "warnline");
+    }
     line(warn, r.labels.coverage, "warnline");
     root.appendChild(warn);
 
@@ -3090,6 +3107,10 @@
         readout.appendChild(make("p", stagePrimary, "stage-readout-primary"));
         if (stageCiPrimary) {
           readout.appendChild(make("p", repCi.level + " CI: " + stageCiPrimary, "stage-readout-ci"));
+        }
+        if (typeof r.p_theta_gt_cut === "number" && isFinite(r.p_theta_gt_cut)) {
+          var cutLabel = (r.boundary && r.boundary.boundary) ? r.boundary.boundary : "the nearest boundary";
+          readout.appendChild(make("p", "P(theta > " + cutLabel + " | data) = " + r.p_theta_gt_cut.toFixed(3) + " (secondary readout beside the 95% CI).", "boundary-probability"));
         }
         if (loc.theta !== null) {
           var secLine = loc.theta.toFixed(3) + " logits"

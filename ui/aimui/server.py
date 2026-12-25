@@ -227,6 +227,24 @@ def _with_pack_tempfile(raw, fn):
             pass
 
 
+def _item_bank_config():
+    try:
+        from aim.deploy.mhc_items import load_item_bank
+        bank = load_item_bank()
+    except Exception:
+        bank = None
+    if not bank:
+        return {"present": False, "item_count": 1, "calibration_status": None, "scoring_mode": "holistic"}
+    return {
+        "present": True,
+        "item_count": bank.get("item_count"),
+        "calibration_status": bank.get("calibration_status"),
+        "scoring_mode": "multi_item",
+        "uncalibrated": bool(bank.get("uncalibrated")),
+        "scale_id": bank.get("scale_id"),
+    }
+
+
 def _requested_pack_id(value):
     if value in ("", None):
         return None
@@ -380,7 +398,11 @@ class App:
             "calibration_audit": audit,
             "scale_id": scale_id,
             "stage_scale": stage_scale(scale_id),
+            "item_bank": _item_bank_config(),
         }
+
+    def _item_bank_status(self):
+        return _item_bank_config()
 
     def _scale_id_for_pack(self, pack_id):
         try:

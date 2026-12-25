@@ -170,6 +170,10 @@ class Job:
         self.attempts_cap = attempts_cap_for(reads)
         self.categories = []
         self.ratings = []
+        self.item_reads = []
+        self.used_pairs = set()
+        self.pending_item_id = None
+        self.item_bank = None
         self.failure_notes = []
         self.error = None
         self.report = None
@@ -313,6 +317,19 @@ class JobManager:
         theta, se = None, None
         range_low, range_high = None, None
         if job.live:
+            if getattr(job, "item_bank", None) and job.item_reads:
+                from .scoring import multi_item_score
+                level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
+                scored = multi_item_score(level, job.item_reads, job.pack_id)
+                doc = scored.get("document") if isinstance(scored, dict) else None
+                if not isinstance(doc, dict) or not doc.get("scored"):
+                    return None, None, None, None
+                theta = doc.get("location")
+                se = doc.get("se")
+                z = certainty_z(job.certainty) if job.certainty else 1.96
+                if isinstance(theta, (int, float)) and not isinstance(theta, bool) and isinstance(se, (int, float)) and not isinstance(se, bool):
+                    return theta, se, theta - z * se, theta + z * se
+                return None, None, None, None
             if not job.ratings:
                 return None, None, None, None
             level, ratings = self._scoring_ratings(job)
@@ -399,6 +416,8 @@ class JobManager:
             job.iterations.append({
                 "step": step,
                 "judge": identity,
+                "item_id": getattr(job, "pending_item_id", None),
+                "item": getattr(job, "pending_item_id", None),
                 "provider": meta.get("provider"),
                 "mcpk": meta.get("mcpk"),
                 "rank": meta.get("rank"),
@@ -489,6 +508,13 @@ class JobManager:
         kwargs = dict(judge=identity, text=text, key=key, read_index=read_index)
         if job.live:
             kwargs["prompt"] = job.prompt
+            bank = getattr(job, "item_bank", None)
+            item_id = getattr(job, "pending_item_id", None)
+            if bank and item_id:
+                for item in bank.get("items") or []:
+                    if item.get("item_id") == item_id and item.get("public_rubric_prompt"):
+                        kwargs["prompt"] = item["public_rubric_prompt"]
+                        break
             kwargs["model"] = job.models.get(identity, identity)
             kwargs["surfaces"] = job.surfaces
         started = monotonic()
@@ -547,6 +573,10 @@ class JobManager:
                     job.reads_ok += 1
                     job.categories.append(cat)
                     job.ratings.append((identity, cat))
+                    item_id = getattr(job, "pending_item_id", None)
+                    if item_id:
+                        job.item_reads.append({"item_id": item_id, "judge": identity, "category": cat})
+                        job.used_pairs.add((item_id, identity))
             if cat is None:
                 self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
                                        latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
@@ -793,7 +823,53 @@ class JobManager:
         job.scoring_levels_seen.add(int(job.scoring_level))
         self._refresh_pool_total(job)
 
+    def _ensure_item_bank(self, job):
+        if getattr(job, "item_bank", None) is not None:
+            return job.item_bank
+        try:
+            from aim.deploy.multi_item_adaptive import load_runtime_bank
+            job.item_bank = load_runtime_bank()
+        except Exception:
+            job.item_bank = None
+        return job.item_bank
+
+    def _mode_a_pick_pair(self, job):
+        from aim.deploy.multi_item_adaptive import select_next_pair
+        from aim.deploy.seat_data import load_seat_data
+        bank = self._ensure_item_bank(job)
+        if not bank:
+            return None
+        self._refresh_scoring_level(job)
+        level = int(job.scoring_level)
+        data = load_seat_data(pack_id=job.pack_id)
+        judges = []
+        seats = {}
+        meta = {}
+        for row in self._queryable_at(job, level):
+            ident = row.get("identity")
+            if not ident or (ident, level) not in data.seats:
+                continue
+            judges.append(ident)
+            seats[ident] = data.seats[(ident, level)]
+            meta[ident] = row
+        if not judges:
+            return None
+        pair = select_next_pair(
+            bank, level, judges, seats, job.used_pairs, job.item_reads,
+            target_level=_level_number(job.level), judge_meta=meta,
+        )
+        if not pair:
+            return None
+        item_id, identity = pair
+        job.pending_item_id = item_id
+        return identity, meta.get(identity) or self._meta(job, identity)
+
     def _mode_a_pick(self, job, queried):
+        if self._ensure_item_bank(job):
+            picked = self._mode_a_pick_pair(job)
+            if picked is None:
+                return None, None
+            return picked
         from .panel import resolve_calibrated_panel
         self._refresh_scoring_level(job)
         scoring = int(job.scoring_level)
@@ -914,6 +990,18 @@ class JobManager:
                 return
             if job.reads_ok > before_ok:
                 self._refresh_scoring_level(job)
+            if job.reads_ok > before_ok and getattr(job, "item_bank", None) and job.item_reads:
+                from .scoring import multi_item_score
+                scored = multi_item_score(int(job.scoring_level), job.item_reads, job.pack_id)
+                doc = scored.get("document") if isinstance(scored, dict) else None
+                if isinstance(doc, dict) and doc.get("ci_clears_boundary"):
+                    stop = {
+                        "mode": job.certainty, "stop_reason": "BOUNDARY_CLEARED",
+                        "decision_status": "DECIDED", "outcome": "DECIDED",
+                        "calls_made": job.calls_made,
+                        "certainty_z": certainty_z(job.certainty) if job.certainty else 1.96,
+                    }
+                    break
             if job.reads_ok > before_ok and self._mode_a_isolated(job):
                 stop = {
                     "mode": job.certainty, "stop_reason": STAGE_ISOLATED,
@@ -1420,7 +1508,17 @@ def build_report(job, seat_pipe=None):
                     best, best_level = picked, candidate
             if best:
                 level, ratings = best_level, best
-        scored = calibrated_score(level, ratings, seat_pipe)
+        if getattr(job, "item_bank", None) and job.item_reads:
+            from .scoring import multi_item_score
+            scored_multi = multi_item_score(level, job.item_reads, job.pack_id)
+            doc = scored_multi.get("document") if isinstance(scored_multi, dict) else None
+            scored = {
+                "state": "MULTI_ITEM" if isinstance(doc, dict) and doc.get("scored") else "OUT_OF_GRID",
+                "document": doc,
+                "order": {"ratings": list(job.item_reads)},
+            }
+        else:
+            scored = calibrated_score(level, ratings, seat_pipe)
         report = {
             "labels": {
                 "trial": LABELS["trial"],
@@ -1457,6 +1555,7 @@ def build_report(job, seat_pipe=None):
         }
         _attach_stop(report, job)
         _attach_score_stage(report, job)
+        _attach_multi_item(report, job)
         return _attach_trace(report, job)
     score = placeholder_score(list(job.categories))
     report = {
@@ -1496,7 +1595,35 @@ def build_report(job, seat_pipe=None):
     score["stage"] = None
     score["stage_ci"] = None
     _attach_stop(report, job)
+    _attach_multi_item(report, job)
     return _attach_trace(report, job)
+
+
+def _attach_multi_item(report, job):
+    bank = getattr(job, "item_bank", None)
+    if not bank:
+        report["scoring_mode"] = "holistic"
+        report["item_count"] = report.get("item_count") or 1
+        return
+    report["scoring_mode"] = "multi_item"
+    report["item_count"] = bank.get("item_count")
+    report["item_bank_status"] = bank.get("calibration_status")
+    report["uncalibrated_item_caveat"] = bool(bank.get("uncalibrated"))
+    doc = None
+    score = report.get("score")
+    if isinstance(score, dict):
+        doc = score.get("document") if isinstance(score.get("document"), dict) else score
+    if isinstance(doc, dict):
+        report["p_theta_gt_cut"] = doc.get("p_theta_gt_cut")
+        report["se_combined"] = doc.get("se_combined")
+        report["k_eff"] = doc.get("k_eff")
+        report["boundary"] = doc.get("boundary")
+        report["ci_clears_boundary"] = doc.get("ci_clears_boundary")
+        if doc.get("location") is not None:
+            report.setdefault("score", {})
+            if isinstance(report["score"], dict) and report["score"].get("location") is None:
+                report["score"]["location"] = doc.get("location")
+                report["score"]["standard_error"] = doc.get("se")
 
 
 def _attach_stop(report, job):
