@@ -477,3 +477,85 @@ class TestActiveMhcUi(unittest.TestCase):
         self.assertEqual(active.get("task_count"), 20)
         self.assertEqual(active.get("scale_id"), "mhc-l8l12-active-canonical")
         self.assertEqual(cfg["item_count"], 8)
+
+
+class TestBoundarySeR5Ui(unittest.TestCase):
+    def test_config_exposes_boundary_se_r5_sha_and_upper_tail_disclosure(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        r5 = cfg.get("boundary_se_r5") or {}
+        self.assertTrue(r5.get("present"))
+        self.assertEqual(r5.get("artifact_id"), "mhc-boundary-se-r5-v1")
+        self.assertEqual(r5.get("sha256"), "20c7317f8de7ab1343f275f60ce2447a1b9b1d7b846cd07f0f3c734a1b07cd9e")
+        self.assertEqual((r5.get("se_cut") or {}).get("12|13", {}).get("se_cut_r5"), 0.2147)
+        disclosure = r5.get("upper_tail_disclosure_12_13") or {}
+        self.assertEqual(disclosure.get("se_cut"), 0.2147)
+        self.assertEqual(disclosure.get("boot_se"), 0.1893)
+        self.assertEqual(disclosure.get("panel_jackknife_se"), 0.1013)
+        self.assertIn("0.2147", disclosure.get("note") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", r5.get("unsigned_note") or "")
+        self.assertIn("not a credential", r5.get("unsigned_note") or "")
+
+    def test_ui_renders_r5_matched_panel_and_12_13_disclosure(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("Cal-2027.01 r5 matched-panel boundary SE", html)
+        self.assertIn("12|13 upper-tail se_cut = 0.2147", html)
+        self.assertIn("Oct 25 frozen ruler", html)
+        self.assertIn("COMMUNITY / UNSIGNED", html)
+        self.assertIn("Not a credential", html)
+        self.assertIn("function renderBoundarySeR5(", src)
+        self.assertIn("Cal-2027.01 r5 matched-panel combined SE", src)
+        self.assertIn("Oct 25 frozen ruler combined SE", src)
+        self.assertIn("upper_tail_disclosure_12_13", src)
+        self.assertIn("boundary_se_r5", src)
+        self.assertIn("renderBoundarySeR5(box, portfolio)", src)
+        self.assertIn("renderBoundarySeR5(box, report)", src)
+
+    def test_active_score_and_portfolio_run_include_r5_fields(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, pack = lv.j("GET", "/api/active-pack")
+        self.assertEqual(st, 200)
+        responses = {task["task_id"]: "Performer response for " + task["task_id"] for task in pack["tasks"][:4]}
+        st, scored = lv.j("POST", "/api/active/score", {
+            "level": "L10",
+            "responses": responses,
+            "lsl": -1.33885829110746,
+        })
+        self.assertEqual(st, 200, scored)
+        r5 = scored.get("boundary_se_r5") or {}
+        self.assertEqual(r5.get("sha256"), "20c7317f8de7ab1343f275f60ce2447a1b9b1d7b846cd07f0f3c734a1b07cd9e")
+        self.assertEqual(r5.get("label_r5"), "Cal-2027.01 r5")
+        self.assertIsInstance(scored.get("se_combined_r5"), float)
+        self.assertEqual((scored.get("upper_tail_disclosure_12_13") or {}).get("se_cut"), 0.2147)
+        blob = (scored.get("exports") or {}).get("text") or ""
+        self.assertIn("Cal-2027.01 r5 matched-panel combined boundary SE", blob)
+        self.assertIn("0.2147", blob)
+        self.assertIn("COMMUNITY / UNSIGNED", blob)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        body = test_stub.good_run(
+            reads=6,
+            texts=[
+                "First separate work sample for the portfolio pool.",
+                "Second separate work sample for the portfolio pool.",
+            ],
+            lsl=-1.33885829110746,
+        )
+        st, run = lv.j("POST", "/api/run", body)
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        portfolio = (snap.get("report") or {}).get("portfolio") or {}
+        self.assertIsInstance((portfolio.get("boundary_se_r5") or {}).get("se_combined_r5"), float)
+        self.assertEqual((portfolio.get("upper_tail_disclosure_12_13") or {}).get("se_cut"), 0.2147)
+        exports = (snap.get("report") or {}).get("exports") or {}
+        text = exports.get("text") or ""
+        self.assertIn("Cal-2027.01 r5 matched-panel combined boundary SE", text)
+        self.assertIn("0.2147", text)
+        self.assertIn("COMMUNITY / UNSIGNED — Not an XLNC credential", text)

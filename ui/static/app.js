@@ -1990,6 +1990,7 @@
     if (byId("singleSampleBox")) { byId("singleSampleBox").hidden = portfolio; }
     if (byId("portfolioSampleBox")) { byId("portfolioSampleBox").hidden = !portfolio; }
     if (byId("portfolioNote")) { byId("portfolioNote").hidden = !portfolio; }
+    if (byId("portfolioBoundarySeR5Note")) { byId("portfolioBoundarySeR5Note").hidden = !portfolio; }
     var count = collectPortfolioTexts().length;
     if (byId("portfolioSampleCount")) {
       byId("portfolioSampleCount").textContent = count + " sample" + (count === 1 ? "" : "s");
@@ -2870,6 +2871,44 @@
     return (typeof value === "number" && isFinite(value)) ? fmtNum(value, digits) : "—";
   }
 
+  function renderBoundarySeR5(container, payload, fallback) {
+    if (!container) { return; }
+    var src = payload && typeof payload === "object" ? payload : {};
+    var r5 = src.boundary_se_r5 && typeof src.boundary_se_r5 === "object" ? src.boundary_se_r5 : src;
+    var cfg = (S.cfg && S.cfg.boundary_se_r5) || fallback || {};
+    var box = make("div", null, "boundary-se-matched");
+    box.appendChild(make("h3", "Boundary SE: Oct 25 frozen ruler and Cal-2027.01 r5 matched-panel"));
+    var oct = r5.se_combined_oct25;
+    var adj = r5.se_combined_r5;
+    if (typeof oct === "number" || typeof adj === "number") {
+      box.appendChild(make("p", "Oct 25 frozen ruler combined SE: " + fmtMaybe(oct, 4)
+        + " · Cal-2027.01 r5 matched-panel combined SE: " + fmtMaybe(adj, 4)));
+      box.appendChild(make("p", "99% CI half-width · Oct 25: " + fmtMaybe(r5.ci99_half_width_oct25, 4)
+        + " · Cal-2027.01 r5: " + fmtMaybe(r5.ci99_half_width_r5, 4)));
+    } else if (cfg.se_cut) {
+      var cut1213 = cfg.se_cut["12|13"] || {};
+      box.appendChild(make("p", "Cal-2027.01 r5 se_cut summary is loaded from the sealed artifact. Frozen Oct 25 cut SEs stay on the Oct 25 ruler."));
+      if (typeof cut1213.se_cut_r5 === "number") {
+        box.appendChild(make("p", "12|13 Cal-2027.01 r5 se_cut = " + fmtMaybe(cut1213.se_cut_r5, 4)));
+      }
+    }
+    if (r5.boundary) {
+      box.appendChild(make("p", "Reported boundary: " + r5.boundary
+        + (r5.se_cut_r5 != null ? (" · r5 se_cut " + fmtMaybe(r5.se_cut_r5, 4)) : "")
+        + (r5.se_cut_oct25 != null ? (" · Oct 25 se_cut " + fmtMaybe(r5.se_cut_oct25, 4)) : ""), "help-copy"));
+    }
+    var disclosure = src.upper_tail_disclosure_12_13 || r5.upper_tail_disclosure
+      || cfg.upper_tail_disclosure_12_13;
+    if (disclosure && disclosure.note) {
+      box.appendChild(make("p", disclosure.note, "help-copy"));
+    } else if (cfg.disclosure) {
+      box.appendChild(make("p", cfg.disclosure, "help-copy"));
+    }
+    box.appendChild(make("p", (cfg.unsigned_note || r5.unsigned_note
+      || "COMMUNITY / UNSIGNED. These boundary SE values are exploratory reporting aids and they are not a credential."), "help-copy"));
+    container.appendChild(box);
+  }
+
   function renderPortfolioSummary(container, report) {
     if (!container || !report) { return; }
     var nTexts = typeof report.n_texts === "number" ? report.n_texts : 1;
@@ -2884,6 +2923,7 @@
     if (typeof portfolio.between_text_sd === "number") {
       box.appendChild(make("p", "Between-text SD: " + fmtMaybe(portfolio.between_text_sd, 4), "help-copy"));
     }
+    renderBoundarySeR5(box, portfolio);
     var wrap = make("div", null, "table-wrap");
     var tbl = make("table", null, "portfolio-sample-table");
     var thead = make("thead");
@@ -2923,6 +2963,11 @@
       capBox.appendChild(make("p", "Taguchi Cpm: " + fmtMaybe(cap.cpm, 4)
         + " · lower-tail Taguchi loss: " + fmtMaybe(cap.taguchi_shortfall_loss, 4)));
       if (cap.note) { capBox.appendChild(make("p", cap.note, "help-copy")); }
+      if (cap.boundary_se_r5) {
+        capBox.appendChild(make("p", "Taguchi Cpk reporting uses the same locations. Combined boundary SE · Oct 25 frozen ruler: "
+          + fmtMaybe(cap.boundary_se_r5.se_combined_oct25, 4)
+          + " · Cal-2027.01 r5 matched-panel: " + fmtMaybe(cap.boundary_se_r5.se_combined_r5, 4), "help-copy"));
+      }
     } else {
       capBox.appendChild(make("p", (cap && cap.reason) || "Needs a business goal lower limit and at least 2 scored texts.", "help-copy"));
     }
@@ -4509,6 +4554,7 @@
     box.appendChild(make("p", "80% CI " + (report.ci_80 ? (fmtMaybe(report.ci_80[0], 3) + " to " + fmtMaybe(report.ci_80[1], 3)) : "—")
       + " · 95% CI " + (report.ci_95 ? (fmtMaybe(report.ci_95[0], 3) + " to " + fmtMaybe(report.ci_95[1], 3)) : "—")
       + " · 99% CI " + (report.ci_99 ? (fmtMaybe(report.ci_99[0], 3) + " to " + fmtMaybe(report.ci_99[1], 3)) : "—")));
+    renderBoundarySeR5(box, report);
     var cap = report.capability || {};
     box.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));
     if (cap.available) {
@@ -4519,6 +4565,11 @@
         + " · Taguchi Cpm: " + fmtMaybe(cap.cpm, 4)
         + " · lower-tail Taguchi loss: " + fmtMaybe(cap.taguchi_shortfall_loss, 4)));
       if (cap.note) { box.appendChild(make("p", cap.note, "help-copy")); }
+      if (cap.boundary_se_r5) {
+        box.appendChild(make("p", "Taguchi Cpk reporting uses the same locations. Combined boundary SE · Oct 25 frozen ruler: "
+          + fmtMaybe(cap.boundary_se_r5.se_combined_oct25, 4)
+          + " · Cal-2027.01 r5 matched-panel: " + fmtMaybe(cap.boundary_se_r5.se_combined_r5, 4), "help-copy"));
+      }
     } else {
       box.appendChild(make("p", cap.reason || "Needs a business goal lower limit and at least 2 scored tasks.", "help-copy"));
     }
@@ -4623,6 +4674,11 @@
     S.cfg = res.data;
     S.keys = Array.isArray(S.cfg.keys) ? S.cfg.keys : [];
     applyActivePackTaskCount();
+    var r5Note = byId("activeBoundarySeR5Note");
+    var r5cfg = S.cfg && S.cfg.boundary_se_r5;
+    if (r5Note && r5cfg && r5cfg.upper_tail_disclosure_12_13 && r5cfg.upper_tail_disclosure_12_13.note) {
+      r5Note.textContent = r5cfg.upper_tail_disclosure_12_13.note + " " + (r5cfg.unsigned_note || "");
+    }
     fillText();
     syncStoppingControls();
     showKey(S.cfg.key);

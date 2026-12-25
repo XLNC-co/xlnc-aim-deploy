@@ -197,6 +197,12 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
         "ci_80": doc.get("ci_80"),
         "ci_95": doc.get("ci_95"),
         "ci_99": doc.get("ci_99"),
+        "ci_99_combined_oct25": doc.get("ci_99_combined_oct25"),
+        "ci_99_combined_r5": doc.get("ci_99_combined_r5"),
+        "se_combined_oct25": doc.get("se_combined_oct25"),
+        "se_combined_r5": doc.get("se_combined_r5"),
+        "boundary_se_r5": doc.get("boundary_se_r5"),
+        "upper_tail_disclosure_12_13": doc.get("upper_tail_disclosure_12_13"),
         "capability": doc.get("capability"),
         "per_task": doc.get("per_task"),
         "unsigned_stamp": UNSIGNED_STAMP,
@@ -220,6 +226,16 @@ def active_exports(report) -> dict:
         pair = report.get(key)
         if isinstance(pair, (list, tuple)) and len(pair) == 2:
             lines.append("%s: %s to %s" % (label, pair[0], pair[1]))
+    r5 = report.get("boundary_se_r5") if isinstance(report.get("boundary_se_r5"), dict) else {}
+    if r5.get("se_combined_oct25") is not None:
+        lines.append("Oct 25 frozen ruler combined boundary SE: %s" % r5.get("se_combined_oct25"))
+    if r5.get("se_combined_r5") is not None:
+        lines.append("Cal-2027.01 r5 matched-panel combined boundary SE: %s" % r5.get("se_combined_r5"))
+    if r5.get("ci99_half_width_r5") is not None:
+        lines.append("Cal-2027.01 r5 99%% CI half-width: %s" % r5.get("ci99_half_width_r5"))
+    disclosure = report.get("upper_tail_disclosure_12_13") or r5.get("upper_tail_disclosure")
+    if isinstance(disclosure, dict) and disclosure.get("note"):
+        lines.append(disclosure.get("note"))
     lines.append("Scored tasks: %s" % ((report.get("active") or {}).get("n_scored_tasks")))
     for row in report.get("per_task") or []:
         if not row.get("n_reads"):

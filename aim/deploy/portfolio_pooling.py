@@ -17,6 +17,7 @@ import math
 from typing import Mapping, Optional
 
 from aim.deploy import multi_item_adaptive as mia
+from aim.deploy.mhc_boundary_se_r5 import attach_boundary_se_r5
 from aim.deploy.mhc_items import LEVEL_MIDPOINT_DELTA
 from aim.deploy.seat_scoring import rho_b_for
 
@@ -383,12 +384,18 @@ def score_portfolio(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=N
     per_text = _per_text_summaries(bank, level, raw_reads, seats, rho_cal_by_level, cuts, texts)
     if texts == 1:
         doc = mia.score_reads(bank, level, _plain_reads(raw_reads), seats, rho_cal_by_level, cuts)
-        return _decorate(doc, per_text, 1, lsl=lsl, target=target)
+        return attach_boundary_se_r5(
+            _decorate(doc, per_text, 1, lsl=lsl, target=target),
+            level=level,
+        )
 
     reads = prepare_reads(bank, level, raw_reads, seats)
     if not reads:
         empty = {"scored": False, "location": None, "se": None, "reason": "NO_SCOREABLE_READS"}
-        return _decorate(empty, per_text, texts, lsl=lsl, target=target)
+        return attach_boundary_se_r5(
+            _decorate(empty, per_text, texts, lsl=lsl, target=target),
+            level=level,
+        )
     interior = mia.has_interior(reads)
     warm = (len(reads) <= 2) or mia.all_extreme(reads) or not interior
     eap = mia.eap_theta(reads, rho_item=float(bank.get("rho_item_within_text") or 0.15))
@@ -411,7 +418,10 @@ def score_portfolio(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=N
                 "selection_theta": eap["theta"],
                 "eap": eap,
             }
-            return _decorate(failed, per_text, texts, lsl=lsl, target=target)
+            return attach_boundary_se_r5(
+                _decorate(failed, per_text, texts, lsl=lsl, target=target),
+                level=level,
+            )
         reported = mle["theta"]
         selection_theta = mle["theta"]
         estimator = "mle"
@@ -426,7 +436,10 @@ def score_portfolio(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=N
             "selection_theta": eap["theta"],
             "eap": eap,
         }
-        return _decorate(failed, per_text, texts, lsl=lsl, target=target)
+        return attach_boundary_se_r5(
+            _decorate(failed, per_text, texts, lsl=lsl, target=target),
+            level=level,
+        )
     theta_for_se = reported if reported is not None else eap["theta"]
     var = honest_variance(bank, level, reads, theta_for_se, seats, rho_cal_by_level)
     estimates = []
@@ -466,7 +479,10 @@ def score_portfolio(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=N
         "n_reads": len(reads),
         "reason": None if reported is not None else "WARM_START_ONLY",
     }
-    return _decorate(doc, per_text, texts, lsl=lsl, target=target)
+    return attach_boundary_se_r5(
+        _decorate(doc, per_text, texts, lsl=lsl, target=target),
+        level=level,
+    )
 
 
 def _cold_start_item(bank, target_level=10):
@@ -913,7 +929,7 @@ def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judg
             "scale_id": pack.get("scale_id"),
             "pack_sha256": pack.get("sha256"),
         }
-        return empty
+        return attach_boundary_se_r5(empty, level=fallback_level)
     pooled = _score_active_reads(pack, prepared, rho_cal_by_level, cuts)
     theta = pooled.get("location")
     se = pooled.get("se") if pooled.get("se") is not None else pooled.get("se_target")
@@ -947,7 +963,7 @@ def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judg
         "Active-task scores and Taguchi capability indices stay continuous. "
         "They are not a pass/fail gate and they are not a credential."
     )
-    return out
+    return attach_boundary_se_r5(out, level=fallback_level)
 
 
 def ratings_from_responses(pack, responses, judges, provider, key="mock"):
