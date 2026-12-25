@@ -368,15 +368,15 @@
         <section id="activeScalesSection" class="scale-mode-section" aria-labelledby="activeScalesHeading">
           <h3 id="activeScalesHeading" class="scale-mode-heading">Active Scales</h3>
           <p class="scale-mode-guidance">Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.</p>
-          <p class="scale-mode-meta">Canonical MHC active task pack · <span id="activePackScaleId">canonical active pack</span> · 10 calibrated L8–L12 tasks.</p>
+          <p class="scale-mode-meta">Canonical MHC active task pack · <span id="activePackScaleId">canonical active pack</span> · <span id="activePackTaskCountCopy">20 calibrated L8–L12 tasks</span>.</p>
           <div id="activeScaleList" class="scale-list" role="radiogroup" aria-label="Installed active measurement scales">
             <button type="button" id="scaleActiveMhcBtn" class="scale-item" role="radio" aria-checked="false">
               <span class="scale-item-name">MHC Active</span>
-              <span class="trust-pill trust-pill--unsigned">Apache-2.0 · 10 tasks</span>
+              <span id="activePackTaskPill" class="trust-pill trust-pill--unsigned">Apache-2.0 · 20 tasks</span>
             </button>
           </div>
           <div id="activePackPanel" class="active-pack-panel" hidden>
-            <p id="activePackMeta" class="help-copy">Inspect or export the 10 calibrated task prompts, then paste or import performer responses.</p>
+            <p id="activePackMeta" class="help-copy">Inspect or export the 20 calibrated task prompts, then paste or import performer responses.</p>
             <div class="button-group">
               <button type="button" id="activeExportJsonBtn">Copy JSON prompts</button>
               <button type="button" id="activeExportMdBtn">Copy Markdown prompts</button>

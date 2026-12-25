@@ -15,7 +15,7 @@ from aim.deploy import portfolio_pooling as pp  # noqa: E402
 from aim.deploy import seat_data as sd  # noqa: E402
 
 SHIPPED = TREE / "data" / "mhc_active_tasks_v1.json"
-SHIPPED_SHA256 = "f52763a0d3b8da698e2241edb9a88e4b098841697d9d6fcf34304742c7fb3d31"
+SHIPPED_SHA256 = "028187ee2ac702f78beb5187c23cdfeca774350c53de406da3177c0c60fbe3d8"
 Z_95 = 1.96
 
 
@@ -55,11 +55,11 @@ class ActivePackLoaderTests(unittest.TestCase):
         self.assertEqual(pack["schema"], "aim.deploy.mhc_active_tasks.v1")
         self.assertEqual(pack["scale_id"], "mhc-l8l12-active-canonical")
         self.assertEqual(pack["license"], "Apache-2.0")
-        self.assertEqual(pack["task_count"], 10)
-        self.assertEqual(pack["k_eff"], 10.0)
-        self.assertEqual(pack["rho_item_within_judge"], -0.009)
-        self.assertEqual(pack["rho_item_cross_judge"], -0.0241)
-        self.assertEqual(pack["level_counts"], {8: 2, 9: 2, 10: 3, 12: 3})
+        self.assertEqual(pack["task_count"], 20)
+        self.assertEqual(pack["k_eff"], 19.482)
+        self.assertEqual(pack["rho_item_within_judge"], 0.0014)
+        self.assertEqual(pack["rho_item_cross_judge"], -0.0266)
+        self.assertEqual(pack["level_counts"], {8: 2, 9: 2, 10: 3, 11: 1, 12: 12})
         self.assertTrue(pack["rho_item_matrix"])
         for task in pack["tasks"]:
             for field in mat.TASK_FIELDS:
@@ -73,9 +73,9 @@ class ActivePackLoaderTests(unittest.TestCase):
             "scale_id": pack["scale_id"],
             "license": "Apache-2.0",
             "categories": list(mat.CATEGORIES),
-            "k_eff": 10.0,
-            "rho_item_within_judge": -0.009,
-            "rho_item_cross_judge": -0.0241,
+            "k_eff": 19.482,
+            "rho_item_within_judge": 0.0014,
+            "rho_item_cross_judge": -0.0266,
             "rho_item_matrix": pack["rho_item_matrix"],
             "rho_item_matrix_sha256": pack["rho_item_matrix_sha256"],
             "tasks": pack["tasks"],
@@ -105,9 +105,9 @@ class ActivePoolingTests(unittest.TestCase):
         cls.cuts = mia.load_cut_table()
 
     def test_negative_cross_task_rho_clamps_to_zero_and_tasks_are_independent(self):
-        self.assertEqual(pp.clamp_active_rho(-0.009), 0.0)
-        self.assertEqual(pp.clamp_active_rho(-0.0241), 0.0)
+        self.assertEqual(pp.clamp_active_rho(-0.0266), 0.0)
         self.assertEqual(pp.clamp_active_rho(-0.3069), 0.0)
+        self.assertEqual(pp.clamp_active_rho(0.0014), 0.0014)
         task_a = self.pack["tasks"][0]["task_id"]
         task_b = self.pack["tasks"][1]["task_id"]
         judge = self.judges[0]
@@ -118,7 +118,7 @@ class ActivePoolingTests(unittest.TestCase):
         )
         self.assertEqual(across, 0.0)
         bank = pp.active_pack_as_bank(self.pack)
-        self.assertEqual(bank["rho_item_within_text"], 0.0)
+        self.assertEqual(bank["rho_item_within_text"], 0.0014)
         self.assertEqual(bank["rho_item_cross_judge"], 0.0)
         self.assertTrue(all(value >= 0.0 for value in bank["rho_item_matrix"].values()))
 
@@ -133,30 +133,30 @@ class ActivePoolingTests(unittest.TestCase):
             data=self.data, judges=self.judges, rho_cal_by_level=self.data.rho_cal_by_level,
             cuts=self.cuts, lsl=self.cuts["10"]["cut"],
         )
-        ten = pp.score_active_portfolio(
-            self.pack, _ratings_for_tasks(self.pack, self.judges, 10),
+        full = pp.score_active_portfolio(
+            self.pack, _ratings_for_tasks(self.pack, self.judges, 20),
             data=self.data, judges=self.judges, rho_cal_by_level=self.data.rho_cal_by_level,
             cuts=self.cuts, lsl=self.cuts["10"]["cut"],
         )
-        self.assertTrue(one["scored"] and two["scored"] and ten["scored"])
+        self.assertTrue(one["scored"] and two["scored"] and full["scored"])
         self.assertEqual(one["n_scored_tasks"], 1)
         self.assertEqual(two["n_scored_tasks"], 2)
-        self.assertEqual(ten["n_scored_tasks"], 10)
+        self.assertEqual(full["n_scored_tasks"], 20)
         self.assertIsInstance(one["theta_hat"], float)
-        self.assertIsInstance(ten["se"], float)
-        self.assertLess(ten["se_engine"], one["se_engine"])
-        self.assertLess(ten["se_target"], one["se_target"])
-        self.assertGreater(ten["var_engine"], 0.0)
-        self.assertGreaterEqual(ten["var_judge_cal"], 0.0)
-        self.assertGreaterEqual(ten["var_item_cal"], 0.0)
+        self.assertIsInstance(full["se"], float)
+        self.assertLess(full["se_engine"], one["se_engine"])
+        self.assertLess(full["se_target"], one["se_target"])
+        self.assertGreater(full["var_engine"], 0.0)
+        self.assertGreaterEqual(full["var_judge_cal"], 0.0)
+        self.assertGreaterEqual(full["var_item_cal"], 0.0)
         # Shared calibration variance stays an honest floor and is not divided by task count.
-        self.assertGreater(ten["var_judge_cal"], one["var_judge_cal"] * 0.4)
-        self.assertGreater(ten["var_item_cal"], 0.0)
-        self.assertGreater(ten["se_target"], math.sqrt(ten["var_judge_cal"] + ten["var_item_cal"]) * 0.99)
+        self.assertGreater(full["var_judge_cal"], one["var_judge_cal"] * 0.4)
+        self.assertGreater(full["var_item_cal"], 0.0)
+        self.assertGreater(full["se_target"], math.sqrt(full["var_judge_cal"] + full["var_item_cal"]) * 0.99)
         self.assertIsNotNone(one["ci_80"] and one["ci_95"] and one["ci_99"])
         self.assertFalse(one["capability"]["available"])
         self.assertTrue(two["capability"]["available"])
-        self.assertTrue(ten["capability"]["available"])
+        self.assertTrue(full["capability"]["available"])
 
     def test_each_task_uses_its_own_delta_and_se_delta(self):
         ratings = _ratings_for_tasks(self.pack, self.judges, 3)
@@ -165,7 +165,7 @@ class ActivePoolingTests(unittest.TestCase):
             rho_cal_by_level=self.data.rho_cal_by_level, cuts=self.cuts,
         )
         by_id = {task["task_id"]: task for task in self.pack["tasks"]}
-        seats_by_level = pp._seats_by_level(self.data, self.judges, [8, 9, 10, 12])
+        seats_by_level = pp._seats_by_level(self.data, self.judges, [8, 9, 10, 11, 12])
         prepared = pp.prepare_active_reads(self.pack, ratings, seats_by_level)
         self.assertTrue(prepared)
         for read in prepared:

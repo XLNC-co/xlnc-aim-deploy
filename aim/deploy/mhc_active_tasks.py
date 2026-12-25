@@ -15,11 +15,12 @@ from typing import Mapping, Optional
 SCHEMA = "aim.deploy.mhc_active_tasks.v1"
 SCALE_ID = "mhc-l8l12-active-canonical"
 DEFAULT_RELATIVE = Path("data") / "mhc_active_tasks_v1.json"
-SHIPPED_SHA256 = "f52763a0d3b8da698e2241edb9a88e4b098841697d9d6fcf34304742c7fb3d31"
-EXPECTED_LEVEL_COUNTS = {8: 2, 9: 2, 10: 3, 12: 3}
-EXPECTED_K_EFF = 10.0
-EXPECTED_RHO_WITHIN = -0.009
-EXPECTED_RHO_CROSS = -0.0241
+SHIPPED_SHA256 = "028187ee2ac702f78beb5187c23cdfeca774350c53de406da3177c0c60fbe3d8"
+EXPECTED_TASK_COUNT = 20
+EXPECTED_LEVEL_COUNTS = {8: 2, 9: 2, 10: 3, 11: 1, 12: 12}
+EXPECTED_K_EFF = 19.482
+EXPECTED_RHO_WITHIN = 0.0014
+EXPECTED_RHO_CROSS = -0.0266
 CATEGORIES = (0, 1, 2, 3, 4, 5, 6, 7, 8)
 TASK_FIELDS = (
     "task_id",
@@ -105,13 +106,13 @@ def validate_active_task_pack(doc) -> dict:
         raise ActiveTaskPackError("categories must be the integers 0 through 8.")
     k_eff = _as_float(doc.get("k_eff"), "k_eff")
     if k_eff != EXPECTED_K_EFF:
-        raise ActiveTaskPackError("k_eff must be 10.0.")
+        raise ActiveTaskPackError("k_eff must be 19.482.")
     rho_within = _as_float(doc.get("rho_item_within_judge"), "rho_item_within_judge")
     if rho_within != EXPECTED_RHO_WITHIN:
-        raise ActiveTaskPackError("rho_item_within_judge must be -0.009.")
+        raise ActiveTaskPackError("rho_item_within_judge must be 0.0014.")
     rho_cross = _as_float(doc.get("rho_item_cross_judge"), "rho_item_cross_judge")
     if rho_cross != EXPECTED_RHO_CROSS:
-        raise ActiveTaskPackError("rho_item_cross_judge must be -0.0241.")
+        raise ActiveTaskPackError("rho_item_cross_judge must be -0.0266.")
     matrix_in = doc.get("rho_item_matrix")
     if not isinstance(matrix_in, Mapping) or not matrix_in:
         raise ActiveTaskPackError("rho_item_matrix is missing.")
@@ -124,11 +125,11 @@ def validate_active_task_pack(doc) -> dict:
     if declared_matrix_sha != matrix_sha256(rho_matrix):
         raise ActiveTaskPackError("rho_item_matrix_sha256 does not match rho_item_matrix.")
     tasks_in = doc.get("tasks")
-    if not isinstance(tasks_in, list) or len(tasks_in) != 10:
-        raise ActiveTaskPackError("tasks must contain exactly 10 active tasks.")
+    if not isinstance(tasks_in, list) or len(tasks_in) != EXPECTED_TASK_COUNT:
+        raise ActiveTaskPackError("tasks must contain exactly 20 active tasks.")
     tasks = []
     seen = set()
-    level_counts = {8: 0, 9: 0, 10: 0, 12: 0}
+    level_counts = {8: 0, 9: 0, 10: 0, 11: 0, 12: 0}
     for index, raw in enumerate(tasks_in):
         if not isinstance(raw, Mapping):
             raise ActiveTaskPackError("tasks[%d] is not an object." % index)
@@ -141,7 +142,7 @@ def validate_active_task_pack(doc) -> dict:
         seen.add(task_id)
         level = raw.get("target_level")
         if type(level) is not int or level not in EXPECTED_LEVEL_COUNTS:
-            raise ActiveTaskPackError("tasks[%d].target_level must be 8, 9, 10, or 12." % index)
+            raise ActiveTaskPackError("tasks[%d].target_level must be 8, 9, 10, 11, or 12." % index)
         level_counts[level] += 1
         n_obs = raw.get("n_obs")
         if type(n_obs) is not int or n_obs < 1:
@@ -162,7 +163,7 @@ def validate_active_task_pack(doc) -> dict:
             "n_obs": n_obs,
         })
     if level_counts != EXPECTED_LEVEL_COUNTS:
-        raise ActiveTaskPackError("tasks must cover L8: 2, L9: 2, L10: 3, L12: 3.")
+        raise ActiveTaskPackError("tasks must cover L8: 2, L9: 2, L10: 3, L11: 1, L12: 12.")
     return {
         "schema": SCHEMA,
         "scale": doc.get("scale") if isinstance(doc.get("scale"), str) else "mhc",
@@ -180,14 +181,14 @@ def validate_active_task_pack(doc) -> dict:
         "candidate_count": doc.get("candidate_count"),
         "fit_pass_count": doc.get("fit_pass_count"),
         "q3_pruned_count": doc.get("q3_pruned_count"),
-        "admitted_count": 10,
+        "admitted_count": EXPECTED_TASK_COUNT,
         "rho_item_within_judge": rho_within,
         "rho_item_cross_judge": rho_cross,
         "k_eff": k_eff,
         "rho_item_matrix_sha256": declared_matrix_sha,
         "rho_item_matrix": rho_matrix,
         "tasks": tasks,
-        "task_count": 10,
+        "task_count": EXPECTED_TASK_COUNT,
         "level_counts": dict(EXPECTED_LEVEL_COUNTS),
         "sha256": None,
     }
@@ -252,7 +253,7 @@ def public_pack_view(pack, *, include_prompts=True) -> dict:
 
 
 def export_prompts(pack, fmt="json") -> str:
-    """Export the 10 calibrated prompts as JSON, Markdown, or plain text."""
+    """Export the calibrated prompts as JSON, Markdown, or plain text."""
     kind = (fmt or "json").strip().lower()
     tasks = pack.get("tasks") or []
     if kind == "json":

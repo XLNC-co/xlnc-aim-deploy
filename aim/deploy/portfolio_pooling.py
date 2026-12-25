@@ -876,7 +876,7 @@ def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judg
                            fallback_level=None) -> dict:
     """Pool active-task ratings with independent tasks and Taguchi capability.
 
-    Partial sets of the 10 tasks are allowed. Capability activates at >= 2 scored
+    Partial sets of the active tasks are allowed. Capability activates at >= 2 scored
     tasks when a business-goal LSL is supplied. Indices stay continuous.
     """
     tasks = list(pack.get("tasks") or [])

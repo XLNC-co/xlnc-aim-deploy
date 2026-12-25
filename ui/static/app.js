@@ -404,8 +404,31 @@
   }
   window.aimActivePack = getScaleDisplay;
 
+  function activePackTaskCount() {
+    var cfgPack = (S.cfg && S.cfg.active_pack) ? S.cfg.active_pack : null;
+    var n = cfgPack && cfgPack.task_count;
+    if (!(typeof n === "number" && n > 0) && S.activePack) {
+      n = S.activePack.task_count;
+    }
+    if (!(typeof n === "number" && n > 0)) { n = 20; }
+    return n;
+  }
+
+  function applyActivePackTaskCount() {
+    var n = activePackTaskCount();
+    var pill = byId("activePackTaskPill");
+    if (pill) { pill.textContent = "Apache-2.0 · " + n + " tasks"; }
+    var copy = byId("activePackTaskCountCopy");
+    if (copy) { copy.textContent = n + " calibrated L8–L12 tasks"; }
+    var meta = byId("activePackMeta");
+    if (meta && !(S.activePack && S.activePack.sha256)) {
+      meta.textContent = "Inspect or export the " + n + " calibrated task prompts, then paste or import performer responses.";
+    }
+  }
+
   function applyActiveScaleCopy() {
     var sd = getScaleDisplay();
+    applyActivePackTaskCount();
     var footnote = byId("scaleActiveFootnote");
     if (footnote) {
       footnote.textContent = S.scaleMode === "active"
@@ -4446,7 +4469,7 @@
     });
     var meta = byId("activePackMeta");
     if (meta) {
-      meta.textContent = (pack.task_count || 10) + " calibrated tasks · SHA256 " + (pack.sha256 || "") + " · Apache-2.0";
+      meta.textContent = (pack.task_count || activePackTaskCount()) + " calibrated tasks · SHA256 " + (pack.sha256 || "") + " · Apache-2.0";
     }
     var scaleIdEl = byId("activePackScaleId");
     if (scaleIdEl && pack.scale_id) { scaleIdEl.textContent = pack.scale_id; }
@@ -4505,6 +4528,7 @@
     return call("GET", "/api/active-pack").then(function (res) {
       if (res.status === 200 && res.data) {
         S.activePack = res.data;
+        applyActivePackTaskCount();
         renderActiveTasks(res.data);
       }
     });
@@ -4598,6 +4622,7 @@
   call("GET", "/api/config").then(function (res) {
     S.cfg = res.data;
     S.keys = Array.isArray(S.cfg.keys) ? S.cfg.keys : [];
+    applyActivePackTaskCount();
     fillText();
     syncStoppingControls();
     showKey(S.cfg.key);
