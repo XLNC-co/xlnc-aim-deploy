@@ -419,15 +419,44 @@
           </div>
 
           <div class="form-section">
-            <div class="field-label-row">
-              <label for="ratedText">Work sample text</label>
-              <span id="sampleCharCount" class="char-count">0 characters</span>
+            <fieldset class="sample-mode-fieldset">
+              <legend>Work sample mode</legend>
+              <div class="sample-mode-switch" role="radiogroup" aria-label="Work sample mode">
+                <label class="checkbox-label">
+                  <input id="sampleModeSingle" type="radio" name="sampleMode" value="single" checked>
+                  <span>Single work sample</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="sampleModePortfolio" type="radio" name="sampleMode" value="portfolio">
+                  <span>Multi-sample portfolio</span>
+                </label>
+              </div>
+              <p id="portfolioNote" class="help-copy" hidden>Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.</p>
+            </fieldset>
+            <div id="singleSampleBox">
+              <div class="field-label-row">
+                <label for="ratedText">Work sample text</label>
+                <span id="sampleCharCount" class="char-count">0 characters</span>
+              </div>
+              <textarea id="ratedText" rows="9" placeholder="Paste the task prompt, rubric response, or gold-standard work sample to locate on the MHC…"></textarea>
+              <div class="button-group">
+                <button id="useSample" type="button">Load example sample</button>
+                <button id="uploadSampleBtn" type="button" class="btn-quiet">Upload file (.txt, .md, .json)</button>
+                <input id="uploadSampleFile" type="file" accept=".txt,.md,.json,text/plain,application/json" hidden>
+              </div>
             </div>
-            <textarea id="ratedText" rows="9" placeholder="Paste the task prompt, rubric response, or gold-standard work sample to locate on the MHC…"></textarea>
-            <div class="button-group">
-              <button id="useSample" type="button">Load example sample</button>
-              <button id="uploadSampleBtn" type="button" class="btn-quiet">Upload file (.txt, .md, .json)</button>
-              <input id="uploadSampleFile" type="file" accept=".txt,.md,.json,text/plain,application/json" hidden>
+            <div id="portfolioSampleBox" hidden>
+              <div class="field-label-row">
+                <label for="portfolioPaste">Separate work samples</label>
+                <span id="portfolioSampleCount" class="char-count">0 samples</span>
+              </div>
+              <textarea id="portfolioPaste" rows="8" placeholder="Paste separate samples divided by a line that contains only ---"></textarea>
+              <div class="button-group">
+                <button id="addPortfolioSampleBtn" type="button">Add another sample</button>
+                <button id="uploadPortfolioBtn" type="button" class="btn-quiet">Upload files (.txt, .md, .json)</button>
+                <input id="uploadPortfolioFile" type="file" accept=".txt,.md,.json,text/plain,application/json" multiple hidden>
+              </div>
+              <div id="portfolioSampleList" class="portfolio-sample-list"></div>
             </div>
             <p id="sampleNote" class="help-copy"></p>
             <p id="providerNote" class="help-copy"></p>

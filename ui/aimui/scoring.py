@@ -40,14 +40,8 @@ def order_document(level, ratings):
     }
 
 
-def multi_item_score(level, item_reads, pack_id=None):
-    """Score usable (item, judge, category) reads with the multi-item adaptive engine."""
-    from aim.deploy.mhc_items import load_item_bank
-    from aim.deploy.multi_item_adaptive import score_reads
+def _seats_for_reads(level, item_reads, pack_id=None):
     from aim.deploy.seat_data import load_seat_data
-    bank = load_item_bank()
-    if not bank:
-        return {"state": "HOLISTIC_FALLBACK", "document": None}
     data = load_seat_data(pack_id=pack_id)
     seats = {}
     for raw in item_reads:
@@ -61,10 +55,43 @@ def multi_item_score(level, item_reads, pack_id=None):
                 seats[ident] = seat
                 break
     usable = [raw for raw in item_reads if raw.get("judge") in seats and raw.get("item_id")]
+    return data, seats, usable
+
+
+def multi_item_score(level, item_reads, pack_id=None):
+    """Score usable (item, judge, category) reads with the multi-item adaptive engine."""
+    from aim.deploy.mhc_items import load_item_bank
+    from aim.deploy.multi_item_adaptive import score_reads
+    bank = load_item_bank()
+    if not bank:
+        return {"state": "HOLISTIC_FALLBACK", "document": None}
+    data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
         return {"state": "NO_SCOREABLE_READS", "document": None}
     doc = score_reads(bank, int(level), usable, seats, data.rho_cal_by_level)
     return {"state": "MULTI_ITEM", "document": doc, "bank": bank}
+
+
+def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target=None):
+    """Score a multi-text portfolio with honest across-text pooling."""
+    from aim.deploy.mhc_items import load_item_bank
+    from aim.deploy.multi_item_adaptive import load_cut_table
+    from aim.deploy.portfolio_pooling import score_portfolio
+    bank = load_item_bank()
+    if not bank:
+        return {"state": "HOLISTIC_FALLBACK", "document": None}
+    data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
+    if not usable:
+        return {"state": "NO_SCOREABLE_READS", "document": None}
+    cuts = load_cut_table()
+    doc = score_portfolio(
+        bank, int(level), usable, seats, data.rho_cal_by_level, cuts,
+        n_texts=n_texts, lsl=lsl, target=target,
+    )
+    state = "PORTFOLIO" if int(n_texts or 1) > 1 else "MULTI_ITEM"
+    if not doc.get("scored"):
+        state = "OUT_OF_GRID" if doc.get("reason") == "OUT_OF_GRID" else state
+    return {"state": state, "document": doc, "bank": bank}
 
 
 def calibrated_score(level, ratings, seat_pipe=None):
