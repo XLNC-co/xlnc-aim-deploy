@@ -16,6 +16,7 @@
     screen: 2,
     view: "measure",
     measureMode: "standard",
+    sampleMode: "single",
     cmpStep: 0,
     cfg: null,
     keyOk: false,
@@ -180,6 +181,10 @@
   }
 
   function extractReportLocation(rep) {
+    if (rep && rep.portfolio && typeof rep.portfolio.theta_hat === "number") {
+      var pse = typeof rep.portfolio.se_target === "number" ? rep.portfolio.se_target : null;
+      return { theta: rep.portfolio.theta_hat, se: pse, isPlaceholder: !S.live };
+    }
     if (!rep || !rep.score) { return { theta: null, se: null, isPlaceholder: !S.live }; }
     var sc = rep.score;
     if (S.live) {
@@ -1504,8 +1509,13 @@
     if (S.measureMode === "standard") {
       var nm = byId("standardName") ? byId("standardName").value.trim() : "";
       if (nm) { rows.push(["Label", nm]); }
-      var txt = byId("ratedText") ? byId("ratedText").value.trim() : "";
-      rows.push(["Sample", txt ? (txt.length + " chars") : "Empty"]);
+      if (isPortfolioMode()) {
+        var samples = collectPortfolioTexts();
+        rows.push(["Portfolio", samples.length + " samples"]);
+      } else {
+        var txt = byId("ratedText") ? byId("ratedText").value.trim() : "";
+        rows.push(["Sample", txt ? (txt.length + " chars") : "Empty"]);
+      }
       rows.push(["Stop", stoppingSummaryText()]);
     } else {
       var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
@@ -1528,23 +1538,57 @@
   /* ------------------------------------------------------------------
      Config & Key Screen (verbatim test-checked paths)
      ------------------------------------------------------------------ */
+  function isPortfolioMode() {
+    return S.sampleMode === "portfolio";
+  }
+
+  function splitPortfolioPaste(text) {
+    return String(text || "").split(/\n\s*---\s*\n/).map(function (part) { return part.trim(); }).filter(function (part) { return part.length > 0; });
+  }
+
+  function collectPortfolioTexts() {
+    var texts = [];
+    var paste = byId("portfolioPaste") ? byId("portfolioPaste").value : "";
+    splitPortfolioPaste(paste).forEach(function (part) { texts.push(part); });
+    Array.prototype.forEach.call(document.querySelectorAll("#portfolioSampleList textarea"), function (box) {
+      var value = (box.value || "").trim();
+      if (value) { texts.push(value); }
+    });
+    return texts;
+  }
+
+  function portfolioSampleCount() {
+    return isPortfolioMode() ? Math.max(collectPortfolioTexts().length, 0) : 1;
+  }
+
+  function businessGoalLsl() {
+    if (S.savedStandards && S.savedStandards.length && typeof S.savedStandards[0].theta === "number") {
+      return S.savedStandards[0].theta;
+    }
+    var cuts = S.cfg && S.cfg.cut_table;
+    var level = String(S.level || "L10").replace(/^L/i, "");
+    if (cuts && cuts[level] && typeof cuts[level].cut === "number") { return cuts[level].cut; }
+    return null;
+  }
+
   function readsMax() {
+    var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
     if (S.cfg && typeof S.cfg.max_usable_reads === "number" && isFinite(S.cfg.max_usable_reads) && S.cfg.max_usable_reads >= 1) {
-      return S.cfg.max_usable_reads;
+      return S.cfg.max_usable_reads * nTexts;
     }
     if (S.cfg && S.cfg.pack_summary && typeof S.cfg.pack_summary.max_usable_reads === "number" && isFinite(S.cfg.pack_summary.max_usable_reads) && S.cfg.pack_summary.max_usable_reads >= 1) {
-      return S.cfg.pack_summary.max_usable_reads;
+      return S.cfg.pack_summary.max_usable_reads * nTexts;
     }
     if (S.cfg && S.cfg.limits && typeof S.cfg.limits.reads_max === "number" && isFinite(S.cfg.limits.reads_max) && S.cfg.limits.reads_max >= 1) {
-      return S.cfg.limits.reads_max;
+      return S.cfg.limits.reads_max * nTexts;
     }
     var items = 1;
     if (S.cfg && typeof S.cfg.item_count === "number" && isFinite(S.cfg.item_count) && S.cfg.item_count >= 1) {
       items = S.cfg.item_count;
     }
     var judges = S.cfg && typeof S.cfg.distinct_judge_count === "number" ? S.cfg.distinct_judge_count : (S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary.calibrated_identities_total : null);
-    if (typeof judges === "number" && isFinite(judges) && judges >= 1) { return items * judges; }
-    return 100;
+    if (typeof judges === "number" && isFinite(judges) && judges >= 1) { return items * judges * nTexts; }
+    return 100 * nTexts;
   }
 
   function applyReadsCap() {
@@ -1569,6 +1613,22 @@
     }
   }
 
+  function updateReadsNote() {
+    if (!S.cfg || !byId("readsNote")) { return; }
+    var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
+    var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
+    var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
+    var capLine = nTexts > 1
+      ? ("Max reads: " + nTexts + " samples x " + items + " items x " + judges + " judges = " + readsMax() + ".")
+      : ("Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".");
+    byId("readsNote").textContent = S.live
+      ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
+      : ("Default " + S.cfg.limits.reads_default + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
+    if (!S.live) {
+      byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
+    }
+  }
+
   function fillText() {
     var b = S.cfg.brand, l = S.cfg.labels;
     document.title = b.page_title;
@@ -1578,15 +1638,7 @@
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     applyReadsCap();
-    var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
-    var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
-    var capLine = "Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".";
-    byId("readsNote").textContent = S.live
-      ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
-      : ("Default " + S.cfg.limits.reads_default + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
-    if (!S.live) {
-      byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
-    }
+    updateReadsNote();
     var caveat = byId("itemBankCaveat");
     if (caveat) {
       var bank = S.cfg && S.cfg.item_bank;
@@ -1900,6 +1952,77 @@
     say("sampleCharCount", len + " character" + (len === 1 ? "" : "s"));
   }
   byId("ratedText").addEventListener("input", function () { updateSampleCounter(); refresh(); });
+
+  function syncSampleMode() {
+    var portfolio = isPortfolioMode();
+    if (byId("singleSampleBox")) { byId("singleSampleBox").hidden = portfolio; }
+    if (byId("portfolioSampleBox")) { byId("portfolioSampleBox").hidden = !portfolio; }
+    if (byId("portfolioNote")) { byId("portfolioNote").hidden = !portfolio; }
+    var count = collectPortfolioTexts().length;
+    if (byId("portfolioSampleCount")) {
+      byId("portfolioSampleCount").textContent = count + " sample" + (count === 1 ? "" : "s");
+    }
+    applyReadsCap();
+    updateReadsNote();
+    refresh();
+  }
+
+  function addPortfolioSampleCard(value) {
+    var list = byId("portfolioSampleList");
+    if (!list) { return; }
+    var card = make("div", null, "portfolio-sample-card");
+    var area = document.createElement("textarea");
+    area.rows = 5;
+    area.placeholder = "Paste one separate work sample";
+    if (value) { area.value = value; }
+    area.addEventListener("input", function () { syncSampleMode(); });
+    card.appendChild(area);
+    list.appendChild(card);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("input[name='sampleMode']"), function (input) {
+    input.addEventListener("change", function () {
+      S.sampleMode = input.value === "portfolio" ? "portfolio" : "single";
+      syncSampleMode();
+    });
+  });
+  if (byId("portfolioPaste")) {
+    byId("portfolioPaste").addEventListener("input", function () { syncSampleMode(); });
+  }
+  if (byId("addPortfolioSampleBtn")) {
+    byId("addPortfolioSampleBtn").addEventListener("click", function () {
+      addPortfolioSampleCard("");
+      syncSampleMode();
+    });
+  }
+  if (byId("uploadPortfolioBtn") && byId("uploadPortfolioFile")) {
+    byId("uploadPortfolioBtn").addEventListener("click", function () { byId("uploadPortfolioFile").click(); });
+    byId("uploadPortfolioFile").addEventListener("change", function (ev) {
+      var files = Array.prototype.slice.call(ev.target.files || []);
+      files.forEach(function (file) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var text = String(reader.result || "");
+          if (file.name.toLowerCase().endsWith(".json")) {
+            try {
+              var parsed = JSON.parse(text);
+              if (typeof parsed === "string") { text = parsed; }
+              else if (parsed && typeof parsed.text === "string") { text = parsed.text; }
+              else if (parsed && Array.isArray(parsed.texts)) {
+                parsed.texts.forEach(function (row) { if (typeof row === "string" && row.trim()) { addPortfolioSampleCard(row); } });
+                syncSampleMode();
+                return;
+              }
+            } catch (e) { /* keep raw text */ }
+          }
+          addPortfolioSampleCard(text);
+          syncSampleMode();
+        };
+        reader.readAsText(file);
+      });
+      ev.target.value = "";
+    });
+  }
   byId("standardName").addEventListener("input", function () { updateContextRail(); });
   byId("useSample").addEventListener("click", function () {
     byId("ratedText").value = SAMPLE;
@@ -1960,7 +2083,9 @@
     var rows = [
       ["Scale", getScaleDisplay().fullName],
       ["Sample label", stdName || "Untitled work sample"],
-      ["Sample length", String(byId("ratedText").value.trim().length) + " characters"],
+      isPortfolioMode()
+        ? ["Portfolio samples", String(collectPortfolioTexts().length)]
+        : ["Sample length", String(byId("ratedText").value.trim().length) + " characters"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
       ["Stopping rules", stoppingSummaryText()]
     ];
@@ -2709,6 +2834,69 @@
     return null;
   }
 
+  function fmtMaybe(value, digits) {
+    return (typeof value === "number" && isFinite(value)) ? fmtNum(value, digits) : "—";
+  }
+
+  function renderPortfolioSummary(container, report) {
+    if (!container || !report) { return; }
+    var nTexts = typeof report.n_texts === "number" ? report.n_texts : 1;
+    var portfolio = report.portfolio;
+    if (nTexts <= 1 || !portfolio) { return; }
+    var box = make("div", null, "portfolio-summary");
+    box.appendChild(make("h3", "Multi-sample portfolio"));
+    box.appendChild(make("p", "Pooled location: " + fmtMaybe(portfolio.theta_hat, 4)
+      + " · 80% CI " + (portfolio.ci_80 ? (fmtMaybe(portfolio.ci_80[0], 3) + " to " + fmtMaybe(portfolio.ci_80[1], 3)) : "—")
+      + " · 95% CI " + (portfolio.ci_95 ? (fmtMaybe(portfolio.ci_95[0], 3) + " to " + fmtMaybe(portfolio.ci_95[1], 3)) : "—")
+      + " · 99% CI " + (portfolio.ci_99 ? (fmtMaybe(portfolio.ci_99[0], 3) + " to " + fmtMaybe(portfolio.ci_99[1], 3)) : "—")));
+    if (typeof portfolio.between_text_sd === "number") {
+      box.appendChild(make("p", "Between-text SD: " + fmtMaybe(portfolio.between_text_sd, 4), "help-copy"));
+    }
+    var wrap = make("div", null, "table-wrap");
+    var tbl = make("table", null, "portfolio-sample-table");
+    var thead = make("thead");
+    var htr = make("tr");
+    ["Sample", "Location", "SE engine", "Reads"].forEach(function (col) {
+      var th = make("th", col);
+      th.scope = "col";
+      htr.appendChild(th);
+    });
+    thead.appendChild(htr);
+    tbl.appendChild(thead);
+    var tbody = make("tbody");
+    (portfolio.per_text || []).forEach(function (row) {
+      var tr = make("tr");
+      tr.appendChild(make("td", String((row.text_idx || 0) + 1), "num-col"));
+      tr.appendChild(make("td", fmtMaybe(row.theta_t, 4), "num-col"));
+      tr.appendChild(make("td", fmtMaybe(row.se_engine_t, 4), "num-col"));
+      tr.appendChild(make("td", row.n_reads === null || row.n_reads === undefined ? "—" : String(row.n_reads), "num-col"));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    wrap.appendChild(tbl);
+    box.appendChild(wrap);
+    container.appendChild(box);
+
+    var cap = report.capability || portfolio.capability;
+    var capBox = make("div", null, "capability-summary");
+    capBox.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));
+    if (cap && cap.available) {
+      capBox.appendChild(make("p", "LSL (business goal lower limit on MHC): " + fmtMaybe(cap.lsl, 4)));
+      capBox.appendChild(make("p", "theta_bar: " + fmtMaybe(cap.theta_bar, 4)
+        + " · between-text SD s: " + fmtMaybe(cap.s_between, 4)
+        + " · Taguchi tau: " + fmtMaybe(cap.tau, 4)));
+      var ci = cap.cpl_ci_95;
+      capBox.appendChild(make("p", "Cpl: " + fmtMaybe(cap.cpl, 4)
+        + (ci ? (" · 95% CI " + fmtMaybe(ci[0], 3) + " to " + fmtMaybe(ci[1], 3)) : "")));
+      capBox.appendChild(make("p", "Taguchi Cpm: " + fmtMaybe(cap.cpm, 4)
+        + " · lower-tail Taguchi loss: " + fmtMaybe(cap.taguchi_shortfall_loss, 4)));
+      if (cap.note) { capBox.appendChild(make("p", cap.note, "help-copy")); }
+    } else {
+      capBox.appendChild(make("p", (cap && cap.reason) || "Needs a business goal lower limit and at least 2 scored texts.", "help-copy"));
+    }
+    container.appendChild(capBox);
+  }
+
   function renderPackFreshness(container, audit) {
     if (!container) { return; }
     empty(container);
@@ -2726,6 +2914,26 @@
     if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
       container.appendChild(make("p", audit.upgrade_line || UPGRADE_LINE, "upgrade-line"));
     }
+  }
+
+  function showSampleColumn(iterations) {
+    var nTexts = 1;
+    if (S.report && typeof S.report.n_texts === "number") { nTexts = S.report.n_texts; }
+    else if (isPortfolioMode()) { nTexts = Math.max(portfolioSampleCount(), 1); }
+    if (nTexts > 1) { return true; }
+    var rows = iterations || [];
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] && typeof rows[i].text_idx === "number" && rows[i].text_idx > 0) { return true; }
+      if (rows[i] && typeof rows[i].sample === "number" && rows[i].sample > 1) { return true; }
+    }
+    return false;
+  }
+
+  function sampleLabel(row) {
+    if (!row) { return "—"; }
+    if (typeof row.sample === "number") { return String(row.sample); }
+    if (typeof row.text_idx === "number") { return String(row.text_idx + 1); }
+    return "—";
   }
 
   function showItemColumn(iterations) {
@@ -2768,6 +2976,7 @@
     ci = ci || ciSpec(null);
     var stageScale = activeStageScale();
     var withItem = showItemColumn(iterations);
+    var withSample = showSampleColumn(iterations);
     var jpMap = progressByJudge(judgeProgress);
 
     var head = make("div", null, "trace-heading-row");
@@ -2787,7 +2996,9 @@
     var thead = make("thead");
     var htr = make("tr");
     renderIssueSummary(container, judgeProgress, iterations);
-    var cols = ["Step", "Judge"];
+    var cols = ["Step"];
+    if (withSample) { cols.push("Sample"); }
+    cols.push("Judge");
     if (withItem) { cols.push("Item"); }
     cols = cols.concat(["Rating", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE / ΔSE", "Latency", "Outcome"]);
     cols.forEach(function (col, idx) {
@@ -2859,6 +3070,7 @@
       var jp = jpMap[it.judge] || {};
       var tr = make("tr");
       tr.appendChild(make("td", it.step === null || it.step === undefined ? "—" : String(it.step), "num-col"));
+      if (withSample) { tr.appendChild(make("td", sampleLabel(it), "num-col")); }
       appendJudgeCell(tr, it.judge);
       if (withItem) { tr.appendChild(make("td", itemLabel(it), "num-col")); }
       tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
@@ -2886,6 +3098,7 @@
       if (seen[jp.judge] && jp.state !== "RUNNING") { return; }
       var tr = make("tr");
       tr.appendChild(make("td", "—", "num-col"));
+      if (withSample) { tr.appendChild(make("td", sampleLabel(jp), "num-col")); }
       appendJudgeCell(tr, jp.judge);
       if (withItem) { tr.appendChild(make("td", itemLabel(jp), "num-col")); }
       tr.appendChild(make("td", "—", "num-col"));
@@ -2984,11 +3197,20 @@
     if (!validateCostInput()) { return; }
     ensureMockSeverityDefault();
     var reads = byId("reads").value.trim();
+    var portfolioTexts = isPortfolioMode() ? collectPortfolioTexts() : [];
     var body = {
       level: S.level || "L10",
-      text: byId("ratedText").value,
+      text: isPortfolioMode() ? (portfolioTexts[0] || "") : byId("ratedText").value,
       reads: reads === "" ? S.cfg.limits.reads_default : reads
     };
+    if (isPortfolioMode()) {
+      body.texts = portfolioTexts;
+      var lsl = businessGoalLsl();
+      if (typeof lsl === "number" && isFinite(lsl)) { body.lsl = lsl; }
+      if (S.savedStandards && S.savedStandards.length && typeof S.savedStandards[0].theta === "number") {
+        body.capability_target = S.savedStandards[0].theta;
+      }
+    }
     if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
     if (!S.live) {
       body.judges = S.picked.slice();
@@ -3086,6 +3308,7 @@
     var repCi = reportCi(r);
     renderMhcRuler(rulerWrap, loc.theta, loc.se, loc.isPlaceholder, stdName || "Sample", repCi, repStage, repStageCi);
     root.appendChild(rulerWrap);
+    renderPortfolioSummary(root, r);
 
     // Stopping rule outcome strip
     renderStopStrip(root, r, null);
@@ -3952,7 +4175,10 @@
     }
     if (S.screen === 0) { return S.keyOk; }
     if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && S.picked.length > 0 && severityNumber() !== null); }
-    if (S.screen === 2) { return byId("ratedText").value.trim().length > 0; }
+    if (S.screen === 2) {
+      if (isPortfolioMode()) { return collectPortfolioTexts().length >= 2; }
+      return byId("ratedText").value.trim().length > 0;
+    }
     return false;
   }
 

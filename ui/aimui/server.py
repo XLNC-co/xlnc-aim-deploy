@@ -296,6 +296,56 @@ def _parse_run_limits(body):
     }
 
 
+def _finite_or_none(value):
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ApiError(400, "BAD_REQUEST")
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        raise ApiError(400, "BAD_REQUEST")
+    return number
+
+
+def _parse_portfolio_texts(body):
+    raw_texts = body.get("texts")
+    if raw_texts is None:
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ApiError(400, "TEXT_EMPTY")
+        if len(text) > MAX_TEXT_CHARS:
+            raise ApiError(400, "TEXT_TOO_LONG")
+        return [text]
+    if not isinstance(raw_texts, list) or not raw_texts:
+        raise ApiError(400, "TEXT_EMPTY")
+    texts = []
+    for row in raw_texts:
+        if not isinstance(row, str) or not row.strip():
+            continue
+        if len(row) > MAX_TEXT_CHARS:
+            raise ApiError(400, "TEXT_TOO_LONG")
+        texts.append(row)
+    if not texts:
+        raise ApiError(400, "TEXT_EMPTY")
+    return texts
+
+
+def _portfolio_lsl(body, level_num, n_texts):
+    if n_texts <= 1:
+        return _finite_or_none(body.get("lsl")), _finite_or_none(body.get("capability_target") or body.get("target"))
+    lsl = _finite_or_none(body.get("lsl"))
+    target = _finite_or_none(body.get("capability_target") if body.get("capability_target") not in (None, "") else body.get("target"))
+    if lsl is None:
+        try:
+            from aim.deploy.multi_item_adaptive import load_cut_table
+            row = load_cut_table().get(str(int(level_num)))
+            if isinstance(row, dict) and isinstance(row.get("cut"), (int, float)):
+                lsl = float(row["cut"])
+        except Exception:
+            lsl = None
+    return lsl, target
+
+
 def _parse_has_target(body):
     raw = body.get("has_target")
     if raw is None:
@@ -583,13 +633,12 @@ class App:
             panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
             judges = order_identities(judges, panel_meta)
             panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
-        text = body.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise ApiError(400, "TEXT_EMPTY")
-        if len(text) > MAX_TEXT_CHARS:
-            raise ApiError(400, "TEXT_TOO_LONG")
+        texts = _parse_portfolio_texts(body)
+        text = texts[0]
+        n_texts = len(texts)
+        lsl, capability_target = _portfolio_lsl(body, level_num, n_texts)
         try:
-            reads_cap = reads_max_for_pack(requested_pack, mock=False)
+            reads_cap = reads_max_for_pack(requested_pack, mock=False) * n_texts
             reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
@@ -618,7 +667,8 @@ class App:
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
                               surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
-                              scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap, **limits)
+                              scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
+                              texts=texts, lsl=lsl, capability_target=capability_target, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -665,13 +715,13 @@ class App:
         if isinstance(sev, bool) or not isinstance(sev, (int, float)) or sev != sev or sev in (float("inf"), float("-inf")):
             raise ApiError(400, "SEVERITY_NOT_NUMBER")
         # Only "a finite number" is checked here.
-        text = body.get("text")
-        if not isinstance(text, str) or not text.strip():
-            raise ApiError(400, "TEXT_EMPTY")
-        if len(text) > MAX_TEXT_CHARS:
-            raise ApiError(400, "TEXT_TOO_LONG")
+        texts = _parse_portfolio_texts(body)
+        text = texts[0]
+        n_texts = len(texts)
+        level_num = str(level)[1:] if str(level)[:1] in ("L", "l") else str(level)
+        lsl, capability_target = _portfolio_lsl(body, level_num, n_texts)
         try:
-            reads_cap = reads_max_for_pack(None, mock=True)
+            reads_cap = reads_max_for_pack(None, mock=True) * n_texts
             reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
@@ -680,7 +730,8 @@ class App:
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
                               judges=judges, models=models, panel=panel_meta,
-                              auto_pool=not panel_mode, reads_cap=reads_cap, **limits)
+                              auto_pool=not panel_mode, reads_cap=reads_cap,
+                              texts=texts, lsl=lsl, capability_target=capability_target, **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):

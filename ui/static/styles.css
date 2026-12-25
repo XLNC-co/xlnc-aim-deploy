@@ -3802,3 +3802,11 @@ td.ci-range {
     text-overflow: ellipsis;
   }
 }
+.sample-mode-fieldset { margin-top: 0; padding-top: 0; border-top: 0; }
+.sample-mode-switch { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 4px 0 8px; }
+.portfolio-sample-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.portfolio-sample-card { border-top: 1px solid var(--separator); padding-top: 10px; }
+.portfolio-sample-card textarea { width: 100%; }
+.portfolio-summary, .capability-summary { margin: 12px 0; }
+.portfolio-summary table, .capability-summary table { width: 100%; }
+.capability-summary h3, .portfolio-summary h3 { margin: 0 0 8px; font-size: 15px; }

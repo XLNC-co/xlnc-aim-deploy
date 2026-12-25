@@ -63,13 +63,14 @@ def attempts_cap_for(reads_requested):
     return max(3 * reads_requested, reads_requested + 6)
 
 
-def max_usable_reads(item_count, distinct_judge_count):
-    """Usable-reads cap: item_count times distinct credentialed judges."""
+def max_usable_reads(item_count, distinct_judge_count, n_texts=1):
+    """Usable-reads cap: n_texts times item_count times distinct credentialed judges."""
     items = item_count if isinstance(item_count, int) and not isinstance(item_count, bool) and item_count >= 1 else 1
     judges = distinct_judge_count if isinstance(distinct_judge_count, int) and not isinstance(distinct_judge_count, bool) else 0
+    texts = n_texts if isinstance(n_texts, int) and not isinstance(n_texts, bool) and n_texts >= 1 else 1
     if judges < MIN_READS:
-        return items
-    return items * judges
+        return items * texts
+    return items * judges * texts
 
 
 def reads_max_for_pack(pack_id=None, mock=False):
@@ -130,7 +131,8 @@ class Job:
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
                  max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
-                 scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None):
+                 scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
+                 texts=None, lsl=None, capability_target=None):
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -172,7 +174,14 @@ class Job:
         self.ratings = []
         self.item_reads = []
         self.used_pairs = set()
+        self.used_triples = set()
         self.pending_item_id = None
+        self.pending_text_idx = 0
+        samples = [t for t in (texts or []) if isinstance(t, str)]
+        self.texts = samples if samples else [""]
+        self.n_texts = max(1, len(self.texts))
+        self.lsl = lsl
+        self.capability_target = capability_target
         self.item_bank = None
         self.failure_notes = []
         self.error = None
@@ -228,6 +237,7 @@ class Job:
                 "pool_total": self.pool_total,
                 "judges_used": sum(1 for row in self.judge_progress if row.get("calls")),
                 "has_target": bool(self.has_target),
+                "n_texts": int(getattr(self, "n_texts", 1) or 1),
                 "routed_via_non_venice": bool(self.routed_via_non_venice),
                 "non_venice_host_note": self.non_venice_host_note,
             }
@@ -253,17 +263,22 @@ class JobManager:
     def start(self, *, level, judge, text, severity, reads, clamped, judges=None, live=False,
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
-              scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None):
+              scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
+              texts=None, lsl=None, capability_target=None):
+        samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
+        if not samples:
+            samples = [text]
         with self._lock:
             self._counter += 1
             job_id = "job-%d" % self._counter
-            job = Job(job_id, level, judge, len(text), severity, reads, clamped, judges=judges, live=live,
+            job = Job(job_id, level, judge, sum(len(row) for row in samples), severity, reads, clamped, judges=judges, live=live,
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
                       pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
-                      has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap)
+                      has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap,
+                      texts=samples, lsl=lsl, capability_target=capability_target)
             self._jobs[job_id] = job
-        job.thread = threading.Thread(target=self._run, args=(job, text), daemon=True)
+        job.thread = threading.Thread(target=self._run, args=(job, samples[0]), daemon=True)
         job.thread.start()
         return job
 
@@ -318,9 +333,15 @@ class JobManager:
         range_low, range_high = None, None
         if job.live:
             if getattr(job, "item_bank", None) and job.item_reads:
-                from .scoring import multi_item_score
+                from .scoring import multi_item_score, portfolio_score
                 level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
-                scored = multi_item_score(level, job.item_reads, job.pack_id)
+                if int(getattr(job, "n_texts", 1) or 1) > 1:
+                    scored = portfolio_score(
+                        level, job.item_reads, job.pack_id, n_texts=job.n_texts,
+                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
+                    )
+                else:
+                    scored = multi_item_score(level, job.item_reads, job.pack_id)
                 doc = scored.get("document") if isinstance(scored, dict) else None
                 if not isinstance(doc, dict) or not doc.get("scored"):
                     return None, None, None, None
@@ -418,6 +439,8 @@ class JobManager:
                 "judge": identity,
                 "item_id": getattr(job, "pending_item_id", None),
                 "item": getattr(job, "pending_item_id", None),
+                "text_idx": getattr(job, "pending_text_idx", 0),
+                "sample": (int(getattr(job, "pending_text_idx", 0) or 0) + 1),
                 "provider": meta.get("provider"),
                 "mcpk": meta.get("mcpk"),
                 "rank": meta.get("rank"),
@@ -579,8 +602,12 @@ class JobManager:
                     job.ratings.append((identity, cat))
                     item_id = getattr(job, "pending_item_id", None)
                     if item_id:
-                        job.item_reads.append({"item_id": item_id, "judge": identity, "category": cat})
+                        text_idx = int(getattr(job, "pending_text_idx", 0) or 0)
+                        job.item_reads.append({
+                            "item_id": item_id, "judge": identity, "category": cat, "text_idx": text_idx,
+                        })
                         job.used_pairs.add((item_id, identity))
+                        job.used_triples.add((text_idx, item_id, identity))
             if cat is None:
                 self._record_iteration(job, identity, rating=None, ok=False, error="no usable category",
                                        latency_ms=latency_ms, error_code=classify_unusable_reply(reply))
@@ -705,7 +732,11 @@ class JobManager:
         limit_stop = None
         cursor = 0
         while job.reads_ok < usable_target and job.calls_made < job.attempts_cap:
-            identity = self._next_judge(job, cursor)
+            if self._portfolio_active(job) and self._ensure_item_bank(job):
+                picked = self._mode_a_pick_pair(job)
+                identity = picked[0] if picked else None
+            else:
+                identity = self._next_judge(job, cursor)
             if identity is None:
                 if self._maybe_fallback(job):
                     continue
@@ -717,7 +748,7 @@ class JobManager:
             if job.cancel_event.is_set():
                 stopped = "canceled"
                 break
-            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             cursor += 1
             if outcome == "failed":
                 stopped = "failed"
@@ -837,6 +868,16 @@ class JobManager:
             job.item_bank = None
         return job.item_bank
 
+    def _current_text(self, job, fallback):
+        texts = getattr(job, "texts", None) or []
+        idx = int(getattr(job, "pending_text_idx", 0) or 0)
+        if texts and 0 <= idx < len(texts) and texts[idx]:
+            return texts[idx]
+        return fallback
+
+    def _portfolio_active(self, job):
+        return int(getattr(job, "n_texts", 1) or 1) > 1
+
     def _mode_a_pick_pair(self, job):
         from aim.deploy.multi_item_adaptive import select_next_pair
         from aim.deploy.seat_data import load_seat_data
@@ -874,6 +915,18 @@ class JobManager:
                     seats[ident] = seat
         if not judges:
             return None
+        if self._portfolio_active(job):
+            from aim.deploy.portfolio_pooling import select_next_triple
+            triple = select_next_triple(
+                bank, level, judges, seats, job.used_triples, job.item_reads,
+                n_texts=job.n_texts, target_level=_level_number(job.level), judge_meta=meta,
+            )
+            if not triple:
+                return None
+            text_idx, item_id, identity = triple
+            job.pending_text_idx = int(text_idx)
+            job.pending_item_id = item_id
+            return identity, meta.get(identity) or self._meta(job, identity)
         pair = select_next_pair(
             bank, level, judges, seats, job.used_pairs, job.item_reads,
             target_level=_level_number(job.level), judge_meta=meta,
@@ -882,6 +935,7 @@ class JobManager:
             return None
         item_id, identity = pair
         job.pending_item_id = item_id
+        job.pending_text_idx = 0
         return identity, meta.get(identity) or self._meta(job, identity)
 
     def _mode_a_pick(self, job, queried):
@@ -1000,7 +1054,7 @@ class JobManager:
             if identity not in job.judges:
                 job.judges.append(identity)
             before_ok = job.reads_ok
-            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             queried.add(identity)
             if outcome == "failed":
                 with job.lock:
@@ -1011,8 +1065,14 @@ class JobManager:
             if job.reads_ok > before_ok:
                 self._refresh_scoring_level(job)
             if job.reads_ok > before_ok and getattr(job, "item_bank", None) and job.item_reads:
-                from .scoring import multi_item_score
-                scored = multi_item_score(int(job.scoring_level), job.item_reads, job.pack_id)
+                from .scoring import multi_item_score, portfolio_score
+                if self._portfolio_active(job):
+                    scored = portfolio_score(
+                        int(job.scoring_level), job.item_reads, job.pack_id, n_texts=job.n_texts,
+                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
+                    )
+                else:
+                    scored = multi_item_score(int(job.scoring_level), job.item_reads, job.pack_id)
                 doc = scored.get("document") if isinstance(scored, dict) else None
                 if isinstance(doc, dict) and doc.get("ci_clears_boundary"):
                     stop = {
@@ -1145,7 +1205,7 @@ class JobManager:
                 stop = limit_stop
                 break
             before_ok = job.reads_ok
-            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             if outcome == "failed":
                 with job.lock:
                     job.status = "failed"
@@ -1289,7 +1349,7 @@ class JobManager:
                 stop = limit_stop
                 break
             before_ok = job.reads_ok
-            outcome, dollars_counted, err = self._one_read(job, identity, text, job.calls_made, dollars_counted)
+            outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             cursor += 1
             if outcome == "failed":
                 with job.lock:
@@ -1467,6 +1527,11 @@ def _attach_trace(report, job):
         report["item_count"] = 1
         report["distinct_judge_count"] = job.pool_total
         report["max_usable_reads"] = job.reads_cap
+    report["n_texts"] = int(getattr(job, "n_texts", 1) or 1)
+    if report.get("n_texts", 1) > 1:
+        items = report.get("item_count") or 1
+        judges = report.get("distinct_judge_count") or job.pool_total or 0
+        report["max_usable_reads"] = max_usable_reads(items, judges, report["n_texts"])
     try:
         from .freshness import attach_audit
         attach_audit(report, job.pack_id)
@@ -1529,11 +1594,20 @@ def build_report(job, seat_pipe=None):
             if best:
                 level, ratings = best_level, best
         if getattr(job, "item_bank", None) and job.item_reads:
-            from .scoring import multi_item_score
-            scored_multi = multi_item_score(level, job.item_reads, job.pack_id)
+            from .scoring import multi_item_score, portfolio_score
+            if int(getattr(job, "n_texts", 1) or 1) > 1:
+                scored_multi = portfolio_score(
+                    level, job.item_reads, job.pack_id, n_texts=job.n_texts,
+                    lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
+                )
+            else:
+                scored_multi = multi_item_score(level, job.item_reads, job.pack_id)
             doc = scored_multi.get("document") if isinstance(scored_multi, dict) else None
             scored = {
-                "state": "MULTI_ITEM" if isinstance(doc, dict) and doc.get("scored") else "OUT_OF_GRID",
+                "state": (
+                    "PORTFOLIO" if int(getattr(job, "n_texts", 1) or 1) > 1 and isinstance(doc, dict) and doc.get("scored")
+                    else ("MULTI_ITEM" if isinstance(doc, dict) and doc.get("scored") else "OUT_OF_GRID")
+                ),
                 "document": doc,
                 "order": {
                     "level": level,
@@ -1543,6 +1617,8 @@ def build_report(job, seat_pipe=None):
                             "judge": raw.get("judge"),
                             "item_id": raw.get("item_id"),
                             "category": raw.get("category"),
+                            "text_idx": raw.get("text_idx", 0),
+                            "sample": int(raw.get("text_idx", 0) or 0) + 1,
                         }
                         for raw in job.item_reads
                     ],
@@ -1587,7 +1663,9 @@ def build_report(job, seat_pipe=None):
         _attach_stop(report, job)
         _attach_score_stage(report, job)
         _attach_multi_item(report, job)
-        return _attach_trace(report, job)
+        _attach_portfolio(report, job)
+        traced = _attach_trace(report, job)
+        return _extend_portfolio_exports(traced)
     score = placeholder_score(list(job.categories))
     report = {
         "labels": {
@@ -1627,7 +1705,9 @@ def build_report(job, seat_pipe=None):
     score["stage_ci"] = None
     _attach_stop(report, job)
     _attach_multi_item(report, job)
-    return _attach_trace(report, job)
+    _attach_portfolio(report, job)
+    traced = _attach_trace(report, job)
+    return _extend_portfolio_exports(traced)
 
 
 def _attach_multi_item(report, job):
@@ -1655,6 +1735,141 @@ def _attach_multi_item(report, job):
             if isinstance(report["score"], dict) and report["score"].get("location") is None:
                 report["score"]["location"] = doc.get("location")
                 report["score"]["standard_error"] = doc.get("se")
+
+
+def _portfolio_lines(report):
+    lines = []
+    n_texts = int(report.get("n_texts") or 1)
+    portfolio = report.get("portfolio") if isinstance(report.get("portfolio"), dict) else None
+    if n_texts <= 1 and not portfolio:
+        return lines
+    lines.append("Multi-sample portfolio")
+    lines.append("Portfolio texts: %s" % n_texts)
+    if portfolio:
+        if portfolio.get("theta_hat") is not None:
+            lines.append("Pooled portfolio location: %s" % portfolio.get("theta_hat"))
+        for key, label in (("ci_80", "80% CI"), ("ci_95", "95% CI"), ("ci_99", "99% CI")):
+            pair = portfolio.get(key)
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                lines.append("%s: %s to %s" % (label, pair[0], pair[1]))
+        if portfolio.get("between_text_sd") is not None:
+            lines.append("Between-text SD: %s" % portfolio.get("between_text_sd"))
+        for row in portfolio.get("per_text") or []:
+            lines.append(
+                "Sample %s: theta %s, SE_engine %s, reads %s"
+                % (
+                    int(row.get("text_idx", 0)) + 1,
+                    row.get("theta_t"),
+                    row.get("se_engine_t"),
+                    row.get("n_reads"),
+                )
+            )
+    cap = report.get("capability")
+    if not isinstance(cap, dict) and portfolio:
+        cap = portfolio.get("capability")
+    if isinstance(cap, dict):
+        lines.append("Process Capability (Taguchi Cpk)")
+        if cap.get("available"):
+            lines.append("LSL (business goal lower limit): %s" % cap.get("lsl"))
+            lines.append("theta_bar: %s" % cap.get("theta_bar"))
+            lines.append("Between-text SD s: %s" % cap.get("s_between"))
+            lines.append("Taguchi tau: %s" % cap.get("tau"))
+            lines.append("Cpl: %s" % cap.get("cpl"))
+            ci = cap.get("cpl_ci_95")
+            if isinstance(ci, (list, tuple)) and len(ci) == 2:
+                lines.append("Cpl 95%% CI: %s to %s" % (ci[0], ci[1]))
+            lines.append("Taguchi Cpm: %s" % cap.get("cpm"))
+            lines.append("Lower-tail Taguchi loss: %s" % cap.get("taguchi_shortfall_loss"))
+            if cap.get("note"):
+                lines.append(cap.get("note"))
+        elif cap.get("reason"):
+            lines.append(cap.get("reason"))
+    return lines
+
+
+def _extend_portfolio_exports(report):
+    if not isinstance(report, dict):
+        return report
+    extra = _portfolio_lines(report)
+    exports = report.get("exports")
+    if not extra or not isinstance(exports, dict):
+        return report
+    text = exports.get("text") or ""
+    markdown = exports.get("markdown") or ""
+    html = exports.get("html") or ""
+    exports["text"] = text + ("\n" if text else "") + "\n".join(extra)
+    exports["markdown"] = markdown + ("\n" if markdown else "") + "\n".join("- " + line for line in extra)
+    from .freshness import _escape
+    exports["html"] = html + "<section class=\"portfolio-export\">" + "".join(
+        "<p>%s</p>" % _escape(line) for line in extra
+    ) + "</section>"
+    try:
+        import json
+        payload = dict(report)
+        payload["exports"] = {k: v for k, v in exports.items() if k != "json"}
+        exports["json"] = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
+    except Exception:
+        pass
+    report["exports"] = exports
+    return report
+
+
+def _attach_portfolio(report, job):
+    n_texts = int(getattr(job, "n_texts", 1) or 1)
+    report["n_texts"] = n_texts
+    report["sample_mode"] = "portfolio" if n_texts > 1 else "single"
+    if n_texts <= 1:
+        report["capability"] = {
+            "available": False,
+            "reason": "Needs a business goal lower limit and at least 2 scored texts.",
+        }
+        return
+    doc = None
+    score = report.get("score")
+    if isinstance(score, dict):
+        doc = score.get("document") if isinstance(score.get("document"), dict) else None
+    if (not isinstance(doc, dict) or doc.get("n_texts") is None) and getattr(job, "item_bank", None) and job.item_reads:
+        try:
+            from .scoring import portfolio_score
+            level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
+            scored = portfolio_score(
+                level, job.item_reads, job.pack_id, n_texts=n_texts,
+                lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
+            )
+            doc = scored.get("document") if isinstance(scored, dict) else None
+            if isinstance(score, dict) and isinstance(doc, dict) and not job.live:
+                score["portfolio"] = doc
+        except Exception:
+            doc = None
+    if isinstance(doc, dict):
+        report["portfolio"] = {
+            "n_texts": n_texts,
+            "theta_hat": doc.get("theta_hat"),
+            "se_engine": doc.get("se_engine"),
+            "se_judge_cal": doc.get("se_judge_cal"),
+            "se_item_cal": doc.get("se_item_cal"),
+            "se_target": doc.get("se_target"),
+            "se_combined": doc.get("se_combined"),
+            "ci_80": doc.get("ci_80"),
+            "ci_95": doc.get("ci_95"),
+            "ci_99": doc.get("ci_99"),
+            "p_theta_gt_cut": doc.get("p_theta_gt_cut"),
+            "per_text": doc.get("per_text"),
+            "between_text_sd": doc.get("between_text_sd"),
+            "capability": doc.get("capability"),
+        }
+        report["capability"] = doc.get("capability")
+        report["per_text"] = doc.get("per_text")
+        report["between_text_sd"] = doc.get("between_text_sd")
+        if doc.get("location") is not None:
+            report["p_theta_gt_cut"] = doc.get("p_theta_gt_cut")
+            report["se_combined"] = doc.get("se_combined")
+    else:
+        report["portfolio"] = {"n_texts": n_texts, "per_text": [], "capability": None}
+        report["capability"] = {
+            "available": False,
+            "reason": "Needs a business goal lower limit and at least 2 scored texts.",
+        }
 
 
 def _attach_stop(report, job):

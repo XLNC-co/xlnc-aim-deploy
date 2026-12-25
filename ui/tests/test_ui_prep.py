@@ -279,3 +279,106 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.assertIn("max_usable_reads", reads_fn)
         self.assertIn("Max reads:", src)
         self.assertIn("P(theta >", src)
+
+
+class TestPortfolioPoolingUi(unittest.TestCase):
+    def test_measure_view_offers_single_and_portfolio_modes(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("Single work sample", html)
+        self.assertIn("Multi-sample portfolio", html)
+        self.assertIn("Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.", html)
+        self.assertIn("id=\"portfolioPaste\"", html)
+        self.assertIn("function collectPortfolioTexts(", src)
+        self.assertIn("function renderPortfolioSummary(", src)
+        self.assertIn("Process Capability (Taguchi Cpk)", src)
+        self.assertIn("LSL (business goal lower limit on MHC)", src)
+
+    def test_sample_column_only_when_multiple_texts(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("function showSampleColumn(", src)
+        self.assertIn('"Sample"', src)
+        block = src[src.index("function showSampleColumn("):src.index("function showSampleColumn(") + 700]
+        self.assertRegex(block, r"nTexts\s*>\s*1")
+        self.assertIn("withSample", src)
+
+    def test_portfolio_cap_scales_with_sample_count(self):
+        self.assertEqual(max_usable_reads(8, 22, 1), 176)
+        self.assertEqual(max_usable_reads(8, 22, 2), 352)
+        self.assertEqual(max_usable_reads(8, 22, 10), 1760)
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("samples x", src)
+
+    def test_single_sample_run_keeps_default_workflow(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=2))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        report = snap["report"]
+        self.assertEqual(report.get("n_texts"), 1)
+        self.assertEqual(report.get("sample_mode"), "single")
+        self.assertEqual(report.get("max_usable_reads"), 176)
+        self.assertFalse((report.get("capability") or {}).get("available"))
+
+    def test_multi_sample_portfolio_api_run_exports_and_cap(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        body = test_stub.good_run(
+            reads=6,
+            texts=[
+                "First separate work sample for the portfolio pool.",
+                "Second separate work sample for the portfolio pool.",
+            ],
+            lsl=-1.33885829110746,
+        )
+        st, run = lv.j("POST", "/api/run", body)
+        self.assertEqual(st, 200, run)
+        self.assertEqual(run["reads_requested"], 6)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        self.assertEqual(snap.get("n_texts"), 2)
+        report = snap["report"]
+        self.assertEqual(report.get("n_texts"), 2)
+        self.assertEqual(report.get("sample_mode"), "portfolio")
+        self.assertEqual(report.get("max_usable_reads"), 352)
+        self.assertEqual(report["reads"]["cap"], 352)
+        portfolio = report.get("portfolio") or {}
+        self.assertEqual(portfolio.get("n_texts"), 2)
+        self.assertTrue(portfolio.get("per_text"))
+        self.assertIn("capability", report)
+        samples = {row.get("sample") for row in report.get("iterations") or []}
+        self.assertTrue(samples.issubset({1, 2}))
+        self.assertTrue(any(row.get("sample") in (1, 2) for row in report.get("iterations") or []))
+        exports = report["exports"]
+        for kind in ("json", "html", "markdown", "text"):
+            blob = exports[kind] if isinstance(exports[kind], str) else json.dumps(exports[kind])
+            self.assertIn("COMMUNITY / UNSIGNED — Not an XLNC credential", blob)
+            self.assertIn("Portfolio texts: 2", blob)
+            self.assertIn("Process Capability (Taguchi Cpk)", blob)
+        json_blob = exports["json"]
+        self.assertIn("capability", json_blob)
+        self.assertIn("per_text", json_blob)
+
+    def test_portfolio_reads_clamp_to_scaled_cap(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        body = test_stub.good_run(
+            reads=9999,
+            texts=["Sample A for clamp.", "Sample B for clamp."],
+        )
+        st, run = lv.j("POST", "/api/run", body)
+        self.assertEqual(st, 200, run)
+        self.assertEqual(run["reads_requested"], 352)
+        self.assertTrue(run["reads_clamped"])
+        lv.j("POST", "/api/cancel", {"job": run["job"]})
