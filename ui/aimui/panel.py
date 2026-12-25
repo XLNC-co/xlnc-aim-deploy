@@ -175,12 +175,79 @@ def pack_calibrated_summary(pack_id=None):
             if row.get("rank_after_hosting_cutoffs") is not None:
                 staying += 1
         by_level["L%d" % number] = {"staying": staying, "seatable": seatable}
+    distinct = len(identities)
+    items = item_count_for_pack(used_id or pack_id)
     return {
         "pack_id": used_id,
-        "calibrated_identities_total": len(identities),
+        "calibrated_identities_total": distinct,
         "levels": levels,
         "by_level": by_level,
+        "item_count": items,
+        "distinct_judge_count": distinct,
+        "max_usable_reads": (items * distinct) if distinct else 0,
     }
+
+
+def _positive_int(value):
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    if value >= 1:
+        return value
+    return None
+
+
+def _item_count_from_mapping(doc):
+    if not isinstance(doc, dict):
+        return None
+    for key in ("item_count", "n_items", "items_count"):
+        got = _positive_int(doc.get(key))
+        if got is not None:
+            return got
+    items = doc.get("items")
+    if isinstance(items, list) and items:
+        return len(items)
+    if isinstance(items, dict) and items:
+        return len(items)
+    bank = doc.get("item_bank")
+    if isinstance(bank, list) and bank:
+        return len(bank)
+    if isinstance(bank, dict):
+        nested = bank.get("items")
+        if isinstance(nested, list) and nested:
+            return len(nested)
+        if isinstance(nested, dict) and nested:
+            return len(nested)
+        got = _positive_int(bank.get("item_count"))
+        if got is not None:
+            return got
+    return None
+
+
+def item_count_for_pack(pack_id=None):
+    """Item-bank size for the active pack. Holistic / single-read packs default to 1."""
+    try:
+        from aim.deploy.pack_select import resolve
+        from aim.deploy.live.rating import load_pack_manifest
+        root, resolved = resolve(pack_id)
+        _pid, manifest, _index = load_pack_manifest(resolved)
+    except Exception:
+        return 1
+    found = _item_count_from_mapping(manifest if isinstance(manifest, dict) else None)
+    if found is not None:
+        return found
+    pack_dir = Path(root) / "packs" / resolved
+    if not pack_dir.is_dir():
+        pack_dir = Path(root)
+    for name in ("SCALE.json", "PACK.json", "MANIFEST.json"):
+        path = pack_dir / name
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        found = _item_count_from_mapping(doc)
+        if found is not None:
+            return found
+    return 1
 
 
 def mock_allowed_identities(level, pack_id=None):

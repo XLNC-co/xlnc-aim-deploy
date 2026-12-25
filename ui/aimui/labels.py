@@ -13,6 +13,10 @@ REMEDY_PREFIX = "What to do: "
 
 LABELS = {
     "trial": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
+    "unsigned_stamp": "COMMUNITY / UNSIGNED — Not an XLNC credential",
+    "upgrade_line": "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co",
+    "helper_multi_item": "Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.",
+    "helper_holistic": "Single-read holistic (fallback without a scale pack): Takes one overall read per output. Use for early prompt prototyping and rough checks before a dimension gates releases.",
     "coverage": "This open pack makes level claims at L10 and L11. L12 is exploratory (13 seated judges in Cal-2027.01 r5).",
     "l12_state": "L12: not measured.",
     "plug_in": "Users plug in their own judge calls and a severity for each judge.",

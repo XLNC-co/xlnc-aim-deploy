@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Offline tests for the unified progress table, local calibration freshness,
+unsigned-pack stamps, and the items-by-judges usable-reads cap."""
+import json
+import sys
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from aimui.adapter import MockProvider  # noqa: E402
+from aimui.freshness import (  # noqa: E402
+    UNSIGNED_STAMP, UPGRADE_LINE, calibration_audit, parse_calibration_date,
+    set_now_override,
+)
+from aimui.panel import pack_calibrated_summary  # noqa: E402
+from aimui.runner import max_usable_reads, reads_max_for_pack  # noqa: E402
+from aimui.server import App  # noqa: E402
+import test_stub  # noqa: E402
+
+APP_JS = ROOT / "static" / "app.js"
+INDEX_HTML = ROOT / "static" / "index.html"
+PACK_CREATED = date(2026, 12, 22)
+HELPER_MULTI = (
+    "Multi-item scale (recommended for release decisions): Scores outputs across "
+    "multiple items on the MHC scale or a local scale pack for release gates, "
+    "model comparisons, and drift tracking."
+)
+HELPER_HOLISTIC = (
+    "Single-read holistic (fallback without a scale pack): Takes one overall read "
+    "per output. Use for early prompt prototyping and rough checks before a "
+    "dimension gates releases."
+)
+AMBER = "Calibrated {date} ({n} days ago). Judge endpoints may have drifted since this calibration."
+STALE = "Calibration is {n} days old and likely out of date for release decisions."
+
+
+def _utc(day):
+    return datetime(day.year, day.month, day.day, 12, 0, 0, tzinfo=timezone.utc)
+
+
+class ClockMixin:
+    def tearDown(self):
+        set_now_override(None)
+
+
+class TestUnifiedProgressTable(unittest.TestCase):
+    def test_single_unified_table_replaces_duplicate_live_trace(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        self.assertNotIn("Measurement Iterations — Live Trace", src)
+        self.assertNotIn("Measurement Iterations — Live Trace", html)
+        self.assertNotIn("function renderIterations(", src)
+        self.assertIn("function renderJudgeProgress(", src)
+        self.assertIn('"Judge Progress"', src)
+        for col in ("Step", "Judge", "Rating", "Theta", "Latency", "Outcome"):
+            self.assertIn('"' + col + '"', src)
+        self.assertIn("SE", src)
+        self.assertIn("ΔSE", src)
+        self.assertIn("range (", src)
+        self.assertIn("usable reads", src)
+        self.assertIn("Stopping rules:", src)
+        self.assertIn("Stop reason:", src)
+        self.assertIn('freshW = make("div", null, "pack-freshness")', src)
+        self.assertNotIn("renderPackFreshness(drawer,", src)
+
+    def test_item_column_shown_for_multi_item_and_hidden_for_holistic(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("function showItemColumn(", src)
+        self.assertIn("item_count", src)
+        self.assertIn('"Item"', src)
+        block = src[src.index("function showItemColumn("):src.index("function showItemColumn(") + 700]
+        self.assertIn("item_count", block)
+        self.assertRegex(block, r"item_count\s*>\s*1")
+        self.assertTrue("item_id" in block or "item" in block)
+
+
+class TestCalibrationFreshness(ClockMixin, unittest.TestCase):
+    def test_parse_missing_and_unparseable_dates_do_not_raise(self):
+        self.assertIsNone(parse_calibration_date(None))
+        self.assertIsNone(parse_calibration_date(""))
+        self.assertIsNone(parse_calibration_date("not-a-date"))
+        self.assertIsNone(parse_calibration_date("2026-13-40"))
+        self.assertEqual(parse_calibration_date("2026-12-22"), PACK_CREATED)
+        self.assertEqual(parse_calibration_date("2026-12-22T00:00:00Z"), PACK_CREATED)
+
+    def test_under_90_days_is_neutral(self):
+        set_now_override(_utc(PACK_CREATED + timedelta(days=12)))
+        audit = calibration_audit()
+        self.assertEqual(audit["calibration_date"], "2026-12-22")
+        self.assertEqual(audit["age_days"], 12)
+        self.assertEqual(audit["freshness_tier"], "current")
+        self.assertIsNone(audit["freshness_notice"])
+        self.assertEqual(audit["unsigned_stamp"], UNSIGNED_STAMP)
+        self.assertEqual(audit["upgrade_line"], UPGRADE_LINE)
+        self.assertFalse(audit["blocks_runs"])
+
+    def test_90_to_179_days_shows_amber_notice(self):
+        set_now_override(_utc(PACK_CREATED + timedelta(days=90)))
+        audit = calibration_audit()
+        self.assertEqual(audit["age_days"], 90)
+        self.assertEqual(audit["freshness_tier"], "aging")
+        self.assertEqual(audit["freshness_notice"], AMBER.format(date="2026-12-22", n=90))
+        set_now_override(_utc(PACK_CREATED + timedelta(days=179)))
+        audit = calibration_audit()
+        self.assertEqual(audit["age_days"], 179)
+        self.assertEqual(audit["freshness_tier"], "aging")
+        self.assertEqual(audit["freshness_notice"], AMBER.format(date="2026-12-22", n=179))
+
+    def test_180_days_shows_stale_warning(self):
+        set_now_override(_utc(PACK_CREATED + timedelta(days=180)))
+        audit = calibration_audit()
+        self.assertEqual(audit["age_days"], 180)
+        self.assertEqual(audit["freshness_tier"], "stale")
+        self.assertEqual(audit["freshness_notice"], STALE.format(n=180))
+        self.assertEqual(audit["unsigned_stamp"], UNSIGNED_STAMP)
+        self.assertFalse(audit["blocks_runs"])
+
+    def test_unsigned_stamp_and_exports_include_audit_fields(self):
+        set_now_override(_utc(PACK_CREATED + timedelta(days=12)))
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        audit = cfg["calibration_audit"]
+        self.assertEqual(audit["unsigned_stamp"], "COMMUNITY / UNSIGNED — Not an XLNC credential")
+        self.assertEqual(audit["upgrade_line"], "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co")
+        self.assertEqual(audit["signature_status"], "UNSIGNED")
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=2))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        report = snap["report"]
+        stamped = report["calibration_audit"]
+        self.assertEqual(stamped["calibration_date"], "2026-12-22")
+        self.assertEqual(stamped["age_days"], 12)
+        self.assertEqual(stamped["freshness_tier"], "current")
+        self.assertEqual(stamped["signature_status"], "UNSIGNED")
+        exports = report["exports"]
+        for kind in ("json", "html", "markdown", "text"):
+            blob = exports[kind] if isinstance(exports[kind], str) else json.dumps(exports[kind])
+            self.assertIn("COMMUNITY / UNSIGNED — Not an XLNC credential", blob)
+            self.assertIn("Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co", blob)
+            self.assertIn("2026-12-22", blob)
+            self.assertIn("12", blob)
+            self.assertIn("UNSIGNED", blob)
+
+    def test_stale_clock_does_not_block_runs(self):
+        set_now_override(_utc(PACK_CREATED + timedelta(days=200)))
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, _ = lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        self.assertEqual(st, 200)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=2))
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done")
+        self.assertEqual(snap["report"]["calibration_audit"]["freshness_tier"], "stale")
+        self.assertFalse(snap["report"]["calibration_audit"]["blocks_runs"])
+
+    def test_ui_source_carries_unsigned_stamp_and_quiet_upgrade_line(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        blob = src + html
+        self.assertIn("COMMUNITY / UNSIGNED — Not an XLNC credential", blob)
+        self.assertIn("Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co", blob)
+        self.assertIn("calibration_audit", src)
+        self.assertNotIn("popup", src.lower())
+
+
+class TestItemsJudgesCap(unittest.TestCase):
+    def test_holistic_cap_stays_22_and_multi_item_multiplies(self):
+        summary = pack_calibrated_summary()
+        self.assertEqual(summary["item_count"], 1)
+        self.assertEqual(summary["distinct_judge_count"], 22)
+        self.assertEqual(summary["max_usable_reads"], 22)
+        self.assertEqual(summary["calibrated_identities_total"], 22)
+        self.assertEqual(max_usable_reads(1, 22), 22)
+        self.assertEqual(max_usable_reads(4, 22), 88)
+        self.assertEqual(reads_max_for_pack(), 22)
+
+    def test_config_exposes_item_judge_and_cap_fields(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(cfg["item_count"], 1)
+        self.assertEqual(cfg["distinct_judge_count"], 22)
+        self.assertEqual(cfg["max_usable_reads"], 22)
+        self.assertEqual(cfg["limits"]["reads_max"], 22)
+        self.assertEqual(cfg["pack_summary"]["item_count"], 1)
+        self.assertEqual(cfg["pack_summary"]["distinct_judge_count"], 22)
+        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], 22)
+
+    def test_frontend_uses_computed_cap_and_helper_copy(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        self.assertIn("max_usable_reads", src)
+        self.assertIn("item_count", src)
+        self.assertIn(HELPER_MULTI, html)
+        self.assertIn(HELPER_HOLISTIC, html)
+        self.assertIn("function readsMax()", src)
+        reads_fn = src[src.index("function readsMax()"):src.index("function readsMax()") + 500]
+        self.assertIn("max_usable_reads", reads_fn)

@@ -22,6 +22,7 @@ from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
     pack_calibrated_summary, resolve_calibrated_panel,
 )
+from .freshness import calibration_audit
 from .runner import (
     CALL_TIMEOUT_DEFAULT, JobManager, clamp_reads, normalize_certainty,
     reads_default_for_cap, reads_max_for_pack,
@@ -338,6 +339,23 @@ class App:
             raise ApiError(400, "BAD_REQUEST")
         scale_id = self._scale_id_for_pack(resolved)
         keys_status = self.keys.keys_status() if hasattr(self.keys, "keys_status") else []
+        summary = pack_calibrated_summary(resolved)
+        reads_max = reads_max_for_pack(resolved, mock=bool(self.provider.is_mock))
+        try:
+            audit = calibration_audit(resolved)
+        except Exception:
+            audit = {
+                "pack_id": resolved,
+                "calibration_date": None,
+                "age_days": None,
+                "freshness_tier": "unknown",
+                "freshness_notice": None,
+                "signature_status": "UNSIGNED",
+                "unsigned_stamp": "COMMUNITY / UNSIGNED — Not an XLNC credential",
+                "upgrade_line": "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co",
+                "display": "Calibration date not available.",
+                "blocks_runs": False,
+            }
         return {
             "version": STUB_VERSION,
             "brand": BRAND,
@@ -345,8 +363,8 @@ class App:
             "keys": keys_status,
             "connected_count": self.keys.connected_count() if hasattr(self.keys, "connected_count") else 0,
             "limits": {
-                "reads_default": reads_default_for_cap(reads_max_for_pack(resolved, mock=bool(self.provider.is_mock))),
-                "reads_max": reads_max_for_pack(resolved, mock=bool(self.provider.is_mock)),
+                "reads_default": reads_default_for_cap(reads_max),
+                "reads_max": reads_max,
                 "text_max_chars": MAX_TEXT_CHARS,
             },
             "levels": self._levels(),
@@ -355,7 +373,11 @@ class App:
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
             "live": bool(self.live_mode),
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
-            "pack_summary": pack_calibrated_summary(resolved),
+            "pack_summary": summary,
+            "item_count": summary.get("item_count") or 1,
+            "distinct_judge_count": summary.get("distinct_judge_count") or summary.get("calibrated_identities_total"),
+            "max_usable_reads": summary.get("max_usable_reads") or reads_max,
+            "calibration_audit": audit,
             "scale_id": scale_id,
             "stage_scale": stage_scale(scale_id),
         }

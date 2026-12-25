@@ -3758,28 +3758,24 @@ td.ci-range {
 }
 .audit-details[open] summary::before { content: "▾"; }
 .judge-progress-empty { color: var(--label-tertiary); }
+.judge-progress-table { min-width: 760px; }
+.judge-progress-table .col-judge { min-width: 140px; }
+.se-delta-cell { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.se-delta-cell .delta-down { color: var(--ok, #1f7a4d); }
+.se-delta-cell .delta-up { color: var(--warn, #9a6b12); }
+.pack-freshness { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.pack-freshness .unsigned-stamp { font-weight: 600; }
+.pack-freshness .freshness-aging { color: #9a6b12; }
+.pack-freshness .freshness-stale { color: #9b2c2c; font-weight: 600; }
+.pack-freshness .upgrade-line { color: var(--label-secondary); font-size: 12px; }
+.scoring-mode-help { margin: 6px 0 0; }
 @media (min-width: 768px) {
   .judge-progress-table {
-    table-layout: fixed;
+    table-layout: auto;
     width: 100%;
   }
-  .judge-progress-table th:nth-child(1),
-  .judge-progress-table td:nth-child(1) { width: 26%; }
-  .judge-progress-table th:nth-child(2),
-  .judge-progress-table td:nth-child(2) { width: 32%; }
-  .judge-progress-table th:nth-child(3),
-  .judge-progress-table td:nth-child(3) { width: 10%; text-align: right; }
-  .judge-progress-table th:nth-child(4),
-  .judge-progress-table td:nth-child(4) { width: 9%; text-align: right; }
-  .judge-progress-table th:nth-child(5),
-  .judge-progress-table td:nth-child(5) { width: 14%; }
-  .judge-progress-table th:nth-child(6),
-  .judge-progress-table td:nth-child(6) { width: 9%; text-align: right; }
   .judge-progress-table .judge-cell-id {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-@media (max-width: 767px) {
-  .judge-progress-table { min-width: 580px; }
 }

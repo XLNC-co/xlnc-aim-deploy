@@ -63,17 +63,33 @@ def attempts_cap_for(reads_requested):
     return max(3 * reads_requested, reads_requested + 6)
 
 
-def reads_max_for_pack(pack_id=None, mock=False):
-    """Usable-reads cap: distinct calibrated judges in the active pack.
+def max_usable_reads(item_count, distinct_judge_count):
+    """Usable-reads cap: item_count times distinct credentialed judges."""
+    items = item_count if isinstance(item_count, int) and not isinstance(item_count, bool) and item_count >= 1 else 1
+    judges = distinct_judge_count if isinstance(distinct_judge_count, int) and not isinstance(distinct_judge_count, bool) else 0
+    if judges < MIN_READS:
+        return items
+    return items * judges
 
-    Simulation/mock mode uses the same pack count when it can be read, and falls
-    back to READS_MAX_FALLBACK when the pack count is unavailable.
+
+def reads_max_for_pack(pack_id=None, mock=False):
+    """Usable-reads cap: item_count × distinct calibrated judges in the active pack.
+
+    Holistic packs default item_count to 1, so the cap stays the distinct judge
+    count. Simulation/mock mode uses the same pack count when it can be read, and
+    falls back to READS_MAX_FALLBACK when the pack count is unavailable.
     """
     try:
         from .panel import pack_calibrated_summary
-        total = pack_calibrated_summary(pack_id).get("calibrated_identities_total")
-        if isinstance(total, int) and not isinstance(total, bool) and total >= MIN_READS:
-            return total
+        summary = pack_calibrated_summary(pack_id)
+        cap = summary.get("max_usable_reads")
+        if isinstance(cap, int) and not isinstance(cap, bool) and cap >= MIN_READS:
+            return cap
+        total = summary.get("calibrated_identities_total")
+        items = summary.get("item_count")
+        computed = max_usable_reads(items, total)
+        if computed >= MIN_READS:
+            return computed
     except Exception:
         pass
     return READS_MAX_FALLBACK
@@ -1333,6 +1349,21 @@ def _attach_trace(report, job):
     if job.routed_via_non_venice:
         report["routed_via_non_venice"] = True
         report["non_venice_host_note"] = job.non_venice_host_note or NON_VENICE_NOTE
+    try:
+        from .panel import pack_calibrated_summary
+        summary = pack_calibrated_summary(job.pack_id)
+        report["item_count"] = summary.get("item_count")
+        report["distinct_judge_count"] = summary.get("distinct_judge_count")
+        report["max_usable_reads"] = summary.get("max_usable_reads")
+    except Exception:
+        report["item_count"] = 1
+        report["distinct_judge_count"] = job.pool_total
+        report["max_usable_reads"] = job.reads_cap
+    try:
+        from .freshness import attach_audit
+        attach_audit(report, job.pack_id)
+    except Exception:
+        pass
     return report
 
 
