@@ -84,6 +84,17 @@ Python 3.12 or newer is required. Clone the repository, then from the top of the
 
 `./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and opens the local UI. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
 
+## Trust & Rigor
+
+This repository ships two sealed banks, dated Dec 26, 2026, on the Model of Hierarchical Complexity (MHC) scale: the Passive MHC v3.0 narrow-band bank (24 admitted items spanning the boundaries 7|8 through 12|13) and the Active MHC v3.0 Two-Tier Family-Scaled Hybrid bank. Both are Apache-2.0. Patent pending.
+
+- **Passive MHC v3.0.** At the 99 percent stopping setting, the adaptive procedure used 12.0 mean calls per text against 64 for the fully crossed baseline, a reduction of 81.2 percent, with a mean absolute error of 0.268 logits. Format checks passed for 16 of 16 items, and the three-factor construct-irrelevant variance audit passed for 48 of 48 checks.
+- **Active MHC v3.0 Hybrid.** The 15-item strict audited hybrid set (5 Tier 1 anchors and 10 Tier 2 probes) used 6.5 mean probes and reached 87.5 percent cut accuracy, with a root mean square error of 0.3297 and a mean total standard error of 0.1916.
+- **Admission and Dual MCpk.** An item with an infit or outfit mean square above 1.50 is rejected; a mean square below 0.50 is acceptable. Dual MCpk keeps Judge MCpk and Item MCpk as separate ranking indices for judges and items.
+- **Honest precision.** For one text, the passive 99 percent half-width with 4 judges and 16 item reads is +/-0.8425 to +/-0.9278 at L8 to L10, +/-1.0246 at L11 and +/-1.5823 at L12. In the active single-session replay, the interval cleared the nearest boundary for 40.0 percent of performers at 95 percent and 5.0 percent at 99 percent. The active stage-order check did not reach its threshold, and L8 in the strict set is covered by the Tier 1 anchors.
+
+Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of the MHC scale are explained in [docs/MHC_SCALE.md](docs/MHC_SCALE.md), and the limits of the Cal-2027.01 seat results are in [docs/CERTAINTY.md](docs/CERTAINTY.md).
+
 ## Get started
 
 Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.

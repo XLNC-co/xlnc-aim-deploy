@@ -619,3 +619,67 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.assertIn("active_cat_v1", src)
         self.assertIn("function renderNewMhcPackNotes(", src)
         self.assertIn("COMMUNITY / UNSIGNED", src)
+
+
+class TestPassiveNarrowbandV3Ui(unittest.TestCase):
+    def test_config_exposes_passive_narrowband_v3_additively(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        for key in ("active_pack", "item_bank", "boundary_se_r5", "passive_narrowband_v1_1", "active_cat_v1"):
+            self.assertIn(key, cfg)
+        self.assertEqual((cfg.get("item_bank") or {}).get("item_count"), 8)
+        self.assertEqual((cfg.get("active_pack") or {}).get("task_count"), 20)
+        self.assertEqual(
+            (cfg.get("passive_narrowband_v1_1") or {}).get("sha256"),
+            "1d4afbdf9ab90b16a3934f73df73f46b457a437162b8e7cb1ab268068bc2b675",
+        )
+        self.assertEqual(
+            (cfg.get("active_cat_v1") or {}).get("sha256"),
+            "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87",
+        )
+        v3 = cfg.get("passive_narrowband_v3") or {}
+        self.assertTrue(v3.get("present"))
+        self.assertEqual(v3.get("sha256"), "8d4bfdfd74e3bd9b4a8ed016f7ebba50d71d5554d8174cef80b6d3c94e546aab")
+        self.assertEqual(v3.get("version"), "3.0")
+        self.assertEqual(v3.get("item_count"), 24)
+        self.assertEqual(v3.get("n_admissible"), 19)
+        self.assertEqual(v3.get("n_disclosed_non_zero_margin"), 5)
+        self.assertIn("not a credential", v3.get("qa_disclosure") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", v3.get("unsigned_note") or "")
+
+
+class TestActiveHybridV3Ui(unittest.TestCase):
+    def test_config_exposes_active_hybrid_v3_additively(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        for key in (
+            "active_pack",
+            "item_bank",
+            "boundary_se_r5",
+            "passive_narrowband_v1_1",
+            "active_cat_v1",
+            "passive_narrowband_v3",
+        ):
+            self.assertIn(key, cfg)
+        hv = cfg.get("active_hybrid_v3") or {}
+        self.assertTrue(hv.get("present"))
+        self.assertEqual(
+            hv.get("sha256"),
+            "cf843e776686c89482925b39d06ea6b8962b6715b3192c87b015a5920ff83300",
+        )
+        self.assertEqual(
+            hv.get("schema_sha256"),
+            "125d853aea36ef4da35fca5bf72cbf8b615893b15a0ba7fc5785f60909f83545",
+        )
+        self.assertEqual(hv.get("tier1_count"), 5)
+        self.assertEqual(hv.get("tier2_count"), 60)
+        self.assertEqual(hv.get("certified_strict_count"), 15)
+        self.assertIn("not a credential", hv.get("qa_disclosure") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", hv.get("unsigned_note") or "")
+

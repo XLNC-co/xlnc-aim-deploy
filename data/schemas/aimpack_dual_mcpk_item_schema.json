@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "xlnc.aimpack.dual_mcpk_item.v1",
+  "title": "Dual MCpk item metadata (minimal additive fields)",
+  "type": "object",
+  "required": [
+    "item_id",
+    "facet",
+    "mcpk_item",
+    "admissibility_status",
+    "q3_neighbors"
+  ],
+  "properties": {
+    "item_id": {
+      "type": "string"
+    },
+    "facet": {
+      "type": "object",
+      "required": [
+        "facet_id"
+      ],
+      "properties": {
+        "facet_id": {
+          "enum": [
+            "F1",
+            "F2",
+            "F3",
+            "F4",
+            "F5",
+            "F6",
+            "ANCHOR",
+            "UNMAPPED"
+          ]
+        },
+        "facet_name": {
+          "type": "string"
+        },
+        "facet_basis": {
+          "enum": [
+            "authored",
+            "inferred"
+          ]
+        },
+        "taxonomy_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mcpk_item": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "mcpk_item_components": {
+      "type": "object",
+      "properties": {
+        "c_loc": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "c_fit_infit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "c_fit_outfit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "c_dif": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "c_civ": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "c_q3": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "binding_part": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "missing_parts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "q3_neighbors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "q3_within"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "q3_within": {
+            "type": "number"
+          },
+          "same_boundary": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "isomorphic_group_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "admissibility_status": {
+      "enum": [
+        "ADMISSIBLE",
+        "NOT_ADMISSIBLE",
+        "HELD"
+      ]
+    },
+    "admissibility_flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

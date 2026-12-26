@@ -1,0 +1,4029 @@
+{
+  "schema": "xlnc.mhc.passive_narrowband_bank.v3",
+  "version": "3.0",
+  "scale_id": "MHC",
+  "license": "Apache-2.0",
+  "patent_notice": "Patent pending",
+  "date": "2026-12-26 Asia/Manila",
+  "calibration_pack_id": "cal_2027_01_b9offset_only_r5",
+  "admission_rule": "MnSq <= 1.50 (low MnSq < 0.50 acceptable), r >= 0.30, exact MIS same-cut Q3_within <= 0.25",
+  "contains_bank_text": false,
+  "contains_per_text_values": false,
+  "total_items": 24,
+  "narrow_band_items": 21,
+  "universal_equating_anchors": 3,
+  "delta_i_min": -0.8529,
+  "delta_i_max": 0.5815,
+  "delta_i_span": 1.4344,
+  "admitted_by_boundary": {
+    "7|8": 3,
+    "8|9": 4,
+    "9|10": 3,
+    "10|11": 4,
+    "11|12": 3,
+    "12|13": 4
+  },
+  "admitted_by_boundary_x_facet": {
+    "7|8": {
+      "F1": 1,
+      "F2": 1,
+      "F3": 0,
+      "F4": 1,
+      "F5": 0,
+      "F6": 0
+    },
+    "8|9": {
+      "F1": 1,
+      "F2": 2,
+      "F3": 0,
+      "F4": 1,
+      "F5": 0,
+      "F6": 0
+    },
+    "9|10": {
+      "F1": 0,
+      "F2": 1,
+      "F3": 1,
+      "F4": 0,
+      "F5": 1,
+      "F6": 0
+    },
+    "10|11": {
+      "F1": 0,
+      "F2": 0,
+      "F3": 0,
+      "F4": 1,
+      "F5": 2,
+      "F6": 1
+    },
+    "11|12": {
+      "F1": 0,
+      "F2": 1,
+      "F3": 1,
+      "F4": 1,
+      "F5": 0,
+      "F6": 0
+    },
+    "12|13": {
+      "F1": 0,
+      "F2": 0,
+      "F3": 0,
+      "F4": 1,
+      "F5": 3,
+      "F6": 0
+    }
+  },
+  "cells_filled_of_36": 17,
+  "q3_summary": {
+    "v3_admitted_plus_anchors_within": {
+      "K": 16,
+      "pairs": 120,
+      "mean_q3": 0.1779,
+      "mean_abs_q3": 0.1998,
+      "max_q3": 0.6415,
+      "max_abs_q3": 0.6415,
+      "k_eff": 4.362
+    },
+    "v3_admitted_plus_anchors_cross": {
+      "K": 16,
+      "pairs": 120,
+      "mean_q3": 0.0417,
+      "mean_abs_q3": 0.1184,
+      "max_q3": 0.4552,
+      "max_abs_q3": 0.4552,
+      "k_eff": 9.843
+    },
+    "v3_narrowband_only_within": {
+      "K": 13,
+      "pairs": 78,
+      "mean_q3": 0.2377,
+      "mean_abs_q3": 0.2378,
+      "max_q3": 0.6415,
+      "max_abs_q3": 0.6415,
+      "k_eff": 3.374
+    },
+    "v3_narrowband_only_cross": {
+      "K": 13,
+      "pairs": 78,
+      "mean_q3": 0.0888,
+      "mean_abs_q3": 0.1208,
+      "max_q3": 0.4552,
+      "max_abs_q3": 0.4552,
+      "k_eff": 6.293
+    },
+    "same_boundary_within_mean": 0.1802,
+    "same_boundary_within_max": 0.2429,
+    "same_boundary_cross_mean": 0.0288,
+    "same_boundary_pairs": 11,
+    "cross_boundary_within_mean": 0.2472,
+    "cross_boundary_cross_mean": 0.0987,
+    "cross_boundary_pairs": 67
+  },
+  "domain_dif_summary": {
+    "domains": [
+      "banking_model_risk",
+      "clinical_protocols",
+      "multi_agent_rfcs",
+      "robotics_control"
+    ],
+    "total_item_x_domain_tests": 52,
+    "status_counts": {
+      "route_around_domain": 13,
+      "disclose": 30,
+      "pass": 9
+    }
+  },
+  "format_dif_summary": {
+    "total_items_tested": 16,
+    "status_counts": {
+      "pass": 16
+    }
+  },
+  "civ_audit_summary": {
+    "jargon_density": {
+      "items_tested": 16,
+      "pass_le_025": 16,
+      "exceed_025": 0,
+      "mean_abs_delta_civ": 0.0632,
+      "max_abs_delta_civ": 0.1391,
+      "mean_stage_diff_by_judge": {
+        "google-gemma-4-31b-it": -0.0499,
+        "mistral-small-3-2-24b-instruct": 0.1185,
+        "nvidia-nemotron-3-5-super-vl-120b-a12b": -0.0822,
+        "qwen-4-35b-a3b": -0.0809
+      }
+    },
+    "length_2_3x": {
+      "items_tested": 16,
+      "pass_le_025": 16,
+      "exceed_025": 0,
+      "mean_abs_delta_civ": 0.0623,
+      "max_abs_delta_civ": 0.2043,
+      "mean_stage_diff_by_judge": {
+        "google-gemma-4-31b-it": -0.0634,
+        "mistral-small-3-2-24b-instruct": 0.0104,
+        "nvidia-nemotron-3-5-super-vl-120b-a12b": -0.158,
+        "qwen-4-35b-a3b": 0.0417
+      }
+    },
+    "stylistic_polish": {
+      "items_tested": 16,
+      "pass_le_025": 16,
+      "exceed_025": 0,
+      "mean_abs_delta_civ": 0.0666,
+      "max_abs_delta_civ": 0.1899,
+      "mean_stage_diff_by_judge": {
+        "google-gemma-4-31b-it": -0.0526,
+        "mistral-small-3-2-24b-instruct": -0.0378,
+        "nvidia-nemotron-3-5-super-vl-120b-a12b": -0.1051,
+        "qwen-4-35b-a3b": -0.0755
+      }
+    }
+  },
+  "blind_sme_backtranslation_summary": {
+    "raters": [
+      "mistral-small-3-2-24b-instruct",
+      "qwen-4-35b-a3b",
+      "google-gemma-4-31b-it"
+    ],
+    "n_items_audited": 11,
+    "boundary_qwk_inter_rater_mean": 0.8441,
+    "boundary_qwk_vs_intended_mean": 0.9173,
+    "facet_fleiss_kappa": 1.0,
+    "onet_cohen_kappa_mean": 0.1111,
+    "cs_primitive_cohen_kappa_mean": 1.0,
+    "items_passing_2of3_rule": 8,
+    "items_passing_rate": 0.7273,
+    "target_qwk_ge_070": true,
+    "target_fleiss_ge_060": true
+  },
+  "single_output_se1_99pct_summary": [
+    {
+      "stage": "L8",
+      "upper_cut": "8|9",
+      "r5_se_cut": 0.0894,
+      "J": 4,
+      "M": 1,
+      "I_item_at_cut": 1.2259,
+      "se1_k8": 0.4051,
+      "hw99_comb_k8": 1.0686,
+      "se1_k12": 0.3686,
+      "hw99_comb_k12": 0.977,
+      "se1_k16": 0.3489,
+      "hw99_comb_k16": 0.9278,
+      "K_for_pm100_comb": 11,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L8",
+      "upper_cut": "8|9",
+      "r5_se_cut": 0.0894,
+      "J": 4,
+      "M": 2,
+      "I_item_at_cut": 1.2259,
+      "se1_k8": 0.3021,
+      "hw99_comb_k8": 0.8116,
+      "se1_k12": 0.2775,
+      "hw99_comb_k12": 0.7511,
+      "se1_k16": 0.2644,
+      "hw99_comb_k16": 0.7189,
+      "K_for_pm100_comb": 4,
+      "K_for_pm075_comb": 13
+    },
+    {
+      "stage": "L8",
+      "upper_cut": "8|9",
+      "r5_se_cut": 0.0894,
+      "J": 8,
+      "M": 1,
+      "I_item_at_cut": 1.2259,
+      "se1_k8": 0.382,
+      "hw99_comb_k8": 1.0107,
+      "se1_k12": 0.3431,
+      "hw99_comb_k12": 0.9133,
+      "se1_k16": 0.3219,
+      "hw99_comb_k16": 0.8605,
+      "K_for_pm100_comb": 9,
+      "K_for_pm075_comb": 44
+    },
+    {
+      "stage": "L8",
+      "upper_cut": "8|9",
+      "r5_se_cut": 0.0894,
+      "J": 8,
+      "M": 2,
+      "I_item_at_cut": 1.2259,
+      "se1_k8": 0.283,
+      "hw99_comb_k8": 0.7645,
+      "se1_k12": 0.2566,
+      "hw99_comb_k12": 0.6999,
+      "se1_k16": 0.2423,
+      "hw99_comb_k16": 0.6652,
+      "K_for_pm100_comb": 4,
+      "K_for_pm075_comb": 9
+    },
+    {
+      "stage": "L9",
+      "upper_cut": "9|10",
+      "r5_se_cut": 0.075,
+      "J": 4,
+      "M": 1,
+      "I_item_at_cut": 1.6485,
+      "se1_k8": 0.3647,
+      "hw99_comb_k8": 0.9589,
+      "se1_k12": 0.3345,
+      "hw99_comb_k12": 0.883,
+      "se1_k16": 0.3184,
+      "hw99_comb_k16": 0.8425,
+      "K_for_pm100_comb": 7,
+      "K_for_pm075_comb": 54
+    },
+    {
+      "stage": "L9",
+      "upper_cut": "9|10",
+      "r5_se_cut": 0.075,
+      "J": 4,
+      "M": 2,
+      "I_item_at_cut": 1.6485,
+      "se1_k8": 0.2808,
+      "hw99_comb_k8": 0.7485,
+      "se1_k12": 0.261,
+      "hw99_comb_k12": 0.6996,
+      "se1_k16": 0.2506,
+      "hw99_comb_k16": 0.6738,
+      "K_for_pm100_comb": 3,
+      "K_for_pm075_comb": 8
+    },
+    {
+      "stage": "L9",
+      "upper_cut": "9|10",
+      "r5_se_cut": 0.075,
+      "J": 8,
+      "M": 1,
+      "I_item_at_cut": 1.6485,
+      "se1_k8": 0.3458,
+      "hw99_comb_k8": 0.9115,
+      "se1_k12": 0.3139,
+      "hw99_comb_k12": 0.8313,
+      "se1_k16": 0.2966,
+      "hw99_comb_k16": 0.7882,
+      "K_for_pm100_comb": 7,
+      "K_for_pm075_comb": 23
+    },
+    {
+      "stage": "L9",
+      "upper_cut": "9|10",
+      "r5_se_cut": 0.075,
+      "J": 8,
+      "M": 2,
+      "I_item_at_cut": 1.6485,
+      "se1_k8": 0.2658,
+      "hw99_comb_k8": 0.7113,
+      "se1_k12": 0.2448,
+      "hw99_comb_k12": 0.6596,
+      "se1_k16": 0.2337,
+      "hw99_comb_k16": 0.6321,
+      "K_for_pm100_comb": 3,
+      "K_for_pm075_comb": 7
+    },
+    {
+      "stage": "L10",
+      "upper_cut": "10|11",
+      "r5_se_cut": 0.0781,
+      "J": 4,
+      "M": 1,
+      "I_item_at_cut": 1.7863,
+      "se1_k8": 0.3694,
+      "hw99_comb_k8": 0.9726,
+      "se1_k12": 0.3421,
+      "hw99_comb_k12": 0.9038,
+      "se1_k16": 0.3275,
+      "hw99_comb_k16": 0.8673,
+      "K_for_pm100_comb": 8,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L10",
+      "upper_cut": "10|11",
+      "r5_se_cut": 0.0781,
+      "J": 4,
+      "M": 2,
+      "I_item_at_cut": 1.7863,
+      "se1_k8": 0.2941,
+      "hw99_comb_k8": 0.7839,
+      "se1_k12": 0.2768,
+      "hw99_comb_k12": 0.7409,
+      "se1_k16": 0.2678,
+      "hw99_comb_k16": 0.7184,
+      "K_for_pm100_comb": 3,
+      "K_for_pm075_comb": 11
+    },
+    {
+      "stage": "L10",
+      "upper_cut": "10|11",
+      "r5_se_cut": 0.0781,
+      "J": 8,
+      "M": 1,
+      "I_item_at_cut": 1.7863,
+      "se1_k8": 0.3529,
+      "hw99_comb_k8": 0.9311,
+      "se1_k12": 0.3242,
+      "hw99_comb_k12": 0.859,
+      "se1_k16": 0.3088,
+      "hw99_comb_k16": 0.8205,
+      "K_for_pm100_comb": 7,
+      "K_for_pm075_comb": 38
+    },
+    {
+      "stage": "L10",
+      "upper_cut": "10|11",
+      "r5_se_cut": 0.0781,
+      "J": 8,
+      "M": 2,
+      "I_item_at_cut": 1.7863,
+      "se1_k8": 0.2817,
+      "hw99_comb_k8": 0.753,
+      "se1_k12": 0.2636,
+      "hw99_comb_k12": 0.7082,
+      "se1_k16": 0.2541,
+      "hw99_comb_k16": 0.6847,
+      "K_for_pm100_comb": 3,
+      "K_for_pm075_comb": 9
+    },
+    {
+      "stage": "L11",
+      "upper_cut": "11|12",
+      "r5_se_cut": 0.1129,
+      "J": 4,
+      "M": 1,
+      "I_item_at_cut": 1.2011,
+      "se1_k8": 0.4344,
+      "hw99_comb_k8": 1.1561,
+      "se1_k12": 0.3998,
+      "hw99_comb_k12": 1.0702,
+      "se1_k16": 0.3814,
+      "hw99_comb_k16": 1.0246,
+      "K_for_pm100_comb": 20,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L11",
+      "upper_cut": "11|12",
+      "r5_se_cut": 0.1129,
+      "J": 4,
+      "M": 2,
+      "I_item_at_cut": 1.2011,
+      "se1_k8": 0.3382,
+      "hw99_comb_k8": 0.9184,
+      "se1_k12": 0.3159,
+      "hw99_comb_k12": 0.8642,
+      "se1_k16": 0.3042,
+      "hw99_comb_k16": 0.8358,
+      "K_for_pm100_comb": 6,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L11",
+      "upper_cut": "11|12",
+      "r5_se_cut": 0.1129,
+      "J": 8,
+      "M": 1,
+      "I_item_at_cut": 1.2011,
+      "se1_k8": 0.4155,
+      "hw99_comb_k8": 1.1091,
+      "se1_k12": 0.3793,
+      "hw99_comb_k12": 1.0193,
+      "se1_k16": 0.3598,
+      "hw99_comb_k16": 0.9713,
+      "K_for_pm100_comb": 14,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L11",
+      "upper_cut": "11|12",
+      "r5_se_cut": 0.1129,
+      "J": 8,
+      "M": 2,
+      "I_item_at_cut": 1.2011,
+      "se1_k8": 0.3247,
+      "hw99_comb_k8": 0.8855,
+      "se1_k12": 0.3015,
+      "hw99_comb_k12": 0.8292,
+      "se1_k16": 0.2892,
+      "hw99_comb_k16": 0.7996,
+      "K_for_pm100_comb": 5,
+      "K_for_pm075_comb": 35
+    },
+    {
+      "stage": "L12",
+      "upper_cut": "12|13",
+      "r5_se_cut": 0.2147,
+      "J": 4,
+      "M": 1,
+      "I_item_at_cut": 0.4309,
+      "se1_k8": 0.6715,
+      "hw99_comb_k8": 1.816,
+      "se1_k12": 0.6092,
+      "hw99_comb_k12": 1.6638,
+      "se1_k16": 0.5755,
+      "hw99_comb_k16": 1.5823,
+      "K_for_pm100_comb": null,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L12",
+      "upper_cut": "12|13",
+      "r5_se_cut": 0.2147,
+      "J": 4,
+      "M": 2,
+      "I_item_at_cut": 0.4309,
+      "se1_k8": 0.4938,
+      "hw99_comb_k8": 1.3869,
+      "se1_k12": 0.4514,
+      "hw99_comb_k12": 1.2875,
+      "se1_k16": 0.4286,
+      "hw99_comb_k16": 1.2349,
+      "K_for_pm100_comb": null,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L12",
+      "upper_cut": "12|13",
+      "r5_se_cut": 0.2147,
+      "J": 8,
+      "M": 1,
+      "I_item_at_cut": 0.4309,
+      "se1_k8": 0.638,
+      "hw99_comb_k8": 1.7339,
+      "se1_k12": 0.5721,
+      "hw99_comb_k12": 1.5739,
+      "se1_k16": 0.5361,
+      "hw99_comb_k16": 1.4874,
+      "K_for_pm100_comb": null,
+      "K_for_pm075_comb": null
+    },
+    {
+      "stage": "L12",
+      "upper_cut": "12|13",
+      "r5_se_cut": 0.2147,
+      "J": 8,
+      "M": 2,
+      "I_item_at_cut": 0.4309,
+      "se1_k8": 0.4687,
+      "hw99_comb_k8": 1.3279,
+      "se1_k12": 0.4238,
+      "hw99_comb_k12": 1.2238,
+      "se1_k16": 0.3995,
+      "hw99_comb_k16": 1.1682,
+      "K_for_pm100_comb": null,
+      "K_for_pm075_comb": null
+    }
+  ],
+  "cat_2stage_disjoint_summary": {
+    "n_texts": 276,
+    "baseline_fully_crossed_calls_per_text": 64,
+    "cat_95_mean_calls": 11.95,
+    "cat_95_stage1_stop_rate": 0.0,
+    "cat_95_call_reduction_pct": 81.3,
+    "cat_99_mean_calls": 12.0,
+    "cat_99_stage1_stop_rate": 0.0,
+    "cat_99_call_reduction_pct": 81.2,
+    "cat_99_mae_vs_full_placement_logit": 0.268
+  },
+  "items": [
+    {
+      "item_id": "MHC-NB-0708-02",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "7|8",
+      "target_level": 8,
+      "boundary_transition": "Preoperational (Order 7) to Primary (Order 8)",
+      "r5_exploratory_cut_logit": -2.7729,
+      "r5_exploratory_se_cut": 0.1192,
+      "dimension": "NB_single_rule_gate",
+      "dimension_label": "Single Concrete Rule Application",
+      "delta_i": 0.3834,
+      "se_delta_i": 0.0795,
+      "infit_mnsq": 1.1875,
+      "outfit_mnsq": 1.3901,
+      "discrimination_r": 0.6073,
+      "category_ordered": false,
+      "peak_info_theta": -0.1,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "pass",
+      "dif_format_delta_logit": -0.2544,
+      "dif_format_se_logit": 0.0955,
+      "dif_format_meets_030": true,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Repeatable Single-Rule Condition (7|8 transition).\nEvaluate ONLY whether the task applies at least one repeatable concrete rule or check to produce a predictable outcome (Order 8 and above), versus ad hoc concrete descriptions without a governing rule (Orders 5 to 7). Ignore topic complexity.\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Single Concrete Rule Application facet (item MHC-NB-0708-02, target boundary 7|8) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F2",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F2",
+        "facet_name": "State-Space Branching & Constraint Interaction",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 0.3929,
+      "mcpk_item_components": {
+        "c_loc": 2.0964,
+        "c_fit_infit": 1.2064,
+        "c_fit_outfit": 0.3929,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-0708-04",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "7|8",
+      "target_level": 8,
+      "boundary_transition": "Preoperational (Order 7) to Primary (Order 8)",
+      "r5_exploratory_cut_logit": -2.7729,
+      "r5_exploratory_se_cut": 0.1192,
+      "dimension": "NB_input_output_link",
+      "dimension_label": "Concrete Input-to-Output Transformation",
+      "delta_i": 0.4956,
+      "se_delta_i": 0.0801,
+      "infit_mnsq": 1.3633,
+      "outfit_mnsq": 1.4103,
+      "discrimination_r": 0.5006,
+      "category_ordered": false,
+      "peak_info_theta": 0.0,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "route_around",
+      "dif_format_delta_logit": -0.5673,
+      "dif_format_se_logit": 0.099,
+      "dif_format_meets_030": false,
+      "dif_route_around_facets": [
+        "format:prose_vs_structured",
+        "taxonomy:ai_agent_trace_onet_dwa"
+      ],
+      "dif_disclose_facets": [
+        "taxonomy:robotics_iso_htn_onet"
+      ],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Deterministic Concrete Input-Output Chain (7|8 transition).\nEvaluate ONLY whether a concrete input is transformed step by step into a defined concrete output through an explicit procedure (Order 8 and above), rather than merely naming objects or stating disconnected facts (Orders 5 to 7).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Concrete Input-to-Output Transformation facet (item MHC-NB-0708-04, target boundary 7|8) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F1",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F1",
+        "facet_name": "Hierarchical Nesting Depth",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 0.3184,
+      "mcpk_item_components": {
+        "c_loc": 2.0807,
+        "c_fit_infit": 0.4935,
+        "c_fit_outfit": 0.3184,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-0809-04",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "8|9",
+      "target_level": 9,
+      "boundary_transition": "Primary (Order 8) to Concrete (Order 9)",
+      "r5_exploratory_cut_logit": -1.6058,
+      "r5_exploratory_se_cut": 0.0894,
+      "dimension": "NB_concrete_tradeoff",
+      "dimension_label": "Concrete Constraint Reconciliation",
+      "delta_i": 0.3065,
+      "se_delta_i": 0.08,
+      "infit_mnsq": 0.6844,
+      "outfit_mnsq": 0.798,
+      "discrimination_r": 0.703,
+      "category_ordered": true,
+      "peak_info_theta": -0.2,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "pass",
+      "dif_format_delta_logit": -0.2461,
+      "dif_format_se_logit": 0.0965,
+      "dif_format_meets_030": true,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Simultaneous Concrete Constraints (8|9 transition).\nEvaluate ONLY whether the task satisfies two or more concrete operational constraints simultaneously (such as checking both quantity tolerance and price tolerance, or sensor state and zero-velocity interlock) before acting (Order 9 and above), versus checking one concrete condition at a time (Order 8 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Concrete Constraint Reconciliation facet (item MHC-NB-0809-04, target boundary 8|9) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F2",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F2",
+        "facet_name": "State-Space Branching & Constraint Interaction",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 2.0833,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-0809-01",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "8|9",
+      "target_level": 9,
+      "boundary_transition": "Primary (Order 8) to Concrete (Order 9)",
+      "r5_exploratory_cut_logit": -1.6058,
+      "r5_exploratory_se_cut": 0.0894,
+      "dimension": "NB_branch_coordination",
+      "dimension_label": "Multi-Chain Branch and Join Coordination",
+      "delta_i": 0.2932,
+      "se_delta_i": 0.0797,
+      "infit_mnsq": 0.6273,
+      "outfit_mnsq": 0.6852,
+      "discrimination_r": 0.7199,
+      "category_ordered": true,
+      "peak_info_theta": -0.2,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "disclose",
+      "dif_format_delta_logit": -0.275,
+      "dif_format_se_logit": 0.0976,
+      "dif_format_meets_030": true,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [
+        "taxonomy:robotics_iso_htn_onet"
+      ],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Coordinating Two or More Concrete Chains (8|9 transition).\nEvaluate ONLY whether the task coordinates two or more distinct concrete procedures, branches, or checks whose results must jointly determine the next action (Order 9 and above), versus executing a single linear chain or single rule (Order 8 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Multi-Chain Branch and Join Coordination facet (item MHC-NB-0809-01, target boundary 8|9) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F4",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F4",
+        "facet_name": "Non-Sequential DAG Dependency Topology",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 2.0912,
+      "mcpk_item_components": {
+        "c_loc": 2.0912,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-1112-02",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "11|12",
+      "target_level": 12,
+      "boundary_transition": "Formal (Order 11) to Systematic (Order 12)",
+      "r5_exploratory_cut_logit": 0.2525,
+      "r5_exploratory_se_cut": 0.1129,
+      "dimension": "NB_feedback_cascade",
+      "dimension_label": "Feedback Loops and Cascading System Effects",
+      "delta_i": -0.4965,
+      "se_delta_i": 0.0829,
+      "infit_mnsq": 0.5498,
+      "outfit_mnsq": 0.559,
+      "discrimination_r": 0.7882,
+      "category_ordered": true,
+      "peak_info_theta": -1.0,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "pass",
+      "dif_format_delta_logit": 0.2131,
+      "dif_format_se_logit": 0.1034,
+      "dif_format_meets_030": true,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Second-Order Feedback and Cascade Modeling (11|12 transition).\nEvaluate ONLY whether the task tracks how changing one formal relation propagates through feedback loops or coupled dependencies to alter other system invariants (Order 12 and above), versus a one-way linear causal chain with held-constant surroundings (Order 11 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Feedback Loops and Cascading System Effects facet (item MHC-NB-1112-02, target boundary 11|12) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F3",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F3",
+        "facet_name": "Closed-Loop Feedback & Control Adaptation",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 2.0105,
+      "mcpk_item_components": {
+        "c_loc": 2.0105,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-1213-02",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "12|13",
+      "target_level": 13,
+      "boundary_transition": "Systematic (Order 12) to Metasystematic (Order 13)",
+      "r5_exploratory_cut_logit": 1.8187,
+      "r5_exploratory_se_cut": 0.2147,
+      "dimension": "NB_supersystem_synthesis",
+      "dimension_label": "Supersystem Synthesis Across Incompatible Systems",
+      "delta_i": -0.7473,
+      "se_delta_i": 0.0847,
+      "infit_mnsq": 0.6326,
+      "outfit_mnsq": 0.5982,
+      "discrimination_r": 0.7824,
+      "category_ordered": false,
+      "peak_info_theta": -1.25,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "disclose",
+      "dif_format_delta_logit": 0.334,
+      "dif_format_se_logit": 0.1058,
+      "dif_format_meets_030": false,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [
+        "format:prose_vs_structured"
+      ],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Constructing a Higher-Order Supersystem (12|13 transition).\nEvaluate ONLY whether the task synthesizes distinct, partially incompatible systems into a higher-order metasystem or common meta-architecture that accounts for when each constituent system holds or breaks (Order 13), versus tuning parameters inside one integrated system (Order 12 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Supersystem Synthesis Across Incompatible Systems facet (item MHC-NB-1213-02, target boundary 12|13) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F5",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 1.9677,
+      "mcpk_item_components": {
+        "c_loc": 1.9677,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-1213-06",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "12|13",
+      "target_level": 13,
+      "boundary_transition": "Systematic (Order 12) to Metasystematic (Order 13)",
+      "r5_exploratory_cut_logit": 1.8187,
+      "r5_exploratory_se_cut": 0.2147,
+      "dimension": "NB_isomorphism_transfer",
+      "dimension_label": "Cross-Domain Systemic Isomorphism and Transfer",
+      "delta_i": -0.5594,
+      "se_delta_i": 0.0834,
+      "infit_mnsq": 0.5611,
+      "outfit_mnsq": 0.5004,
+      "discrimination_r": 0.8497,
+      "category_ordered": true,
+      "peak_info_theta": -1.05,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "disclose",
+      "dif_format_delta_logit": 0.342,
+      "dif_format_se_logit": 0.1021,
+      "dif_format_meets_030": false,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [
+        "format:prose_vs_structured"
+      ],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Proving or Refuting Cross-System Structural Isomorphism (12|13 transition).\nEvaluate ONLY whether the task evaluates structural isomorphism between whole systems from different domains or regimes to determine which systemic theorems transfer and which fail due to hidden structural differences (Order 13), versus applying one domain system to new data (Order 12 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Cross-Domain Systemic Isomorphism and Transfer facet (item MHC-NB-1213-06, target boundary 12|13) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F5",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 1.9984,
+      "mcpk_item_components": {
+        "c_loc": 1.9984,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-NB-1213-04",
+      "item_role": "narrow_band_boundary_rubric",
+      "target_boundary": "12|13",
+      "target_level": 13,
+      "boundary_transition": "Systematic (Order 12) to Metasystematic (Order 13)",
+      "r5_exploratory_cut_logit": 1.8187,
+      "r5_exploratory_se_cut": 0.2147,
+      "dimension": "NB_system_transformation",
+      "dimension_label": "Structural Transformation Between System Regimes",
+      "delta_i": -0.7109,
+      "se_delta_i": 0.0842,
+      "infit_mnsq": 0.6661,
+      "outfit_mnsq": 0.6043,
+      "discrimination_r": 0.727,
+      "category_ordered": true,
+      "peak_info_theta": -1.2,
+      "fit_disclosure": "within [0.5, 1.5] (admitted with disclosure)",
+      "dif_status": "disclose",
+      "dif_format_delta_logit": 0.3438,
+      "dif_format_se_logit": 0.1083,
+      "dif_format_meets_030": false,
+      "dif_route_around_facets": [],
+      "dif_disclose_facets": [
+        "format:prose_vs_structured"
+      ],
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one job-task artifact on a single narrow-band structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Transforming One System Class Into Another (12|13 transition).\nEvaluate ONLY whether the task defines formal mapping or transformation rules that convert one complete system architecture or governance regime into another while tracking which invariants are preserved or lost (Order 13), versus adjusting operating states within one system (Order 12 and below).\n\nFormat invariance: The input may be plain prose, a serialized task graph (DAG, HTN, workflow graph, or Petri net), JSON/YAML, code, or a tool-execution trace. Score ONLY the hierarchical organization of the actions and relations, never prose polish, notation density, or graph syntax.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences or actions together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task, condition, or perspective.\n- 10 (Abstract): forms general concepts, variables, or classes spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical, functional, or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables or subsystems as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this job-task artifact strictly on the Structural Transformation Between System Regimes facet (item MHC-NB-1213-04, target boundary 12|13) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "source_bank": "phase1_lean_narrow_band_v1",
+      "provenance": "calibrated_venice_r5_4judge_2026-12-26",
+      "facet_id": "F5",
+      "source_wave": "phase1_v1_1_retained",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "inferred",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [],
+      "mcpk_item": 1.9794,
+      "mcpk_item_components": {
+        "c_loc": 1.9794,
+        "c_fit_infit": 2.0938,
+        "c_fit_outfit": 2.0938,
+        "c_dif": null,
+        "c_civ": null,
+        "c_q3": null,
+        "binding_part": "c_loc",
+        "missing_parts": [
+          "c_dif",
+          "c_civ",
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "FIT_SD_FALLBACK",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-V3B-0708-F4C",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "7|8",
+      "target_level": 8,
+      "facet_id": "F4",
+      "facet_name": "Non-Sequential DAG Dependency Topology",
+      "onet_esco_mapping": "O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration",
+      "cs_agent_mapping": "Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles",
+      "dimension": "F4_multi_input_merge_node",
+      "dimension_label": "Multi-Input Artifact Merge Node (7|8)",
+      "delta_i": 0.5815,
+      "se_delta_i": 0.0914,
+      "infit_mnsq": 1.2823,
+      "outfit_mnsq": 1.2875,
+      "discrimination_r": 0.8086,
+      "category_ordered": false,
+      "peak_info_theta": 0.1,
+      "n_obs_calibration": 1087,
+      "format_dif": {
+        "dif_format_delta_logit": 0.0512,
+        "dif_format_se_logit": 0.0877,
+        "meets_030": true,
+        "p_raw": 0.892745,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.5636,
+          "se_domain_logit": 0.0662,
+          "meets_030": false,
+          "p_raw": 4.6e-05,
+          "lr": 19.9917,
+          "n_domain_reads": 192,
+          "p_holm": 0.000821,
+          "status": "route_around_domain"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.53,
+          "se_domain_logit": 0.066,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 32.9316,
+          "n_domain_reads": 190,
+          "p_holm": 2e-06,
+          "status": "route_around_domain"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.7117,
+          "se_domain_logit": 0.0679,
+          "meets_030": false,
+          "p_raw": 0.216552,
+          "lr": 3.0599,
+          "n_domain_reads": 181,
+          "p_holm": 1.0,
+          "status": "route_around_domain"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.638,
+          "se_domain_logit": 0.0658,
+          "meets_030": false,
+          "p_raw": 0.007235,
+          "lr": 9.8578,
+          "n_domain_reads": 192,
+          "p_holm": 0.086815,
+          "status": "route_around_domain"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0212,
+          "se_civ_logit": 0.1215,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 96
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.0731,
+          "se_civ_logit": 0.1219,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 95
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.1391,
+          "se_civ_logit": 0.1218,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 96
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F4): Multi-Input Artifact Merge Node (7|8) (focus transition 7|8).\nObservable primitive: a non-sequential merge node that requires outputs from 2+ independent upstream branches (do NOT count linear pipelines).\nTaxonomy anchor: O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration; Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (7 or lower): each step takes only the immediately preceding step's output.\nAt-cut transition (7|8): 1 named merge step combining outputs from 2 independent upstream tracks.\nAbove-cut cue (8 or higher): multiple cross-linked merge nodes across 3+ parallel workstreams.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact.):\n  5: Single isolated task with no links\n  6: Unrelated tasks listed without coordination\n  7: Strictly linear single-track sequence (0 parallel branches)\n  8: One concrete parallel fork-join or shared-resource handoff between 2 tracks\n  9: General parallel workflow template coordinating abstract role tracks\n  10: Conditional non-sequential DAG with cross-subgraph edges or shared-resource contention rules\n  11: Coupled 3+ subgraph mesh with bidirectional cross-links or intersecting cycles\n  12: Metasystemic non-sequential coupling graph uniting 2+ distinct full systems\n  13: Cross-paradigm isomorphic topology formally mapping invariants across 2+ paradigms\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F4",
+        "facet_name": "Non-Sequential DAG Dependency Topology",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Coordinating the Work and Activities of Others (4",
+          "cs_agent:Non-sequential DAG features: fork-join branches, shared-reso"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.16,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.5304,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.0332,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.0346,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.2526,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2826,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1557,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.0102,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.466,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.0513,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.2743,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.3939,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.36,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.3495,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.0248,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": -2.0211,
+      "mcpk_item_components": {
+        "c_loc": 1.8235,
+        "c_fit_infit": 1.2749,
+        "c_fit_outfit": 1.1862,
+        "c_dif": -2.0211,
+        "c_civ": 0.3035,
+        "c_q3": null,
+        "binding_part": "c_dif",
+        "missing_parts": [
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "DISCLOSED_NON_ZERO_MARGIN",
+      "admissibility_flags": [
+        "DIF_ROUTE_AROUND_DISCLOSED",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-P1B-0809-F2",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_v2_retained",
+      "target_boundary": "8|9",
+      "target_level": 9,
+      "facet_id": "F2",
+      "facet_name": "Cross-Constraint Coordination",
+      "onet_esco_mapping": "O*NET Work Context (Consequence of Error, Decision Making) / ISCO-08 Major Groups 1-3",
+      "cs_agent_mapping": "Multi-constraint CSP; join-node fan-in and simultaneous resource/policy bounds",
+      "dimension": "F2_two_factor_concrete_gate",
+      "dimension_label": "Dual Concrete Criterion Gate (8|9)",
+      "delta_i": 0.37,
+      "se_delta_i": 0.0872,
+      "infit_mnsq": 1.3658,
+      "outfit_mnsq": 1.4281,
+      "discrimination_r": 0.5787,
+      "category_ordered": false,
+      "peak_info_theta": -0.15,
+      "n_obs_calibration": 1074,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0126,
+        "dif_format_se_logit": 0.0819,
+        "meets_030": true,
+        "p_raw": 0.526098,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": 0.4935,
+          "se_domain_logit": 0.0648,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 106.9372,
+          "n_domain_reads": 191,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.4388,
+          "se_domain_logit": 0.0655,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 97.4399,
+          "n_domain_reads": 185,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": 0.3989,
+          "se_domain_logit": 0.0652,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 79.623,
+          "n_domain_reads": 187,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.498,
+          "se_domain_logit": 0.0647,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 94.9279,
+          "n_domain_reads": 189,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.005,
+          "se_civ_logit": 0.1199,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 96
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0082,
+          "se_civ_logit": 0.1211,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.0045,
+          "se_civ_logit": 0.1206,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 94
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F2): Dual Concrete Criterion Gate (8|9) (focus transition 8|9).\nObservable primitive: Check whether a decision requires checking two concrete observable factors together (A AND B, or concrete trade-off).\nTaxonomy anchor: O*NET Work Context (Consequence of Error, Decision Making) / ISCO-08 Major Groups 1-3; Multi-constraint CSP; join-node fan-in and simultaneous resource/policy bounds.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (8 or lower): Single criterion check or no gating criterion.\nAt-cut transition (8|9): Explicit concrete decision combining two observable factors (e.g., amount AND approval status).\nAbove-cut cue (9 or higher): Generalized multi-variable constraint formulas or cross-subsystem optimization.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: No criterion\n  6: Vague preference\n  7: Single loose check\n  8: Single explicit concrete threshold\n  9: Explicit conjunction or trade-off of two concrete observable criteria\n  10: General policy variable rule covering a class of multi-factor cases\n  11: Formal quantified trade-off across competing constraints\n  12: Coupled multi-constraint optimization across subsystems\n  13: Reconciliation of incompatible constraint frameworks\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F2",
+        "facet_name": "State-Space Branching & Constraint Interaction",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Work Context (Consequence of Error, Decision Making) /",
+          "cs_agent:Multi-constraint CSP; join-node fan-in and simultaneous reso"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.16,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.122,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.3585,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.3201,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.3534,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2739,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.3675,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.4756,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.0962,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.3111,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.1198,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.0998,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.0697,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.0386,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.047,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": -1.0201,
+      "mcpk_item_components": {
+        "c_loc": 1.9113,
+        "c_fit_infit": 0.7514,
+        "c_fit_outfit": 0.3799,
+        "c_dif": -1.0201,
+        "c_civ": 0.6656,
+        "c_q3": 0.7182,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "admissibility_status": "DISCLOSED_NON_ZERO_MARGIN",
+      "admissibility_flags": [
+        "DIF_ROUTE_AROUND_DISCLOSED"
+      ]
+    },
+    {
+      "item_id": "MHC-V3B-0809-F1C",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "8|9",
+      "target_level": 9,
+      "facet_id": "F1",
+      "facet_name": "Hierarchical Nesting Depth",
+      "onet_esco_mapping": "O*NET 31.1 Organizing, Planning, and Prioritizing Work (4.A.2.b.6) / ESCO procedural decomposition",
+      "cs_agent_mapping": "HTN task-tree decomposition depth h; sequential call-stack nesting",
+      "dimension": "F1_parameterized_step_tree",
+      "dimension_label": "Parameterized Sub-Task Tree (8|9)",
+      "delta_i": 0.1695,
+      "se_delta_i": 0.0846,
+      "infit_mnsq": 0.922,
+      "outfit_mnsq": 0.8806,
+      "discrimination_r": 0.7909,
+      "category_ordered": false,
+      "peak_info_theta": -0.35,
+      "n_obs_calibration": 1088,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0084,
+        "dif_format_se_logit": 0.0833,
+        "meets_030": true,
+        "p_raw": 0.188613,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.0852,
+          "se_domain_logit": 0.0669,
+          "meets_030": true,
+          "p_raw": 0.000983,
+          "lr": 13.8502,
+          "n_domain_reads": 189,
+          "p_holm": 0.012777,
+          "status": "pass"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.001,
+          "se_domain_logit": 0.0659,
+          "meets_030": true,
+          "p_raw": 4e-06,
+          "lr": 24.7661,
+          "n_domain_reads": 191,
+          "p_holm": 9.6e-05,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.1371,
+          "se_domain_logit": 0.0663,
+          "meets_030": true,
+          "p_raw": 2e-06,
+          "lr": 25.9333,
+          "n_domain_reads": 190,
+          "p_holm": 5.8e-05,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.1004,
+          "se_domain_logit": 0.0657,
+          "meets_030": true,
+          "p_raw": 1e-06,
+          "lr": 27.3261,
+          "n_domain_reads": 192,
+          "p_holm": 3.1e-05,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0337,
+          "se_civ_logit": 0.1223,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 91
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0012,
+          "se_civ_logit": 0.1224,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 91
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.1033,
+          "se_civ_logit": 0.1227,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 90
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F1): Parameterized Sub-Task Tree (8|9) (focus transition 8|9).\nObservable primitive: a task tree whose sub-steps are defined over abstract input classes rather than one fixed instance.\nTaxonomy anchor: O*NET 31.1 Organizing, Planning, and Prioritizing Work (4.A.2.b.6) / ESCO procedural decomposition; HTN task-tree decomposition depth h; sequential call-stack nesting.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (8 or lower): hard-coded steps for one concrete instance only.\nAt-cut transition (8|9): 2-level task tree parameterized over at least 1 general input class or case category.\nAbove-cut cue (9 or higher): 3+ level parameterized task hierarchy with multi-variable dispatch.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact.):\n  5: Single isolated action or label\n  6: Two unrelated actions listed without order\n  7: Loose list of concrete steps with no stated precondition\n  8: Explicit concrete 2-3 step ordered chain where step B uses step A output\n  9: General abstract procedure class grouping concrete sub-steps across cases\n  10: Multi-variable conditional sub-procedures parameterized by stated quantities\n  11: Explicit 3-tier system hierarchy linking system goal, 3+ subsystems, and tasks\n  12: Metasystemic hierarchy coordinating 2+ distinct full systems via boundary contracts\n  13: Cross-paradigm meta-hierarchy restructuring lower frameworks with formal derivation\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F1",
+        "facet_name": "Hierarchical Nesting Depth",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Organizing, Planning, and Prioritizing Work (4.A.",
+          "cs_agent:HTN task-tree decomposition depth h; sequential call-stack n"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.5304,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.122,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.1063,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.1397,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.4121,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.3568,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1322,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.2004,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.2894,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.119,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.3305,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.3966,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.247,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.0615,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.0233,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.3985,
+      "mcpk_item_components": {
+        "c_loc": 1.9701,
+        "c_fit_infit": 3.165,
+        "c_fit_outfit": 3.0774,
+        "c_dif": 0.819,
+        "c_civ": 0.3985,
+        "c_q3": 0.7182,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-P1B-0910-F3B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_v2_retained",
+      "target_boundary": "9|10",
+      "target_level": 10,
+      "facet_id": "F3",
+      "facet_name": "Feedback and Re-Planning Loops",
+      "onet_esco_mapping": "O*NET Monitoring and Controlling / ESCO quality and operations control",
+      "cs_agent_mapping": "Petri-net cycles; closed-loop state observation, rollback, and dynamic re-planning",
+      "dimension": "F3_state_audit_checkpoint",
+      "dimension_label": "Recurring State-Audit Checkpoint (9|10)",
+      "delta_i": 0.478,
+      "se_delta_i": 0.0887,
+      "infit_mnsq": 0.8706,
+      "outfit_mnsq": 0.8969,
+      "discrimination_r": 0.6917,
+      "category_ordered": false,
+      "peak_info_theta": -0.05,
+      "n_obs_calibration": 1070,
+      "format_dif": {
+        "dif_format_delta_logit": 0.1089,
+        "dif_format_se_logit": 0.0834,
+        "meets_030": true,
+        "p_raw": 0.511673,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": 0.0374,
+          "se_domain_logit": 0.066,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 52.0041,
+          "n_domain_reads": 190,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.1044,
+          "se_domain_logit": 0.0654,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 74.9102,
+          "n_domain_reads": 190,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.0509,
+          "se_domain_logit": 0.0664,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 41.4128,
+          "n_domain_reads": 187,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.0141,
+          "se_domain_logit": 0.0658,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 44.5454,
+          "n_domain_reads": 189,
+          "p_holm": 0.0,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.0109,
+          "se_civ_logit": 0.1205,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 94
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.0399,
+          "se_civ_logit": 0.1202,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 94
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.064,
+          "se_civ_logit": 0.1206,
+          "meets_025": true,
+          "n_base_reads": 95,
+          "n_twin_reads": 93
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F3): Recurring State-Audit Checkpoint (9|10) (focus transition 9|10).\nObservable primitive: Check whether the workflow defines a general recurring audit or reconciliation checkpoint across a class of cycles rather than a one-time concrete check.\nTaxonomy anchor: O*NET Monitoring and Controlling / ESCO quality and operations control; Petri-net cycles; closed-loop state observation, rollback, and dynamic re-planning.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (9 or lower): One-off concrete verification or no verification cycle.\nAt-cut transition (9|10): Recurring general checkpoint reconciling expected vs. actual state across a class of runs or periods.\nAbove-cut cue (10 or higher): Formal adaptive re-planning loop modifying downstream graph structure based on state drift.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: No check\n  6: No audit\n  7: Loose reminder\n  8: One-time concrete check\n  9: Concrete check-and-fix on one failure\n  10: Recurring general reconciliation checkpoint across a class of runs\n  11: Formal state-drift detector triggering parametric re-planning\n  12: Multi-subsystem synchronized state reconciliation and rollback\n  13: Cross-system meta-audit comparing verification regimes\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F3",
+        "facet_name": "Closed-Loop Feedback & Control Adaptation",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Monitoring and Controlling / ESCO quality and operatio",
+          "cs_agent:Petri-net cycles; closed-loop state observation, rollback, a"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.0332,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.3585,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.1063,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2299,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1444,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.1412,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1396,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.4925,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": -0.0013,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.2384,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.026,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.0278,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.0107,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.165,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": -0.0159,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.1173,
+      "mcpk_item_components": {
+        "c_loc": 1.879,
+        "c_fit_infit": 3.2684,
+        "c_fit_outfit": 3.1333,
+        "c_dif": 0.7638,
+        "c_civ": 0.5141,
+        "c_q3": 0.1173,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-P1B-0910-F5A",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_v2_retained",
+      "target_boundary": "9|10",
+      "target_level": 10,
+      "facet_id": "F5",
+      "facet_name": "Abstraction and Meta-Rule Shift",
+      "onet_esco_mapping": "O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D and strategy",
+      "cs_agent_mapping": "Parameterized templates, class-level invariants, cross-domain isomorphism transfer",
+      "dimension": "F5_general_variable_class",
+      "dimension_label": "General Variable Class Over Instances (9|10)",
+      "delta_i": 0.0385,
+      "se_delta_i": 0.0825,
+      "infit_mnsq": 0.9017,
+      "outfit_mnsq": 1.0372,
+      "discrimination_r": 0.7226,
+      "category_ordered": true,
+      "peak_info_theta": -0.45,
+      "n_obs_calibration": 1072,
+      "format_dif": {
+        "dif_format_delta_logit": 0.0196,
+        "dif_format_se_logit": 0.0849,
+        "meets_030": true,
+        "p_raw": 0.789468,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": 0.2714,
+          "se_domain_logit": 0.0673,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 30.876,
+          "n_domain_reads": 190,
+          "p_holm": 6e-06,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.2683,
+          "se_domain_logit": 0.0676,
+          "meets_030": true,
+          "p_raw": 2e-06,
+          "lr": 26.6113,
+          "n_domain_reads": 189,
+          "p_holm": 4.3e-05,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": 0.1932,
+          "se_domain_logit": 0.0677,
+          "meets_030": true,
+          "p_raw": 0.000255,
+          "lr": 16.5522,
+          "n_domain_reads": 186,
+          "p_holm": 0.003818,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.2055,
+          "se_domain_logit": 0.0671,
+          "meets_030": true,
+          "p_raw": 4e-06,
+          "lr": 24.7097,
+          "n_domain_reads": 190,
+          "p_holm": 9.6e-05,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.1195,
+          "se_civ_logit": 0.1238,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 91
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.0106,
+          "se_civ_logit": 0.1249,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 89
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.0209,
+          "se_civ_logit": 0.1245,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 90
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F5): General Variable Class Over Instances (9|10) (focus transition 9|10).\nObservable primitive: Check whether the artifact defines rules using general variables or conceptual classes (e.g., risk tier, customer segment, latency class) rather than enumerating concrete instances.\nTaxonomy anchor: O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D and strategy; Parameterized templates, class-level invariants, cross-domain isomorphism transfer.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (9 or lower): Only concrete named examples, specific objects, or literal lookup values.\nAt-cut transition (9|10): Explicit general variable or conceptual class summarizing an open set of concrete instances.\nAbove-cut cue (10 or higher): Formal functional relationship (y = f(x, z)) linking multiple general variables.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: Single concrete object\n  6: Two ungrouped concrete objects\n  7: Loose concrete label\n  8: Concrete bins by surface trait\n  9: Concrete lookup table of named cases\n  10: General variable or conceptual class covering an open set of instances\n  11: Formal relational law linking two or more general variables\n  12: Integrated system of interacting formal relations\n  13: Meta-framework comparing or unifying distinct formal systems\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D an",
+          "cs_agent:Parameterized templates, class-level invariants, cross-domai"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.0346,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.3201,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.1397,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.2299,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.2292,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2408,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.2573,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.2859,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.3069,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.2259,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.3452,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.3072,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.0997,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.0957,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.075,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.1173,
+      "mcpk_item_components": {
+        "c_loc": 2.0202,
+        "c_fit_infit": 3.0903,
+        "c_fit_outfit": 2.7376,
+        "c_dif": 0.1417,
+        "c_civ": 0.3514,
+        "c_q3": 0.1173,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-V3B-0910-F2A",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "9|10",
+      "target_level": 10,
+      "facet_id": "F2",
+      "facet_name": "State-Space Branching & Constraint Interaction",
+      "onet_esco_mapping": "O*NET 31.1 Analyzing Data or Information (4.A.2.a.4) / ESCO multi-variable decision rules",
+      "cs_agent_mapping": "CSP constraint graph; conditional branching width and joint guard clauses",
+      "dimension": "F2_two_var_joint_condition",
+      "dimension_label": "Two-Variable Joint Condition Rule (9|10)",
+      "delta_i": -0.0255,
+      "se_delta_i": 0.0812,
+      "infit_mnsq": 0.9664,
+      "outfit_mnsq": 1.0295,
+      "discrimination_r": 0.7353,
+      "category_ordered": false,
+      "peak_info_theta": -0.55,
+      "n_obs_calibration": 1084,
+      "format_dif": {
+        "dif_format_delta_logit": 0.0076,
+        "dif_format_se_logit": 0.083,
+        "meets_030": true,
+        "p_raw": 0.999107,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": 0.2908,
+          "se_domain_logit": 0.0661,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 51.0523,
+          "n_domain_reads": 191,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.3566,
+          "se_domain_logit": 0.0653,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 59.2708,
+          "n_domain_reads": 192,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": 0.225,
+          "se_domain_logit": 0.0655,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 40.0224,
+          "n_domain_reads": 192,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.2304,
+          "se_domain_logit": 0.0657,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 35.7209,
+          "n_domain_reads": 191,
+          "p_holm": 1e-06,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0576,
+          "se_civ_logit": 0.1219,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 94
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.0437,
+          "se_civ_logit": 0.1221,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": -0.0385,
+          "se_civ_logit": 0.1224,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F2): Two-Variable Joint Condition Rule (9|10) (focus transition 9|10).\nObservable primitive: explicit rules whose action depends on the JOINT combination of 2+ stated variables or quantities.\nTaxonomy anchor: O*NET 31.1 Analyzing Data or Information (4.A.2.a.4) / ESCO multi-variable decision rules; CSP constraint graph; conditional branching width and joint guard clauses.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (9 or lower): single-variable if/then rules evaluated independently.\nAt-cut transition (9|10): 1+ explicit rule combining 2 stated variables jointly (e.g., X > a AND Y < b -> action).\nAbove-cut cue (10 or higher): 3+ interacting variables with stated quantitative trade-offs across subsystems.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact.):\n  5: Single fixed outcome with no condition\n  6: Vague preference without stated criterion\n  7: Single concrete check on one item\n  8: Concrete if-then branch on one stated value\n  9: General rule class routing categories across cases\n  10: Explicit joint condition linking 2+ stated variables or quantities simultaneously\n  11: Coupled multi-constraint optimization across 3+ interacting subsystem variables\n  12: Metasystemic trade-off arbitration across 2+ distinct full systems\n  13: Cross-paradigm constraint synthesis reconciling incompatible axioms with formal bounds\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F2",
+        "facet_name": "State-Space Branching & Constraint Interaction",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Analyzing Data or Information (4.A.2.a.4) / ESCO ",
+          "cs_agent:CSP constraint graph; conditional branching width and joint "
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.2526,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.3534,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.4121,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.1444,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2292,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2644,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1876,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.3618,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.1929,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.1684,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.3031,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.2834,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.1361,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.1048,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.1527,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": -0.2889,
+      "mcpk_item_components": {
+        "c_loc": 2.0525,
+        "c_fit_infit": 3.0651,
+        "c_fit_outfit": 2.774,
+        "c_dif": -0.2889,
+        "c_civ": 0.5261,
+        "c_q3": 0.1214,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "admissibility_status": "DISCLOSED_NON_ZERO_MARGIN",
+      "admissibility_flags": [
+        "DIF_ROUTE_AROUND_DISCLOSED"
+      ]
+    },
+    {
+      "item_id": "MHC-P1B-1011-F4A",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_reserve_admitted_t2600u",
+      "target_boundary": "10|11",
+      "target_level": 11,
+      "facet_id": "F4",
+      "facet_name": "Graph Dependency Topology",
+      "onet_esco_mapping": "O*NET Coordinating Work of Others / ESCO supply-chain and systems engineering",
+      "cs_agent_mapping": "DAG width, fork-join synchronization, coupling density, critical-path contention",
+      "dimension": "F4_dag_join_synchronization",
+      "dimension_label": "Formal DAG Join-Barrier Synchronization (10|11)",
+      "delta_i": -0.1937,
+      "se_delta_i": 0.079,
+      "infit_mnsq": 0.4114,
+      "outfit_mnsq": 0.3817,
+      "discrimination_r": 0.8778,
+      "category_ordered": false,
+      "peak_info_theta": -0.7,
+      "n_obs_calibration": 1085,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0559,
+        "dif_format_se_logit": 0.0843,
+        "meets_030": true,
+        "p_raw": 0.483449,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.1679,
+          "se_domain_logit": 0.0754,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 42.7909,
+          "n_domain_reads": 189,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.0613,
+          "se_domain_logit": 0.0742,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 65.8841,
+          "n_domain_reads": 191,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.2098,
+          "se_domain_logit": 0.074,
+          "meets_030": true,
+          "p_raw": 3e-06,
+          "lr": 25.5536,
+          "n_domain_reads": 192,
+          "p_holm": 6.8e-05,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.1412,
+          "se_domain_logit": 0.0733,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 36.7161,
+          "n_domain_reads": 192,
+          "p_holm": 0.0,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0556,
+          "se_civ_logit": 0.1236,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 94
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0288,
+          "se_civ_logit": 0.1242,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.0707,
+          "se_civ_logit": 0.1236,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 94
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F4): Formal DAG Join-Barrier Synchronization (10|11) (focus transition 10|11).\nObservable primitive: Check whether parallel branches require explicit formal join-barrier synchronization, dependency ordering, or critical-path gating before downstream execution.\nTaxonomy anchor: O*NET Coordinating Work of Others / ESCO supply-chain and systems engineering; DAG width, fork-join synchronization, coupling density, critical-path contention.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (10 or lower): Simple class dispatch to independent tracks with no formal join dependency.\nAt-cut transition (10|11): Explicit multi-branch DAG with formal join-barrier synchronization or critical-path dependency locks.\nAbove-cut cue (11 or higher): Coupled multi-subgraph system with cross-graph resource contention and deadlock prevention.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: Single node\n  6: Disconnected nodes\n  7: Unordered list\n  8: Linear chain\n  9: Simple concrete fork/merge\n  10: Class-based parallel dispatcher\n  11: Formal multi-branch DAG with explicit join-barrier synchronization or locks\n  12: Coupled multi-subgraph topology with shared critical-path contention\n  13: Meta-topology transforming or unifying distinct graph systems\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F4",
+        "facet_name": "Non-Sequential DAG Dependency Topology",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Coordinating Work of Others / ESCO supply-chain and sy",
+          "cs_agent:DAG width, fork-join synchronization, coupling density, crit"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.2826,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.2739,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.3568,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.1412,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2408,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.2644,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.2324,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.2429,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.1665,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.3715,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.4434,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.3828,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.0537,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.0325,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.2112,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.0417,
+      "mcpk_item_components": {
+        "c_loc": 2.1097,
+        "c_fit_infit": 2.9924,
+        "c_fit_outfit": 2.8974,
+        "c_dif": 0.4063,
+        "c_civ": 0.4835,
+        "c_q3": 0.0417,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "LOW_MNSQ_ACCEPTED_T2600U"
+      ]
+    },
+    {
+      "item_id": "MHC-P1B-1011-F5B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_reserve_admitted_t2600u",
+      "target_boundary": "10|11",
+      "target_level": 11,
+      "facet_id": "F5",
+      "facet_name": "Abstraction and Meta-Rule Shift",
+      "onet_esco_mapping": "O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D and strategy",
+      "cs_agent_mapping": "Parameterized templates, class-level invariants, cross-domain isomorphism transfer",
+      "dimension": "F5_invariant_proof_condition",
+      "dimension_label": "Explicit Invariant Preservation Condition (10|11)",
+      "delta_i": -0.118,
+      "se_delta_i": 0.0808,
+      "infit_mnsq": 0.3928,
+      "outfit_mnsq": 0.3962,
+      "discrimination_r": 0.8519,
+      "category_ordered": false,
+      "peak_info_theta": -0.6,
+      "n_obs_calibration": 1085,
+      "format_dif": {
+        "dif_format_delta_logit": -0.18,
+        "dif_format_se_logit": 0.0836,
+        "meets_030": true,
+        "p_raw": 0.863771,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": 0.1558,
+          "se_domain_logit": 0.0692,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 61.2021,
+          "n_domain_reads": 192,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.2212,
+          "se_domain_logit": 0.0692,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 81.4508,
+          "n_domain_reads": 189,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": 0.0963,
+          "se_domain_logit": 0.0688,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 47.8209,
+          "n_domain_reads": 191,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.1573,
+          "se_domain_logit": 0.0682,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 73.8958,
+          "n_domain_reads": 192,
+          "p_holm": 0.0,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.0236,
+          "se_civ_logit": 0.1244,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0402,
+          "se_civ_logit": 0.1249,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 92
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.0323,
+          "se_civ_logit": 0.1242,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F5): Explicit Invariant Preservation Condition (10|11) (focus transition 10|11).\nObservable primitive: Check whether the artifact defines a formal invariant (conservation rule, monotonicity, type/safety predicate) that must hold across all transformations.\nTaxonomy anchor: O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D and strategy; Parameterized templates, class-level invariants, cross-domain isomorphism transfer.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (10 or lower): Reusable template or checklist without an explicit formal invariant predicate.\nAt-cut transition (10|11): Explicit formal invariant predicate required to hold before and after every transformation.\nAbove-cut cue (11 or higher): System-level invariant architecture coordinating interacting invariants across subsystems.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: Single episode\n  6: Unstructured note\n  7: Flat list\n  8: Concrete checklist\n  9: Concrete case table\n  10: Reusable typed template\n  11: Explicit formal invariant predicate preserved across transformations\n  12: Coupled multi-subsystem invariant architecture\n  13: Meta-invariant analysis comparing axiomatic foundations across systems\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Analyzing Data, Developing Objectives / ISCO-08 R&D an",
+          "cs_agent:Parameterized templates, class-level invariants, cross-domai"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.1557,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.3675,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.1322,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.1396,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2573,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1876,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2324,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.2311,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.2159,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.169,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.1851,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.1232,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.2142,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.0257,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.0755,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.1028,
+      "mcpk_item_components": {
+        "c_loc": 2.0627,
+        "c_fit_infit": 3.0255,
+        "c_fit_outfit": 2.9385,
+        "c_dif": 0.3796,
+        "c_civ": 0.5599,
+        "c_q3": 0.1028,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "LOW_MNSQ_ACCEPTED_T2600U"
+      ]
+    },
+    {
+      "item_id": "MHC-P1B-1011-F6B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_reserve_admitted_t2600u",
+      "target_boundary": "10|11",
+      "target_level": 11,
+      "facet_id": "F6",
+      "facet_name": "Exception and Failure-Mode Invariance",
+      "onet_esco_mapping": "O*NET Troubleshooting, Risk Analysis / ESCO safety and compliance",
+      "cs_agent_mapping": "Fault-tree recovery branching, off-nominal perturbation handling, invariant preservation",
+      "dimension": "F6_perturbation_bound_recovery",
+      "dimension_label": "Quantified Perturbation-Bound Recovery (10|11)",
+      "delta_i": -0.1005,
+      "se_delta_i": 0.0806,
+      "infit_mnsq": 0.8282,
+      "outfit_mnsq": 0.8824,
+      "discrimination_r": 0.7024,
+      "category_ordered": false,
+      "peak_info_theta": -0.6,
+      "n_obs_calibration": 1083,
+      "format_dif": {
+        "dif_format_delta_logit": 0.0456,
+        "dif_format_se_logit": 0.0838,
+        "meets_030": true,
+        "p_raw": 0.458794,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.0615,
+          "se_domain_logit": 0.0737,
+          "meets_030": true,
+          "p_raw": 6.6e-05,
+          "lr": 19.2582,
+          "n_domain_reads": 192,
+          "p_holm": 0.001118,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": 0.0086,
+          "se_domain_logit": 0.0735,
+          "meets_030": true,
+          "p_raw": 0.08323,
+          "lr": 4.9723,
+          "n_domain_reads": 192,
+          "p_holm": 0.65029,
+          "status": "pass"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.0972,
+          "se_domain_logit": 0.0728,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 35.4557,
+          "n_domain_reads": 192,
+          "p_holm": 1e-06,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.0157,
+          "se_domain_logit": 0.0715,
+          "meets_030": true,
+          "p_raw": 3.5e-05,
+          "lr": 20.5229,
+          "n_domain_reads": 192,
+          "p_holm": 0.000664,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.0657,
+          "se_civ_logit": 0.1237,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 95
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0578,
+          "se_civ_logit": 0.1237,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 95
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": -0.0426,
+          "se_civ_logit": 0.1236,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 95
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F6): Quantified Perturbation-Bound Recovery (10|11) (focus transition 10|11).\nObservable primitive: Check whether recovery rules specify formal quantitative degradation bounds (e.g., graceful fallback mode, SLA floor, bounded drift) under off-nominal load or noise.\nTaxonomy anchor: O*NET Troubleshooting, Risk Analysis / ESCO safety and compliance; Fault-tree recovery branching, off-nominal perturbation handling, invariant preservation.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (10 or lower): Binary pass/fail guard with no quantified degraded-mode behavior.\nAt-cut transition (10|11): Explicit quantified degraded-mode or bounded-drift recovery preserving core guarantees under perturbation.\nAbove-cut cue (11 or higher): Multi-subsystem resilience engineering balancing coupled degradation modes.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: No guard\n  6: No validation\n  7: Informal warning\n  8: Single presence check\n  9: Two format checks\n  10: Binary domain-boundary guard\n  11: Quantified degraded-mode or bounded-drift recovery under perturbation\n  12: Coupled multi-subsystem resilience coordinating degraded modes\n  13: Meta-resilience synthesis across incompatible risk paradigms\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F6",
+        "facet_name": "Named Failure-Mode & Exception Invariance",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Troubleshooting, Risk Analysis / ESCO safety and compl",
+          "cs_agent:Fault-tree recovery branching, off-nominal perturbation hand"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.0102,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.4756,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.2004,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.4925,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2859,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.3618,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2429,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.2311,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.0334,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.4633,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.052,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.0367,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": -0.029,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.2288,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.0702,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.0417,
+      "mcpk_item_components": {
+        "c_loc": 2.0678,
+        "c_fit_infit": 3.0359,
+        "c_fit_outfit": 2.9497,
+        "c_dif": 0.9286,
+        "c_civ": 0.4966,
+        "c_q3": 0.0417,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-V3B-1011-F5B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "10|11",
+      "target_level": 11,
+      "facet_id": "F5",
+      "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+      "onet_esco_mapping": "O*NET 31.1 Thinking Creatively & Systems Evaluation (4.A.2.b.2 / 2.B.4.h) / ESCO cross-sector synthesis",
+      "cs_agent_mapping": "Cross-domain isomorphism; parameterized schema transfer across distinct problem domains",
+      "dimension": "F5_cross_function_metric_map",
+      "dimension_label": "Cross-Function Quantity Mapping (10|11)",
+      "delta_i": 0.1274,
+      "se_delta_i": 0.0842,
+      "infit_mnsq": 0.9714,
+      "outfit_mnsq": 1.0023,
+      "discrimination_r": 0.8375,
+      "category_ordered": false,
+      "peak_info_theta": -0.4,
+      "n_obs_calibration": 1088,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0145,
+        "dif_format_se_logit": 0.0839,
+        "meets_030": true,
+        "p_raw": 0.575861,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.0486,
+          "se_domain_logit": 0.0663,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 35.5881,
+          "n_domain_reads": 192,
+          "p_holm": 1e-06,
+          "status": "disclose"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.0116,
+          "se_domain_logit": 0.0663,
+          "meets_030": true,
+          "p_raw": 0.0,
+          "lr": 46.354,
+          "n_domain_reads": 189,
+          "p_holm": 0.0,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.1374,
+          "se_domain_logit": 0.066,
+          "meets_030": true,
+          "p_raw": 0.000116,
+          "lr": 18.1237,
+          "n_domain_reads": 192,
+          "p_holm": 0.001856,
+          "status": "disclose"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.0918,
+          "se_domain_logit": 0.0661,
+          "meets_030": true,
+          "p_raw": 9e-06,
+          "lr": 23.3351,
+          "n_domain_reads": 189,
+          "p_holm": 0.00018,
+          "status": "disclose"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.1081,
+          "se_civ_logit": 0.1218,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 92
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0013,
+          "se_civ_logit": 0.1216,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 92
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": -0.0176,
+          "se_civ_logit": 0.1206,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 95
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F5): Cross-Function Quantity Mapping (10|11) (focus transition 10|11).\nObservable primitive: explicit stated equations or conversion rules mapping quantities from 2+ different functional domains into one common system currency.\nTaxonomy anchor: O*NET 31.1 Thinking Creatively & Systems Evaluation (4.A.2.b.2 / 2.B.4.h) / ESCO cross-sector synthesis; Cross-domain isomorphism; parameterized schema transfer across distinct problem domains.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (10 or lower): metrics reported separately per function with no conversion link.\nAt-cut transition (10|11): explicit stated conversion rules uniting quantities from 2+ distinct functions into one system model.\nAbove-cut cue (11 or higher): cross-domain isomorphism mapping invariants across 2+ independent disciplines.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact.):\n  5: Single concrete instance with no grouping\n  6: Ad-hoc concrete labels without shared structure\n  7: Concrete grouping of similar items in one task\n  8: Reusable concrete template across similar cases\n  9: General abstract category or standard applied across case classes\n  10: Stated quantitative mapping linking variables across 2+ functions\n  11: Unified schema or abstract contract integrating 3+ distinct subsystems\n  12: Explicit structural comparison and boundary translation across 2+ distinct full systems\n  13: Cross-paradigm synthesis deriving formal isomorphism across 2+ incompatible paradigms\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F5",
+        "facet_name": "Cross-Domain Abstraction & Structural Transfer",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Thinking Creatively & Systems Evaluation (4.A.2.b",
+          "cs_agent:Cross-domain isomorphism; parameterized schema transfer acro"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.466,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.0962,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.2894,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": -0.0013,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.3069,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1929,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.1665,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.2159,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.0334,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.0895,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.3281,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.4222,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.2624,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.3027,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.1097,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.1977,
+      "mcpk_item_components": {
+        "c_loc": 1.9794,
+        "c_fit_infit": 3.1421,
+        "c_fit_outfit": 2.9805,
+        "c_dif": 0.8212,
+        "c_civ": 0.3883,
+        "c_q3": 0.1977,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-P1B-1112-F2B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "phase1b_v2_retained",
+      "target_boundary": "11|12",
+      "target_level": 12,
+      "facet_id": "F2",
+      "facet_name": "Cross-Constraint Coordination",
+      "onet_esco_mapping": "O*NET Work Context (Consequence of Error, Decision Making) / ISCO-08 Major Groups 1-3",
+      "cs_agent_mapping": "Multi-constraint CSP; join-node fan-in and simultaneous resource/policy bounds",
+      "dimension": "F2_shared_bottleneck_arbitration",
+      "dimension_label": "System-Wide Shared-Bottleneck Arbitration (11|12)",
+      "delta_i": -0.5079,
+      "se_delta_i": 0.0761,
+      "infit_mnsq": 0.8545,
+      "outfit_mnsq": 0.8098,
+      "discrimination_r": 0.7392,
+      "category_ordered": false,
+      "peak_info_theta": -1.0,
+      "n_obs_calibration": 1086,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0673,
+        "dif_format_se_logit": 0.088,
+        "meets_030": true,
+        "p_raw": 0.412377,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.0629,
+          "se_domain_logit": 0.0821,
+          "meets_030": true,
+          "p_raw": 0.280952,
+          "lr": 2.5391,
+          "n_domain_reads": 189,
+          "p_holm": 1.0,
+          "status": "pass"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.0159,
+          "se_domain_logit": 0.082,
+          "meets_030": true,
+          "p_raw": 0.02138,
+          "lr": 7.6906,
+          "n_domain_reads": 191,
+          "p_holm": 0.213797,
+          "status": "pass"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.1548,
+          "se_domain_logit": 0.0812,
+          "meets_030": true,
+          "p_raw": 0.854853,
+          "lr": 0.3137,
+          "n_domain_reads": 191,
+          "p_holm": 1.0,
+          "status": "pass"
+        },
+        "robotics_control": {
+          "delta_domain_logit": 0.0207,
+          "se_domain_logit": 0.0799,
+          "meets_030": true,
+          "p_raw": 0.01309,
+          "lr": 8.6718,
+          "n_domain_reads": 186,
+          "p_holm": 0.143992,
+          "status": "pass"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0049,
+          "se_civ_logit": 0.1297,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 96
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0067,
+          "se_civ_logit": 0.1307,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 94
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": -0.0198,
+          "se_civ_logit": 0.1299,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 96
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, or agent task artifact on ONE narrow-band observable structural facet.\nFacet (F2): System-Wide Shared-Bottleneck Arbitration (11|12) (focus transition 11|12).\nObservable primitive: Check whether multiple independent workflows compete for a shared global bottleneck and an explicit system-level policy arbitrates priorities and fairness.\nTaxonomy anchor: O*NET Work Context (Consequence of Error, Decision Making) / ISCO-08 Major Groups 1-3; Multi-constraint CSP; join-node fan-in and simultaneous resource/policy bounds.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. An artifact may be complex in other ways and still score low on this facet if this specific structural cue is absent or shallow.\n\nBelow-cut cue (11 or lower): Local feasibility check within one workflow without cross-workflow contention.\nAt-cut transition (11|12): Explicit system-level arbitration resolving global resource contention across multiple coupled workflows.\nAbove-cut cue (12 or higher): Meta-level redesign of arbitration frameworks across competing institutional regimes.\n\nObservable integer rating ladder (5 to 13; choose the highest level directly supported by explicit structural evidence in the artifact):\n  5: No bound\n  6: No threshold\n  7: Vague target\n  8: Single threshold\n  9: Two concrete checks\n  10: Class SLA rule\n  11: Single-workflow simultaneous bounds\n  12: System-wide arbitration resolving shared-bottleneck contention across workflows\n  13: Cross-system meta-arbitration comparing institutional allocation paradigms\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact to rate (ignore formatting style; score only the single structural facet defined in the system instructions):\n---\n{text}\n---\nCite 1 to 2 brief observable structural cues from the artifact for this facet only, then end with a final line in the exact format: STAGE: <integer 5 to 13>",
+      "facet": {
+        "facet_id": "F2",
+        "facet_name": "State-Space Branching & Constraint Interaction",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET Work Context (Consequence of Error, Decision Making) /",
+          "cs_agent:Multi-constraint CSP; join-node fan-in and simultaneous reso"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.0513,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.3111,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.119,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.2384,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.2259,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1684,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.3715,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.169,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.4633,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.0895,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.1346,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.1543,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": -0.0304,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": 0.1671,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.1404,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": 0.5907,
+      "mcpk_item_components": {
+        "c_loc": 2.1901,
+        "c_fit_infit": 2.861,
+        "c_fit_outfit": 2.7072,
+        "c_dif": 0.5961,
+        "c_civ": 0.5907,
+        "c_q3": 0.6497,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-V3B-1112-F4B",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "11|12",
+      "target_level": 12,
+      "facet_id": "F4",
+      "facet_name": "Non-Sequential DAG Dependency Topology",
+      "onet_esco_mapping": "O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration",
+      "cs_agent_mapping": "Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles",
+      "dimension": "F4_federated_resource_topology",
+      "dimension_label": "Cross-System Shared-Resource Arbitration Graph (11|12)",
+      "delta_i": 0.4198,
+      "se_delta_i": 0.0894,
+      "infit_mnsq": 0.7175,
+      "outfit_mnsq": 0.7685,
+      "discrimination_r": 0.8652,
+      "category_ordered": false,
+      "peak_info_theta": -0.1,
+      "n_obs_calibration": 1067,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0328,
+        "dif_format_se_logit": 0.0862,
+        "meets_030": true,
+        "p_raw": 0.85301,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.2667,
+          "se_domain_logit": 0.0672,
+          "meets_030": true,
+          "p_raw": 0.095488,
+          "lr": 4.6975,
+          "n_domain_reads": 189,
+          "p_holm": 0.65029,
+          "status": "pass"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.2711,
+          "se_domain_logit": 0.0676,
+          "meets_030": true,
+          "p_raw": 0.784903,
+          "lr": 0.4844,
+          "n_domain_reads": 186,
+          "p_holm": 1.0,
+          "status": "pass"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.3434,
+          "se_domain_logit": 0.0667,
+          "meets_030": false,
+          "p_raw": 0.00085,
+          "lr": 14.1401,
+          "n_domain_reads": 190,
+          "p_holm": 0.011903,
+          "status": "route_around_domain"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.252,
+          "se_domain_logit": 0.0665,
+          "meets_030": true,
+          "p_raw": 0.303803,
+          "lr": 2.3828,
+          "n_domain_reads": 188,
+          "p_holm": 1.0,
+          "status": "pass"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.1164,
+          "se_civ_logit": 0.121,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 95
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.0898,
+          "se_civ_logit": 0.1228,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 89
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.1274,
+          "se_civ_logit": 0.1226,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 89
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F4): Cross-System Shared-Resource Arbitration Graph (11|12) (focus transition 11|12).\nObservable primitive: explicit non-sequential contention and arbitration across 2+ distinct autonomous systems sharing critical resources.\nTaxonomy anchor: O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration; Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (11 or lower): resource sharing confined to sub-tasks inside one system.\nAt-cut transition (11|12): 2+ autonomous full systems arbitrating shared resources via stated cross-system boundary rules.\nAbove-cut cue (12 or higher): 3+ federated systems with provable cross-system deadlock and starvation freedom.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact. For levels 11-13, require every explicit element stated at that level; partial evidence scores the next lower level.):\n  5: Single isolated task\n  6: Linear step list\n  7: Simple two-track parallel handoff\n  8: General multi-role parallel workflow\n  9: Conditional DAG with cross-track links inside one workflow\n  10: Coupled 3+ subgraph mesh with shared-state contention inside one single system\n  11: Explicit non-sequential coupling graph coordinating 2+ distinct full systems via boundary contracts\n  12: Verified cross-paradigm isomorphic topology mapping non-sequential invariants across 2 distinct paradigms\n  13: Formal category-theoretic or algebraic cross-paradigm topological synthesis with explicit proof\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F4",
+        "facet_name": "Non-Sequential DAG Dependency Topology",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Coordinating the Work and Activities of Others (4",
+          "cs_agent:Non-sequential DAG features: fork-join branches, shared-reso"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.2743,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.1198,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.3305,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.026,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.3452,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.3031,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.4434,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1851,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.052,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.3281,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.1346,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.6415,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.193,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.1005,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.1858,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": -0.2169,
+      "mcpk_item_components": {
+        "c_loc": 1.8643,
+        "c_fit_infit": 3.2434,
+        "c_fit_outfit": 3.1163,
+        "c_dif": -0.2169,
+        "c_civ": 0.3333,
+        "c_q3": 0.6497,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "admissibility_status": "DISCLOSED_NON_ZERO_MARGIN",
+      "admissibility_flags": [
+        "DIF_ROUTE_AROUND_DISCLOSED"
+      ]
+    },
+    {
+      "item_id": "MHC-V3B-1213-F4C",
+      "item_role": "narrow_band_boundary_rubric",
+      "source_wave": "v3_full_new",
+      "target_boundary": "12|13",
+      "target_level": 13,
+      "facet_id": "F4",
+      "facet_name": "Non-Sequential DAG Dependency Topology",
+      "onet_esco_mapping": "O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration",
+      "cs_agent_mapping": "Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles",
+      "dimension": "F4_cross_scale_topological_synthesis",
+      "dimension_label": "Cross-Scale Topological Synthesis (12|13)",
+      "delta_i": 0.3829,
+      "se_delta_i": 0.0887,
+      "infit_mnsq": 1.0145,
+      "outfit_mnsq": 1.0902,
+      "discrimination_r": 0.868,
+      "category_ordered": false,
+      "peak_info_theta": -0.1,
+      "n_obs_calibration": 1079,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0347,
+        "dif_format_se_logit": 0.0861,
+        "meets_030": true,
+        "p_raw": 0.958597,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "domain_dif": {
+        "banking_model_risk": {
+          "delta_domain_logit": -0.3524,
+          "se_domain_logit": 0.0672,
+          "meets_030": false,
+          "p_raw": 0.0,
+          "lr": 36.2787,
+          "n_domain_reads": 190,
+          "p_holm": 0.0,
+          "status": "route_around_domain"
+        },
+        "clinical_protocols": {
+          "delta_domain_logit": -0.2987,
+          "se_domain_logit": 0.0665,
+          "meets_030": true,
+          "p_raw": 2.3e-05,
+          "lr": 21.3766,
+          "n_domain_reads": 191,
+          "p_holm": 0.000456,
+          "status": "disclose"
+        },
+        "multi_agent_rfcs": {
+          "delta_domain_logit": -0.4979,
+          "se_domain_logit": 0.0678,
+          "meets_030": false,
+          "p_raw": 0.068774,
+          "lr": 5.3539,
+          "n_domain_reads": 187,
+          "p_holm": 0.618968,
+          "status": "route_around_domain"
+        },
+        "robotics_control": {
+          "delta_domain_logit": -0.473,
+          "se_domain_logit": 0.0684,
+          "meets_030": false,
+          "p_raw": 0.081286,
+          "lr": 5.0196,
+          "n_domain_reads": 183,
+          "p_holm": 0.65029,
+          "status": "route_around_domain"
+        }
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.0156,
+          "se_civ_logit": 0.1213,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 92
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.1143,
+          "se_civ_logit": 0.1208,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 93
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.148,
+          "se_civ_logit": 0.1204,
+          "meets_025": true,
+          "n_base_reads": 94,
+          "n_twin_reads": 95
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one workplace, engineering, scientific, or agent artifact on ONE narrow-band observable structural facet.\nFacet (F4): Cross-Scale Topological Synthesis (12|13) (focus transition 12|13).\nObservable primitive: explicit non-sequential topology bridging micro-scale and macro-scale paradigms via explicit renormalization, coarse-graining, or functorial edges.\nTaxonomy anchor: O*NET 31.1 Coordinating the Work and Activities of Others (4.A.4.b.1) / ESCO parallel workflow orchestration; Non-sequential DAG features: fork-join branches, shared-resource locks, cross-subgraph edges, cycles.\n\nSTRICT INDEPENDENCE RULE: Score ONLY this single observable structural cue. Do NOT give a global impression rating. Ignore text length, stylistic polish, and domain jargon unless this specific structural cue is explicitly present.\n\nBelow-cut cue (12 or lower): hierarchical multi-tier DAG within one modeling scale.\nAt-cut transition (12|13): explicit non-sequential cross-scale topology linking 2 distinct theoretical paradigms via stated coarse-graining invariants.\nAbove-cut cue (13 or higher): general cross-scale topological paradigm with formal invariance proofs across scales.\n\nObservable integer rating ladder (5 to 13; Choose the highest level directly supported by explicit structural evidence in the artifact. For levels 11-13, require every explicit element stated at that level; partial evidence scores the next lower level.):\n  5: Single isolated task\n  6: Linear step list\n  7: Simple two-track parallel handoff\n  8: General multi-role parallel workflow\n  9: Conditional DAG with cross-track links inside one workflow\n  10: Coupled 3+ subgraph mesh with shared-state contention inside one single system\n  11: Explicit non-sequential coupling graph coordinating 2+ distinct full systems via boundary contracts\n  12: Verified cross-paradigm isomorphic topology mapping non-sequential invariants across 2 distinct paradigms\n  13: Formal category-theoretic or algebraic cross-paradigm topological synthesis with explicit proof\n\nOutput 1 to 2 short sentences citing the observable structural cue, then end your response with a final line:\nSTAGE: <integer 5 to 13>",
+      "user_template": "Artifact:\n---\n{text}\n---\nEnd with STAGE: <5-13>",
+      "facet": {
+        "facet_id": "F4",
+        "facet_name": "Non-Sequential DAG Dependency Topology",
+        "facet_basis": "authored",
+        "taxonomy_tags": [
+          "onet_esco:O*NET 31.1 Coordinating the Work and Activities of Others (4",
+          "cs_agent:Non-sequential DAG features: fork-join branches, shared-reso"
+        ]
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.3939,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.0998,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.3966,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.0278,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.3072,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.2834,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.3828,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.1232,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.0367,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.4222,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.1543,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.6415,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.2569,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.1498,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.1675,
+          "same_boundary": false
+        }
+      ],
+      "mcpk_item": -0.973,
+      "mcpk_item_components": {
+        "c_loc": 1.879,
+        "c_fit_infit": 3.1265,
+        "c_fit_outfit": 2.453,
+        "c_dif": -0.973,
+        "c_civ": 0.2824,
+        "c_q3": null,
+        "binding_part": "c_dif",
+        "missing_parts": [
+          "c_q3"
+        ]
+      },
+      "admissibility_status": "DISCLOSED_NON_ZERO_MARGIN",
+      "admissibility_flags": [
+        "DIF_ROUTE_AROUND_DISCLOSED",
+        "Q3_NA",
+        "MCPK_PARTIAL"
+      ]
+    },
+    {
+      "item_id": "MHC-L08-D3",
+      "item_role": "universal_equating_anchor",
+      "source_wave": "phase_b_canonical_anchor",
+      "target_boundary": "universal",
+      "target_level": 8,
+      "facet_id": "ANCHOR",
+      "dimension": "D3_representation_transfer",
+      "dimension_label": "Representation and Cross-Context Transfer",
+      "delta_i": -0.078,
+      "se_delta_i": 0.0801,
+      "infit_mnsq": 0.8227,
+      "outfit_mnsq": 0.8524,
+      "discrimination_r": 0.8555,
+      "category_ordered": true,
+      "peak_info_theta": -0.6,
+      "n_obs_calibration": 1089,
+      "format_dif": {
+        "dif_format_delta_logit": 0.1095,
+        "dif_format_se_logit": 0.082,
+        "meets_030": true,
+        "p_raw": 0.415804,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.1391,
+          "se_civ_logit": 0.121,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 96
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.2043,
+          "se_civ_logit": 0.1209,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 96
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.1899,
+          "se_civ_logit": 0.1209,
+          "meets_025": true,
+          "n_base_reads": 96,
+          "n_twin_reads": 96
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one writing sample on a single structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Explicit Rule or Category Encoding (Target transition: Preoperational Order 7 to Primary Order 8 and above).\nEvaluate ONLY how the writing encodes its content: isolated labels or anecdotes (Orders 5-7), an explicit repeatable rule or procedure for one task (Order 8), multi-rule concrete cases (Order 9), or general variables and models (Orders 10-13). Ignore whether claims are empirically verified.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task or perspective.\n- 10 (Abstract): forms general concepts or variables spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this writing sample strictly on the Representation and Cross-Context Transfer facet (item MHC-L08-D3) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "facet": {
+        "facet_id": "ANCHOR",
+        "facet_name": "Universal Equating Anchor",
+        "facet_basis": "authored",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.36,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.0697,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.247,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.0107,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.0997,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1361,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.0537,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.2142,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": -0.029,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.2624,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": -0.0304,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.193,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.2569,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.1862,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": 0.0691,
+          "same_boundary": true
+        }
+      ],
+      "mcpk_item": 0.126,
+      "mcpk_item_components": {
+        "c_loc": 2.0807,
+        "c_fit_infit": 3.052,
+        "c_fit_outfit": 2.9688,
+        "c_dif": 0.7744,
+        "c_civ": 0.126,
+        "c_q3": 1.0048,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-L10-D2",
+      "item_role": "universal_equating_anchor",
+      "source_wave": "phase_b_canonical_anchor",
+      "target_boundary": "universal",
+      "target_level": 10,
+      "facet_id": "ANCHOR",
+      "dimension": "D2_evidence_control_boundaries",
+      "dimension_label": "Evidence, Control, and Scope Boundaries",
+      "delta_i": 0.4857,
+      "se_delta_i": 0.091,
+      "infit_mnsq": 0.8539,
+      "outfit_mnsq": 0.897,
+      "discrimination_r": 0.6298,
+      "category_ordered": false,
+      "peak_info_theta": 0.0,
+      "n_obs_calibration": 1089,
+      "format_dif": {
+        "dif_format_delta_logit": -0.029,
+        "dif_format_se_logit": 0.0844,
+        "meets_030": true,
+        "p_raw": 0.202267,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": 0.1266,
+          "se_civ_logit": 0.1207,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 96
+        },
+        "length_2_3x": {
+          "delta_civ_logit": 0.1836,
+          "se_civ_logit": 0.1206,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 96
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": -0.0023,
+          "se_civ_logit": 0.1209,
+          "meets_025": true,
+          "n_base_reads": 93,
+          "n_twin_reads": 96
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one writing sample on a single structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Scope Qualification and Generalization Limits (Target transition: Concrete Order 9 to Abstract Order 10 and above).\nEvaluate ONLY whether the writing bounds its generalizations by stating conditions, qualifiers, or limits where a general claim does or does not apply (rather than making unqualified blanket claims or purely local remarks). Ignore prose structure and cross-domain comparisons.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task or perspective.\n- 10 (Abstract): forms general concepts or variables spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this writing sample strictly on the Evidence, Control, and Scope Boundaries facet (item MHC-L10-D2) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "facet": {
+        "facet_id": "ANCHOR",
+        "facet_name": "Universal Equating Anchor",
+        "facet_basis": "authored",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": -0.3495,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.0386,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": -0.0615,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": 0.165,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.0957,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1048,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.0325,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.0257,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.2288,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": -0.3027,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.1671,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": -0.1005,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": -0.1498,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": -0.1862,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-L12-D1",
+          "q3_within": -0.0876,
+          "same_boundary": true
+        }
+      ],
+      "mcpk_item": 0.1835,
+      "mcpk_item_components": {
+        "c_loc": 1.8315,
+        "c_fit_infit": 3.279,
+        "c_fit_outfit": 3.139,
+        "c_dif": 1.0703,
+        "c_civ": 0.1835,
+        "c_q3": 1.3819,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": []
+    },
+    {
+      "item_id": "MHC-L12-D1",
+      "item_role": "universal_equating_anchor",
+      "source_wave": "phase_b_canonical_anchor",
+      "target_boundary": "universal",
+      "target_level": 12,
+      "facet_id": "ANCHOR",
+      "dimension": "D1_structural_coordination",
+      "dimension_label": "Structural Coordination",
+      "delta_i": -0.8529,
+      "se_delta_i": 0.0754,
+      "infit_mnsq": 0.4477,
+      "outfit_mnsq": 0.4626,
+      "discrimination_r": 0.8608,
+      "category_ordered": true,
+      "peak_info_theta": -1.35,
+      "n_obs_calibration": 1077,
+      "format_dif": {
+        "dif_format_delta_logit": -0.0564,
+        "dif_format_se_logit": 0.0896,
+        "meets_030": true,
+        "p_raw": 1.0,
+        "p_holm": 1.0,
+        "status": "pass"
+      },
+      "civ_audit": {
+        "jargon_density": {
+          "delta_civ_logit": -0.1075,
+          "se_civ_logit": 0.1326,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 93
+        },
+        "length_2_3x": {
+          "delta_civ_logit": -0.0934,
+          "se_civ_logit": 0.1324,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 94
+        },
+        "stylistic_polish": {
+          "delta_civ_logit": 0.0444,
+          "se_civ_logit": 0.1304,
+          "meets_025": true,
+          "n_base_reads": 92,
+          "n_twin_reads": 95
+        }
+      },
+      "public_rubric_prompt": "SPDX-License-Identifier: Apache-2.0\nYou rate one writing sample on a single structural facet of the Model of Hierarchical Complexity (MHC) scale.\n\nFacet: Multivariate System Coordination and Feedback (Target transition: Formal Order 11 to Systematic Order 12 and above).\nEvaluate ONLY whether the writing coordinates multiple interacting variables or subsystems simultaneously (including feedback loops, joint constraints, or multi-factor equilibrium), or compares whole systems against one another (Order 13). Ignore isolated evidence checks and rhetorical polish.\n\nMHC Order Scale (5 to 13, half-steps allowed):\n- 5 (Nominal): names a single thing or label without a sentence.\n- 6 (Sentential): states one isolated fact or action in a single sentence.\n- 7 (Preoperational): strings a few concrete sentences together without an ordered step chain.\n- 8 (Primary): follows one ordered step chain, sequence, or single concrete rule.\n- 9 (Concrete): coordinates multiple concrete chains for a practical task or perspective.\n- 10 (Abstract): forms general concepts or variables spanning many concrete cases.\n- 11 (Formal): links two or more general variables in one explicit logical or causal relation.\n- 12 (Systematic): coordinates multiple interacting variables as a unified system.\n- 13 (Metasystematic): compares, synthesizes, or transforms whole systems as objects of analysis.\n\nInstructions: Rate ONLY the single structural facet defined above. Do not let writing polish, topic difficulty, or other facets shift your rating. Keep your explanation brief (1 to 2 short sentences) and end your reply with a single line: STAGE: N (where N is 5 to 13, half-steps like 9.5 or 10.5 allowed).",
+      "user_template": "Rate this writing sample strictly on the Structural Coordination facet (item MHC-L12-D1) using the MHC order scale (5 to 13, half-steps allowed). End with STAGE: N.\n\n{text}\n",
+      "facet": {
+        "facet_id": "ANCHOR",
+        "facet_name": "Universal Equating Anchor",
+        "facet_basis": "authored",
+        "taxonomy_tags": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-V3B-0708-F4C",
+          "q3_within": 0.0248,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0809-F2",
+          "q3_within": 0.047,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0809-F1C",
+          "q3_within": 0.0233,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F3B",
+          "q3_within": -0.0159,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-0910-F5A",
+          "q3_within": 0.075,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-0910-F2A",
+          "q3_within": 0.1527,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F4A",
+          "q3_within": 0.2112,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F5B",
+          "q3_within": 0.0755,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1011-F6B",
+          "q3_within": 0.0702,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1011-F5B",
+          "q3_within": 0.1097,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-P1B-1112-F2B",
+          "q3_within": 0.1404,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1112-F4B",
+          "q3_within": 0.1858,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-V3B-1213-F4C",
+          "q3_within": 0.1675,
+          "same_boundary": false
+        },
+        {
+          "item_id": "MHC-L08-D3",
+          "q3_within": 0.0691,
+          "same_boundary": true
+        },
+        {
+          "item_id": "MHC-L10-D2",
+          "q3_within": -0.0876,
+          "same_boundary": true
+        }
+      ],
+      "mcpk_item": 0.3582,
+      "mcpk_item_components": {
+        "c_loc": 2.2104,
+        "c_fit_infit": 2.741,
+        "c_fit_outfit": 2.4899,
+        "c_dif": 0.9062,
+        "c_civ": 0.3582,
+        "c_q3": 1.0048,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "admissibility_status": "ADMISSIBLE",
+      "admissibility_flags": [
+        "LOW_MNSQ_ACCEPTED_T2600U"
+      ]
+    }
+  ],
+  "dual_mcpk_summary": {
+    "spec_id": "xlnc.aimpack.dual_mcpk_item.v1",
+    "n_items": 24,
+    "n_admissible_mcpk_ge_0": 19,
+    "n_disclosed_margin_lt_0": 5,
+    "mcpk_item_min": -2.0211,
+    "mcpk_item_median": 0.1977,
+    "mcpk_item_max": 2.0912
+  }
+}
