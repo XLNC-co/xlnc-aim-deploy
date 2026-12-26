@@ -243,6 +243,14 @@ def _passive_narrowband_v1_1_config():
         return {"present": False, "sha256": None, "item_count": 0}
 
 
+def _passive_narrowband_v3_config():
+    try:
+        from aim.deploy.mhc_passive_narrowband_v3 import public_config_view
+        return public_config_view()
+    except Exception:
+        return {"present": False, "sha256": None, "item_count": 0}
+
+
 def _active_cat_v1_config():
     try:
         from aim.deploy.mhc_active_cat import public_config_view
@@ -494,6 +502,7 @@ class App:
             "active_pack": _active_pack_config(),
             "boundary_se_r5": _boundary_se_r5_config(),
             "passive_narrowband_v1_1": _passive_narrowband_v1_1_config(),
+            "passive_narrowband_v3": _passive_narrowband_v3_config(),
             "active_cat_v1": _active_cat_v1_config(),
             "scale_mode_default": "passive",
         }

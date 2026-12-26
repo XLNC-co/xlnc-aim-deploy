@@ -76,6 +76,12 @@ FACET_IDS = ("F1", "F2", "F3", "F4", "F5", "F6", "ANCHOR", "UNMAPPED")
 CORE_FACETS = ("F1", "F2", "F3", "F4", "F5", "F6")
 FACET_BASES = ("authored", "inferred")
 ADMISSIBILITY_STATUSES = ("ADMISSIBLE", "NOT_ADMISSIBLE", "HELD")
+#: Pack-level status used by the sealed Passive Narrow-Band MHC pack v3.0 for an
+#: item whose Item MCpk margin is negative and disclosed. It is not part of the
+#: sealed schema enum; the loader accepts it only as a domain route-around item.
+STATUS_DISCLOSED_NON_ZERO_MARGIN = "DISCLOSED_NON_ZERO_MARGIN"
+PACK_DISCLOSED_STATUSES = (STATUS_DISCLOSED_NON_ZERO_MARGIN,)
+DOMAIN_ROUTE_AROUND = "route_around_domain"
 
 STATUS_ADMISSIBLE = "ADMISSIBLE"
 STATUS_NOT_ADMISSIBLE = "NOT_ADMISSIBLE"
@@ -473,8 +479,17 @@ def load_dual_mcpk_item_schema(
     return doc
 
 
-def validate_dual_mcpk_item_metadata(record: Mapping[str, Any]) -> dict[str, Any]:
-    """Validate one item metadata record against xlnc.aimpack.dual_mcpk_item.v1."""
+def validate_dual_mcpk_item_metadata(
+    record: Mapping[str, Any],
+    *,
+    allow_pack_disclosed_status: bool = False,
+) -> dict[str, Any]:
+    """Validate one item metadata record against xlnc.aimpack.dual_mcpk_item.v1.
+
+    With allow_pack_disclosed_status=True, the pack-level status
+    DISCLOSED_NON_ZERO_MARGIN is also accepted; every other schema rule is
+    unchanged. The sealed schema file itself is not modified.
+    """
     if not isinstance(record, Mapping):
         raise DualMcpkSchemaError("Item metadata record must be a JSON object.")
 
@@ -544,9 +559,12 @@ def validate_dual_mcpk_item_metadata(record: Mapping[str, Any]) -> dict[str, Any
 
     # admissibility_status
     status = record["admissibility_status"]
-    if status not in ADMISSIBILITY_STATUSES:
+    allowed_statuses = ADMISSIBILITY_STATUSES + (
+        PACK_DISCLOSED_STATUSES if allow_pack_disclosed_status else ()
+    )
+    if status not in allowed_statuses:
         raise DualMcpkSchemaError(
-            f"admissibility_status must be one of {ADMISSIBILITY_STATUSES}, got {status!r}."
+            f"admissibility_status must be one of {allowed_statuses}, got {status!r}."
         )
 
     # admissibility_flags (optional)
@@ -634,6 +652,9 @@ class RoutingItem:
     admissibility_flags: tuple[str, ...] = ()
     thresholds: Optional[tuple[float, ...]] = None
     has_dual_mcpk_metadata: bool = True
+    route_around_domains: tuple[str, ...] = ()
+    dif_route_around_facets: tuple[str, ...] = ()
+    dif_disclose_facets: tuple[str, ...] = ()
 
     def q3_with(self, other_item_id: str) -> float:
         val = self.q3_neighbors.get(other_item_id)
@@ -696,10 +717,62 @@ class SelectionResult:
     disjoint_judge_achieved: bool
 
 
+def route_around_domains_of(entry: Mapping[str, Any]) -> tuple[str, ...]:
+    """Domains whose stored domain DIF status is route_around_domain."""
+    domain_dif = entry.get("domain_dif")
+    if not isinstance(domain_dif, Mapping):
+        return ()
+    out = []
+    for domain, row in domain_dif.items():
+        if isinstance(row, Mapping) and row.get("status") == DOMAIN_ROUTE_AROUND:
+            out.append(str(domain))
+    return tuple(out)
+
+
+def _string_tuple(value: Any) -> tuple[str, ...]:
+    if isinstance(value, (list, tuple)):
+        return tuple(str(v) for v in value if isinstance(v, str))
+    return ()
+
+
+def _domain_matches(domain: str, token: str) -> bool:
+    if domain == token:
+        return True
+    # dif_route_around_facets entries may carry a "kind:" prefix.
+    return ":" in token and token.split(":", 1)[1] == domain
+
+
+def routes_around_domain(item: "RoutingItem", domain: Optional[str]) -> bool:
+    """True when the item flags the caller's domain for route-around."""
+    if domain is None:
+        return False
+    dom = str(domain)
+    tokens = tuple(item.route_around_domains) + tuple(item.dif_route_around_facets)
+    return any(_domain_matches(dom, tok) for tok in tokens)
+
+
+def is_eligible_for_domain(item: "RoutingItem", domain: Optional[str]) -> bool:
+    """Routing eligibility.
+
+    No domain: only ADMISSIBLE items. With a domain: ADMISSIBLE items and
+    DISCLOSED_NON_ZERO_MARGIN items, minus any item that flags that domain in
+    its route_around_domain statuses or dif_route_around_facets.
+    """
+    if routes_around_domain(item, domain):
+        return False
+    if item.admissibility_status == STATUS_ADMISSIBLE:
+        return True
+    return (
+        domain is not None
+        and item.admissibility_status == STATUS_DISCLOSED_NON_ZERO_MARGIN
+    )
+
+
 def extract_dual_mcpk_pack_items(
     pack_doc: Mapping[str, Any],
     *,
     strict: bool = False,
+    allow_pack_disclosed_status: bool = False,
 ) -> list[RoutingItem]:
     """Load items from a .aimpack / MHC pack with additive Dual MCpk support.
 
@@ -722,7 +795,9 @@ def extract_dual_mcpk_pack_items(
         boundary_str = str(boundary) if boundary is not None else None
 
         if _has_dual_mcpk_fields(entry):
-            validated = validate_dual_mcpk_item_metadata(entry)
+            validated = validate_dual_mcpk_item_metadata(
+                entry, allow_pack_disclosed_status=allow_pack_disclosed_status
+            )
             q3_map = {
                 str(nb["item_id"]): float(nb["q3_within"])
                 for nb in validated["q3_neighbors"]
@@ -745,6 +820,9 @@ def extract_dual_mcpk_pack_items(
                     isomorphic_group_id=iso_group,
                     admissibility_flags=aflags,
                     has_dual_mcpk_metadata=True,
+                    route_around_domains=route_around_domains_of(entry),
+                    dif_route_around_facets=_string_tuple(entry.get("dif_route_around_facets")),
+                    dif_disclose_facets=_string_tuple(entry.get("dif_disclose_facets")),
                 )
             )
         else:
@@ -781,6 +859,7 @@ def load_aimpack_with_dual_mcpk(
     path_or_doc: Path | str | Mapping[str, Any],
     *,
     strict: bool = False,
+    allow_pack_disclosed_status: bool = False,
 ) -> list[RoutingItem]:
     """Load and normalize Dual MCpk items from a JSON file path or parsed dict."""
     if isinstance(path_or_doc, Mapping):
@@ -789,7 +868,9 @@ def load_aimpack_with_dual_mcpk(
         doc = json.loads(Path(path_or_doc).read_text(encoding="utf-8"))
     if not isinstance(doc, Mapping):
         raise DualMcpkSchemaError("Pack document must be a JSON object.")
-    return extract_dual_mcpk_pack_items(doc, strict=strict)
+    return extract_dual_mcpk_pack_items(
+        doc, strict=strict, allow_pack_disclosed_status=allow_pack_disclosed_status
+    )
 
 
 def item_fisher_information(
@@ -910,8 +991,13 @@ def select_next_item(
     active_cat: bool = False,
     top_k: int = DEFAULT_ACTIVE_TOP_K,
     rng: Optional[random.Random] = None,
+    domain: Optional[str] = None,
 ) -> Optional[SelectionResult]:
     """Select the next (item, surface, judge) using Dual MCpk routing rules.
+
+    domain: optional caller domain. Items flagging that domain in
+    route_around_domain or dif_route_around_facets are routed around for it;
+    DISCLOSED_NON_ZERO_MARGIN items become eligible for domains they do not flag.
 
     Modes:
     - hypothesis_testing / classification: targets theta_cut
@@ -936,7 +1022,7 @@ def select_next_item(
     admissible = [
         it
         for it in pool
-        if it.admissibility_status == STATUS_ADMISSIBLE
+        if is_eligible_for_domain(it, domain)
         and it.item_id not in administered
     ]
     if not admissible:
