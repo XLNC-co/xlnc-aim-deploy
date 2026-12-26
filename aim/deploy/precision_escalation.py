@@ -265,12 +265,44 @@ def passive_precision(
     return out
 
 
+LEGACY_JUDGE_LIMITS = (4, 6, 8)
+
+
+def _max_judges(value: Any) -> int | str:
+    if isinstance(value, str) and value.lower() == "all":
+        return "all"
+    if isinstance(value, bool) or not isinstance(value, int) or value < BASELINE_JUDGES:
+        raise PrecisionEscalationError(
+            'max_judges must be "all" or an integer of at least 4.'
+        )
+    return value
+
+
+def _extended(max_judges: Any) -> bool:
+    return isinstance(max_judges, str) or max_judges not in LEGACY_JUDGE_LIMITS
+
+
+def _step_sizes(limit: int, judge_step: Any = None) -> tuple[int, ...]:
+    step = 2 if judge_step is None else judge_step
+    out = [BASELINE_JUDGES]
+    if isinstance(step, int):
+        n = BASELINE_JUDGES + step
+        while n < limit:
+            out.append(n)
+            n += step
+    else:
+        out.extend(n for n in step if BASELINE_JUDGES < n < limit)
+    if limit > BASELINE_JUDGES:
+        out.append(limit)
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class EscalationConfig:
     mode: str = "opt_in"
     certainty: float = 0.99
     target_boundaries: Optional[tuple[str, ...]] = None
-    max_judges: int = 8
+    max_judges: int | str = 8
     max_sections: int = 3
     max_extra_calls: Optional[int] = None
     max_hw_logit: Optional[float] = None
@@ -280,6 +312,7 @@ class EscalationConfig:
     min_section_words: int = 200
     prefer_diversity: bool = False
     read_policy: str = "additive"
+    judge_step: Optional[int | tuple[int, ...]] = None
 
     def __post_init__(self):
         if self.mode not in ("off", "opt_in", "auto"):
@@ -289,7 +322,19 @@ class EscalationConfig:
             if isinstance(self.target_boundaries, str):
                 raise PrecisionEscalationError("target_boundaries must be a sequence of boundaries.")
             object.__setattr__(self, "target_boundaries", tuple(_boundary(b) for b in self.target_boundaries))
-        _int(self.max_judges, "max_judges", choices=(4, 6, 8))
+        object.__setattr__(self, "max_judges", _max_judges(self.max_judges))
+        if self.judge_step is not None:
+            if isinstance(self.judge_step, int) and not isinstance(self.judge_step, bool):
+                _int(self.judge_step, "judge_step", minimum=1)
+            elif isinstance(self.judge_step, (tuple, list)) and len(self.judge_step) > 0:
+                steps = tuple(_int(n, "judge_step", minimum=BASELINE_JUDGES + 1) for n in self.judge_step)
+                if any(b <= a for a, b in zip(steps, steps[1:])):
+                    raise PrecisionEscalationError("judge_step panel sizes must be strictly increasing.")
+                object.__setattr__(self, "judge_step", steps)
+            else:
+                raise PrecisionEscalationError(
+                    "judge_step must be a positive integer or an increasing sequence of panel sizes."
+                )
         _int(self.max_sections, "max_sections", choices=(1, 2, 3))
         if self.max_extra_calls is not None:
             _int(self.max_extra_calls, "max_extra_calls", minimum=0)
@@ -300,7 +345,7 @@ class EscalationConfig:
             raise PrecisionEscalationError("read_policy must be additive or fixed_k.")
         if self.read_policy == "additive" and self.K % BASELINE_JUDGES:
             raise PrecisionEscalationError("K must be divisible by 4 for additive reads.")
-        if self.read_policy == "fixed_k" and self.K < self.max_judges:
+        if self.read_policy == "fixed_k" and not _extended(self.max_judges) and self.K < self.max_judges:
             raise PrecisionEscalationError("K must be at least max_judges for fixed_k reads.")
         a = _int(self.two_section_min_words, "two_section_min_words", minimum=2)
         b = _int(self.three_section_min_words, "three_section_min_words", minimum=3)
@@ -309,6 +354,27 @@ class EscalationConfig:
         _int(self.min_section_words, "min_section_words", minimum=1)
         if not isinstance(self.prefer_diversity, bool):
             raise PrecisionEscalationError("prefer_diversity must be a boolean.")
+
+
+PrecisionEscalationConfig = EscalationConfig
+
+
+def _stepwise(cfg: EscalationConfig) -> bool:
+    return _extended(cfg.max_judges) or cfg.judge_step is not None
+
+
+def judge_panel_schedule(
+    boundary: str = "12|13",
+    *,
+    max_judges: int | str = "all",
+    judge_step: Optional[int | tuple[int, ...]] = None,
+) -> tuple[int, ...]:
+    """Panel sizes from the baseline four through the boundary's calibrated limit."""
+    cfg = EscalationConfig(max_judges=max_judges, judge_step=judge_step)
+    boundary = _boundary(boundary)
+    n = len(calibrated_judges(boundary))
+    limit = n if cfg.max_judges == "all" else min(int(cfg.max_judges), n)
+    return _step_sizes(limit, cfg.judge_step)
 
 
 def _config(config: Optional[EscalationConfig | Mapping], overrides: Mapping) -> EscalationConfig:
@@ -616,15 +682,39 @@ def widen_judge_panel(
     initial_judges: Optional[Sequence[Any]] = None,
     judges: Any = None,
     *,
-    max_judges: int = 8,
+    max_judges: int | str = 8,
     boundary: str = "12|13",
     unavailable: Iterable[str] = (),
     prefer_diversity: bool = False,
 ) -> dict:
     """Add the next calibrated judges without repeating any initial judge."""
-    _int(max_judges, "max_judges", choices=(4, 6, 8))
+    max_judges = _max_judges(max_judges)
+    extended = _extended(max_judges)
     boundary = _boundary(boundary)
     rows, conflicts = _candidate_rows(judges, boundary)
+    excluded: list[dict] = []
+    canonical: dict[str, dict] = {}
+    if extended:
+        # Extended panels use only judges seated and calibrated for this boundary.
+        canonical = {j["judge_id"]: j for j in calibrated_judges(boundary)}
+        filtered = []
+        for row in rows:
+            jid = row["judge_id"]
+            why = None
+            if jid not in canonical:
+                why = "not_calibrated_for_boundary"
+            elif row.get("calibrated", True) is not True:
+                why = "not_calibrated"
+            elif row.get("credentialed", True) is not True:
+                why = "not_credentialed"
+            if why:
+                excluded.append({"judge_id": jid, "reason": why})
+                continue
+            merged = dict(canonical[jid])
+            if row.get("available", True) is not True:
+                merged["available"] = False
+            filtered.append(merged)
+        rows = filtered
     lookup = {}
     for row in rows:
         lookup.setdefault(row["judge_id"], row)
@@ -662,14 +752,36 @@ def widen_judge_panel(
             or len({_identity(r) for r in seated}) != BASELINE_JUDGES
         ):
             raise PrecisionEscalationError("The initial panel contains duplicate judges.")
+        if extended:
+            checked = []
+            excluded_ids = {e["judge_id"] for e in excluded}
+            for row in seated:
+                jid = row["judge_id"]
+                if (
+                    jid not in canonical
+                    or jid in excluded_ids
+                    or row.get("calibrated", True) is not True
+                    or row.get("credentialed", True) is not True
+                ):
+                    raise PrecisionEscalationError(
+                        "The initial panel contains a judge that is not calibrated for %s: %s."
+                        % (boundary, jid)
+                    )
+                checked.append(dict(canonical[jid]))
+            seated = checked
 
     ordered, skipped = _rank_judges(
         rows, seated, boundary, unavailable=down, conflicts=conflicts, prefer_diversity=prefer_diversity
     )
-    added = ordered[: max_judges - BASELINE_JUDGES]
+    limit = max_judges
+    if extended:
+        available_count = len(seated) + len(ordered)
+        limit = available_count if max_judges == "all" else min(int(max_judges), available_count)
+        skipped = excluded + skipped
+    added = ordered[: int(limit) - BASELINE_JUDGES]
     failover = ordered[len(added):]
     panel = seated + added
-    return {
+    out = {
         "initial_judges": [_public_judge(r) for r in seated],
         "added_judges": [_public_judge(r) for r in added],
         "panel": [_public_judge(r) for r in panel],
@@ -678,9 +790,20 @@ def widen_judge_panel(
         "skipped": skipped,
         "J": len(panel),
         "requested_J": max_judges,
-        "shortfall": max_judges - len(panel),
-        "pool_exhausted": len(panel) < max_judges,
+        "shortfall": int(limit) - len(panel),
+        "pool_exhausted": len(panel) < int(limit),
     }
+    if extended:
+        capped = max_judges != "all" and int(max_judges) > int(limit)
+        out.update({
+            "calibrated_pool_size": len(canonical),
+            "available_pool_size": len(seated) + len(ordered),
+            "effective_pool_size": int(limit),
+            "effective_max_judges": int(limit),
+            "capped": capped,
+            "pool_exhausted": capped,
+        })
+    return out
 
 
 def _balanced_cuts(boundaries: Sequence[int], n: int, m: int, minimum: int) -> Optional[list[int]]:
@@ -928,6 +1051,384 @@ def _assignments(judge_ids: Sequence[str], reads: int) -> list[dict]:
     ]
 
 
+def _pool_metadata(panel: Mapping[str, Any]) -> dict:
+    keys = (
+        "calibrated_pool_size", "available_pool_size", "effective_pool_size",
+        "effective_max_judges", "capped",
+    )
+    return {k: panel[k] for k in keys if k in panel}
+
+
+def _stage_units(cfg: EscalationConfig, text: Optional[str], m: int, splits: Mapping[int, list]) -> list[dict]:
+    if m == 1:
+        return [{
+            "id": "section-1", "index": 0, "text": text,
+            "combine_with_initial": cfg.read_policy == "additive",
+        }]
+    return [{
+        "id": s["id"], "index": s["index"], "text": s["text"],
+        "combine_with_initial": False,
+    } for s in splits[m]]
+
+
+def _seat_reads(cfg: EscalationConfig, j: int, m: int) -> list[tuple[int, int]]:
+    """(panel seat, reads) required from each unit at a stepwise stage."""
+    if cfg.read_policy == "additive":
+        per_judge = cfg.K // BASELINE_JUDGES
+        start = BASELINE_JUDGES if m == 1 else 0
+        return [(i, per_judge) for i in range(start, j)]
+    base, rem = divmod(cfg.K, j)
+    return [(i, base + (1 if i < rem else 0)) for i in range(j) if base + (1 if i < rem else 0) > 0]
+
+
+def _plan_stepwise(
+    initial: Mapping[str, Any],
+    text: Optional[str],
+    cfg: EscalationConfig,
+    plan: dict,
+    *,
+    judges: Any,
+    initial_judges: Optional[Sequence[Any]],
+    unavailable: Iterable[str],
+) -> dict:
+    gate = plan["gate"]
+    boundary = gate["target_boundary"]
+    if initial_judges is None:
+        initial_judges = initial.get("judge_ids")
+    panel = widen_judge_panel(
+        initial_judges, judges, max_judges=cfg.max_judges, boundary=boundary,
+        unavailable=tuple(unavailable), prefer_diversity=cfg.prefer_diversity,
+    )
+    metadata = _pool_metadata(panel)
+    limit = panel["J"]
+    fixed_limited = cfg.read_policy == "fixed_k" and limit > cfg.K
+    if fixed_limited:
+        # Every judge in a fixed-K panel needs at least one read.
+        limit = cfg.K
+        metadata["effective_max_judges"] = limit
+        metadata["effective_pool_size"] = limit
+        metadata["capped"] = True
+    metadata["fixed_k_limited"] = fixed_limited
+    plan.update(metadata)
+
+    splits: dict[int, list] = {1: []}
+    if text is not None and cfg.max_sections > 1:
+        split_args = dict(
+            two_section_min_words=cfg.two_section_min_words,
+            three_section_min_words=cfg.three_section_min_words,
+            min_section_words=cfg.min_section_words,
+        )
+        largest = split_document(text, max_sections=cfg.max_sections, **split_args)
+        for m in range(2, len(largest) + 1):
+            sections = largest if m == len(largest) else split_document(text, max_sections=m, **split_args)
+            if len(sections) == m:
+                splits[m] = sections
+
+    sizes = _step_sizes(limit, cfg.judge_step)
+    candidates = [(j, 1) for j in sizes if j > BASELINE_JUDGES]
+    # Long documents first try the less expensive single-text widening. If that
+    # does not resolve the cut, distinct sections are scored with the full panel.
+    for m in sorted(splits):
+        if m > 1:
+            candidates.append((limit, m))
+
+    baseline = passive_precision(4, 1, cfg.K, boundary=boundary, certainty=gate["certainty"])
+    best_se = min(baseline["se_theta_logit"], gate["se_theta_logit"])
+    schedule = []
+    cumulative = 0
+    previous_m = None
+    previous_j = BASELINE_JUDGES
+    budget_blocked = False
+
+    for j, m in candidates:
+        effective, standalone = _design(cfg, j, m)
+        pred = passive_precision(j, m, effective, boundary=boundary, certainty=gate["certainty"])
+        if pred["se_theta_logit"] >= best_se - 1e-15:
+            continue
+        if cfg.read_policy == "additive" and previous_m == m:
+            incremental = m * (cfg.K // BASELINE_JUDGES) * (j - previous_j)
+        else:
+            incremental = standalone
+        if cfg.max_extra_calls is not None and cumulative + incremental > cfg.max_extra_calls:
+            budget_blocked = True
+            break
+        cumulative += incremental
+        combined = math.sqrt(pred["se_theta_logit"] ** 2 + gate["se_cut_logit"] ** 2)
+        pred.update({
+            "cut_logit": gate["cut_logit"],
+            "se_cut_logit": gate["se_cut_logit"],
+            "se_comb": combined,
+            "hw": _z(gate["certainty"]) * combined,
+            "hw99": Z_VALUES[0.99] * combined,
+            "se_cut_floor_hw99": Z_VALUES[0.99] * gate["se_cut_logit"],
+        })
+        schedule.append({
+            "J": j,
+            "M": m,
+            "effective_K": effective,
+            "incremental_calls": incremental,
+            "cumulative_extra_calls": cumulative,
+            "measurement_scope": pred["measurement_scope"],
+            "predicted": pred,
+        })
+        best_se = pred["se_theta_logit"]
+        previous_m, previous_j = m, j
+
+    plan["panel_shortfall"] = panel["shortfall"]
+    plan["skipped_judges"] = panel["skipped"]
+    plan["schedule"] = [
+        {k: v for k, v in stage.items() if k != "predicted"}
+        for stage in schedule
+    ]
+    if not schedule:
+        plan["status"] = "budget_exhausted" if budget_blocked else "no_feasible_escalation"
+        return plan
+
+    last = schedule[-1]
+    j, m = last["J"], last["M"]
+    ids = panel["judge_ids"][:j]
+    # Judges beyond a fixed-K limit remain available as failover replacements.
+    failover = panel["added_judges"][j - BASELINE_JUDGES:] + panel["failover"]
+    units = []
+    for unit in _stage_units(cfg, text, m, splits):
+        units.append({
+            **unit,
+            "assignments": [
+                {"judge_id": ids[i], "reads": n}
+                for i, n in _seat_reads(cfg, j, m)
+            ],
+        })
+    scope = "single_text" if m == 1 else "single_document_multi_section"
+    plan.update({
+        "escalated": True,
+        "status": "escalated",
+        "J": j,
+        "M": m,
+        "effective_K": last["effective_K"],
+        "judge_ids": ids,
+        "added_judges": panel["added_judges"][: j - BASELINE_JUDGES],
+        "failover": failover,
+        "sections": splits[m],
+        "units": units,
+        "predicted": last["predicted"],
+        "measurement_scope": scope,
+        "disclosure": DISCLOSURES[scope],
+        "budget_limited": budget_blocked,
+        "stepwise": True,
+        "initial_judge_ids": [r["judge_id"] for r in panel["initial_judges"]],
+        "panel_order": list(panel["judge_ids"][:limit]),
+        "section_splits": {str(k): v for k, v in splits.items()},
+        **call_accounting(cfg.K, cumulative),
+    })
+    return plan
+
+
+class _StepStop(Exception):
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _execute_stepwise(
+    initial: Mapping[str, Any],
+    text: str,
+    cfg: EscalationConfig,
+    plan: dict,
+    score_read: Callable[[str, str], Any],
+    estimate: Callable[[Mapping[str, Any]], Any],
+) -> dict:
+    gate = plan["gate"]
+    boundary = gate["target_boundary"]
+    metadata = _pool_metadata(plan)
+    if "fixed_k_limited" in plan:
+        metadata["fixed_k_limited"] = plan["fixed_k_limited"]
+
+    events: list[dict] = []
+    history: list[dict] = []
+    extra = 0
+    last: Optional[dict] = None
+
+    def finish(reason: str) -> dict:
+        if last is not None:
+            out = dict(last)
+            out.update({
+                "stop_reason": reason,
+                "steps": list(history),
+                "failover_events": list(events),
+                **metadata,
+                **call_accounting(cfg.K, extra),
+            })
+            return out
+        out = dict(gate)
+        out.update({
+            "status": reason if reason in (
+                "budget_exhausted_during_execution", "judges_exhausted_during_execution"
+            ) else plan["status"],
+            "triggered": plan["triggered"],
+            "escalated": False,
+            "J": BASELINE_JUDGES,
+            "M": 1,
+            "measurement_scope": "single_text",
+            "disclosure": DISCLOSURES["single_text"],
+            "failover_events": list(events),
+            "stop_reason": reason,
+            "steps": list(history),
+            **metadata,
+            **call_accounting(cfg.K, extra),
+        })
+        return out
+
+    if not plan["escalated"]:
+        return finish(plan["status"])
+
+    active = list(plan["initial_judge_ids"])
+    queue = list(plan["panel_order"][BASELINE_JUDGES:])
+    for f in plan["failover"]:
+        if f["judge_id"] not in active and f["judge_id"] not in queue:
+            queue.append(f["judge_id"])
+    splits = {int(k): v for k, v in plan["section_splits"].items()}
+    # Cached reads are indexed by unit and panel seat.
+    cache: dict[int, dict[int, list[dict]]] = {}
+    cached_m: Optional[int] = None
+
+    for stage in plan["schedule"]:
+        m = stage["M"]
+        target = stage["J"]
+        while len(active) < target and queue:
+            active.append(queue.pop(0))
+        j = len(active)
+        if last is not None and m == last["M"] and j == last["J"]:
+            continue
+
+        if cfg.read_policy == "fixed_k" or cached_m != m:
+            cache = {}
+        cached_m = m
+        units = _stage_units(cfg, text, m, splits)
+        seats = _seat_reads(cfg, j, m)
+
+        needed = 0
+        for u in range(len(units)):
+            for seat, count in seats:
+                have = len(cache.get(u, {}).get(seat, []))
+                needed += max(0, count - have)
+        if cfg.max_extra_calls is not None and extra + needed > cfg.max_extra_calls:
+            return finish("budget_exhausted_during_execution")
+
+        try:
+            complete = False
+            while not complete:
+                complete = True
+                for u, unit in enumerate(units):
+                    unit_cache = cache.setdefault(u, {})
+                    for seat, count in seats:
+                        if len(unit_cache.get(seat, [])) >= count:
+                            continue
+                        jid = active[seat]
+                        batch = []
+                        failed = False
+                        for _ in range(count):
+                            if cfg.max_extra_calls is not None and extra >= cfg.max_extra_calls:
+                                raise _StepStop("budget_exhausted_during_execution")
+                            extra += 1
+                            try:
+                                value = score_read(jid, unit["text"])
+                            except JudgeReadError:
+                                failed = True
+                                break
+                            batch.append({"judge_id": jid, "value": value})
+                        if not failed:
+                            unit_cache[seat] = batch
+                            continue
+                        replacement = queue.pop(0) if queue else None
+                        events.append({
+                            "failed_judge": jid,
+                            "replacement_judge": replacement,
+                            "unit": unit["id"],
+                        })
+                        if replacement is None:
+                            raise _StepStop("judges_exhausted_during_execution")
+                        active[seat] = replacement
+                        # All units must use the same panel. Discard the failed
+                        # judge's reads and obtain them from its replacement.
+                        for stored in cache.values():
+                            stored.pop(seat, None)
+                        complete = False
+                        break
+                    if not complete:
+                        break
+        except _StepStop as stop:
+            return finish(stop.reason)
+
+        effective = cfg.K if cfg.read_policy == "fixed_k" else (cfg.K // BASELINE_JUDGES) * j
+        unit_model = passive_precision(j, 1, effective, boundary=boundary, certainty=gate["certainty"])
+        measurements = []
+        for u, unit in enumerate(units):
+            reads = []
+            for seat, _ in seats:
+                reads.extend(cache[u][seat])
+            request = {
+                "id": unit["id"],
+                "index": unit["index"],
+                "text": unit["text"],
+                "reads": reads,
+                "judge_ids": list(active),
+                "combine_with_initial": unit["combine_with_initial"],
+                "initial": dict(initial) if unit["combine_with_initial"] else None,
+                "target_boundary": boundary,
+                "scale_id": SCALE_ID,
+            }
+            value = estimate(request)
+            if isinstance(value, Mapping):
+                if value.get("scale_id", SCALE_ID) != SCALE_ID:
+                    raise PrecisionEscalationError("The estimator must return the canonical MHC scale.")
+                value = value.get("theta_logit")
+            measurements.append({
+                "id": unit["id"],
+                "theta_logit": _num(value, "estimated theta_logit"),
+                "variance_components": dict(unit_model["variance_components"]),
+                "scale_id": SCALE_ID,
+            })
+        scope = "single_text" if m == 1 else "single_document_multi_section"
+        out = aggregate_mhc(
+            measurements,
+            measurement_scope=scope,
+            boundary=boundary,
+            certainty=gate["certainty"],
+            cut_logit=gate["cut_logit"],
+            se_cut_logit=gate["se_cut_logit"],
+        )
+        resolved = not out["straddles_cut"] and (
+            cfg.max_hw_logit is None or out["hw"] <= cfg.max_hw_logit
+        )
+        out.update({
+            "status": "escalated",
+            "triggered": True,
+            "escalated": True,
+            "J": j,
+            "M": m,
+            "effective_K": effective,
+            "judge_ids": list(active),
+            "resolved": resolved,
+        })
+        last = out
+        history.append({
+            "J": j,
+            "M": m,
+            "effective_K": effective,
+            "hw": out["hw"],
+            "hw99": out["hw99"],
+            "resolved": resolved,
+            "measurement_scope": scope,
+            "extra_calls": extra,
+        })
+        if resolved:
+            return finish("certainty_reached")
+
+    if plan.get("budget_limited"):
+        return finish("budget_exhausted")
+    return finish("schedule_exhausted")
+
+
 def plan_escalation(
     initial: Mapping[str, Any],
     text: Optional[str] = None,
@@ -965,10 +1466,30 @@ def plan_escalation(
         **call_accounting(cfg.K, 0),
     }
     if not gate["triggered"]:
+        if _extended(cfg.max_judges) and boundary in _context()["levels"]:
+            n = len(calibrated_judges(boundary))
+            limit = n if cfg.max_judges == "all" else min(int(cfg.max_judges), n)
+            fixed_limited = cfg.read_policy == "fixed_k" and limit > cfg.K
+            if fixed_limited:
+                limit = cfg.K
+            plan.update({
+                "calibrated_pool_size": n,
+                "effective_pool_size": limit,
+                "effective_max_judges": limit,
+                "capped": fixed_limited or (cfg.max_judges != "all" and int(cfg.max_judges) > n),
+                "fixed_k_limited": fixed_limited,
+                "schedule": [],
+            })
         return plan
     if boundary not in _context()["levels"]:
         plan["status"] = "no_sealed_precision_model"
         return plan
+
+    if _stepwise(cfg):
+        return _plan_stepwise(
+            initial, text, cfg, plan, judges=judges,
+            initial_judges=initial_judges, unavailable=unavailable,
+        )
 
     if initial_judges is None:
         initial_judges = initial.get("judge_ids")
@@ -1099,6 +1620,8 @@ def execute_precision_escalation(
         initial_judges=initial_judges, unavailable=unavailable,
     )
     gate = plan["gate"]
+    if _stepwise(cfg):
+        return _execute_stepwise(initial, text, cfg, plan, score_read, estimate)
 
     def retained(status: str, extra: int, failures: list) -> dict:
         out = dict(gate)
@@ -1374,6 +1897,90 @@ def run_benchmark(*, seed: int = 20261227, trials: int = 400, n_texts: int = 300
             "Synthetic offline simulation. No configuration removes the sealed cut "
             "uncertainty, so every combined half-width remains above the cut floor."
         ),
+    }
+
+
+def run_full_pool_benchmark() -> dict:
+    """Deterministic offline comparison of baseline, eight-judge, and full panels.
+
+    Each row describes one standalone design. Stepwise execution can use fewer
+    calls by stopping early; moving from a single text to sections adds the
+    calls of the earlier stages. Fixed-K designs with more judges than reads
+    are reported for the mathematical model and marked infeasible, because
+    not every judge would receive a read.
+    """
+    boundaries = []
+    table = []
+    for boundary in _context()["levels"]:
+        panel = widen_judge_panel(boundary=boundary, max_judges="all")
+        full = panel["J"]
+        se_cut = _se_cut(boundary, None)
+        floor = Z_VALUES[0.99] * se_cut
+        boundaries.append({
+            "boundary": boundary,
+            "calibrated_pool_size": full,
+            "se_cut_logit": se_cut,
+            "se_cut_floor_hw99": floor,
+            "schedule": list(judge_panel_schedule(boundary)),
+        })
+        for k in (8, 12, 16):
+            base = passive_precision(4, 1, k, boundary=boundary)
+            for label, j, m in (
+                ("baseline", 4, 1),
+                ("eight_judges", 8, 1),
+                ("full_pool_single_text", full, 1),
+                ("full_pool_three_sections", full, 3),
+            ):
+                row = {
+                    "boundary": boundary,
+                    "design": label,
+                    "K": k,
+                    "J": j,
+                    "M": m,
+                    "measurement_scope": "single_text" if m == 1 else "single_document_multi_section",
+                    "se_cut_floor_hw99": floor,
+                }
+                for policy in ("fixed_k", "additive"):
+                    cfg = EscalationConfig(mode="auto", K=k, read_policy=policy, max_judges="all")
+                    effective, extra_calls = _design(cfg, j, m)
+                    p = passive_precision(j, m, effective, boundary=boundary)
+                    result = {
+                        "effective_K": effective,
+                        "se_theta_logit": p["se_theta_logit"],
+                        "hw99": p["hw99"],
+                        "reduction_hw99": base["hw99"] - p["hw99"],
+                        "reduction_pct": 100.0 * (base["hw99"] - p["hw99"]) / base["hw99"],
+                        "feasible": policy == "additive" or j <= k,
+                        **call_accounting(k, extra_calls),
+                    }
+                    if not result["feasible"]:
+                        capped_j = k
+                        cp = passive_precision(capped_j, m, k, boundary=boundary)
+                        _, ce = _design(cfg, capped_j, m)
+                        result["capped_execution"] = {
+                            "J": capped_j,
+                            "hw99": cp["hw99"],
+                            "reduction_pct": 100.0 * (base["hw99"] - cp["hw99"]) / base["hw99"],
+                            **call_accounting(k, ce),
+                        }
+                    row[policy] = result
+                table.append(row)
+
+    parity_max = 0.0
+    parity_count = 0
+    for sealed in _context()["doc"]["single_output_se1_99pct_summary"]:
+        for k in (8, 12, 16):
+            p = passive_precision(sealed["J"], sealed["M"], k, boundary=sealed["upper_cut"])
+            parity_max = max(
+                parity_max,
+                abs(p["se_theta_logit"] - sealed["se1_k%d" % k]),
+                abs(p["hw99"] - sealed["hw99_comb_k%d" % k]),
+            )
+            parity_count += 2
+    return {
+        "boundaries": boundaries,
+        "table": table,
+        "parity": {"values_checked": parity_count, "max_abs_difference": parity_max},
     }
 
 
