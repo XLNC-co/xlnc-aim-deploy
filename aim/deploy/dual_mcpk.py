@@ -1325,3 +1325,523 @@ def evaluate_stopping_rule(
         ci_low=ci_low,
         ci_high=ci_high,
     )
+
+
+# ---------------------------------------------------------------------------
+# Section 6: Two-Tier / Family-Scaled Hybrid Active MHC Support (v2 Schema)
+# ---------------------------------------------------------------------------
+HYBRID_FAMILY_BARS = "bars_full_range"
+HYBRID_FAMILY_PATH_A = "path_a_stage_pcm"
+HYBRID_STATUS_STRICT = "ADMITTED_STRICT_AUDITED"
+HYBRID_STATUS_STAGE1 = "ADMITTED_STAGE1_UNAUDITED"
+HYBRID_ADMITTED_STATUSES = (HYBRID_STATUS_STRICT, HYBRID_STATUS_STAGE1, STATUS_ADMISSIBLE)
+
+
+@dataclass(frozen=True)
+class FamilyScaleLinking:
+    """Calibrated family-scale linking parameters mapping Tier 2 onto the canonical ruler."""
+
+    a_B: float
+    se_a_B: float
+    c_B: float
+    se_c_B: float
+    cov_a_c: float
+
+    def __post_init__(self) -> None:
+        if not _is_finite_number(self.a_B) or float(self.a_B) <= 0.0:
+            raise DualMcpkError("FamilyScaleLinking.a_B must be a finite number > 0.")
+        if not _is_finite_number(self.se_a_B) or float(self.se_a_B) < 0.0:
+            raise DualMcpkError("FamilyScaleLinking.se_a_B must be >= 0.")
+        if not _is_finite_number(self.c_B):
+            raise DualMcpkError("FamilyScaleLinking.c_B must be finite.")
+        if not _is_finite_number(self.se_c_B) or float(self.se_c_B) < 0.0:
+            raise DualMcpkError("FamilyScaleLinking.se_c_B must be >= 0.")
+        if not _is_finite_number(self.cov_a_c):
+            raise DualMcpkError("FamilyScaleLinking.cov_a_c must be finite.")
+
+
+@dataclass(frozen=True)
+class HybridItem:
+    """Normalized Tier 1 BARS anchor or Tier 2 Path A 0/1/2 probe on the canonical ruler."""
+
+    item_id: str
+    item_family: str
+    tier: int
+    target_level: int
+    facet_id: str
+    family_scale: float
+    family_scale_se: float
+    family_shift: float
+    family_shift_se: float
+    family_link_cov: float
+    collapse_01: bool
+    scoring_mode: str
+    delta_canon_logit: float
+    se_delta_stat_logit: float
+    se_delta_total_logit: float
+    tau_canon_logits: Optional[tuple[float, ...]]
+    mcpk_item: Optional[float]
+    admissibility_status: str
+    admissibility_flags: tuple[str, ...] = ()
+    q3_neighbors: Mapping[str, float] = field(default_factory=dict)
+
+    def q3_with(self, other_item_id: str) -> float:
+        val = self.q3_neighbors.get(other_item_id)
+        return float(val) if val is not None else 0.0
+
+
+@dataclass(frozen=True)
+class HybridGumUncertainty:
+    """Full GUM Type A + Type B canonical-ruler uncertainty breakdown."""
+
+    theta_hat: float
+    info_tier1: float
+    info_tier2: float
+    w_tier2: float
+    u_type_a: float
+    u_link_b: float
+    u_item_judge: float
+    se_total: float
+    se_diff: float
+    ci_half_width: float
+    ci_clears_cut: Optional[bool] = None
+
+
+@dataclass(frozen=True)
+class HybridSelectionResult:
+    """Result of one Two-Tier Hybrid routing step."""
+
+    item: HybridItem
+    tier: int
+    judge: Optional[JudgeCandidate]
+    raw_information: float
+    effective_information: float
+    tie_band_item_ids: tuple[str, ...]
+    candidate_pool_size: int
+    facet_balance_applied: bool
+    disjoint_judge_achieved: bool
+
+
+def link_native_to_canonical(native_logit: float, linking: FamilyScaleLinking) -> float:
+    """Map a Tier 2 Path A native logit onto the canonical MHC ruler: c_B + x / a_B."""
+    return float(linking.c_B) + float(native_logit) / float(linking.a_B)
+
+
+def canonical_to_native(canon_logit: float, linking: FamilyScaleLinking) -> float:
+    """Inverse map from canonical MHC ruler to Tier 2 native scale: a_B * (theta - c_B)."""
+    return float(linking.a_B) * (float(canon_logit) - float(linking.c_B))
+
+
+def family_linking_variance(theta_or_delta_canon: float, linking: FamilyScaleLinking) -> float:
+    """Type B family-scale linking variance at a canonical logit location:
+
+        Var(c_B) + ((x - c_B) / a_B)^2 * Var(a_B) - 2 * ((x - c_B) / a_B) * Cov(a_B, c_B)
+    """
+    dz = (float(theta_or_delta_canon) - float(linking.c_B)) / float(linking.a_B)
+    var = (
+        float(linking.se_c_B) ** 2
+        + (dz ** 2) * (float(linking.se_a_B) ** 2)
+        - 2.0 * dz * float(linking.cov_a_c)
+    )
+    return max(var, 0.0)
+
+
+def link_item_se_total(
+    se_delta_stat_logit: float,
+    delta_canon_logit: float,
+    linking: FamilyScaleLinking,
+) -> float:
+    """Combined GUM Type A stat SE + Type B family-scale linking SE on delta_canon_logit."""
+    var_link = family_linking_variance(delta_canon_logit, linking)
+    return math.sqrt(float(se_delta_stat_logit) ** 2 + var_link)
+
+
+def path_a_category_probs(
+    theta_canon: float,
+    delta_canon: float,
+    *,
+    a_b: float,
+    tau_canon_logits: Optional[Sequence[float]] = None,
+    sev_canon: float = 0.0,
+    collapse_01: bool = False,
+) -> list[float]:
+    """Category probabilities for a Tier 2 Path A probe on the canonical MHC ruler.
+
+    0/1/2 PCM mode: log[P(Y=k)/P(Y=k-1)] = a_B * (theta - delta - tau_k - sev).
+    0/1 collapsed mode: log[P(Y=1)/P(Y=0)] = a_B * (theta - delta - sev).
+    """
+    if not _is_finite_number(a_b) or float(a_b) <= 0.0:
+        raise DualMcpkError("a_b must be a finite number > 0.")
+    a = float(a_b)
+    base = float(theta_canon) - float(delta_canon) - float(sev_canon)
+    if collapse_01 or tau_canon_logits is None:
+        z = a * base
+        if z >= 0.0:
+            ez = math.exp(-z)
+            p1 = 1.0 / (1.0 + ez)
+        else:
+            ez = math.exp(z)
+            p1 = ez / (1.0 + ez)
+        return [1.0 - p1, p1]
+    etas = [0.0]
+    running = 0.0
+    for tau in tau_canon_logits:
+        running += a * (base - float(tau))
+        etas.append(running)
+    peak = max(etas)
+    exps = [math.exp(e - peak) for e in etas]
+    total = math.fsum(exps)
+    return [v / total for v in exps]
+
+
+def path_a_fisher_information(
+    theta_canon: float,
+    delta_canon: float,
+    *,
+    a_b: float,
+    tau_canon_logits: Optional[Sequence[float]] = None,
+    sev_canon: float = 0.0,
+    collapse_01: bool = False,
+) -> float:
+    """Canonical-ruler Fisher information I_B(theta) = a_B^2 * Var(Y | theta_canon)."""
+    probs = path_a_category_probs(
+        theta_canon,
+        delta_canon,
+        a_b=a_b,
+        tau_canon_logits=tau_canon_logits,
+        sev_canon=sev_canon,
+        collapse_01=collapse_01,
+    )
+    ey = math.fsum(k * p for k, p in enumerate(probs))
+    ey2 = math.fsum((k * k) * p for k, p in enumerate(probs))
+    var_y = max(ey2 - ey * ey, 0.0)
+    return (float(a_b) ** 2) * var_y
+
+
+def hybrid_item_fisher_information(
+    item: HybridItem,
+    theta_canon: float,
+    *,
+    judge_steps: Optional[Sequence[float]] = None,
+    judge_severity: float = 0.0,
+) -> float:
+    """Canonical-ruler Fisher information for a Tier 1 BARS anchor or Tier 2 Path A probe."""
+    if item.item_family == HYBRID_FAMILY_BARS or item.tier == 1:
+        if judge_steps is not None:
+            th = item_judge_thresholds(judge_steps, judge_severity, item.delta_canon_logit)
+            return pcm_fisher_information(theta_canon, th)
+        diff = float(theta_canon) - float(item.delta_canon_logit) - float(judge_severity)
+        if diff >= 0.0:
+            ez = math.exp(-diff)
+            p = 1.0 / (1.0 + ez)
+        else:
+            ez = math.exp(diff)
+            p = ez / (1.0 + ez)
+        return max(p * (1.0 - p), 0.0)
+    return path_a_fisher_information(
+        theta_canon,
+        item.delta_canon_logit,
+        a_b=item.family_scale,
+        tau_canon_logits=item.tau_canon_logits,
+        sev_canon=judge_severity,
+        collapse_01=item.collapse_01,
+    )
+
+
+def compute_hybrid_gum_uncertainty(
+    *,
+    theta_hat: float,
+    info_tier1: float,
+    info_tier2: float,
+    linking: FamilyScaleLinking,
+    prior_sd: Optional[float] = 2.0,
+    item_judge_var_terms: Sequence[tuple[float, float, float]] = (),
+    boundary_cut: Optional[float] = None,
+    se_cut: float = 0.0,
+    confidence: float = 0.95,
+) -> HybridGumUncertainty:
+    """Full GUM Type A + Type B uncertainty propagation for Two-Tier Hybrid estimates.
+
+    Equations:
+      1. u_A^2 = 1 / (I_A + I_B + 1/sigma_prior^2)
+      2. w_B   = I_B / (I_A + I_B)
+      3. u_link_B^2 = w_B^2 * [Var(c_B) + ((theta - c_B)/a_B)^2 Var(a_B) - 2 ((theta - c_B)/a_B) Cov(a_B, c_B)]
+      4. u_item_judge^2 = (1 / (I_A + I_B)^2) * sum [I_pij^2 * (SE(delta_i)^2 + SE(sev_j)^2)]
+      5. SE_total = sqrt(u_A^2 + u_link_B^2 + u_item_judge^2)
+      6. SE_diff  = sqrt(SE_total^2 + SE(b_L)^2)
+    """
+    i_a = max(float(info_tier1), 0.0)
+    i_b = max(float(info_tier2), 0.0)
+    i_tot = i_a + i_b
+    prior_prec = 0.0 if prior_sd is None else (1.0 / (float(prior_sd) ** 2))
+    denom = i_tot + prior_prec
+    if denom <= 0.0:
+        raise DualMcpkError("Total information plus prior precision must be positive.")
+
+    u_a_sq = 1.0 / denom
+    w_b = (i_b / i_tot) if i_tot > 0.0 else 0.0
+    u_link_b_sq = (w_b ** 2) * family_linking_variance(theta_hat, linking)
+
+    if i_tot > 0.0 and item_judge_var_terms:
+        weighted = math.fsum(
+            (float(i_pij) ** 2) * (float(se_d) ** 2 + float(se_s) ** 2)
+            for i_pij, se_d, se_s in item_judge_var_terms
+        )
+        u_ij_sq = weighted / (i_tot ** 2)
+    else:
+        u_ij_sq = 0.0
+
+    se_total = math.sqrt(u_a_sq + u_link_b_sq + u_ij_sq)
+    se_diff = math.hypot(se_total, float(se_cut))
+
+    if abs(float(confidence) - 0.99) < 1e-9:
+        z = Z_99
+    elif abs(float(confidence) - 0.95) < 1e-9:
+        z = Z_95
+    else:
+        raise DualMcpkError("confidence must be 0.95 or 0.99.")
+
+    half_width = z * se_diff
+    clears: Optional[bool] = None
+    if boundary_cut is not None:
+        clears = abs(float(theta_hat) - float(boundary_cut)) > half_width
+
+    return HybridGumUncertainty(
+        theta_hat=float(theta_hat),
+        info_tier1=i_a,
+        info_tier2=i_b,
+        w_tier2=w_b,
+        u_type_a=math.sqrt(u_a_sq),
+        u_link_b=math.sqrt(u_link_b_sq),
+        u_item_judge=math.sqrt(u_ij_sq),
+        se_total=se_total,
+        se_diff=se_diff,
+        ci_half_width=half_width,
+        ci_clears_cut=clears,
+    )
+
+
+def hybrid_item_from_v2_record(record: Mapping[str, Any]) -> HybridItem:
+    """Convert one aimpack_active_v3_hybrid_v2 item dict into a HybridItem."""
+    q3_map: dict[str, float] = {}
+    for nb in record.get("q3_neighbors") or ():
+        if isinstance(nb, Mapping) and isinstance(nb.get("item_id"), str):
+            val = nb.get("q3") if "q3" in nb else nb.get("q3_within")
+            if _is_finite_number(val):
+                q3_map[str(nb["item_id"])] = float(val)
+    taus_raw = record.get("tau_canon_logits")
+    taus = tuple(float(t) for t in taus_raw) if isinstance(taus_raw, list) else None
+    return HybridItem(
+        item_id=str(record["item_id"]),
+        item_family=str(record["item_family"]),
+        tier=int(record.get("tier", 1 if record["item_family"] == HYBRID_FAMILY_BARS else 2)),
+        target_level=int(record.get("target_level", 8)),
+        facet_id=str(record.get("facet", "UNMAPPED")),
+        family_scale=float(record["family_scale"]),
+        family_scale_se=float(record["family_scale_se"]),
+        family_shift=float(record["family_shift"]),
+        family_shift_se=float(record["family_shift_se"]),
+        family_link_cov=float(record["family_link_cov"]),
+        collapse_01=bool(record["collapse_01"]),
+        scoring_mode=str(record.get("scoring_mode", "0_1_2_pcm")),
+        delta_canon_logit=float(record["delta_canon_logit"]),
+        se_delta_stat_logit=float(record.get("se_delta_stat_logit", 0.0)),
+        se_delta_total_logit=float(record["se_delta_total_logit"]),
+        tau_canon_logits=taus,
+        mcpk_item=_opt_float(record.get("mcpk_item")),
+        admissibility_status=str(record["admissibility_status"]),
+        admissibility_flags=_string_tuple(record.get("admissibility_flags")),
+        q3_neighbors=q3_map,
+    )
+
+
+def load_active_hybrid_v3_items(
+    pack_or_path: Path | str | Mapping[str, Any],
+    *,
+    strict_only: bool = True,
+    include_unaudited: bool = False,
+) -> tuple[FamilyScaleLinking, list[HybridItem], list[HybridItem]]:
+    """Load (linking, tier1_bars_anchors, tier2_pathA_probes) from a v3 Hybrid bank."""
+    if isinstance(pack_or_path, Mapping):
+        doc = pack_or_path
+    else:
+        doc = json.loads(Path(pack_or_path).read_text(encoding="utf-8"))
+    lk_raw = doc["family_scale_linking"]
+    linking = FamilyScaleLinking(
+        a_B=float(lk_raw["a_B"]),
+        se_a_B=float(lk_raw["se_a_B"]),
+        c_B=float(lk_raw["c_B"]),
+        se_c_B=float(lk_raw["se_c_B"]),
+        cov_a_c=float(lk_raw["cov_a_c"]),
+    )
+    allowed_t2 = {HYBRID_STATUS_STRICT, STATUS_ADMISSIBLE}
+    if include_unaudited or not strict_only:
+        allowed_t2.add(HYBRID_STATUS_STAGE1)
+
+    t1 = [hybrid_item_from_v2_record(r) for r in doc.get("tier1_bars_anchors") or ()]
+    t2_all = [hybrid_item_from_v2_record(r) for r in doc.get("tier2_pathA_probes") or ()]
+    t2 = [it for it in t2_all if it.admissibility_status in allowed_t2]
+    return linking, t1, t2
+
+
+def _hybrid_pairwise_q3(
+    item: HybridItem,
+    administered_id: str,
+    item_index: Mapping[str, HybridItem],
+) -> float:
+    if administered_id in item.q3_neighbors:
+        return float(item.q3_neighbors[administered_id])
+    other = item_index.get(administered_id)
+    if other is not None and item.item_id in other.q3_neighbors:
+        return float(other.q3_neighbors[item.item_id])
+    return 0.0
+
+
+def select_next_hybrid_item(
+    tier1_anchors: Sequence[HybridItem],
+    tier2_probes: Sequence[HybridItem],
+    session: SessionState,
+    *,
+    mode: str = MODE_MAXIMUM_INFORMATION,
+    theta_hat: Optional[float] = None,
+    theta_cut: Optional[float] = None,
+    tier1_route_count: int = 1,
+    strict_only: bool = True,
+    judges: Optional[Sequence[JudgeCandidate]] = None,
+    bars_judge_steps: Optional[Sequence[float]] = None,
+    judge_severity: float = 0.0,
+    info_band_fraction: float = PROXIMITY_INFO_FRACTION,
+    q3_exclusion_limit: float = LIMIT_Q3,
+    enforce_facet_balance: bool = True,
+    top_k: int = 1,
+    rng: Optional[random.Random] = None,
+) -> Optional[HybridSelectionResult]:
+    """Two-Tier Hybrid CAT selector: Tier 1 BARS routing -> Tier 2 Path A 0/1/2 probes."""
+    mode_norm = mode.strip().lower()
+    if mode_norm in (MODE_HYPOTHESIS_TESTING, MODE_CLASSIFICATION):
+        if theta_cut is None or not _is_finite_number(theta_cut):
+            raise DualMcpkError("theta_cut is required for hypothesis_testing mode.")
+        target_theta = float(theta_cut)
+    elif mode_norm in (MODE_MAXIMUM_INFORMATION, MODE_ESTIMATION):
+        if theta_hat is None or not _is_finite_number(theta_hat):
+            raise DualMcpkError("theta_hat is required for maximum_information mode.")
+        target_theta = float(theta_hat)
+    else:
+        raise DualMcpkError(f"Unsupported routing mode: {mode!r}.")
+
+    administered = set(session.administered_items)
+    t1_ids = {it.item_id for it in tier1_anchors}
+    t1_done = sum(1 for aid in session.administered_items if aid in t1_ids)
+    all_index = {it.item_id: it for it in (*tier1_anchors, *tier2_probes)}
+
+    if t1_done < int(tier1_route_count):
+        active_tier = 1
+        candidates = [
+            it for it in tier1_anchors
+            if it.item_id not in administered
+            and it.admissibility_status in HYBRID_ADMITTED_STATUSES
+        ]
+    else:
+        active_tier = 2
+        allowed = {HYBRID_STATUS_STRICT, STATUS_ADMISSIBLE}
+        if not strict_only:
+            allowed.add(HYBRID_STATUS_STAGE1)
+        candidates = [
+            it for it in tier2_probes
+            if it.item_id not in administered
+            and it.admissibility_status in allowed
+        ]
+
+    if not candidates:
+        return None
+
+    filtered = [
+        it for it in candidates
+        if not any(
+            _hybrid_pairwise_q3(it, prev_id, all_index) > float(q3_exclusion_limit)
+            for prev_id in session.administered_items
+        )
+    ]
+    if not filtered:
+        return None
+
+    facet_balance_applied = False
+    working_pool = filtered
+    if active_tier == 2 and enforce_facet_balance:
+        unseen = [
+            f for f in CORE_FACETS
+            if session.facet_counts.get(f, 0) == 0
+            and any(it.facet_id == f for it in filtered)
+        ]
+        if unseen:
+            working_pool = [it for it in filtered if it.facet_id in unseen]
+            facet_balance_applied = True
+        else:
+            core_items = [it for it in filtered if it.facet_id in CORE_FACETS]
+            if core_items:
+                min_c = min(session.facet_counts.get(it.facet_id, 0) for it in core_items)
+                max_c = max(session.facet_counts.get(it.facet_id, 0) for it in core_items)
+                if min_c < max_c:
+                    working_pool = [
+                        it for it in core_items
+                        if session.facet_counts.get(it.facet_id, 0) == min_c
+                    ]
+                    facet_balance_applied = True
+
+    scored: list[tuple[HybridItem, float, float]] = []
+    for it in working_pool:
+        raw_i = hybrid_item_fisher_information(
+            it,
+            target_theta,
+            judge_steps=bars_judge_steps if active_tier == 1 else None,
+            judge_severity=judge_severity,
+        )
+        q3_sum = math.fsum(
+            max(_hybrid_pairwise_q3(it, prev_id, all_index), 0.0)
+            for prev_id in session.administered_items
+        )
+        eff_i = raw_i / (1.0 + q3_sum)
+        scored.append((it, raw_i, eff_i))
+
+    max_eff = max(row[2] for row in scored)
+    threshold_info = float(info_band_fraction) * max_eff
+    band = [row for row in scored if row[2] >= threshold_info - 1e-12]
+
+    def _band_key(row: tuple[HybridItem, float, float]) -> tuple[float, float, str]:
+        it = row[0]
+        mcpk_sort = -float(it.mcpk_item) if it.mcpk_item is not None else float("inf")
+        return (mcpk_sort, float(it.se_delta_total_logit), it.item_id)
+
+    band_ranked = sorted(band, key=_band_key)
+    if top_k > 1 and len(band_ranked) > 1:
+        k_eff = min(int(top_k), len(band_ranked))
+        chooser = rng if rng is not None else random.Random(0)
+        chosen, chosen_raw, chosen_eff = chooser.choice(band_ranked[:k_eff])
+    else:
+        chosen, chosen_raw, chosen_eff = band_ranked[0]
+
+    selected_judge: Optional[JudgeCandidate] = None
+    disjoint_ok = False
+    if judges:
+        proxy = RoutingItem(
+            item_id=chosen.item_id,
+            delta_i=chosen.delta_canon_logit,
+            se_delta_i=chosen.se_delta_total_logit,
+            mcpk_item=chosen.mcpk_item,
+            admissibility_status=chosen.admissibility_status,
+            facet_id=chosen.facet_id,
+            boundary=f"L{chosen.target_level}",
+        )
+        selected_judge, disjoint_ok = select_disjoint_judge(proxy, judges, session)
+
+    return HybridSelectionResult(
+        item=chosen,
+        tier=active_tier,
+        judge=selected_judge,
+        raw_information=chosen_raw,
+        effective_information=chosen_eff,
+        tie_band_item_ids=tuple(r[0].item_id for r in band_ranked),
+        candidate_pool_size=len(working_pool),
+        facet_balance_applied=facet_balance_applied,
+        disjoint_judge_achieved=disjoint_ok,
+    )

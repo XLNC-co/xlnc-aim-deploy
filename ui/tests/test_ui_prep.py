@@ -649,3 +649,37 @@ class TestPassiveNarrowbandV3Ui(unittest.TestCase):
         self.assertEqual(v3.get("n_disclosed_non_zero_margin"), 5)
         self.assertIn("not a credential", v3.get("qa_disclosure") or "")
         self.assertIn("COMMUNITY / UNSIGNED", v3.get("unsigned_note") or "")
+
+
+class TestActiveHybridV3Ui(unittest.TestCase):
+    def test_config_exposes_active_hybrid_v3_additively(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        for key in (
+            "active_pack",
+            "item_bank",
+            "boundary_se_r5",
+            "passive_narrowband_v1_1",
+            "active_cat_v1",
+            "passive_narrowband_v3",
+        ):
+            self.assertIn(key, cfg)
+        hv = cfg.get("active_hybrid_v3") or {}
+        self.assertTrue(hv.get("present"))
+        self.assertEqual(
+            hv.get("sha256"),
+            "cf843e776686c89482925b39d06ea6b8962b6715b3192c87b015a5920ff83300",
+        )
+        self.assertEqual(
+            hv.get("schema_sha256"),
+            "125d853aea36ef4da35fca5bf72cbf8b615893b15a0ba7fc5785f60909f83545",
+        )
+        self.assertEqual(hv.get("tier1_count"), 5)
+        self.assertEqual(hv.get("tier2_count"), 60)
+        self.assertEqual(hv.get("certified_strict_count"), 15)
+        self.assertIn("not a credential", hv.get("qa_disclosure") or "")
+        self.assertIn("COMMUNITY / UNSIGNED", hv.get("unsigned_note") or "")
+

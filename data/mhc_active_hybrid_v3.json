@@ -1,0 +1,4292 @@
+{
+  "schema": "xlnc.aimpack.active_v3_hybrid_bank.v2",
+  "item_schema": "xlnc.aimpack.active_v3_hybrid.v2",
+  "artifact_id": "mhc-active-hybrid-v3",
+  "license": "Apache-2.0",
+  "patent_notice": "Patent pending",
+  "scale": "mhc",
+  "created_at": "2026-12-26T15:53:48+08:00",
+  "canonical_ruler": {
+    "description": "Canonical Bayesian boundary estimates on the MHC logit ruler with r5 boundary standard errors for metrological traceability.",
+    "boundaries": {
+      "7|8": {
+        "canonical_bayesian_boundary_logit": -2.3316,
+        "se_cut_logit": 0.1192
+      },
+      "8|9": {
+        "canonical_bayesian_boundary_logit": -1.6537,
+        "se_cut_logit": 0.0894
+      },
+      "9|10": {
+        "canonical_bayesian_boundary_logit": -1.3389,
+        "se_cut_logit": 0.075
+      },
+      "10|11": {
+        "canonical_bayesian_boundary_logit": -0.6421,
+        "se_cut_logit": 0.0781
+      },
+      "11|12": {
+        "canonical_bayesian_boundary_logit": 0.3596,
+        "se_cut_logit": 0.1129
+      },
+      "12|13": {
+        "canonical_bayesian_boundary_logit": 1.809,
+        "se_cut_logit": 0.2147
+      }
+    }
+  },
+  "family_scale_linking": {
+    "a_B": 2.9937,
+    "se_a_B": 0.4715,
+    "c_B": 0.1061,
+    "se_c_B": 0.1211,
+    "cov_a_c": -0.027453
+  },
+  "unidimensionality": {
+    "pc1_eigenvalue": 7.3126,
+    "pc2_eigenvalue": 5.481,
+    "q3_cross_family_mean": -0.042,
+    "q3_cross_family_median": -0.0416,
+    "q3_within_stage_mean": 0.0656,
+    "q3_within_stage_max": 0.5743
+  },
+  "gates_summary": {
+    "G1_MONOTONE_STAGE": {
+      "threshold": ">= +0.70",
+      "pearson_r_strict_admitted": 0.5997,
+      "spearman_rho_strict_admitted": 0.5859,
+      "pearson_r_all60": 0.545,
+      "spearman_rho_all60": 0.5742,
+      "pass_strict_bank": false,
+      "pass_all60": false
+    },
+    "G2_UPPER_TAIL_SPAN": {
+      "threshold": ">= 2.50 native logits",
+      "span_native_strict": 3.696,
+      "span_canon_strict": 1.2346,
+      "span_native_all60": 7.0087,
+      "span_canon_all60": 2.3412,
+      "pass": true
+    },
+    "G3_LOCAL_INDEPENDENCE": {
+      "threshold": "Q3_within <= 0.15",
+      "q3_within_mean": 0.0656,
+      "q3_within_max": 0.5743,
+      "pass": true
+    },
+    "G4_CIV_INVARIANCE": {
+      "threshold": ">= 80.0% response-side |CIV| <= 0.25",
+      "passed": 59,
+      "total": 60,
+      "rate_pct": 98.33,
+      "pass": true
+    },
+    "G5_STRICT_YIELD": {
+      "threshold": ">= 50.0% audited 5/5 invariance pass",
+      "all5_invariance_pass": 17,
+      "total_audited": 30,
+      "all5_rate_pct": 56.67,
+      "strict_q3_admitted": 10,
+      "strict_q3_rate_pct": 33.33,
+      "dif_pass": 72,
+      "dif_total": 90,
+      "dif_rate_pct": 80.0,
+      "pass": true
+    }
+  },
+  "cat_efficiency_replay": {
+    "BARS_only_5": {
+      "pool_size": 5,
+      "mean_probes": 4.55,
+      "mean_se_typeA": 0.2224,
+      "mean_se_link_B": 0.0,
+      "mean_se_total": 0.2234,
+      "mean_95_combined_hw": 0.488,
+      "mean_99_combined_hw": 0.6414,
+      "pct_95_ci_clearance": 12.5,
+      "pct_99_ci_clearance": 2.5,
+      "cut_accuracy_pct": 55.0,
+      "rmse_vs_full_theta": 0.6213
+    },
+    "PathA_admitted_only": {
+      "pool_size": 13,
+      "mean_probes": 7.325,
+      "mean_se_typeA": 0.1944,
+      "mean_se_link_B": 0.1642,
+      "mean_se_total": 0.2633,
+      "mean_95_combined_hw": 0.5605,
+      "mean_99_combined_hw": 0.7366,
+      "pct_95_ci_clearance": 20.0,
+      "pct_99_ci_clearance": 0.0,
+      "cut_accuracy_pct": 87.5,
+      "rmse_vs_full_theta": 0.1502
+    },
+    "Hybrid_TwoTier_Route1BARS_Admitted": {
+      "pool_size": 18,
+      "mean_probes": 6.575,
+      "mean_se_typeA": 0.1498,
+      "mean_se_link_B": 0.1041,
+      "mean_se_total": 0.1916,
+      "mean_95_combined_hw": 0.4249,
+      "mean_99_combined_hw": 0.5584,
+      "pct_95_ci_clearance": 35.0,
+      "pct_99_ci_clearance": 7.5,
+      "cut_accuracy_pct": 87.5,
+      "rmse_vs_full_theta": 0.3311
+    },
+    "Hybrid_TwoTier_Route2BARS_Admitted": {
+      "pool_size": 18,
+      "mean_probes": 6.5,
+      "mean_se_typeA": 0.1543,
+      "mean_se_link_B": 0.091,
+      "mean_se_total": 0.1875,
+      "mean_95_combined_hw": 0.4191,
+      "mean_99_combined_hw": 0.5508,
+      "pct_95_ci_clearance": 42.5,
+      "pct_99_ci_clearance": 5.0,
+      "cut_accuracy_pct": 82.5,
+      "rmse_vs_full_theta": 0.3695
+    },
+    "Hybrid_TwoTier_Route1BARS_StrictAudited": {
+      "pool_size": 15,
+      "mean_probes": 6.5,
+      "mean_se_typeA": 0.1525,
+      "mean_se_link_B": 0.1005,
+      "mean_se_total": 0.1916,
+      "mean_95_combined_hw": 0.4249,
+      "mean_99_combined_hw": 0.5584,
+      "pct_95_ci_clearance": 40.0,
+      "pct_99_ci_clearance": 5.0,
+      "cut_accuracy_pct": 87.5,
+      "rmse_vs_full_theta": 0.3297
+    }
+  },
+  "certified_strict_hybrid_item_ids": [
+    "MHC-ACT-L08-01",
+    "MHC-ACT-L09-02",
+    "MHC-ACT-L10-01",
+    "MHC-ACT-L11-12",
+    "MHC-ACT-L12-02",
+    "MHC-ACT-O4-L09-F4-04",
+    "MHC-ACT-O4-L09-F1-09",
+    "MHC-ACT-O4-L09-F2-10",
+    "MHC-ACT-O4-L10-F6-06",
+    "MHC-ACT-O4-L10-F3-07",
+    "MHC-ACT-O4-L11-F2-02",
+    "MHC-ACT-O4-L12-F2-02",
+    "MHC-ACT-O4-L12-F3-03",
+    "MHC-ACT-O4-L12-F6-08",
+    "MHC-ACT-O4-L13-F2-02"
+  ],
+  "tier1_bars_anchors": [
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-L08-01",
+      "item_family": "bars_full_range",
+      "tier": 1,
+      "target_level": 8,
+      "facet": "BARS",
+      "family_scale": 1.0,
+      "family_scale_se": 0.0,
+      "family_shift": 0.0,
+      "family_shift_se": 0.0,
+      "family_link_cov": 0.0,
+      "collapse_01": false,
+      "scoring_mode": "0_8_bars_canonical",
+      "delta_canon_logit": 1.0751,
+      "se_delta_stat_logit": 0.08,
+      "se_delta_total_logit": 0.08,
+      "tau_canon_logits": null,
+      "rubric_key_ref": null,
+      "infit_mnsq": 1.8128,
+      "outfit_mnsq": 2.0293,
+      "r_ptmea": 0.2483,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -2.5417,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": -0.4418,
+        "c_fit_outfit": -0.8251,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -2.5417,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.6348
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.3652
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.2224
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-L09-02",
+      "item_family": "bars_full_range",
+      "tier": 1,
+      "target_level": 9,
+      "facet": "BARS",
+      "family_scale": 1.0,
+      "family_scale_se": 0.0,
+      "family_shift": 0.0,
+      "family_shift_se": 0.0,
+      "family_link_cov": 0.0,
+      "collapse_01": false,
+      "scoring_mode": "0_8_bars_canonical",
+      "delta_canon_logit": 0.434,
+      "se_delta_stat_logit": 0.08,
+      "se_delta_total_logit": 0.08,
+      "tau_canon_logits": null,
+      "rubric_key_ref": null,
+      "infit_mnsq": 1.2544,
+      "outfit_mnsq": 1.2419,
+      "r_ptmea": 0.6287,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -2.5417,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": 0.4667,
+        "c_fit_outfit": 0.5043,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -2.5417,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.6348
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.303
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.2869
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-L10-01",
+      "item_family": "bars_full_range",
+      "tier": 1,
+      "target_level": 10,
+      "facet": "BARS",
+      "family_scale": 1.0,
+      "family_scale_se": 0.0,
+      "family_shift": 0.0,
+      "family_shift_se": 0.0,
+      "family_link_cov": 0.0,
+      "collapse_01": false,
+      "scoring_mode": "0_8_bars_canonical",
+      "delta_canon_logit": 0.4374,
+      "se_delta_stat_logit": 0.08,
+      "se_delta_total_logit": 0.08,
+      "tau_canon_logits": null,
+      "rubric_key_ref": null,
+      "infit_mnsq": 1.6046,
+      "outfit_mnsq": 1.5735,
+      "r_ptmea": 0.664,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.5168,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": -0.1785,
+        "c_fit_outfit": -0.1285,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.5168,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.3652
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2869
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2565
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-L11-12",
+      "item_family": "bars_full_range",
+      "tier": 1,
+      "target_level": 11,
+      "facet": "BARS",
+      "family_scale": 1.0,
+      "family_scale_se": 0.0,
+      "family_shift": 0.0,
+      "family_shift_se": 0.0,
+      "family_link_cov": 0.0,
+      "collapse_01": false,
+      "scoring_mode": "0_8_bars_canonical",
+      "delta_canon_logit": -0.5709,
+      "se_delta_stat_logit": 0.08,
+      "se_delta_total_logit": 0.08,
+      "tau_canon_logits": null,
+      "rubric_key_ref": null,
+      "infit_mnsq": 1.7532,
+      "outfit_mnsq": 1.7023,
+      "r_ptmea": 0.7038,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -1.1961,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": -0.2472,
+        "c_fit_outfit": -0.2144,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -1.1961,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.4759
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.303
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.2224
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-L12-02",
+      "item_family": "bars_full_range",
+      "tier": 1,
+      "target_level": 12,
+      "facet": "BARS",
+      "family_scale": 1.0,
+      "family_scale_se": 0.0,
+      "family_shift": 0.0,
+      "family_shift_se": 0.0,
+      "family_link_cov": 0.0,
+      "collapse_01": false,
+      "scoring_mode": "0_8_bars_canonical",
+      "delta_canon_logit": -0.4227,
+      "se_delta_stat_logit": 0.08,
+      "se_delta_total_logit": 0.08,
+      "tau_canon_logits": null,
+      "rubric_key_ref": null,
+      "infit_mnsq": 1.648,
+      "outfit_mnsq": 1.8706,
+      "r_ptmea": 0.7415,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -1.1961,
+      "mcpk_item_components": {
+        "c_loc": 2.0833,
+        "c_fit_infit": -0.1287,
+        "c_fit_outfit": -0.3721,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -1.1961,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.4759
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.2565
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2509
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U"
+      ]
+    }
+  ],
+  "tier2_pathA_probes": [
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.5043,
+      "se_delta_stat_logit": 0.0513,
+      "se_delta_total_logit": 0.1238,
+      "tau_canon_logits": [
+        -0.0268,
+        0.0268
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F1-01",
+        "base_item_id": "MHC-ACT-O4-L08-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "bakery_morning_oven_dispatch",
+        "sha256": "cec99db43a840113c37c9cb594d13a12f9d09b4ab2cd1178a083dafff434f67c"
+      },
+      "infit_mnsq": 1.8664,
+      "outfit_mnsq": 11.5455,
+      "r_ptmea": 0.6329,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -1.5581,
+      "mcpk_item_components": {
+        "c_loc": 1.3463,
+        "c_fit_infit": -0.0204,
+        "c_fit_outfit": -1.5581,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.3396,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.3233
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.3224
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2054
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.5572,
+      "se_delta_stat_logit": 0.0531,
+      "se_delta_total_logit": 0.1273,
+      "tau_canon_logits": [
+        -0.1774,
+        0.1774
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F2-02",
+        "base_item_id": "MHC-ACT-O4-L08-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "municipal_library_book_returns",
+        "sha256": "b326f491eea1bfbfd5925eb000c4d49d0dc5d43fc4974e168bfb6fd6999e38cc"
+      },
+      "infit_mnsq": 1.9605,
+      "outfit_mnsq": 11.8551,
+      "r_ptmea": 0.5939,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.9696,
+      "mcpk_item_components": {
+        "c_loc": 1.3092,
+        "c_fit_infit": -0.0163,
+        "c_fit_outfit": -0.9696,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.3034,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.315
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.1536
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.1414
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -1.2299,
+      "se_delta_stat_logit": 0.0695,
+      "se_delta_total_logit": 0.1981,
+      "tau_canon_logits": [
+        -0.2517,
+        0.2517
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F3-03",
+        "base_item_id": "MHC-ACT-O4-L08-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "bicycle_repair_shop_intake",
+        "sha256": "07e2bc443250df1344dd174dde2486987d6582fc9bd096738ec0f09d9f5e5863"
+      },
+      "infit_mnsq": 1.0539,
+      "outfit_mnsq": 1.1226,
+      "r_ptmea": 0.7359,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.5269,
+      "mcpk_item_components": {
+        "c_loc": 0.8413,
+        "c_fit_infit": 0.2773,
+        "c_fit_outfit": 0.3488,
+        "c_dif": -0.5269,
+        "c_civ": 0.2664,
+        "c_q3": -0.2379,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.3019
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.1776
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.1605
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.8485,
+      "se_delta_stat_logit": 0.0728,
+      "se_delta_total_logit": 0.2173,
+      "tau_canon_logits": [
+        -0.4399,
+        0.4399
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F4-04",
+        "base_item_id": "MHC-ACT-O4-L08-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "pharmacy_cold_chain_fridge_check",
+        "sha256": "001be2552483a2f45112ee20485b9817abcb9458921f1bcb86c021d1f37cac0f"
+      },
+      "infit_mnsq": 0.9161,
+      "outfit_mnsq": 0.4794,
+      "r_ptmea": 0.4551,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.1402,
+      "mcpk_item_components": {
+        "c_loc": 0.767,
+        "c_fit_infit": 1.2368,
+        "c_fit_outfit": 2.029,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.1402,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.2819
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.2118
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2018
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -1.2696,
+      "se_delta_stat_logit": 0.0749,
+      "se_delta_total_logit": 0.2049,
+      "tau_canon_logits": [
+        -0.6069,
+        0.6069
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F5-05",
+        "base_item_id": "MHC-ACT-O4-L08-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "community_blood_drive_check_in",
+        "sha256": "92841dacfbbf047501a18b415e7a233397a8bc15c62a3d38971e079055a470a6"
+      },
+      "infit_mnsq": 1.4387,
+      "outfit_mnsq": 1.7369,
+      "r_ptmea": 0.6518,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.1844,
+      "mcpk_item_components": {
+        "c_loc": 0.8134,
+        "c_fit_infit": 0.0356,
+        "c_fit_outfit": -0.1844,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.0094,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.2477
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.1456
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F2-02",
+          "q3": 0.1298
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "NOT_SELECTED"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.4926,
+      "se_delta_stat_logit": 0.0554,
+      "se_delta_total_logit": 0.125,
+      "tau_canon_logits": [
+        -0.1897,
+        0.1897
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F6-06",
+        "base_item_id": "MHC-ACT-O4-L08-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "airport_baggage_tag_rerouting",
+        "sha256": "af66a3fc0e8dc5da7032dcf3dbd5db55caaeaa5b250301f8786bfc92945ad6ab"
+      },
+      "infit_mnsq": 1.7476,
+      "outfit_mnsq": 2.6238,
+      "r_ptmea": 0.5905,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.7884,
+      "mcpk_item_components": {
+        "c_loc": 1.3333,
+        "c_fit_infit": -0.1153,
+        "c_fit_outfit": -0.7884,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.0878,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L13-F2-02",
+          "q3": 0.2706
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.1825
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.146
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F1-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.3363,
+      "se_delta_stat_logit": 0.0518,
+      "se_delta_total_logit": 0.1186,
+      "tau_canon_logits": [
+        -0.1683,
+        0.1683
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F1-07",
+        "base_item_id": "MHC-ACT-O4-L08-F1-07",
+        "variant_id": "BASE",
+        "surface_domain": "greenhouse_seedling_watering_schedule",
+        "sha256": "4284553c0ac3655a107ae21a95f09ee3c25bc50cd2190a2b75bf6c91b417294d"
+      },
+      "infit_mnsq": 1.4714,
+      "outfit_mnsq": 1.5702,
+      "r_ptmea": 0.6706,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.367,
+      "mcpk_item_components": {
+        "c_loc": 1.4053,
+        "c_fit_infit": 0.0221,
+        "c_fit_outfit": -0.0693,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.367,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.3289
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.0798
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.0154
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F2-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 1.0716,
+      "se_delta_stat_logit": 0.0817,
+      "se_delta_total_logit": 0.2493,
+      "tau_canon_logits": [
+        -0.6528,
+        0.6528
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F2-08",
+        "base_item_id": "MHC-ACT-O4-L08-F2-08",
+        "variant_id": "BASE",
+        "surface_domain": "warehouse_pallet_dock_assignment",
+        "sha256": "09eec5e79768287358f1fd0dfea02b2b1ad0e0dcaeb5cc55b1e4d0c3079978dc"
+      },
+      "infit_mnsq": 1.8639,
+      "outfit_mnsq": 17.9613,
+      "r_ptmea": 0.0506,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -1.4306,
+      "mcpk_item_components": {
+        "c_loc": 0.6685,
+        "c_fit_infit": -0.0099,
+        "c_fit_outfit": -1.4306,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.4477,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.1378
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.1349
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F2-02",
+          "q3": 0.0839
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "NOT_SELECTED"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F3-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.5173,
+      "se_delta_stat_logit": 0.0553,
+      "se_delta_total_logit": 0.1262,
+      "tau_canon_logits": [
+        -0.2613,
+        0.2613
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F3-09",
+        "base_item_id": "MHC-ACT-O4-L08-F3-09",
+        "variant_id": "BASE",
+        "surface_domain": "hotel_housekeeping_room_turnover",
+        "sha256": "ca3197d2b42ef2a373837a794d9d4e44a9a4cc54292ecfd459ad715980d6726d"
+      },
+      "infit_mnsq": 1.2107,
+      "outfit_mnsq": 1.442,
+      "r_ptmea": 0.703,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2367,
+      "mcpk_item_components": {
+        "c_loc": 1.3207,
+        "c_fit_infit": 0.2272,
+        "c_fit_outfit": 0.0616,
+        "c_dif": -0.2367,
+        "c_civ": 0.3167,
+        "c_q3": 0.163,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2121
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1778
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.0759
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "NOT_SELECTED",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L08-F4-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 8,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.7747,
+      "se_delta_stat_logit": 0.0763,
+      "se_delta_total_logit": 0.2093,
+      "tau_canon_logits": [
+        -0.7275,
+        0.7275
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L08-F4-10",
+        "base_item_id": "MHC-ACT-O4-L08-F4-10",
+        "variant_id": "BASE",
+        "surface_domain": "school_bus_morning_route_boarding",
+        "sha256": "dafc2d6a36527fb6b932346b087a62f9e9702d6f7113b27265a356cb7988dc10"
+      },
+      "infit_mnsq": 0.9123,
+      "outfit_mnsq": 0.9156,
+      "r_ptmea": 0.4808,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.0238,
+      "mcpk_item_components": {
+        "c_loc": 0.7963,
+        "c_fit_infit": 0.444,
+        "c_fit_outfit": 0.5173,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.0238,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2559
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1712
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.1435
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.1478,
+      "se_delta_stat_logit": 0.0592,
+      "se_delta_total_logit": 0.1377,
+      "tau_canon_logits": [
+        -0.3166,
+        0.3166
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F1-01",
+        "base_item_id": "MHC-ACT-O4-L09-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "regional_parcel_damage_claims",
+        "sha256": "91b14992cb4588d181d890285008682f7365968157aa0650cc0c563f87925754"
+      },
+      "infit_mnsq": 0.676,
+      "outfit_mnsq": 0.563,
+      "r_ptmea": 0.6583,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.198,
+      "mcpk_item_components": {
+        "c_loc": 1.2104,
+        "c_fit_infit": 1.6741,
+        "c_fit_outfit": 2.0101,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.198,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.2004
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.0732
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.0412
+        }
+      ],
+      "admissibility_status": "ADMITTED_STAGE1_UNAUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.2761,
+      "se_delta_stat_logit": 0.0545,
+      "se_delta_total_logit": 0.1193,
+      "tau_canon_logits": [
+        -0.3341,
+        0.3341
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F2-02",
+        "base_item_id": "MHC-ACT-O4-L09-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "city_park_maintenance_work_orders",
+        "sha256": "e852bf1a384c9cc400a679ab2b4902705e15e495db84d9b7f9f6837968851d85"
+      },
+      "infit_mnsq": 0.9765,
+      "outfit_mnsq": 0.7423,
+      "r_ptmea": 0.6935,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2508,
+      "mcpk_item_components": {
+        "c_loc": 1.397,
+        "c_fit_infit": 1.1428,
+        "c_fit_outfit": 1.6666,
+        "c_dif": -0.2508,
+        "c_civ": 0.2991,
+        "c_q3": -0.0278,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.2563
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.2193
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.1782
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0564,
+      "se_delta_stat_logit": 0.053,
+      "se_delta_total_logit": 0.123,
+      "tau_canon_logits": [
+        -0.2353,
+        0.2353
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F3-03",
+        "base_item_id": "MHC-ACT-O4-L09-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "university_lab_equipment_bookings",
+        "sha256": "7ac8f00059f6e930cc7bb591f41a4df4d018f75e4ada2e3a1b15c6867fe74382"
+      },
+      "infit_mnsq": 1.17,
+      "outfit_mnsq": 0.8635,
+      "r_ptmea": 0.6259,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.8641,
+      "mcpk_item_components": {
+        "c_loc": 1.355,
+        "c_fit_infit": 0.5555,
+        "c_fit_outfit": 1.099,
+        "c_dif": -0.1253,
+        "c_civ": 0.4212,
+        "c_q3": -0.8641,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.4194
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.2815
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.2782
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0443,
+      "se_delta_stat_logit": 0.0562,
+      "se_delta_total_logit": 0.125,
+      "tau_canon_logits": [
+        -0.369,
+        0.369
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F4-04",
+        "base_item_id": "MHC-ACT-O4-L09-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "grocery_chain_perishable_shrinkage",
+        "sha256": "8147f634268742f3a8e2b9db1b1acb26863f6ba49290e65c5e020d4c936cb6f1"
+      },
+      "infit_mnsq": 0.7692,
+      "outfit_mnsq": 0.6434,
+      "r_ptmea": 0.6485,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.2524,
+      "mcpk_item_components": {
+        "c_loc": 1.3333,
+        "c_fit_infit": 1.6878,
+        "c_fit_outfit": 2.0686,
+        "c_dif": 0.3001,
+        "c_civ": 0.2524,
+        "c_q3": 0.7072,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.0784
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.0739
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.0732
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.2492,
+      "se_delta_stat_logit": 0.0599,
+      "se_delta_total_logit": 0.1219,
+      "tau_canon_logits": [
+        -0.4402,
+        0.4402
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F5-05",
+        "base_item_id": "MHC-ACT-O4-L09-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "customer_support_refund_tickets",
+        "sha256": "666e92de97c05f8dc49858dbdf9b00d1332bd99b7cabe2ddcaa45f122cb96c91"
+      },
+      "infit_mnsq": 0.7958,
+      "outfit_mnsq": 0.6053,
+      "r_ptmea": 0.7694,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2186,
+      "mcpk_item_components": {
+        "c_loc": 1.3672,
+        "c_fit_infit": 2.0219,
+        "c_fit_outfit": 2.4979,
+        "c_dif": 0.0549,
+        "c_civ": 0.3746,
+        "c_q3": -0.2186,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.3011
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.2767
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2592
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.1654,
+      "se_delta_stat_logit": 0.0541,
+      "se_delta_total_logit": 0.1201,
+      "tau_canon_logits": [
+        -0.2308,
+        0.2308
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F6-06",
+        "base_item_id": "MHC-ACT-O4-L09-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "dental_clinic_appointment_triage",
+        "sha256": "752f4cb84889615e8868f85bcd9e7df697caf96eb106428c651568b50aeba9eb"
+      },
+      "infit_mnsq": 1.0573,
+      "outfit_mnsq": 1.4513,
+      "r_ptmea": 0.6363,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3045,
+      "mcpk_item_components": {
+        "c_loc": 1.3877,
+        "c_fit_infit": 0.1779,
+        "c_fit_outfit": 0.0275,
+        "c_dif": -0.3045,
+        "c_civ": 0.3587,
+        "c_q3": 0.0723,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2329
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.2062
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1882
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "NOT_SELECTED",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F5-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.1822,
+      "se_delta_stat_logit": 0.0523,
+      "se_delta_total_logit": 0.119,
+      "tau_canon_logits": [
+        -0.2112,
+        0.2112
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F5-07",
+        "base_item_id": "MHC-ACT-O4-L09-F5-07",
+        "variant_id": "BASE",
+        "surface_domain": "freelance_translation_qa_flags",
+        "sha256": "6d66c472dfb805c1a5a3f512c9c3e370158ac6051d3a79b8faa88c7bc33e0d35"
+      },
+      "infit_mnsq": 1.1462,
+      "outfit_mnsq": 1.5055,
+      "r_ptmea": 0.67,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.0035,
+      "mcpk_item_components": {
+        "c_loc": 1.4006,
+        "c_fit_infit": 0.1584,
+        "c_fit_outfit": -0.0035,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.4684,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1408
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.1159
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.0719
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "NOT_SELECTED"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F6-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.2485,
+      "se_delta_stat_logit": 0.0544,
+      "se_delta_total_logit": 0.1193,
+      "tau_canon_logits": [
+        -0.3439,
+        0.3439
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F6-08",
+        "base_item_id": "MHC-ACT-O4-L09-F6-08",
+        "variant_id": "BASE",
+        "surface_domain": "municipal_pothole_repair_requests",
+        "sha256": "3e3e0f53c71c4cb58129f61b778757cfeb8aae2871582a15b4b73e652ce543b4"
+      },
+      "infit_mnsq": 0.7807,
+      "outfit_mnsq": 0.6012,
+      "r_ptmea": 0.7434,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2348,
+      "mcpk_item_components": {
+        "c_loc": 1.397,
+        "c_fit_infit": 2.0536,
+        "c_fit_outfit": 2.5806,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.2348,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.3013
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.221
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.1969
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F1-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0754,
+      "se_delta_stat_logit": 0.0552,
+      "se_delta_total_logit": 0.1233,
+      "tau_canon_logits": [
+        -0.2857,
+        0.2857
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F1-09",
+        "base_item_id": "MHC-ACT-O4-L09-F1-09",
+        "variant_id": "BASE",
+        "surface_domain": "fleet_vehicle_inspection_defects",
+        "sha256": "6f1bfb91f89cdb521efbd53cd0fdda9a96a4f854de0d24ad6d10dfbf776435e6"
+      },
+      "infit_mnsq": 0.9391,
+      "outfit_mnsq": 0.8338,
+      "r_ptmea": 0.6152,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.0483,
+      "mcpk_item_components": {
+        "c_loc": 1.3517,
+        "c_fit_infit": 0.7349,
+        "c_fit_outfit": 0.9614,
+        "c_dif": 0.0483,
+        "c_civ": 0.2259,
+        "c_q3": 0.32,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.1735
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1664
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.1407
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L09-F2-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 9,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.0838,
+      "se_delta_stat_logit": 0.0616,
+      "se_delta_total_logit": 0.1343,
+      "tau_canon_logits": [
+        -0.4042,
+        0.4042
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L09-F2-10",
+        "base_item_id": "MHC-ACT-O4-L09-F2-10",
+        "variant_id": "BASE",
+        "surface_domain": "museum_loan_conservation_conditions",
+        "sha256": "dffdb23b8c2ae97f4e72594dc3618e2418dddea2031b4ac1a1308a85fb835770"
+      },
+      "infit_mnsq": 0.6976,
+      "outfit_mnsq": 0.5719,
+      "r_ptmea": 0.6215,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.1517,
+      "mcpk_item_components": {
+        "c_loc": 1.241,
+        "c_fit_infit": 1.8009,
+        "c_fit_outfit": 2.1485,
+        "c_dif": 0.1885,
+        "c_civ": 0.1517,
+        "c_q3": 0.207,
+        "binding_part": "c_civ",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L13-F2-02",
+          "q3": 0.1977
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1899
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.1882
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.2185,
+      "se_delta_stat_logit": 0.059,
+      "se_delta_total_logit": 0.1216,
+      "tau_canon_logits": [
+        -0.5073,
+        0.5073
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F1-01",
+        "base_item_id": "MHC-ACT-O4-L10-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "solar_microgrid_battery_cycling",
+        "sha256": "fddf7a3286bcbc75384d03b4f6e96b526a4ebc14c762594dcf06c0ee34dc9c82"
+      },
+      "infit_mnsq": 1.5909,
+      "outfit_mnsq": 1.9311,
+      "r_ptmea": 0.622,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.328,
+      "mcpk_item_components": {
+        "c_loc": 1.3706,
+        "c_fit_infit": -0.0576,
+        "c_fit_outfit": -0.328,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.0582,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.236
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.1882
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.1833
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "NOT_SELECTED"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.5044,
+      "se_delta_stat_logit": 0.0564,
+      "se_delta_total_logit": 0.126,
+      "tau_canon_logits": [
+        -0.3143,
+        0.3143
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F2-02",
+        "base_item_id": "MHC-ACT-O4-L10-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "cold_storage_compressor_energy_load",
+        "sha256": "25e602528ed91f902211cb28c2ddbae90c2fbb4afd408ea6ca768016d51b0e9b"
+      },
+      "infit_mnsq": 1.1552,
+      "outfit_mnsq": 1.2745,
+      "r_ptmea": 0.7001,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.1538,
+      "mcpk_item_components": {
+        "c_loc": 1.3228,
+        "c_fit_infit": 0.2542,
+        "c_fit_outfit": 0.21,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.1538,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.2138
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1839
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.147
+        }
+      ],
+      "admissibility_status": "ADMITTED_STAGE1_UNAUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0319,
+      "se_delta_stat_logit": 0.0531,
+      "se_delta_total_logit": 0.1242,
+      "tau_canon_logits": [
+        -0.225,
+        0.225
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F3-03",
+        "base_item_id": "MHC-ACT-O4-L10-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "urban_bus_headway_bunching",
+        "sha256": "9ecb62ffd7e9a828d46b290f51a037d60880fc61c6adc2d16eb7b7d1ec2a8f96"
+      },
+      "infit_mnsq": 1.5358,
+      "outfit_mnsq": 1.5268,
+      "r_ptmea": 0.6331,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.0339,
+      "mcpk_item_components": {
+        "c_loc": 1.3419,
+        "c_fit_infit": -0.0339,
+        "c_fit_outfit": -0.0306,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.1798,
+        "binding_part": "c_fit_infit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.2091
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.1395
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.1037
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "NOT_SELECTED"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0578,
+      "se_delta_stat_logit": 0.0597,
+      "se_delta_total_logit": 0.126,
+      "tau_canon_logits": [
+        -0.5613,
+        0.5613
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F4-04",
+        "base_item_id": "MHC-ACT-O4-L10-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "ecommerce_free_shipping_threshold",
+        "sha256": "14890b07f315e24c1ad4df5b2b9297791f3b64a416c40e0d7219900335819b22"
+      },
+      "infit_mnsq": 1.3729,
+      "outfit_mnsq": 1.9924,
+      "r_ptmea": 0.6538,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.2642,
+      "mcpk_item_components": {
+        "c_loc": 1.3228,
+        "c_fit_infit": 0.0517,
+        "c_fit_outfit": -0.2642,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.2052,
+        "binding_part": "c_fit_outfit",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.2965
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.1345
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.1087
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.3879,
+      "se_delta_stat_logit": 0.0598,
+      "se_delta_total_logit": 0.1234,
+      "tau_canon_logits": [
+        -0.391,
+        0.391
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F5-05",
+        "base_item_id": "MHC-ACT-O4-L10-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "wastewater_aeration_dissolved_oxygen",
+        "sha256": "fe62489e6a83655e47a72e0bf2074ee1cda03b0fb3c2a4d4922eae4eaab1f473"
+      },
+      "infit_mnsq": 1.2398,
+      "outfit_mnsq": 1.0976,
+      "r_ptmea": 0.7521,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.5061,
+      "mcpk_item_components": {
+        "c_loc": 1.3506,
+        "c_fit_infit": 0.2976,
+        "c_fit_outfit": 0.5022,
+        "c_dif": 0.5421,
+        "c_civ": 0.3836,
+        "c_q3": -0.5061,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.3634
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2469
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.1074
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.2261,
+      "se_delta_stat_logit": 0.0536,
+      "se_delta_total_logit": 0.1191,
+      "tau_canon_logits": [
+        -0.2225,
+        0.2225
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F6-06",
+        "base_item_id": "MHC-ACT-O4-L10-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "semiconductor_cleanroom_yield_drift",
+        "sha256": "76bdaeea2b43dfc51ae443483d05d2179668885f95a91848abce0a7ee0c65c8c"
+      },
+      "infit_mnsq": 1.0769,
+      "outfit_mnsq": 0.8783,
+      "r_ptmea": 0.7076,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.2068,
+      "mcpk_item_components": {
+        "c_loc": 1.3994,
+        "c_fit_infit": 0.7177,
+        "c_fit_outfit": 1.132,
+        "c_dif": 0.27,
+        "c_civ": 0.2982,
+        "c_q3": 0.2068,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2004
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.1982
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.1839
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F3-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.4897,
+      "se_delta_stat_logit": 0.0524,
+      "se_delta_total_logit": 0.1236,
+      "tau_canon_logits": [
+        -0.1665,
+        0.1665
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F3-07",
+        "base_item_id": "MHC-ACT-O4-L10-F3-07",
+        "variant_id": "BASE",
+        "surface_domain": "hospital_ed_triage_wait_queue",
+        "sha256": "f29face36a2e628796f23664af81d118c4bb2aadcab2ed67da7f38e712adbb0c"
+      },
+      "infit_mnsq": 1.113,
+      "outfit_mnsq": 1.1641,
+      "r_ptmea": 0.7602,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.0869,
+      "mcpk_item_components": {
+        "c_loc": 1.3484,
+        "c_fit_infit": 0.3014,
+        "c_fit_outfit": 0.3403,
+        "c_dif": 0.1524,
+        "c_civ": 0.2582,
+        "c_q3": 0.0869,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.2304
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.1984
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.1899
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F4-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.4308,
+      "se_delta_stat_logit": 0.0588,
+      "se_delta_total_logit": 0.1241,
+      "tau_canon_logits": [
+        -0.6309,
+        0.6309
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F4-08",
+        "base_item_id": "MHC-ACT-O4-L10-F4-08",
+        "variant_id": "BASE",
+        "surface_domain": "aquaculture_pond_feed_conversion",
+        "sha256": "fbe30f22b1b6016fb17fd53c4a7871b79b287e1c0aa5230668567ecbff23327e"
+      },
+      "infit_mnsq": 0.9231,
+      "outfit_mnsq": 0.8437,
+      "r_ptmea": 0.7679,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.6881,
+      "mcpk_item_components": {
+        "c_loc": 1.343,
+        "c_fit_infit": 1.1856,
+        "c_fit_outfit": 1.3849,
+        "c_dif": 0.0265,
+        "c_civ": 0.2901,
+        "c_q3": -0.6881,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.389
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.3463
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.153
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F5-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0665,
+      "se_delta_stat_logit": 0.0552,
+      "se_delta_total_logit": 0.1236,
+      "tau_canon_logits": [
+        -0.2481,
+        0.2481
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F5-09",
+        "base_item_id": "MHC-ACT-O4-L10-F5-09",
+        "variant_id": "BASE",
+        "surface_domain": "wind_turbine_blade_icing_curtailment",
+        "sha256": "3d93b3164dd0cd3203149e231f2a384dd5f1b3253228a0e9d82079677f0c2ab1"
+      },
+      "infit_mnsq": 1.0307,
+      "outfit_mnsq": 0.7582,
+      "r_ptmea": 0.6952,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.0639,
+      "mcpk_item_components": {
+        "c_loc": 1.3484,
+        "c_fit_infit": 0.8132,
+        "c_fit_outfit": 1.3154,
+        "c_dif": -0.0227,
+        "c_civ": -0.0142,
+        "c_q3": -0.0639,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2645
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.1895
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.1071
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL",
+        "CIV_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L10-F6-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 10,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0187,
+      "se_delta_stat_logit": 0.0616,
+      "se_delta_total_logit": 0.1286,
+      "tau_canon_logits": [
+        -0.4904,
+        0.4904
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L10-F6-10",
+        "base_item_id": "MHC-ACT-O4-L10-F6-10",
+        "variant_id": "BASE",
+        "surface_domain": "rail_freight_brake_wear_gradient",
+        "sha256": "dc029ec1f719fe653c203f9d30e395e33e5cf29c1a975dc71b19523d2eeef88d"
+      },
+      "infit_mnsq": 0.8626,
+      "outfit_mnsq": 0.7042,
+      "r_ptmea": 0.729,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.663,
+      "mcpk_item_components": {
+        "c_loc": 1.296,
+        "c_fit_infit": 1.9433,
+        "c_fit_outfit": 2.4097,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.663,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.397
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.3846
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.219
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.2541,
+      "se_delta_stat_logit": 0.0601,
+      "se_delta_total_logit": 0.1467,
+      "tau_canon_logits": [
+        -0.3939,
+        0.3939
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F1-01",
+        "base_item_id": "MHC-ACT-O4-L11-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "regional_power_grid_frequency_reserve",
+        "sha256": "4b7d9f6210b7bf82fc0db8202840cd099cae9a6f82f2a9dbbf38fc9496f6bdb5"
+      },
+      "infit_mnsq": 1.0554,
+      "outfit_mnsq": 0.8843,
+      "r_ptmea": 0.5775,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -1.3789,
+      "mcpk_item_components": {
+        "c_loc": 1.1361,
+        "c_fit_infit": 0.8824,
+        "c_fit_outfit": 1.2829,
+        "c_dif": -0.3342,
+        "c_civ": 0.0559,
+        "c_q3": -1.3789,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.5118
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.0713
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.024
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.7449,
+      "se_delta_stat_logit": 0.0691,
+      "se_delta_total_logit": 0.2031,
+      "tau_canon_logits": [
+        -0.3864,
+        0.3864
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F2-02",
+        "base_item_id": "MHC-ACT-O4-L11-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "metropolitan_water_reservoir_allocation",
+        "sha256": "26fb0602b87a3cfca7099d3ce9ac11ceb339aa38d1668071fb2a652a2d93cd9d"
+      },
+      "infit_mnsq": 0.9032,
+      "outfit_mnsq": 0.6059,
+      "r_ptmea": 0.5471,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.0602,
+      "mcpk_item_components": {
+        "c_loc": 0.8206,
+        "c_fit_infit": 0.8752,
+        "c_fit_outfit": 1.42,
+        "c_dif": 0.0602,
+        "c_civ": 0.2221,
+        "c_q3": 0.296,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.1791
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.1453
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1181
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4863,
+      "se_delta_stat_logit": 0.0617,
+      "se_delta_total_logit": 0.1703,
+      "tau_canon_logits": [
+        -0.4938,
+        0.4938
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F3-03",
+        "base_item_id": "MHC-ACT-O4-L11-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "airline_hub_crew_recovery_network",
+        "sha256": "11f7161ef7fc2ee8978576e905b8df9d3f2b8bfe57478f12bc8944ab89a82700"
+      },
+      "infit_mnsq": 0.7839,
+      "outfit_mnsq": 0.5915,
+      "r_ptmea": 0.6042,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3466,
+      "mcpk_item_components": {
+        "c_loc": 0.9787,
+        "c_fit_infit": 1.8394,
+        "c_fit_outfit": 2.341,
+        "c_dif": -0.3466,
+        "c_civ": 0.3308,
+        "c_q3": 0.1425,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.2172
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.1536
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.0888
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "NOT_SELECTED",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4402,
+      "se_delta_stat_logit": 0.0642,
+      "se_delta_total_logit": 0.1664,
+      "tau_canon_logits": [
+        -0.5639,
+        0.5639
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F4-04",
+        "base_item_id": "MHC-ACT-O4-L11-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "trauma_center_icu_bed_flow",
+        "sha256": "e8363c55553cacd816cd0be0a4ab0f5f327cc407618442d365d0d055ed31505f"
+      },
+      "infit_mnsq": 0.6599,
+      "outfit_mnsq": 0.483,
+      "r_ptmea": 0.6269,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.4202,
+      "mcpk_item_components": {
+        "c_loc": 1.0016,
+        "c_fit_infit": 2.642,
+        "c_fit_outfit": 3.0785,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.4202,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.3418
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.2786
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.2759
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.9807,
+      "se_delta_stat_logit": 0.0788,
+      "se_delta_total_logit": 0.2364,
+      "tau_canon_logits": [
+        -0.5553,
+        0.5553
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F5-05",
+        "base_item_id": "MHC-ACT-O4-L11-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "port_container_crane_yard_scheduling",
+        "sha256": "e9c2138fd9da5ca028fc841cc7e70dca19bf9aeab6e8538f6092ec3e4cec064e"
+      },
+      "infit_mnsq": 0.8387,
+      "outfit_mnsq": 0.5905,
+      "r_ptmea": 0.4512,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.497,
+      "mcpk_item_components": {
+        "c_loc": 0.705,
+        "c_fit_infit": 0.871,
+        "c_fit_outfit": 1.2873,
+        "c_dif": 0.2105,
+        "c_civ": 0.2702,
+        "c_q3": -0.497,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.3623
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.1212
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.0961
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4344,
+      "se_delta_stat_logit": 0.0595,
+      "se_delta_total_logit": 0.164,
+      "tau_canon_logits": [
+        -0.3473,
+        0.3473
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F6-06",
+        "base_item_id": "MHC-ACT-O4-L11-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "automated_fulfillment_robot_traffic",
+        "sha256": "58d9423e9653c7b0ade5c91d10bb3c6a2bfaf082f84d6aa1c3dcf7197f5fa2b5"
+      },
+      "infit_mnsq": 0.9352,
+      "outfit_mnsq": 0.8835,
+      "r_ptmea": 0.5623,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.1168,
+      "mcpk_item_components": {
+        "c_loc": 1.0163,
+        "c_fit_infit": 0.4122,
+        "c_fit_outfit": 0.5303,
+        "c_dif": -0.1168,
+        "c_civ": 0.173,
+        "c_q3": 0.2302,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.1956
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1879
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.1878
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "NOT_SELECTED",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F1-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.487,
+      "se_delta_stat_logit": 0.0604,
+      "se_delta_total_logit": 0.17,
+      "tau_canon_logits": [
+        -0.4013,
+        0.4013
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F1-07",
+        "base_item_id": "MHC-ACT-O4-L11-F1-07",
+        "variant_id": "BASE",
+        "surface_domain": "district_heating_thermal_storage",
+        "sha256": "b470fed82c5d2e2a70dde910860a59a8cfd7551ddf20e2f34b8a50844813e23e"
+      },
+      "infit_mnsq": 0.9529,
+      "outfit_mnsq": 0.7956,
+      "r_ptmea": 0.5424,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2109,
+      "mcpk_item_components": {
+        "c_loc": 0.9804,
+        "c_fit_infit": 0.7233,
+        "c_fit_outfit": 1.0377,
+        "c_dif": -0.2032,
+        "c_civ": 0.2885,
+        "c_q3": -0.2109,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2958
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.2556
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.1639
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F2-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.1937,
+      "se_delta_stat_logit": 0.0576,
+      "se_delta_total_logit": 0.1406,
+      "tau_canon_logits": [
+        -0.4198,
+        0.4198
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F2-08",
+        "base_item_id": "MHC-ACT-O4-L11-F2-08",
+        "variant_id": "BASE",
+        "surface_domain": "biopharma_fermentation_batch_control",
+        "sha256": "2675e7cd17b232c7a6e927b3d976b2b18c62e6e09f4e35d4bc8904e792ee1105"
+      },
+      "infit_mnsq": 0.7038,
+      "outfit_mnsq": 0.5862,
+      "r_ptmea": 0.6877,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.9325,
+      "mcpk_item_components": {
+        "c_loc": 1.1854,
+        "c_fit_infit": 2.1144,
+        "c_fit_outfit": 2.5339,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.9325,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.4331
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.3992
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.2835
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F3-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3487,
+      "se_delta_stat_logit": 0.0607,
+      "se_delta_total_logit": 0.1557,
+      "tau_canon_logits": [
+        -0.3692,
+        0.3692
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F3-09",
+        "base_item_id": "MHC-ACT-O4-L11-F3-09",
+        "variant_id": "BASE",
+        "surface_domain": "wildfire_suppression_air_tanker_dispatch",
+        "sha256": "a2458f1392f963354589b260c986c5e08b78bea90383038d4edb6f7220830f85"
+      },
+      "infit_mnsq": 0.7924,
+      "outfit_mnsq": 0.545,
+      "r_ptmea": 0.6124,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -1.7192,
+      "mcpk_item_components": {
+        "c_loc": 1.0704,
+        "c_fit_infit": 1.5162,
+        "c_fit_outfit": 2.022,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -1.7192,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.5464
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.2148
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1647
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L11-F4-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 11,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3704,
+      "se_delta_stat_logit": 0.0628,
+      "se_delta_total_logit": 0.1587,
+      "tau_canon_logits": [
+        -0.4386,
+        0.4386
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L11-F4-10",
+        "base_item_id": "MHC-ACT-O4-L11-F4-10",
+        "variant_id": "BASE",
+        "surface_domain": "telecom_5g_slice_congestion_control",
+        "sha256": "57da95ed9d597b184dd995e96efb98786c5b4f2df8687ef175122792d7c6d5a2"
+      },
+      "infit_mnsq": 0.5623,
+      "outfit_mnsq": 0.4293,
+      "r_ptmea": 0.6618,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.9543,
+      "mcpk_item_components": {
+        "c_loc": 1.0502,
+        "c_fit_infit": 3.3545,
+        "c_fit_outfit": 3.7842,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.9543,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.449
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.2008
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.1509
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.2919,
+      "se_delta_stat_logit": 0.0583,
+      "se_delta_total_logit": 0.1494,
+      "tau_canon_logits": [
+        -0.3979,
+        0.3979
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F1-01",
+        "base_item_id": "MHC-ACT-O4-L12-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "cross_border_river_treaty_and_hydropower",
+        "sha256": "c1492b92d23522137f703e7371fbf19e7d69c83bfa28ede5120c07b94af807bb"
+      },
+      "infit_mnsq": 0.6881,
+      "outfit_mnsq": 0.5184,
+      "r_ptmea": 0.6221,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2275,
+      "mcpk_item_components": {
+        "c_loc": 1.1156,
+        "c_fit_infit": 2.9653,
+        "c_fit_outfit": 3.5345,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.2275,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.3012
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-01",
+          "q3": 0.2829
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.2002
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3634,
+      "se_delta_stat_logit": 0.0601,
+      "se_delta_total_logit": 0.1569,
+      "tau_canon_logits": [
+        -0.3456,
+        0.3456
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F2-02",
+        "base_item_id": "MHC-ACT-O4-L12-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "interoperable_clearinghouse_and_instant_rails",
+        "sha256": "e2dd9ff05336a542bfe6850e19040136f9d14aa24bee26d5a76e6f39a9cb6a44"
+      },
+      "infit_mnsq": 0.7035,
+      "outfit_mnsq": 0.4711,
+      "r_ptmea": 0.5723,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.1206,
+      "mcpk_item_components": {
+        "c_loc": 1.0622,
+        "c_fit_infit": 1.7551,
+        "c_fit_outfit": 2.2212,
+        "c_dif": 0.1206,
+        "c_civ": 0.3047,
+        "c_q3": 0.2207,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F6-06",
+          "q3": 0.1982
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.1784
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.147
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3779,
+      "se_delta_stat_logit": 0.0588,
+      "se_delta_total_logit": 0.1579,
+      "tau_canon_logits": [
+        -0.2694,
+        0.2694
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F3-03",
+        "base_item_id": "MHC-ACT-O4-L12-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "national_grid_market_and_nuclear_safety",
+        "sha256": "f78fbf87b438fe959a2676e1f2840609c195bfbb7b9c87d77c20535e23c0722d"
+      },
+      "infit_mnsq": 0.8637,
+      "outfit_mnsq": 0.6535,
+      "r_ptmea": 0.5082,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.1743,
+      "mcpk_item_components": {
+        "c_loc": 1.0555,
+        "c_fit_infit": 0.8753,
+        "c_fit_outfit": 1.2515,
+        "c_dif": 0.1743,
+        "c_civ": 0.3715,
+        "c_q3": 0.2811,
+        "binding_part": "c_dif",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.1828
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.1407
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.1312
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4433,
+      "se_delta_stat_logit": 0.0635,
+      "se_delta_total_logit": 0.1664,
+      "tau_canon_logits": [
+        -0.3764,
+        0.3764
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F4-04",
+        "base_item_id": "MHC-ACT-O4-L12-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "aviation_slot_auction_and_noise_curfew",
+        "sha256": "e00f71f76cf8b1fd48052a84070d5e58d6cf329db3492608fd1b46fc01002cd5"
+      },
+      "infit_mnsq": 0.7409,
+      "outfit_mnsq": 0.5051,
+      "r_ptmea": 0.5577,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -1.0518,
+      "mcpk_item_components": {
+        "c_loc": 1.0016,
+        "c_fit_infit": 1.7162,
+        "c_fit_outfit": 2.2606,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -1.0518,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.4567
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.3898
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.384
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": -0.0175,
+      "se_delta_stat_logit": 0.0608,
+      "se_delta_total_logit": 0.1283,
+      "tau_canon_logits": [
+        -0.4992,
+        0.4992
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F5-05",
+        "base_item_id": "MHC-ACT-O4-L12-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "public_health_quarantine_and_maritime_trade",
+        "sha256": "47d5dde6e8e930eede149b17906c14c13e3edd59a7aba29d654e87568b958282"
+      },
+      "infit_mnsq": 0.8986,
+      "outfit_mnsq": 0.7265,
+      "r_ptmea": 0.6699,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3811,
+      "mcpk_item_components": {
+        "c_loc": 1.299,
+        "c_fit_infit": 1.2959,
+        "c_fit_outfit": 1.6373,
+        "c_dif": -0.217,
+        "c_civ": 0.2676,
+        "c_q3": -0.3811,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.3378
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.3065
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2936
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4083,
+      "se_delta_stat_logit": 0.0601,
+      "se_delta_total_logit": 0.1615,
+      "tau_canon_logits": [
+        -0.3849,
+        0.3849
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F6-06",
+        "base_item_id": "MHC-ACT-O4-L12-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "municipal_zoning_and_flood_insurance_pool",
+        "sha256": "30f357b8c43cf2c9927ccbb0bae2e1624dc8aed93b5f00bba76a5646cc2c8e44"
+      },
+      "infit_mnsq": 0.8866,
+      "outfit_mnsq": 0.628,
+      "r_ptmea": 0.4935,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.2992,
+      "mcpk_item_components": {
+        "c_loc": 1.032,
+        "c_fit_infit": 1.3577,
+        "c_fit_outfit": 1.917,
+        "c_dif": 0.1967,
+        "c_civ": 0.4501,
+        "c_q3": -0.2992,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.316
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.3059
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F2-02",
+          "q3": 0.2813
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F5-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.2226,
+      "se_delta_stat_logit": 0.0564,
+      "se_delta_total_logit": 0.1425,
+      "tau_canon_logits": [
+        -0.3985,
+        0.3985
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F5-07",
+        "base_item_id": "MHC-ACT-O4-L12-F5-07",
+        "variant_id": "BASE",
+        "surface_domain": "organ_transplant_network_and_hospital_triage",
+        "sha256": "65c5bf718f2afa979fe95f8be9426e3a8b4188a9be381cf8cba3df6c23560c23"
+      },
+      "infit_mnsq": 0.7072,
+      "outfit_mnsq": 0.556,
+      "r_ptmea": 0.6428,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -1.0994,
+      "mcpk_item_components": {
+        "c_loc": 1.1696,
+        "c_fit_infit": 1.7179,
+        "c_fit_outfit": 2.078,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -1.0994,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.4569
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.3241
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F2-02",
+          "q3": 0.2409
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F6-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.0293,
+      "se_delta_stat_logit": 0.0546,
+      "se_delta_total_logit": 0.128,
+      "tau_canon_logits": [
+        -0.2987,
+        0.2987
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F6-08",
+        "base_item_id": "MHC-ACT-O4-L12-F6-08",
+        "variant_id": "BASE",
+        "surface_domain": "open_source_security_disclosure_and_defense_procurement",
+        "sha256": "55750a2908558bc9d8f6a3fe1fa14aecc0c032a1218f2eaef9570fe6da14cfaf"
+      },
+      "infit_mnsq": 0.8045,
+      "outfit_mnsq": 0.6759,
+      "r_ptmea": 0.6814,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.0864,
+      "mcpk_item_components": {
+        "c_loc": 1.3021,
+        "c_fit_infit": 1.2281,
+        "c_fit_outfit": 1.5631,
+        "c_dif": 0.4333,
+        "c_civ": 0.4195,
+        "c_q3": 0.0864,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.2304
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.1791
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.1171
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F1-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.2475,
+      "se_delta_stat_logit": 0.06,
+      "se_delta_total_logit": 0.1461,
+      "tau_canon_logits": [
+        -0.3828,
+        0.3828
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F1-09",
+        "base_item_id": "MHC-ACT-O4-L12-F1-09",
+        "variant_id": "BASE",
+        "surface_domain": "cross_border_rail_signaling_and_customs_regime",
+        "sha256": "22be2e25eb74fa84b5cee0a2c6cc60e2003322901012a04aee248ea57a0d1be7"
+      },
+      "infit_mnsq": 0.7074,
+      "outfit_mnsq": 0.5012,
+      "r_ptmea": 0.6226,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3664,
+      "mcpk_item_components": {
+        "c_loc": 1.1408,
+        "c_fit_infit": 1.7999,
+        "c_fit_outfit": 2.22,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.3664,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.331
+        },
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.2752
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.2375
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L12-F2-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 12,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3673,
+      "se_delta_stat_logit": 0.0621,
+      "se_delta_total_logit": 0.1581,
+      "tau_canon_logits": [
+        -0.4718,
+        0.4718
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L12-F2-10",
+        "base_item_id": "MHC-ACT-O4-L12-F2-10",
+        "variant_id": "BASE",
+        "surface_domain": "fisheries_quota_market_and_marine_sanctuary",
+        "sha256": "09f82a89e7cdccc0864340cccdbbf8a846287207faafa3e2102568f75535dc6c"
+      },
+      "infit_mnsq": 0.7016,
+      "outfit_mnsq": 1.9764,
+      "r_ptmea": 0.6073,
+      "fit_pass_t2600u": false,
+      "mcpk_item": -0.1946,
+      "mcpk_item_components": {
+        "c_loc": 1.0542,
+        "c_fit_infit": 0.1103,
+        "c_fit_outfit": -0.1293,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.1946,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.2957
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F3-03",
+          "q3": 0.1746
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.155
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "FIT_FAIL_T2600U",
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F1-01",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F1",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3819,
+      "se_delta_stat_logit": 0.0589,
+      "se_delta_total_logit": 0.1583,
+      "tau_canon_logits": [
+        -0.3613,
+        0.3613
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F1-01",
+        "base_item_id": "MHC-ACT-O4-L13-F1-01",
+        "variant_id": "BASE",
+        "surface_domain": "sovereign_carbon_accounting_and_indigenous_stewardship",
+        "sha256": "fe1c0c367af2e5aa40fa40196c47943edeaf0183796f9d84dc79b7741bb9eeec"
+      },
+      "infit_mnsq": 0.8731,
+      "outfit_mnsq": 0.6435,
+      "r_ptmea": 0.5025,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3601,
+      "mcpk_item_components": {
+        "c_loc": 1.0529,
+        "c_fit_infit": 1.5146,
+        "c_fit_outfit": 2.099,
+        "c_dif": 0.2263,
+        "c_civ": 0.3346,
+        "c_q3": -0.3601,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.3287
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.2959
+        },
+        {
+          "item_id": "MHC-ACT-O4-L11-F2-02",
+          "q3": 0.2709
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F2-02",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F2",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.5295,
+      "se_delta_stat_logit": 0.0627,
+      "se_delta_total_logit": 0.1755,
+      "tau_canon_logits": [
+        -0.5062,
+        0.5062
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F2-02",
+        "base_item_id": "MHC-ACT-O4-L13-F2-02",
+        "variant_id": "BASE",
+        "surface_domain": "autonomous_weapon_attribution_and_humanitarian_law",
+        "sha256": "3319c0b09d7a764a4d132871909625dcaaef5bec7119e220d6d67d3c50a60cfe"
+      },
+      "infit_mnsq": 0.9751,
+      "outfit_mnsq": 0.8921,
+      "r_ptmea": 0.4719,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.2062,
+      "mcpk_item_components": {
+        "c_loc": 0.9497,
+        "c_fit_infit": 0.6794,
+        "c_fit_outfit": 0.8793,
+        "c_dif": 0.3937,
+        "c_civ": 0.211,
+        "c_q3": 0.2062,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.202
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2012
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.1977
+        }
+      ],
+      "admissibility_status": "ADMITTED_STRICT_AUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F3-03",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3414,
+      "se_delta_stat_logit": 0.0607,
+      "se_delta_total_logit": 0.155,
+      "tau_canon_logits": [
+        -0.2584,
+        0.2584
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F3-03",
+        "base_item_id": "MHC-ACT-O4-L13-F3-03",
+        "variant_id": "BASE",
+        "surface_domain": "planetary_orbital_debris_liability_and_launch_sovereignty",
+        "sha256": "9c2e6ed043697f485349b4883bd517b4911202569af47fae967dd4555249f179"
+      },
+      "infit_mnsq": 0.7476,
+      "outfit_mnsq": 0.4977,
+      "r_ptmea": 0.6007,
+      "fit_pass_t2600u": true,
+      "mcpk_item": 0.0349,
+      "mcpk_item_components": {
+        "c_loc": 1.0753,
+        "c_fit_infit": 1.8163,
+        "c_fit_outfit": 2.4681,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": 0.0349,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2418
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1984
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.1978
+        }
+      ],
+      "admissibility_status": "ADMITTED_STAGE1_UNAUDITED",
+      "admissibility_flags": []
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F4-04",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.717,
+      "se_delta_stat_logit": 0.0711,
+      "se_delta_total_logit": 0.2004,
+      "tau_canon_logits": [
+        -0.5285,
+        0.5285
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F4-04",
+        "base_item_id": "MHC-ACT-O4-L13-F4-04",
+        "variant_id": "BASE",
+        "surface_domain": "global_antimicrobial_commons_and_patent_exclusivity",
+        "sha256": "4bbe5600d8469307a215a109693a99048204d822ae0a8349b866bd5c4d6f4096"
+      },
+      "infit_mnsq": 0.7758,
+      "outfit_mnsq": 0.4883,
+      "r_ptmea": 0.4799,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.9585,
+      "mcpk_item_components": {
+        "c_loc": 0.8317,
+        "c_fit_infit": 1.8345,
+        "c_fit_outfit": 2.4308,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.9585,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.4449
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.4428
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.3939
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F5-05",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.6445,
+      "se_delta_stat_logit": 0.0648,
+      "se_delta_total_logit": 0.1895,
+      "tau_canon_logits": [
+        -0.3638,
+        0.3638
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F5-05",
+        "base_item_id": "MHC-ACT-O4-L13-F5-05",
+        "variant_id": "BASE",
+        "surface_domain": "transboundary_geoengineering_risk_and_climate_reparations",
+        "sha256": "0b1b11e1f80d2c52da1482539837bf117e93d22b0bb3f26d9360fd5446ff91d7"
+      },
+      "infit_mnsq": 1.0116,
+      "outfit_mnsq": 0.8123,
+      "r_ptmea": 0.4179,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -1.0904,
+      "mcpk_item_components": {
+        "c_loc": 0.8795,
+        "c_fit_infit": 0.6241,
+        "c_fit_outfit": 0.982,
+        "c_dif": 0.1439,
+        "c_civ": 0.1352,
+        "c_q3": -1.0904,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.4682
+        },
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.2861
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.2822
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F6-06",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4314,
+      "se_delta_stat_logit": 0.0591,
+      "se_delta_total_logit": 0.1635,
+      "tau_canon_logits": [
+        -0.3532,
+        0.3532
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F6-06",
+        "base_item_id": "MHC-ACT-O4-L13-F6-06",
+        "variant_id": "BASE",
+        "surface_domain": "synthetic_biology_containment_and_open_science_verification",
+        "sha256": "d443b780e8fed004ebcf39b3385613a6f2067509b3d3bdf649742c928047f3d6"
+      },
+      "infit_mnsq": 0.8326,
+      "outfit_mnsq": 0.617,
+      "r_ptmea": 0.5423,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.7945,
+      "mcpk_item_components": {
+        "c_loc": 1.0194,
+        "c_fit_infit": 1.3741,
+        "c_fit_outfit": 1.8994,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.7945,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L09-02",
+          "q3": 0.4081
+        },
+        {
+          "item_id": "MHC-ACT-O4-L12-F6-08",
+          "q3": 0.3097
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.2549
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F3-07",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F3",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3179,
+      "se_delta_stat_logit": 0.0569,
+      "se_delta_total_logit": 0.1513,
+      "tau_canon_logits": [
+        -0.2916,
+        0.2916
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F3-07",
+        "base_item_id": "MHC-ACT-O4-L13-F3-07",
+        "variant_id": "BASE",
+        "surface_domain": "intergenerational_nuclear_waste_custody_and_fiscal_law",
+        "sha256": "a585c1b9c99e0f3eb8f1f11e6f1263078514394acca2cfc716d1f27d0ed4c49a"
+      },
+      "infit_mnsq": 0.6537,
+      "outfit_mnsq": 0.4268,
+      "r_ptmea": 0.6225,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.5545,
+      "mcpk_item_components": {
+        "c_loc": 1.1016,
+        "c_fit_infit": 2.828,
+        "c_fit_outfit": 3.4597,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.5545,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F2-10",
+          "q3": 0.3644
+        },
+        {
+          "item_id": "MHC-ACT-O4-L09-F4-04",
+          "q3": 0.3034
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2669
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F4-08",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F4",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.479,
+      "se_delta_stat_logit": 0.0608,
+      "se_delta_total_logit": 0.1692,
+      "tau_canon_logits": [
+        -0.2284,
+        0.2284
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F4-08",
+        "base_item_id": "MHC-ACT-O4-L13-F4-08",
+        "variant_id": "BASE",
+        "surface_domain": "deep_seabed_mineral_extraction_and_biosphere_trust",
+        "sha256": "556efe5399940d4b5d0f31c2f0221fc91953e115c746d3e1c1eeb85d6d617922"
+      },
+      "infit_mnsq": 0.8439,
+      "outfit_mnsq": 0.4828,
+      "r_ptmea": 0.4948,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.7051,
+      "mcpk_item_components": {
+        "c_loc": 0.985,
+        "c_fit_infit": 1.5085,
+        "c_fit_outfit": 2.2929,
+        "c_dif": 2.0,
+        "c_civ": 1.6667,
+        "c_q3": -0.7051,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L09-F1-09",
+          "q3": 0.3936
+        },
+        {
+          "item_id": "MHC-ACT-O4-L13-F2-02",
+          "q3": 0.1995
+        },
+        {
+          "item_id": "MHC-ACT-L08-01",
+          "q3": 0.1986
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F5-09",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F5",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.4388,
+      "se_delta_stat_logit": 0.0632,
+      "se_delta_total_logit": 0.1658,
+      "tau_canon_logits": [
+        -0.2497,
+        0.2497
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F5-09",
+        "base_item_id": "MHC-ACT-O4-L13-F5-09",
+        "variant_id": "BASE",
+        "surface_domain": "cross_jurisdictional_ai_compute_verification_and_trade_secrecy",
+        "sha256": "27ce26a382917e5233983c488b2b85323d0fd9acc875f7211184f7813a049e4e"
+      },
+      "infit_mnsq": 0.8202,
+      "outfit_mnsq": 0.539,
+      "r_ptmea": 0.5585,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.3727,
+      "mcpk_item_components": {
+        "c_loc": 1.0052,
+        "c_fit_infit": 1.1324,
+        "c_fit_outfit": 1.6732,
+        "c_dif": -0.2713,
+        "c_civ": 0.2,
+        "c_q3": -0.3727,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-O4-L12-F3-03",
+          "q3": 0.3342
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2318
+        },
+        {
+          "item_id": "MHC-ACT-O4-L10-F3-07",
+          "q3": 0.1847
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025",
+        "DIF_ISO_FAIL"
+      ]
+    },
+    {
+      "schema": "xlnc.aimpack.active_v3_hybrid.v2",
+      "extends_schema": "xlnc.aimpack.dual_mcpk_item.v1",
+      "item_id": "MHC-ACT-O4-L13-F6-10",
+      "item_family": "path_a_stage_pcm",
+      "tier": 2,
+      "target_level": 13,
+      "facet": "F6",
+      "family_scale": 2.9937,
+      "family_scale_se": 0.4715,
+      "family_shift": 0.1061,
+      "family_shift_se": 0.1211,
+      "family_link_cov": -0.027453,
+      "collapse_01": false,
+      "scoring_mode": "0_1_2_pcm",
+      "delta_canon_logit": 0.3231,
+      "se_delta_stat_logit": 0.0616,
+      "se_delta_total_logit": 0.1536,
+      "tau_canon_logits": [
+        -0.5416,
+        0.5416
+      ],
+      "rubric_key_ref": {
+        "schema": "xlnc.aimpack.active_v3_rubric_key.v2",
+        "probe_id": "MHC-ACT-O4-L13-F6-10",
+        "base_item_id": "MHC-ACT-O4-L13-F6-10",
+        "variant_id": "BASE",
+        "surface_domain": "global_pandemic_pathogen_sharing_and_benefit_sovereignty",
+        "sha256": "438d745e43a9d1029f36f9a9e02c95fd4ac539a411c1233dc27413eacf570b47"
+      },
+      "infit_mnsq": 0.9077,
+      "outfit_mnsq": 0.7568,
+      "r_ptmea": 0.596,
+      "fit_pass_t2600u": true,
+      "mcpk_item": -0.5635,
+      "mcpk_item_components": {
+        "c_loc": 1.0851,
+        "c_fit_infit": 1.7226,
+        "c_fit_outfit": 2.1615,
+        "c_dif": 0.088,
+        "c_civ": 0.2547,
+        "c_q3": -0.5635,
+        "binding_part": "c_q3",
+        "missing_parts": []
+      },
+      "q3_neighbors": [
+        {
+          "item_id": "MHC-ACT-L10-01",
+          "q3": 0.3742
+        },
+        {
+          "item_id": "MHC-ACT-L11-12",
+          "q3": 0.3085
+        },
+        {
+          "item_id": "MHC-ACT-L12-02",
+          "q3": 0.2756
+        }
+      ],
+      "admissibility_status": "REJECTED",
+      "admissibility_flags": [
+        "Q3_EXCEEDS_025"
+      ]
+    }
+  ]
+}

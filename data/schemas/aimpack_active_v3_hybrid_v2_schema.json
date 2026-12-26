@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/aimpack_active_v3_hybrid_v2_schema.json",
+  "title": "XLNC AIMPACK Active v3.0 Hybrid v2 Item & Family-Scale Schema",
+  "description": "Additive extension to xlnc.aimpack.dual_mcpk_item.v1 supporting Two-Tier / Family-Scaled Hybrid Active MHC banks (Tier 1 full-range BARS canonical anchors + Tier 2 Path A 0/1/2 stage-referenced probes linked via calibrated family scale a_B and origin shift c_B). 100% backward-compatible with Passive v3.0 and Active v1.",
+  "type": "object",
+  "required": [
+    "schema",
+    "item_id",
+    "item_family",
+    "family_scale",
+    "family_scale_se",
+    "family_shift",
+    "family_shift_se",
+    "family_link_cov",
+    "collapse_01",
+    "delta_canon_logit",
+    "se_delta_total_logit",
+    "mcpk_item",
+    "mcpk_item_components",
+    "admissibility_status"
+  ],
+  "properties": {
+    "schema": {
+      "const": "xlnc.aimpack.active_v3_hybrid.v2"
+    },
+    "extends_schema": {
+      "const": "xlnc.aimpack.dual_mcpk_item.v1"
+    },
+    "item_id": {
+      "type": "string"
+    },
+    "item_family": {
+      "type": "string",
+      "enum": [
+        "bars_full_range",
+        "path_a_stage_pcm"
+      ],
+      "description": "Tier 1 canonical BARS anchor (bars_full_range, a=1.0, shift=0.0) or Tier 2 Path A stage-referenced probe (path_a_stage_pcm, linked via a_B, c_B)."
+    },
+    "tier": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "target_level": {
+      "type": "integer",
+      "minimum": 8,
+      "maximum": 13
+    },
+    "facet": {
+      "type": "string",
+      "enum": [
+        "BARS",
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ]
+    },
+    "family_scale": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Calibrated family discrimination/scale parameter: 1.0 for bars_full_range; a_B (e.g. 4.5325) for path_a_stage_pcm."
+    },
+    "family_scale_se": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Standard uncertainty SE(a_B) from conservative max(Fisher, performer bootstrap); 0.0 for frozen Tier 1 BARS anchors."
+    },
+    "family_shift": {
+      "type": "number",
+      "description": "Canonical-ruler linking origin shift c_B; 0.0 for frozen Tier 1 BARS anchors."
+    },
+    "family_shift_se": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Standard uncertainty SE(c_B); 0.0 for frozen Tier 1 BARS anchors."
+    },
+    "family_link_cov": {
+      "type": "number",
+      "description": "Covariance Cov(a_B, c_B) used in GUM Type B linking uncertainty propagation; 0.0 for frozen Tier 1 BARS anchors."
+    },
+    "collapse_01": {
+      "type": "boolean",
+      "description": "True if a Path A 0/1/2 probe triggered automatic dichotomous 0/1 collapse (tau_2 < tau_1 or n(cat=1) < 10); false otherwise."
+    },
+    "scoring_mode": {
+      "type": "string",
+      "enum": [
+        "0_8_bars_canonical",
+        "0_1_2_pcm",
+        "0_1_collapsed"
+      ]
+    },
+    "delta_canon_logit": {
+      "type": "number",
+      "description": "Item difficulty location on the exact Oct 25 / r5 canonical MHC logit ruler."
+    },
+    "se_delta_stat_logit": {
+      "type": "number",
+      "minimum": 0
+    },
+    "se_delta_total_logit": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Combined GUM SE on delta_canon_logit including Type A stat SE and Type B linking SE from (a_B, c_B)."
+    },
+    "tau_canon_logits": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      },
+      "description": "Canonical-ruler step thresholds [-h_i, +h_i] for 0/1/2 PCM probes; null for collapsed 0/1 or BARS anchors (which use judge-specific r5 steps)."
+    },
+    "rubric_key_ref": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "schema",
+        "probe_id",
+        "variant_id",
+        "surface_domain",
+        "sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "xlnc.aimpack.active_v3_rubric_key.v2"
+        },
+        "probe_id": {
+          "type": "string"
+        },
+        "base_item_id": {
+          "type": "string"
+        },
+        "variant_id": {
+          "type": "string"
+        },
+        "surface_domain": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "description": "Reference to the domain-matched rubric_key for Path A probes and their DIF-domain / ISO-V1 variants; null for Tier 1 BARS anchors."
+    },
+    "infit_mnsq": {
+      "type": "number",
+      "minimum": 0
+    },
+    "outfit_mnsq": {
+      "type": "number",
+      "minimum": 0
+    },
+    "r_ptmea": {
+      "type": "number"
+    },
+    "fit_pass_t2600u": {
+      "type": "boolean",
+      "description": "Matt Barney standing t2600u Rasch ruling: Infit <= 1.50, Outfit <= 1.50, r_ptmea > 0.0 (MnSq < 0.50 is acceptable and unpenalized)."
+    },
+    "mcpk_item": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "mcpk_item_components": {
+      "type": "object"
+    },
+    "q3_neighbors": {
+      "type": "array"
+    },
+    "admissibility_status": {
+      "type": "string",
+      "enum": [
+        "ADMITTED_STRICT_AUDITED",
+        "ADMITTED_STAGE1_UNAUDITED",
+        "ADMISSIBLE",
+        "NOT_ADMISSIBLE",
+        "REJECTED",
+        "HELD"
+      ]
+    },
+    "admissibility_flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
