@@ -332,7 +332,7 @@ class TestRefusals(Base):
     def test_refusal_wording(self):
         lv = self.keyed()
         st, err = lv.j("POST", "/api/run", good_run(level="L12"))
-        self.assertEqual(err["error"]["message"], "L12 is exploratory (13 seated judges in Cal-2027.01 r5).")
+        self.assertEqual(err["error"]["message"], "L12 is not available for this selection.")
         st, snap_run = lv.j("POST", "/api/run", good_run())
         snap = lv.wait(snap_run["job"])
         self.assertEqual(snap["report"]["level_claim"]["message"],
@@ -434,7 +434,7 @@ class TestReport(Base):
         rep = lv.wait(run["job"])["report"]
         lab = rep["labels"]
         self.assertEqual(lab["trial"], "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).")
-        self.assertEqual(lab["coverage"], "This open pack makes level claims at L10 and L11. L12 is exploratory (13 seated judges in Cal-2027.01 r5).")
+        self.assertNotIn("coverage", lab)
         self.assertEqual(lab["l12_state"], "L12: not measured.")
         self.assertIn("No stopping test was run.", lab["stop_status"])
         self.assertIn("EXAMPLE SEVERITY", lab["example_severity"])

@@ -40,7 +40,7 @@ def order_document(level, ratings):
     }
 
 
-def _seats_for_reads(level, item_reads, pack_id=None):
+def _seats_for_reads(level, item_reads, pack_id=None, nearest=False):
     from aim.deploy.seat_data import load_seat_data
     data = load_seat_data(pack_id=pack_id)
     seats = {}
@@ -50,6 +50,12 @@ def _seats_for_reads(level, item_reads, pack_id=None):
         if key in data.seats:
             seats[ident] = data.seats[key]
             continue
+        if nearest:
+            from aim.deploy.passive_runtime_bank import nearest_seat
+            seat = nearest_seat(data, ident, level)
+            if seat is not None:
+                seats[ident] = seat
+            continue
         for (name, _lv), seat in data.seats.items():
             if name == ident:
                 seats[ident] = seat
@@ -58,29 +64,40 @@ def _seats_for_reads(level, item_reads, pack_id=None):
     return data, seats, usable
 
 
-def multi_item_score(level, item_reads, pack_id=None):
+def _bank_for_scoring(pack_id=None, bank=None):
+    if bank is not None:
+        return bank
+    from aim.deploy.passive_runtime_bank import select_runtime_bank
+    return select_runtime_bank(pack_id=pack_id)
+
+
+def multi_item_score(level, item_reads, pack_id=None, bank=None):
     """Score usable (item, judge, category) reads with the multi-item adaptive engine."""
-    from aim.deploy.mhc_items import load_item_bank
     from aim.deploy.multi_item_adaptive import score_reads
-    bank = load_item_bank()
+    bank = _bank_for_scoring(pack_id, bank)
     if not bank:
         return {"state": "HOLISTIC_FALLBACK", "document": None}
-    data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
+    if bank.get("pair_correlations_v3") is not None:
+        data, seats, usable = _seats_for_reads(level, item_reads, pack_id, nearest=True)
+    else:
+        data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
         return {"state": "NO_SCOREABLE_READS", "document": None}
     doc = score_reads(bank, int(level), usable, seats, data.rho_cal_by_level)
     return {"state": "MULTI_ITEM", "document": doc, "bank": bank}
 
 
-def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target=None):
+def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target=None, bank=None):
     """Score a multi-text portfolio with honest across-text pooling."""
-    from aim.deploy.mhc_items import load_item_bank
     from aim.deploy.multi_item_adaptive import load_cut_table
     from aim.deploy.portfolio_pooling import score_portfolio
-    bank = load_item_bank()
+    bank = _bank_for_scoring(pack_id, bank)
     if not bank:
         return {"state": "HOLISTIC_FALLBACK", "document": None}
-    data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
+    if bank.get("pair_correlations_v3") is not None:
+        data, seats, usable = _seats_for_reads(level, item_reads, pack_id, nearest=True)
+    else:
+        data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
         return {"state": "NO_SCOREABLE_READS", "document": None}
     cuts = load_cut_table()

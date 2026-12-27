@@ -5,6 +5,7 @@
 Standard library only. Reads the cut file through the certified loader and maps a
 logit with cuts_source.order_of. This is not a certified level claim.
 """
+import math
 import sys
 from pathlib import Path
 
@@ -138,3 +139,28 @@ def attach_stage_fields(payload, *, scale_id, location=None, range_low=None, ran
     else:
         payload["stage_ci"] = None
     return payload
+
+
+def _finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def interval_within_single_stage(theta, se, z):
+    """True only when the whole interval lies inside one bounded MHC stage.
+
+    Uses the same cuts as the displayed continuum. Stages are [lower, upper).
+    The open-ended outer stages have no pair of cut boundaries.
+    """
+    if not all(_finite(v) for v in (theta, se, z)) or se < 0 or z <= 0:
+        return False
+    low = float(theta) - float(z) * float(se)
+    high = float(theta) + float(z) * float(se)
+    if not (math.isfinite(low) and math.isfinite(high)):
+        return False
+    cuts = _cuts()
+    level = int(cuts.order_of(float(theta)))
+    lower = cuts.lower(level)
+    upper = cuts.upper(level)
+    if lower is None or upper is None:
+        return False
+    return float(lower) <= low and high < float(upper)

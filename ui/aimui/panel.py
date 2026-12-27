@@ -226,8 +226,9 @@ def _item_count_from_mapping(doc):
 def item_count_for_pack(pack_id=None):
     """Item-bank size for the active pack. Holistic / single-read packs default to 1."""
     try:
-        from aim.deploy.mhc_items import item_count_or_holistic
-        bank_count = item_count_or_holistic()
+        from aim.deploy.passive_runtime_bank import select_runtime_bank
+        bank = select_runtime_bank(pack_id=pack_id)
+        bank_count = int(bank["item_count"]) if bank else 1
         if isinstance(bank_count, int) and bank_count > 1:
             return bank_count
     except Exception:

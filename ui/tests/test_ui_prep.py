@@ -180,15 +180,15 @@ class TestCalibrationFreshness(ClockMixin, unittest.TestCase):
 class TestItemsJudgesCap(unittest.TestCase):
     def test_holistic_cap_stays_22_and_multi_item_multiplies(self):
         summary = pack_calibrated_summary()
-        self.assertEqual(summary["item_count"], 8)
+        self.assertEqual(summary["item_count"], 19)
         self.assertEqual(summary["distinct_judge_count"], 22)
-        self.assertEqual(summary["max_usable_reads"], 176)
+        self.assertEqual(summary["max_usable_reads"], 418)
         self.assertEqual(summary["calibrated_identities_total"], 22)
         self.assertEqual(max_usable_reads(1, 22), 22)
         self.assertEqual(max_usable_reads(8, 22), 176)
-        self.assertEqual(reads_max_for_pack(), 176)
+        self.assertEqual(reads_max_for_pack(), 418)
 
-    def test_default_startup_loads_shipped_eight_item_bank(self):
+    def test_default_startup_loads_shipped_v3_bank(self):
         import hashlib
         from aim.deploy import mhc_items
         bank_path = Path(__file__).resolve().parents[2] / "data" / "mhc_canonical_items_v1.json"
@@ -201,12 +201,18 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.addCleanup(lv.close)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
-        self.assertEqual(cfg["item_count"], 8)
+        self.assertEqual(cfg["item_count"], 19)
         self.assertEqual(cfg["distinct_judge_count"], 22)
-        self.assertEqual(cfg["max_usable_reads"], 176)
-        self.assertEqual(cfg["limits"]["reads_max"], 176)
+        self.assertEqual(cfg["max_usable_reads"], 418)
+        self.assertEqual(cfg["limits"]["reads_max"], 418)
         self.assertTrue(cfg["item_bank"]["present"])
-        self.assertEqual(cfg["item_bank"]["item_count"], 8)
+        self.assertEqual(cfg["item_bank"]["item_count"], 19)
+        self.assertEqual(cfg["item_bank"]["bank_id"], "mhc_passive_narrowband_v3")
+        st, legacy = lv.j("GET", "/api/config?item_bank_id=mhc_canonical_items_v1")
+        self.assertEqual(st, 200)
+        self.assertEqual(legacy["item_count"], 8)
+        self.assertEqual(legacy["max_usable_reads"], 176)
+        self.assertEqual(legacy["item_bank"]["bank_id"], "mhc_canonical_items_v1")
         src = APP_JS.read_text(encoding="utf-8")
         self.assertIn("item_count > 1", src)
 
@@ -238,13 +244,13 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.addCleanup(lv.close)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
-        self.assertEqual(cfg["item_count"], 8)
+        self.assertEqual(cfg["item_count"], 19)
         self.assertEqual(cfg["distinct_judge_count"], 22)
-        self.assertEqual(cfg["max_usable_reads"], 176)
-        self.assertEqual(cfg["limits"]["reads_max"], 176)
-        self.assertEqual(cfg["pack_summary"]["item_count"], 8)
+        self.assertEqual(cfg["max_usable_reads"], 418)
+        self.assertEqual(cfg["limits"]["reads_max"], 418)
+        self.assertEqual(cfg["pack_summary"]["item_count"], 19)
         self.assertEqual(cfg["pack_summary"]["distinct_judge_count"], 22)
-        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], 176)
+        self.assertEqual(cfg["pack_summary"]["max_usable_reads"], 418)
 
     def test_passive_and_active_scale_sections(self):
         html = INDEX_HTML.read_text(encoding="utf-8")
@@ -261,7 +267,7 @@ class TestItemsJudgesCap(unittest.TestCase):
             "Prompt a model, human, or robot with calibrated tasks to test peak capability.",
             html,
         )
-        self.assertIn("8 calibrated L8–L12 items", html)
+        self.assertIn("19 calibrated L8–L12 items", html)
         self.assertIn("active by default", html)
         self.assertIn("canonical active pack", html)
         self.assertIn("20 calibrated L8–L12 tasks", html)
@@ -326,7 +332,7 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         report = snap["report"]
         self.assertEqual(report.get("n_texts"), 1)
         self.assertEqual(report.get("sample_mode"), "single")
-        self.assertEqual(report.get("max_usable_reads"), 176)
+        self.assertEqual(report.get("max_usable_reads"), 418)
         self.assertFalse((report.get("capability") or {}).get("available"))
 
     def test_multi_sample_portfolio_api_run_exports_and_cap(self):
@@ -352,8 +358,8 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         report = snap["report"]
         self.assertEqual(report.get("n_texts"), 2)
         self.assertEqual(report.get("sample_mode"), "portfolio")
-        self.assertEqual(report.get("max_usable_reads"), 352)
-        self.assertEqual(report["reads"]["cap"], 352)
+        self.assertEqual(report.get("max_usable_reads"), 836)
+        self.assertEqual(report["reads"]["cap"], 836)
         portfolio = report.get("portfolio") or {}
         self.assertEqual(portfolio.get("n_texts"), 2)
         self.assertTrue(portfolio.get("per_text"))
@@ -383,7 +389,7 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         )
         st, run = lv.j("POST", "/api/run", body)
         self.assertEqual(st, 200, run)
-        self.assertEqual(run["reads_requested"], 352)
+        self.assertEqual(run["reads_requested"], 836)
         self.assertTrue(run["reads_clamped"])
         lv.j("POST", "/api/cancel", {"job": run["job"]})
 
@@ -476,7 +482,7 @@ class TestActiveMhcUi(unittest.TestCase):
         self.assertTrue(active.get("present"))
         self.assertEqual(active.get("task_count"), 20)
         self.assertEqual(active.get("scale_id"), "mhc-l8l12-active-canonical")
-        self.assertEqual(cfg["item_count"], 8)
+        self.assertEqual(cfg["item_count"], 19)
 
 
 class TestBoundarySeR5Ui(unittest.TestCase):
@@ -568,10 +574,10 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.addCleanup(lv.close)
         st, cfg = lv.j("GET", "/api/config")
         self.assertEqual(st, 200)
-        self.assertEqual(cfg["item_count"], 8)
+        self.assertEqual(cfg["item_count"], 19)
         bank = cfg.get("item_bank") or {}
         self.assertTrue(bank.get("present"))
-        self.assertEqual(bank.get("item_count"), 8)
+        self.assertEqual(bank.get("item_count"), 19)
         active = cfg.get("active_pack") or {}
         self.assertTrue(active.get("present"))
         self.assertEqual(active.get("task_count"), 20)
@@ -606,7 +612,7 @@ class TestNewMhcPackUi(unittest.TestCase):
     def test_ui_surfaces_instrument_level_status_without_changing_existing_copy(self):
         html = INDEX_HTML.read_text(encoding="utf-8")
         src = APP_JS.read_text(encoding="utf-8")
-        self.assertIn("8 calibrated L8–L12 items", html)
+        self.assertIn("19 calibrated L8–L12 items", html)
         self.assertIn("20 calibrated L8–L12 tasks", html)
         self.assertIn("passiveNarrowbandNote", html)
         self.assertIn("activeCatNote", html)
@@ -630,7 +636,7 @@ class TestPassiveNarrowbandV3Ui(unittest.TestCase):
         self.assertEqual(st, 200)
         for key in ("active_pack", "item_bank", "boundary_se_r5", "passive_narrowband_v1_1", "active_cat_v1"):
             self.assertIn(key, cfg)
-        self.assertEqual((cfg.get("item_bank") or {}).get("item_count"), 8)
+        self.assertEqual((cfg.get("item_bank") or {}).get("item_count"), 19)
         self.assertEqual((cfg.get("active_pack") or {}).get("task_count"), 20)
         self.assertEqual(
             (cfg.get("passive_narrowband_v1_1") or {}).get("sha256"),

@@ -248,6 +248,15 @@
       if (typeof ps.by_level[lv].seatable === "number") { seatable = ps.by_level[lv].seatable; }
     }
     var itemCount = ps && typeof ps.item_count === "number" && isFinite(ps.item_count) ? ps.item_count : null;
+    var activeBank = S.cfg && S.cfg.item_bank;
+    if (activeBank && activeBank.present && typeof activeBank.item_count === "number" &&
+        isFinite(activeBank.item_count) && activeBank.item_count >= 1) {
+      itemCount = activeBank.item_count;
+    }
+    if (typeof difCurrent === "function") {
+      var dif = difCurrent();
+      if (dif) { itemCount = dif.items_active.length; }
+    }
     return {
       level: lv,
       packId: packId,
@@ -261,7 +270,14 @@
 
   function poolItemSuffix(info) {
     if (info.itemCount === null || info.itemCount === undefined) { return ""; }
-    return " · " + info.itemCount + (info.itemCount === 1 ? " item" : " items");
+    var suffix = " · " + info.itemCount + (info.itemCount === 1 ? " item" : " items");
+    var bank = S.cfg && S.cfg.item_bank;
+    if (bank && bank.present && bank.bank_id === "mhc_passive_narrowband_v3") {
+      suffix += " (Passive v3.0)";
+    } else if (bank && bank.present && bank.legacy) {
+      suffix += " (legacy v1)";
+    }
+    return suffix;
   }
 
   function judgeCountText(n) {
@@ -282,6 +298,26 @@
 
   function updatePackSummaryDisplays() {
     var lineText = packSummaryLine(S.level || "L10");
+    var bankMeta = byId("passiveBankMeta");
+    var bank = S.cfg && S.cfg.item_bank;
+    if (bankMeta && bank) {
+      if (!bank.present) {
+        bankMeta.textContent = "No Passive MHC item bank is loaded.";
+      } else {
+        var bankName = bank.bank_id === "mhc_passive_narrowband_v3"
+          ? "Passive Narrow-Band MHC pack v3.0"
+          : (bank.legacy ? "Legacy canonical MHC passive scale pack v1" : "Passive MHC item bank");
+        var bankCount = bank.item_count;
+        if (typeof difCurrent === "function") {
+          var dif = difCurrent();
+          if (dif) { bankCount = dif.items_active.length; }
+        }
+        bankMeta.textContent = bankName + ": " + bankCount + (bank.uncalibrated ? " " : " calibrated ") +
+          "L8–L12 " + (bankCount === 1 ? "item" : "items") +
+          (bank.bank_id === "mhc_passive_narrowband_v3" && !bank.domain ? " (active by default)." : ".");
+        if (bank.fallback_reason) { bankMeta.textContent += " " + bank.fallback_reason; }
+      }
+    }
     var autoNote = byId("autoPanelNote");
     if (autoNote) { autoNote.textContent = lineText; }
     var panelMeta = byId("panelMeta");
@@ -475,7 +511,7 @@
 
     var cmpIntro = byId("cmpIntroHelp");
     if (cmpIntro) {
-      cmpIntro.textContent = "Measure candidate LLMs on " + sd.shortName + " using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.";
+      cmpIntro.textContent = "Measure candidate performers (LLMs, robots, or humans) on " + sd.shortName + " using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.";
     }
     var cmpLegend = byId("cmpTargetLegend");
     if (cmpLegend) { cmpLegend.textContent = "Target " + sd.shortName + " standard (optional)"; }
@@ -1418,7 +1454,7 @@
   }
 
   /* ------------------------------------------------------------------
-     Measure Intent Switcher (Mode A: Standard vs Mode B: Evaluate LLMs)
+     Measure Intent Switcher (Mode A: Standard vs Mode B: Evaluate Performer (LLM, Robot, Human))
      ------------------------------------------------------------------ */
   function setMeasureMode(mode) {
     S.measureMode = mode === "compare" ? "compare" : "standard";
@@ -1546,12 +1582,302 @@
     return parts.join(" · ");
   }
 
+  /* Domain DIF filtering for the Passive MHC v3.0 bank */
+  var difState = { selection: "auto", open: { sample: false, review: false, context: false }, signature: null };
+
+  function difConfig() {
+    var cfg = S.cfg;
+    if (!cfg || !cfg.domain_filter || !cfg.item_bank || !cfg.item_bank.present ||
+        cfg.item_bank.bank_id !== "mhc_passive_narrowband_v3") { return null; }
+    if (S.measureMode === "compare") { return null; }
+    return cfg.domain_filter;
+  }
+
+  function difText() {
+    if (isPortfolioMode()) { return collectPortfolioTexts().join("\n"); }
+    var el = document.getElementById("ratedText");
+    return el && typeof el.value === "string" ? el.value : "";
+  }
+
+  function difDetect(text, detector) {
+    if (!detector || !text) { return "general"; }
+    var lower = String(text).toLowerCase();
+    var separated = "";
+    for (var i = 0; i < lower.length; i++) {
+      var code = lower.charCodeAt(i);
+      separated += ((code >= 97 && code <= 122) || (code >= 48 && code <= 57)) ? lower.charAt(i) : " ";
+    }
+    var normalized = " " + separated.split(" ").filter(function (part) { return part.length > 0; }).join(" ") + " ";
+    var best = 0;
+    var winners = [];
+    Object.keys(detector.vocabulary).forEach(function (domain) {
+      var score = 0;
+      detector.vocabulary[domain].forEach(function (word) {
+        if (normalized.indexOf(" " + word + " ") !== -1) { score += 1; }
+      });
+      if (score > best) { best = score; winners = [domain]; }
+      else if (score === best && score > 0) { winners.push(domain); }
+    });
+    return best >= detector.min_signals && winners.length === 1 ? winners[0] : "general";
+  }
+
+  function difLabel(domain) {
+    var labels = {
+      general: "General / undetected",
+      banking_model_risk: "Banking Model Risk",
+      clinical_protocols: "Clinical Protocols",
+      multi_agent_rfcs: "Multi-Agent RFCs",
+      robotics_control: "Robotics Control"
+    };
+    return labels[domain] || String(domain || "");
+  }
+
+  function difCurrent() {
+    var cfg = difConfig();
+    if (!cfg) { return null; }
+    var text = difText();
+    var detected = difDetect(text, cfg.detector);
+    var mode = difState.selection === "auto" ? "auto" : "manual";
+    var active = mode === "auto" ? detected : (difState.selection || "general");
+    var data = cfg.breakdowns[active];
+    if (!data) { return null; }
+    return {
+      domain_mode: mode,
+      domain_detected: detected,
+      domain_active: active,
+      items_active: data.items_active,
+      items_routed_around: data.items_routed_around,
+      total: cfg.total_items,
+      hasText: text.trim().length > 0
+    };
+  }
+
+  function difSummary(d) {
+    var m = d.items_active.length;
+    var n = d.items_routed_around.length;
+    var core = d.items_active.filter(function (x) { return x.tier === "core"; }).length;
+    var conditional = m - core;
+    if (d.domain_active === "general") {
+      return "Using " + m + " of " + d.total + " items · " + n + " routed around (domain not specified)";
+    }
+    if (n === 0) {
+      return "Using all " + d.total + " items (" + core + " core, " + conditional + " conditional) · 0 routed around";
+    }
+    return "Using " + m + " of " + d.total + " items · " + n + " routed around for Domain DIF";
+  }
+
+  function difBreakdown(d) {
+    var region = make("div", null, "dif-breakdown");
+    var m = d.items_active.length;
+    var n = d.items_routed_around.length;
+    var total = m + n;
+    region.appendChild(make("div", "v3.0 Passive MHC Bank · " + total + " calibrated items", "dif-breakdown-header"));
+
+    var routed = make("div", null, "dif-section");
+    routed.appendChild(make("div", "Routed around (" + n + ")", n ? "dif-section-title dif-routed" : "dif-section-title"));
+    if (n > 0) {
+      var list = make("ul", null, "dif-routed-list");
+      d.items_routed_around.forEach(function (item) {
+        var li = make("li");
+        li.appendChild(make("code", item.id, "dif-id"));
+        li.appendChild(document.createTextNode(" · "));
+        li.appendChild(make("span", "Routed around", "dif-routed"));
+        li.appendChild(document.createTextNode(" · " + item.reason));
+        list.appendChild(li);
+      });
+      routed.appendChild(list);
+    } else {
+      var conditionalTotal = d.items_active.filter(function (x) { return x.tier === "conditional"; }).length;
+      routed.appendChild(make("p", "No items routed around. All " + conditionalTotal + " conditional items are active.", "dif-empty"));
+    }
+
+    var active = make("div", null, "dif-section");
+    var activeTitle = make("div", null, "dif-section-title");
+    activeTitle.appendChild(make("span", "Active items (" + m + ")"));
+    activeTitle.appendChild(make("span", " · Used", "dif-used"));
+    active.appendChild(activeTitle);
+    [["core", "Core items", "unconditional"], ["conditional", "Conditional items", "active"]].forEach(function (group) {
+      var items = d.items_active.filter(function (x) { return x.tier === group[0]; });
+      var wrap = make("div", null, "dif-group");
+      wrap.appendChild(make("div", group[1] + " (" + items.length + " " + group[2] + ")", "dif-group-title"));
+      var ul = make("ul", null, "dif-chips");
+      items.forEach(function (item) {
+        var li = make("li", null, "dif-chip");
+        li.setAttribute("title", item.id + " · Used");
+        li.appendChild(make("code", item.id, "dif-id"));
+        ul.appendChild(li);
+      });
+      if (items.length) { wrap.appendChild(ul); }
+      else { wrap.appendChild(make("p", "None", "dif-empty")); }
+      active.appendChild(wrap);
+    });
+    region.appendChild(routed);
+    region.appendChild(active);
+    region.appendChild(make("p", "Items flagged for Differential Item Functioning (DIF) in the active domain are excluded from adaptive selection to prevent domain bias.", "dif-caption"));
+    return region;
+  }
+
+  function difToggle(where, label, region) {
+    var btn = make("button", label, "dif-link");
+    btn.type = "button";
+    region.id = "difBreakdown-" + where;
+    region.hidden = !difState.open[where];
+    btn.setAttribute("aria-controls", region.id);
+    btn.setAttribute("aria-expanded", difState.open[where] ? "true" : "false");
+    btn.addEventListener("click", function () {
+      difState.open[where] = !difState.open[where];
+      region.hidden = !difState.open[where];
+      btn.setAttribute("aria-expanded", difState.open[where] ? "true" : "false");
+    });
+    return btn;
+  }
+
+  function difAppendSummary(dl, where) {
+    var d = null;
+    if (where === "context" && S.screen === 4 && S.measureMode === "standard" &&
+        S.report && S.report.domain_active && Array.isArray(S.report.items_active) &&
+        Array.isArray(S.report.items_routed_around) &&
+        S.report.item_bank_id === "mhc_passive_narrowband_v3") {
+      d = S.report;
+    } else {
+      d = difCurrent();
+    }
+    if (!d) { return; }
+    var dt = make("dt", "Domain DIF", "dif-summary-key");
+    var dd = make("dd", null, "dif-summary-cell");
+    var line = make("div", null, "dif-summary-line");
+    var value = make("span", difLabel(d.domain_active) + " (" + d.domain_mode + ") · " +
+      d.items_active.length + " used, " + d.items_routed_around.length + " routed around", "dif-summary-value");
+    value.setAttribute("title", d.domain_active);
+    var region = difBreakdown(d);
+    line.appendChild(value);
+    line.appendChild(difToggle(where, "View items", region));
+    dd.appendChild(line);
+    dd.appendChild(region);
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+
+  function difRender() {
+    var box = document.getElementById("domainDif");
+    if (!box || !box.appendChild) { return; }
+    var d = difCurrent();
+    box.hidden = !d;
+    if (!d) {
+      difState.signature = null;
+      return;
+    }
+    var anchor = document.getElementById(isPortfolioMode() ? "portfolioPaste" : "ratedText");
+    if (anchor && anchor.parentNode && anchor.nextSibling !== box) {
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    var select = document.getElementById("domainSelect");
+    var status = document.getElementById("domainDetected");
+    var manual = document.getElementById("domainManual");
+    var reset = document.getElementById("domainReset");
+    select.value = difState.selection;
+    select.setAttribute("title", difState.selection);
+    status.hidden = !(d.domain_mode === "auto" && d.hasText);
+    status.textContent = status.hidden ? "" : "Detected: " + difLabel(d.domain_detected);
+    status.setAttribute("title", d.domain_detected);
+    manual.hidden = d.domain_mode !== "manual";
+    reset.hidden = d.domain_mode !== "manual";
+    document.getElementById("domainDifSummary").textContent = difSummary(d);
+
+    var signature = JSON.stringify([d.domain_active, d.items_active, d.items_routed_around]);
+    var old = document.getElementById("difBreakdown-sample");
+    if (!old || difState.signature !== signature) {
+      var region = difBreakdown(d);
+      var button = difToggle("sample", "Details", region);
+      button.id = "domainDifDetails";
+      var previous = document.getElementById("domainDifDetails");
+      var hadFocus = previous && document.activeElement === previous;
+      if (previous) { previous.parentNode.replaceChild(button, previous); }
+      else { document.getElementById("domainDifCounts").appendChild(button); }
+      if (old) { box.replaceChild(region, old); }
+      else { box.appendChild(region); }
+      if (hadFocus) { button.focus(); }
+      difState.signature = signature;
+    }
+  }
+
+  function difChanged() {
+    applyReadsCap();
+    updateReadsNote();
+    updatePackSummaryDisplays();
+    difRender();
+    updateContextRail();
+    if (S.screen === 3) { drawReview(); }
+  }
+
+  function difRenderAudit(audit, report) {
+    if (!report || !report.domain_active || !Array.isArray(report.items_active) ||
+        !Array.isArray(report.items_routed_around)) { return; }
+    var dl = make("dl", null, "dif-audit");
+    dl.id = "domainDifAudit";
+    ["domain_mode", "domain_detected", "domain_active", "items_active", "items_routed_around"].forEach(function (key) {
+      dl.appendChild(make("dt", key));
+      var dd = make("dd");
+      var value = report[key];
+      if (Array.isArray(value)) {
+        if (!value.length) { dd.textContent = "None (0)"; }
+        else {
+          var ul = make("ul", null, "dif-audit-list");
+          value.forEach(function (item) {
+            var text = item.id + " · " + item.tier;
+            if (key === "items_routed_around") {
+              text += " · Routed around · " + item.reason;
+              if (item.route_around_domain) { text += " · route_around_domain: " + item.route_around_domain; }
+            } else {
+              text += " · Used";
+            }
+            ul.appendChild(make("li", text));
+          });
+          dd.appendChild(ul);
+        }
+      } else {
+        dd.textContent = String(value);
+      }
+      dl.appendChild(dd);
+    });
+    audit.appendChild(dl);
+  }
+
+  function difSyncReads() {
+    var d = difCurrent();
+    var key = d ? String(d.items_active.length) + ":" + String(isPortfolioMode() ? portfolioSampleCount() : 1) : "none";
+    if (difState.readsKey !== key) {
+      difState.readsKey = key;
+      if (S.cfg) {
+        applyReadsCap();
+        updateReadsNote();
+        updatePackSummaryDisplays();
+      }
+    }
+  }
+
+  if (document.getElementById("domainSelect")) {
+    document.getElementById("domainSelect").addEventListener("change", function () {
+      difState.selection = this.value || "general";
+      difChanged();
+    });
+    document.getElementById("domainReset").addEventListener("click", function () {
+      difState.selection = "auto";
+      difChanged();
+      document.getElementById("domainSelect").focus();
+    });
+  }
+
   function updateContextRail() {
+    if (typeof difRender === "function") {
+      difSyncReads();
+      difRender();
+    }
     var dl = empty(byId("contextList"));
     if (!dl) { return; }
     var rows = [];
     rows.push(["Scale", getScaleDisplay().fullName]);
-    rows.push(["Intent", S.measureMode === "compare" ? "Evaluate LLMs" : "Measure a sample"]);
+    rows.push(["Intent", S.measureMode === "compare" ? "Evaluate Performer (LLM, Robot, Human)" : "Measure a sample"]);
     var connKeys = connectedProviderList();
     var keyRailText = S.madeUp
       ? "Demo key"
@@ -1592,6 +1918,7 @@
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
+    difAppendSummary(dl, "context");
   }
 
   /* ------------------------------------------------------------------
@@ -1637,15 +1964,25 @@
   function readsDimensions() {
     var cfg = S.cfg || {};
     var summary = cfg.pack_summary || {};
-    var items = positiveCount(cfg.item_count) ? cfg.item_count : (positiveCount(summary.item_count) ? summary.item_count : 1);
+    var bank = cfg.item_bank;
+    var items = bank && bank.present && positiveCount(bank.item_count) ? bank.item_count :
+      (positiveCount(cfg.item_count) ? cfg.item_count : (positiveCount(summary.item_count) ? summary.item_count : 1));
     var judges = positiveCount(cfg.distinct_judge_count) ? cfg.distinct_judge_count :
       (positiveCount(summary.distinct_judge_count) ? summary.distinct_judge_count :
       (positiveCount(summary.calibrated_identities_total) ? summary.calibrated_identities_total : null));
+    if (typeof difCurrent === "function") {
+      var dif = difCurrent();
+      if (dif) { items = dif.items_active.length; }
+    }
     return { items: items, judges: judges };
   }
 
   function readsMax() {
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
+    if (S.cfg && S.cfg.item_bank && S.cfg.item_bank.present && positiveCount(S.cfg.item_bank.item_count)) {
+      var activeDims = readsDimensions();
+      if (activeDims.judges !== null) { return activeDims.items * activeDims.judges * nTexts; }
+    }
     if (S.cfg && positiveCount(S.cfg.max_usable_reads)) {
       return S.cfg.max_usable_reads * nTexts;
     }
@@ -1687,9 +2024,10 @@
     var items = dims.items;
     var judges = dims.judges !== null ? dims.judges : readsMax();
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
+    var itemWord = typeof difCurrent === "function" && difCurrent() ? " active items" : " items";
     var capLine = nTexts > 1
-      ? ("Max reads: " + nTexts + " samples x " + items + " items x " + judges + " judges = " + readsMax() + ".")
-      : ("Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".");
+      ? ("Max reads: " + nTexts + " samples x " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".")
+      : ("Max reads: " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".");
     byId("readsNote").textContent = S.live
       ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
       : ("Default " + readsMax() + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
@@ -2172,6 +2510,7 @@
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
+    if (typeof difAppendSummary === "function") { difAppendSummary(dl, "review"); }
 
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
@@ -2446,7 +2785,23 @@
       out.tone = "warn";
     } else if (reason === "SINGLE_SAMPLE_FLOOR") {
       out.headline = "Stopped by: Single-sample precision floor";
-      out.detail = st.note || "Additional reads would reduce the standard error by less than 0.003 logits, so the run stopped at the single-sample floor.";
+      var floorDoc = rep && rep.score && rep.score.document ? rep.score.document : null;
+      var floorSe = null;
+      [st.se_total, floorDoc && floorDoc.se, floorDoc && floorDoc.se_target].forEach(function (value) {
+        if (typeof value === "number" && isFinite(value) && value >= 0) {
+          floorSe = floorSe === null ? value : Math.max(floorSe, value);
+        }
+      });
+      var floorLevel = certOn ? certLevel : "95%";
+      out.detail = "This single work sample reached the single-sample precision floor before " +
+        floorLevel + " certainty could place it within one MHC stage.";
+      if (floorSe !== null) {
+        var shownSe = Math.ceil(floorSe * 1000 - 1e-9) / 1000;
+        out.detail += " Total standard error: " + shownSe.toFixed(3) + " logits.";
+      }
+      out.detail += " Further reads of this sample would add very little precision. " +
+        "For tighter certainty, average multiple independent work samples (2–4 samples) or use Active MHC evaluation. " +
+        "For single-sample triage, select 80% certainty.";
       out.tone = "warn";
     } else if (reason === "READ_CAP_REACHED") {
       capHit = true;
@@ -3358,7 +3713,7 @@
       tr.appendChild(make("td", it.step === null || it.step === undefined ? "—" : String(it.step), "num-col"));
       if (withSample) { tr.appendChild(make("td", sampleLabel(it), "num-col")); }
       appendJudgeCell(tr, it.judge);
-      if (withItem) { tr.appendChild(make("td", itemLabel(it), "num-col")); }
+      if (withItem) { tr.appendChild(make("td", itemLabel(it), "num-col col-item")); }
       tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
       appendRangeCell(tr, it, jp);
       tr.appendChild(make("td", fmtFixed(it.theta), "num-col"));
@@ -3380,7 +3735,7 @@
       tr.appendChild(make("td", "—", "num-col"));
       if (withSample) { tr.appendChild(make("td", sampleLabel(jp), "num-col")); }
       appendJudgeCell(tr, jp.judge);
-      if (withItem) { tr.appendChild(make("td", itemLabel(jp), "num-col")); }
+      if (withItem) { tr.appendChild(make("td", itemLabel(jp), "num-col col-item")); }
       tr.appendChild(make("td", "—", "num-col"));
       appendRangeCell(tr, latestJudgeEstimate(iterations, jp.judge), jp);
       var est = latestJudgeEstimate(iterations, jp.judge);
@@ -3592,6 +3947,11 @@
       body.judge = S.judge;
       body.severity = severityNumber();
     }
+    var difRun = difCurrent();
+    if (difRun) {
+      body.domain_mode = difRun.domain_mode;
+      body.domain = difRun.domain_active;
+    }
     body.has_target = false;
     var certVal = byId("certainty").value;
     S.activeCertainty = certVal || null;
@@ -3685,7 +4045,6 @@
     if (r.uncalibrated_item_caveat) {
       line(warn, "Item locations are declared uncalibrated. Scores use provisional item difficulties until a calibrated bank is installed.", "warnline");
     }
-    line(warn, r.labels.coverage, "warnline");
     root.appendChild(warn);
 
     if (r.routed_via_non_venice) {
@@ -3780,6 +4139,7 @@
     if (S.live && sc && sc.document && sc.document.block_lines) {
       sc.document.block_lines.forEach(function (t) { line(audit, t); });
     }
+    difRenderAudit(audit, r);
     box.appendChild(audit);
     root.appendChild(box);
 
@@ -3820,7 +4180,7 @@
 
     var auditBox = root.querySelector("details.audit-details");
     if (auditBox) {
-      [r.labels.trial, r.labels.coverage, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(auditBox, t); });
+      [r.labels.trial, r.labels.l12_state, r.labels.plug_in, r.labels.picker].forEach(function (t) { line(auditBox, t); });
     }
   }
 
@@ -3872,7 +4232,7 @@
   });
 
   /* ------------------------------------------------------------------
-     Mode B: Evaluate LLMs Against a Target Standard (Sequential Runs)
+     Mode B: Evaluate Performer (LLM, Robot, Human) Against a Target Standard (Sequential Runs)
      ------------------------------------------------------------------ */
   function applySavedStandard(std) {
     if (!std) { return; }
@@ -4052,7 +4412,7 @@
       }
     ];
     renderCompareModels();
-    say("cmpInputMsg", "Loaded 3 example candidate LLMs (2 outputs each) against a target standard.");
+    say("cmpInputMsg", "Loaded 3 example candidate performers (2 outputs each) against a target standard.");
     refresh();
   });
 
@@ -4119,7 +4479,7 @@
     var rows = [
       ["Scale", getScaleDisplay().fullName],
       ["Target standard", useTarget ? (tName + " (" + tVal + ")") : ("None (compare raw " + getScaleDisplay().shortName + " locations)")],
-      ["Candidate LLMs", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
+      ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
       ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
@@ -4353,7 +4713,7 @@
       "class": "compare-svg",
       "viewBox": "0 0 " + W + " " + H,
       "role": "img",
-      "aria-label": hasTarget ? ("Comparison of " + models.length + " candidate LLMs against target standard " + results.targetTheta.toFixed(2)) : (sCmp + " location comparison of " + models.length + " candidate LLMs")
+      "aria-label": hasTarget ? ("Comparison of " + models.length + " candidate performers against target standard " + results.targetTheta.toFixed(2)) : (sCmp + " location comparison of " + models.length + " candidate performers")
     });
 
     // Vertical grid ticks

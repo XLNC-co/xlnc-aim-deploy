@@ -345,7 +345,7 @@
     </div>
   </section>
 
-  <!-- Primary View: 3-Step Measure Workbench (Mode A: Set a task standard + Mode B: Evaluate LLMs) -->
+  <!-- Primary View: 3-Step Measure Workbench (Mode A: Set a task standard + Mode B: Evaluate Performer (LLM, Robot, Human)) -->
   <div id="wizardWorkbench" class="wizard-workbench">
     <div class="wizard-rail">
       <aside id="scalePanel" class="scale-panel" aria-label="Scale and dimension selector">
@@ -366,8 +366,8 @@
             </button>
           </div>
           <div id="passiveScalesDetails" class="scale-details" hidden>
-            <p class="scale-mode-meta">Canonical MHC passive scale pack: 8 calibrated L8–L12 items (active by default).</p>
-            <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. Live scoring uses the 8-item bank.</p>
+            <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 calibrated L8–L12 items (active by default).</p>
+            <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. The canonical 8-item bank remains available as a legacy fallback.</p>
             <p class="help-copy">Exploratory community/unsigned instrument shipped beside the 8-item bank. Not an XLNC credential.</p>
             <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
           </div>
@@ -463,8 +463,8 @@
           <span class="mode-tab-desc">Locate a work sample on the selected scale (no target needed), or save its location as a target standard.</span>
         </button>
         <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="compare">
-          <span class="mode-tab-title">Evaluate LLMs</span>
-          <span class="mode-tab-desc">Measure candidate LLMs on the selected scale, against a target standard or with no target to compare locations.</span>
+          <span class="mode-tab-title">Evaluate Performer (LLM, Robot, Human)</span>
+          <span class="mode-tab-desc">Measure candidate performers (LLMs, robots, or humans) on the selected scale, against a target standard or with no target to compare locations.</span>
         </button>
       </div>
 
@@ -501,6 +501,27 @@
                 <span id="sampleCharCount" class="char-count">0 characters</span>
               </div>
               <textarea id="ratedText" rows="9" placeholder="Paste the task prompt, rubric response, or gold-standard work sample to locate on the MHC…"></textarea>
+              <div id="domainDif" class="dif-control" hidden>
+                <div class="dif-row">
+                  <label id="domainDifLabel" for="domainSelect" class="dif-label">Domain (DIF filter)</label>
+                  <span class="dif-select-wrap">
+                    <select id="domainSelect" title="auto" aria-describedby="domainDifSummary">
+                      <option value="auto" title="auto" selected>Auto-detect</option>
+                      <option value="general" title="general">General / undetected</option>
+                      <option value="banking_model_risk" title="banking_model_risk">Banking Model Risk</option>
+                      <option value="clinical_protocols" title="clinical_protocols">Clinical Protocols</option>
+                      <option value="multi_agent_rfcs" title="multi_agent_rfcs">Multi-Agent RFCs</option>
+                      <option value="robotics_control" title="robotics_control">Robotics Control</option>
+                    </select>
+                  </span>
+                  <span id="domainDetected" class="dif-status" role="status" aria-live="polite" hidden></span>
+                  <span id="domainManual" class="dif-manual" hidden>Manual</span>
+                  <button id="domainReset" type="button" class="dif-link" hidden>Reset to auto</button>
+                  <span id="domainDifCounts" class="dif-counts">
+                    <span id="domainDifSummary" class="dif-status" role="status" aria-live="polite"></span>
+                  </span>
+                </div>
+              </div>
               <div class="button-group">
                 <button id="useSample" type="button">Load example sample</button>
                 <button id="uploadSampleBtn" type="button" class="btn-quiet">Upload file (.txt, .md, .json)</button>
@@ -640,18 +661,18 @@
           <div id="report"></div>
           <div class="results-actions">
             <button id="saveAsStandardBtn" type="button" class="btn-primary">Save as target standard</button>
-            <button id="jumpToCompareBtn" type="button" hidden>Evaluate LLMs against this standard →</button>
+            <button id="jumpToCompareBtn" type="button" hidden>Evaluate Performer (LLM, Robot, Human) against this standard →</button>
             <button id="saveReport" type="button">Save this report as a file</button>
           </div>
           <p id="savedStandardMsg" class="saved-standard-msg" aria-live="polite"></p>
         </section>
       </div>
 
-      <!-- Mode B: Evaluate LLMs against a target MHC standard (3 steps) -->
+      <!-- Mode B: Evaluate Performer (LLM, Robot, Human) against a target MHC standard (3 steps) -->
       <div id="compareFlow" hidden>
         <section class="compare-screen" data-cmp-step="0" aria-labelledby="cmpH0">
-          <h1 id="cmpH0">Candidate LLM outputs and optional target</h1>
-          <p id="cmpIntroHelp" class="help-copy">Measure candidate LLMs on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
+          <h1 id="cmpH0">Candidate performer outputs and optional target</h1>
+          <p id="cmpIntroHelp" class="help-copy">Measure candidate performers (LLMs, robots, or humans) on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
 
           <fieldset class="target-standard-box">
             <legend id="cmpTargetLegend">Target MHC standard (optional)</legend>
@@ -678,7 +699,7 @@
           <div class="form-section">
             <div class="panel-header-row">
               <div>
-                <h2>Candidate LLMs</h2>
+                <h2>Candidate performers</h2>
                 <p class="help-copy">Add multiple outputs per model to measure consistency across runs.</p>
               </div>
               <div class="button-group">
