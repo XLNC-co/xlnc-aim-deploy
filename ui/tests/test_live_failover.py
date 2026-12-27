@@ -346,7 +346,7 @@ function drawReview(){}
 const input = byId('reads');
 applyReadsCap();
 assert.strictEqual(input.value, String(S.cfg.item_count * S.cfg.distinct_judge_count));
-assert.strictEqual(input.value, '176');
+assert.strictEqual(input.value, '418');
 S.cfg = {pack_summary: {item_count: 5, distinct_judge_count: 7}, limits: {reads_default: 30}};
 applyReadsCap(); updateReadsNote();
 assert.strictEqual(input.value, '35');

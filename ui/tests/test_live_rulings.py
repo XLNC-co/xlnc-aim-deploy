@@ -317,7 +317,10 @@ class TestSingleJudgeAdaptiveUsableCap(unittest.TestCase):
             self.assertEqual(stop["mode"], mode)
             self.assertIn(stop["stop_reason"], (
                 "STAGE_ISOLATED", "POOL_EXHAUSTED", "READ_CAP_REACHED", "READ_CAP",
+                "SINGLE_SAMPLE_FLOOR",
             ))
+            if stop["stop_reason"] == "SINGLE_SAMPLE_FLOOR":
+                self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
             if stop["stop_reason"] == "READ_CAP_REACHED":
                 self.assertEqual(snap["reads_ok"], snap["reads_requested"], snap)
 

@@ -35,8 +35,12 @@ POOL_EXHAUSTED_NOTE = (
 )
 SINGLE_SAMPLE_FLOOR = "SINGLE_SAMPLE_FLOOR"
 SINGLE_SAMPLE_FLOOR_NOTE = (
-    "The best remaining read would reduce the standard error by less than 0.003 logits, "
-    "so the run stopped at the single-sample floor."
+    "This run reached the single-sample floor: the precision limit of one work sample, "
+    "before the selected certainty could place it within one MHC stage. Further reads of "
+    "this sample would reduce the standard error by less than 0.003 logits. The reported "
+    "standard error and confidence interval still include all sources of uncertainty in "
+    "this measurement. For tighter certainty, average multiple independent work samples "
+    "(2–4 samples) or use Active MHC evaluation. For single-sample triage, select 80% certainty."
 )
 CERTAINTY_99_NOTE = (
     "99% is an uncertified stopping and display setting on the unsigned open pack."
@@ -250,6 +254,7 @@ class Job:
                 "n_texts": int(getattr(self, "n_texts", 1) or 1),
                 "routed_via_non_venice": bool(self.routed_via_non_venice),
                 "non_venice_host_note": self.non_venice_host_note,
+                **_job_domain_fields(self),
             }
 
 
@@ -274,7 +279,7 @@ class JobManager:
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
-              texts=None, lsl=None, capability_target=None):
+              texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
@@ -287,6 +292,11 @@ class JobManager:
                       pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
                       has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap,
                       texts=samples, lsl=lsl, capability_target=capability_target)
+            if item_bank is not None:
+                job.item_bank = item_bank
+            if domain_audit is not None:
+                import copy
+                job.domain_audit = copy.deepcopy(domain_audit)
             self._jobs[job_id] = job
         job.thread = threading.Thread(target=self._run, args=(job, samples[0]), daemon=True)
         job.thread.start()
@@ -366,10 +376,9 @@ class JobManager:
                 if int(getattr(job, "n_texts", 1) or 1) > 1:
                     scored = portfolio_score(
                         level, job.item_reads, job.pack_id, n_texts=job.n_texts,
-                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
-                    )
+                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None), bank=job.item_bank)
                 else:
-                    scored = multi_item_score(level, job.item_reads, job.pack_id)
+                    scored = multi_item_score(level, job.item_reads, job.pack_id, bank=job.item_bank)
                 doc = scored.get("document") if isinstance(scored, dict) else None
                 if not isinstance(doc, dict) or not doc.get("scored"):
                     return None, None, None, None
@@ -753,9 +762,13 @@ class JobManager:
                 item_id = getattr(job, "pending_item_id", None)
                 if item_id:
                     text_idx = int(getattr(job, "pending_text_idx", 0) or 0)
-                    job.item_reads.append({
+                    item_read = {
                         "item_id": item_id, "judge": identity, "category": cat, "text_idx": text_idx,
-                    })
+                    }
+                    active_bank = getattr(job, "item_bank", None) or {}
+                    if active_bank.get("pair_correlations_v3") is not None:
+                        item_read["bank_id"] = active_bank["bank_id"]
+                    job.item_reads.append(item_read)
                     job.used_pairs.add((item_id, identity))
                     job.used_triples.add((text_idx, item_id, identity))
             try:
@@ -1066,8 +1079,11 @@ class JobManager:
         if getattr(job, "item_bank", None) is not None:
             return job.item_bank
         try:
-            from aim.deploy.multi_item_adaptive import load_runtime_bank
-            job.item_bank = load_runtime_bank()
+            from aim.deploy.passive_runtime_bank import select_runtime_bank
+            job.item_bank = select_runtime_bank(
+                pack_id=getattr(job, "pack_id", None),
+                scale_id=getattr(job, "scale_id", "mhc") or "mhc",
+            )
         except Exception:
             job.item_bank = None
         return job.item_bank
@@ -1100,22 +1116,45 @@ class JobManager:
         excluded = set(job.retired)
         if job.live:
             excluded |= set(job.failed_judges)
-        for row in self._queryable_at(job, level):
+        rows = list(self._queryable_at(job, level))
+        use_whole_pack = bank.get("pair_correlations_v3") is not None and job.live
+        if use_whole_pack:
+            # Passive v3.0 uses the whole calibrated r5 pack. Prefer each judge's
+            # seat at the current level; otherwise use its nearest calibrated seat.
+            seen = {row.get("identity") for row in rows}
+            for other in sorted(range(8, 13), key=lambda n: (abs(n - level), n)):
+                if other == level:
+                    continue
+                for row in self._queryable_at(job, other):
+                    ident = row.get("identity")
+                    if ident and ident not in seen:
+                        seen.add(ident)
+                        rows.append(row)
+        for row in rows:
             ident = row.get("identity")
-            if not ident or (ident, level) not in data.seats:
+            if not ident:
+                continue
+            seat = data.seats.get((ident, level))
+            if seat is None and use_whole_pack:
+                from aim.deploy.passive_runtime_bank import nearest_seat
+                seat = nearest_seat(data, ident, level)
+            if seat is None:
                 continue
             if ident in excluded:
                 continue
             if allowed is not None and ident not in allowed:
                 continue
             judges.append(ident)
-            seats[ident] = data.seats[(ident, level)]
+            seats[ident] = seat
             meta[ident] = row
         for raw in job.item_reads:
             ident = raw.get("judge")
             if ident and ident not in seats:
                 seat = data.seats.get((ident, level))
-                if seat is None:
+                if seat is None and use_whole_pack:
+                    from aim.deploy.passive_runtime_bank import nearest_seat
+                    seat = nearest_seat(data, ident, level)
+                elif seat is None:
                     for (name, _lv), candidate in data.seats.items():
                         if name == ident:
                             seat = candidate
@@ -1171,14 +1210,25 @@ class JobManager:
                 text_order = [start_idx] + [i for i in range(job.n_texts) if i != start_idx]
             else:
                 text_order = [0]
+            from aim.deploy.multi_item_adaptive import dependent_pair_conflict
+            fallback = None
             for text_idx in text_order:
                 for item_id in items:
                     for _index, ident in ranked:
                         used = ((text_idx, item_id, ident) in job.used_triples) if self._portfolio_active(job) else ((item_id, ident) in job.used_pairs)
                         if not used:
+                            if dependent_pair_conflict(bank, item_id, ident, job.item_reads, text_idx):
+                                if fallback is None:
+                                    fallback = (text_idx, item_id, ident)
+                                continue
                             job.pending_item_id = item_id
                             job.pending_text_idx = text_idx
                             return ident, meta.get(ident) or self._meta(job, ident)
+            if fallback is not None:
+                text_idx, item_id, ident = fallback
+                job.pending_item_id = item_id
+                job.pending_text_idx = text_idx
+                return ident, meta.get(ident) or self._meta(job, ident)
             return None
         if self._portfolio_active(job):
             from aim.deploy.portfolio_pooling import select_next_triple
@@ -1263,10 +1313,9 @@ class JobManager:
         theta, se, low, high = self._score_bits(job)
         if theta is None or se is None or low is None or high is None:
             return False
-        from .stages import stage_for_logit
-        left = stage_for_logit(low)
-        right = stage_for_logit(high)
-        return bool(left and right and left.get("level") == right.get("level"))
+        from .stages import interval_within_single_stage
+        z = certainty_z(job.certainty) if job.certainty else 1.96
+        return interval_within_single_stage(theta, se, z)
 
     def _run_mode_a(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
@@ -1326,6 +1375,7 @@ class JobManager:
                     "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
                     "calls_made": job.calls_made, "note": SINGLE_SAMPLE_FLOOR_NOTE,
                     "expected_se_drop": max(0.0, float(details["expected_se_drop"])),
+                    "se_total": details.get("se_before"),
                     "certainty_z": certainty_z(job.certainty) if job.certainty else 1.96,
                 }
                 break
@@ -1374,12 +1424,13 @@ class JobManager:
                 if self._portfolio_active(job):
                     scored = portfolio_score(
                         int(job.scoring_level), job.item_reads, job.pack_id, n_texts=job.n_texts,
-                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
-                    )
+                        lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None), bank=job.item_bank)
                 else:
-                    scored = multi_item_score(int(job.scoring_level), job.item_reads, job.pack_id)
+                    scored = multi_item_score(int(job.scoring_level), job.item_reads, job.pack_id, bank=job.item_bank)
                 doc = scored.get("document") if isinstance(scored, dict) else None
-                if isinstance(doc, dict) and doc.get("ci_clears_boundary"):
+                # MHC location stops only when the selected interval is inside one
+                # stage. Clearing the nearest boundary alone is not sufficient.
+                if job.scale_id != "mhc" and isinstance(doc, dict) and doc.get("ci_clears_boundary"):
                     stop = {
                         "mode": job.certainty, "stop_reason": "BOUNDARY_CLEARED",
                         "decision_status": "DECIDED", "outcome": "DECIDED",
@@ -1815,6 +1866,11 @@ def _stopping_rules(job):
     }
 
 
+def _job_domain_fields(job):
+    import copy
+    return copy.deepcopy(getattr(job, "domain_audit", None) or {})
+
+
 def _attach_trace(report, job):
     report["panel"] = [dict(row) for row in job.panel]
     report["iterations"] = [dict(row) for row in job.iterations]
@@ -1845,6 +1901,16 @@ def _attach_trace(report, job):
         report["item_count"] = 1
         report["distinct_judge_count"] = job.pool_total
         report["max_usable_reads"] = job.reads_cap
+    domain_fields = _job_domain_fields(job)
+    if domain_fields:
+        report.update(domain_fields)
+        bank = getattr(job, "item_bank", None)
+        if bank and bank.get("pair_correlations_v3") is not None:
+            report["item_count"] = len(domain_fields["items_active"])
+            judges = report.get("distinct_judge_count") or job.pool_total or 0
+            report["max_usable_reads"] = max_usable_reads(
+                report["item_count"], judges, int(getattr(job, "n_texts", 1) or 1)
+            )
     report["n_texts"] = int(getattr(job, "n_texts", 1) or 1)
     if report.get("n_texts", 1) > 1:
         items = report.get("item_count") or 1
@@ -1916,10 +1982,9 @@ def build_report(job, seat_pipe=None):
             if int(getattr(job, "n_texts", 1) or 1) > 1:
                 scored_multi = portfolio_score(
                     level, job.item_reads, job.pack_id, n_texts=job.n_texts,
-                    lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
-                )
+                    lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None), bank=job.item_bank)
             else:
-                scored_multi = multi_item_score(level, job.item_reads, job.pack_id)
+                scored_multi = multi_item_score(level, job.item_reads, job.pack_id, bank=job.item_bank)
             doc = scored_multi.get("document") if isinstance(scored_multi, dict) else None
             scored = {
                 "state": (
@@ -1947,7 +2012,6 @@ def build_report(job, seat_pipe=None):
         report = {
             "labels": {
                 "trial": LABELS["trial"],
-                "coverage": LABELS["coverage"],
                 "l12_state": LABELS["l12_state"],
                 "plug_in": LABELS["plug_in"],
                 "picker": LABELS["picker"],
@@ -1988,7 +2052,6 @@ def build_report(job, seat_pipe=None):
     report = {
         "labels": {
             "trial": LABELS["trial"],
-            "coverage": LABELS["coverage"],
             "l12_state": LABELS["l12_state"],
             "plug_in": LABELS["plug_in"],
             "picker": LABELS["picker"],
@@ -2036,6 +2099,9 @@ def _attach_multi_item(report, job):
         return
     report["scoring_mode"] = "multi_item"
     report["item_count"] = bank.get("item_count")
+    if bank.get("bank_id"):
+        report["item_bank_id"] = bank["bank_id"]
+        report["item_bank_domain"] = bank.get("domain")
     report["item_bank_status"] = bank.get("calibration_status")
     report["uncalibrated_item_caveat"] = bool(bank.get("uncalibrated"))
     doc = None
@@ -2164,8 +2230,7 @@ def _attach_portfolio(report, job):
             level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
             scored = portfolio_score(
                 level, job.item_reads, job.pack_id, n_texts=n_texts,
-                lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None),
-            )
+                lsl=getattr(job, "lsl", None), target=getattr(job, "capability_target", None), bank=job.item_bank)
             doc = scored.get("document") if isinstance(scored, dict) else None
             if isinstance(score, dict) and isinstance(doc, dict) and not job.live:
                 score["portfolio"] = doc

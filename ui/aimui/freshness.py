@@ -256,6 +256,7 @@ def stamp_lines(audit):
 def build_exports(report, audit=None):
     audit = audit if isinstance(audit, dict) else (report or {}).get("calibration_audit") or {}
     lines = stamp_lines(audit)
+    lines = list(lines) + domain_audit_lines(report or {})
     text = "\n".join(lines)
     markdown = "\n".join("- " + line for line in lines)
     html = "<section class=\"calibration-audit\">" + "".join(
@@ -269,6 +270,18 @@ def build_exports(report, audit=None):
         "markdown": markdown,
         "text": text,
     }
+
+
+def domain_audit_lines(report):
+    if not isinstance(report, dict) or "domain_active" not in report:
+        return []
+    lines = []
+    for key in ("domain_mode", "domain_detected", "domain_active", "items_active", "items_routed_around"):
+        value = report.get(key)
+        if key in ("items_active", "items_routed_around"):
+            value = json.dumps(value or [], ensure_ascii=False, separators=(",", ":"))
+        lines.append("%s: %s" % (key, value))
+    return lines
 
 
 def _escape(text):

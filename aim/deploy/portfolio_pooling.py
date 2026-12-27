@@ -65,6 +65,7 @@ def candidate_triples(bank, judges, used_triples, n_texts) -> list:
 
 
 def prepare_reads(bank, level, raw_reads, seats) -> list:
+    mia.check_read_bank(bank, raw_reads)
     items = mia._item_map(bank)
     prepared = []
     for raw in raw_reads:
@@ -497,6 +498,7 @@ def _cold_start_item(bank, target_level=10):
 def select_next_triple(bank, level, judges, seats, used_triples, reads, *, n_texts=1,
                        target_level=10, judge_meta=None, costs=None) -> Optional[tuple]:
     unused = candidate_triples(bank, judges, used_triples, n_texts)
+    unused = mia.prefer_disjoint_pairs(bank, unused, reads, triples=True)
     if not unused:
         return None
     meta = judge_meta or {}

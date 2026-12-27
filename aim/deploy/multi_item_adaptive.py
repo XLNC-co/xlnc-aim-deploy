@@ -135,6 +135,12 @@ def pair_correlation(bank, level, read_a, read_b) -> float:
     item_b, judge_b = read_b["item_id"], read_b["judge"]
     if item_a == item_b and judge_a == judge_b:
         return RHO_W_REPEAT_CALLS
+    pairwise = bank.get("pair_correlations_v3") if isinstance(bank, Mapping) else None
+    if isinstance(pairwise, Mapping):
+        key = "%s|%s" % (item_a, item_b)
+        if judge_a == judge_b:
+            return float(pairwise["within"][key])
+        return float(pairwise["cross"][key])
     if judge_a == judge_b:
         return rho_item_for(bank, item_a, item_b)
     rho_b = rho_b_for(int(level), read_a.get("family") or "", read_b.get("family") or "")
@@ -547,7 +553,28 @@ def seat_for_judge(seats, judge, data=None, level=None):
     return None
 
 
+def check_read_bank(bank, raw_reads):
+    """Refuse reads that belong to a different Passive MHC item bank."""
+    if not isinstance(bank, Mapping):
+        return
+    bank_id = bank.get("bank_id")
+    is_v3 = isinstance(bank.get("pair_correlations_v3"), Mapping)
+    items = None
+    for raw in raw_reads or []:
+        tagged = raw.get("bank_id")
+        if tagged and bank_id and tagged != bank_id:
+            raise ValueError("A run cannot mix item banks.")
+        if tagged and not bank_id and bank.get("schema") == "aim.deploy.mhc_items.v1" and tagged != "mhc_canonical_items_v1":
+            raise ValueError("A run cannot mix item banks.")
+        if is_v3:
+            if items is None:
+                items = _item_map(bank)
+            if raw.get("item_id") not in items:
+                raise ValueError("A read refers to an item outside the active item bank.")
+
+
 def prepare_reads(bank, level, raw_reads, seats) -> list:
+    check_read_bank(bank, raw_reads)
     items = _item_map(bank)
     prepared = []
     for raw in raw_reads:
@@ -683,6 +710,40 @@ def candidate_pairs(bank, judges, used_pairs) -> list:
     return pairs
 
 
+def dependent_pair_conflict(bank, item_id, judge, reads, text_idx=0) -> bool:
+    """True when this judge already rated a locally dependent item on the same sample."""
+    dependent = bank.get("dependent_items") if isinstance(bank, Mapping) else None
+    if not isinstance(dependent, Mapping):
+        return False
+    neighbors = dependent.get(item_id) or ()
+    if not neighbors:
+        return False
+    for read in reads or []:
+        if read.get("judge") != judge or read.get("item_id") not in neighbors:
+            continue
+        idx = read.get("text_idx", 0) or 0
+        if int(idx) == int(text_idx):
+            return True
+    return False
+
+
+def prefer_disjoint_pairs(bank, candidates, reads, triples=False) -> list:
+    """Drop locally dependent same-judge pairs unless no other candidate remains."""
+    dependent = bank.get("dependent_items") if isinstance(bank, Mapping) else None
+    if not isinstance(dependent, Mapping) or not candidates or not reads:
+        return candidates
+    blocked = set()
+    for read in reads:
+        idx = int(read.get("text_idx", 0) or 0)
+        for neighbor in dependent.get(read.get("item_id")) or ():
+            blocked.add((idx, neighbor, read.get("judge")))
+    if triples:
+        clean = [c for c in candidates if (c[0], c[1], c[2]) not in blocked]
+    else:
+        clean = [c for c in candidates if (0, c[0], c[1]) not in blocked]
+    return clean if clean else candidates
+
+
 def max_reads_for(bank, judges) -> int:
     return int(bank.get("item_count") or len(bank.get("items") or [])) * len(list(judges))
 
@@ -730,6 +791,7 @@ def _candidate_variance(bank, level, prepared, base, trial, seats, theta, rho_ca
 def _rank_candidates(bank, level, judges, seats, used_pairs, reads, *, target_level=10,
                      judge_meta=None, costs=None, rho_cal_by_level=None):
     unused = candidate_pairs(bank, judges, used_pairs)
+    unused = prefer_disjoint_pairs(bank, unused, reads)
     if not unused:
         return None, None, None
     meta = judge_meta or {}
@@ -841,7 +903,15 @@ def boundary_stop(score) -> bool:
 
 
 def load_runtime_bank(path=None):
+    """Default runtime bank is Passive v3.0. An explicit path or bank id selects that bank."""
     try:
+        from aim.deploy import passive_runtime_bank as runtime
+        if path is None:
+            return runtime.select_runtime_bank()
+        if isinstance(path, str) and path in runtime.V1_ALIASES + runtime.V3_ALIASES:
+            return runtime.select_runtime_bank(path)
+        if Path(path).name == runtime.v3.DEFAULT_RELATIVE.name and Path(path).resolve() == runtime.v3.default_passive_narrowband_v3_path().resolve():
+            return runtime.load_v3_runtime()
         return load_item_bank(path)
     except Exception:
         return None

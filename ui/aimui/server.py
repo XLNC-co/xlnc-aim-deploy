@@ -285,15 +285,16 @@ def _active_pack_config():
     }
 
 
-def _item_bank_config():
-    try:
-        from aim.deploy.mhc_items import load_item_bank
-        bank = load_item_bank()
-    except Exception:
-        bank = None
+def _item_bank_config(bank=None, *, loaded=False):
+    if not loaded:
+        try:
+            from aim.deploy.passive_runtime_bank import select_runtime_bank
+            bank = select_runtime_bank()
+        except Exception:
+            bank = None
     if not bank:
         return {"present": False, "item_count": 1, "calibration_status": None, "scoring_mode": "holistic"}
-    return {
+    out = {
         "present": True,
         "item_count": bank.get("item_count"),
         "calibration_status": bank.get("calibration_status"),
@@ -301,6 +302,82 @@ def _item_bank_config():
         "uncalibrated": bool(bank.get("uncalibrated")),
         "scale_id": bank.get("scale_id"),
     }
+    if bank.get("bank_id"):
+        out["bank_id"] = bank["bank_id"]
+        out["version"] = bank.get("version") or "1"
+        out["domain"] = bank.get("domain")
+        out["legacy"] = bank["bank_id"] == "mhc_canonical_items_v1"
+        if bank.get("fallback_reason"):
+            out["fallback_reason"] = bank["fallback_reason"]
+    return out
+
+
+def _requested_item_bank(body):
+    first = body.get("item_bank_id")
+    second = body.get("bank_id")
+    if first not in (None, "") and second not in (None, "") and first != second:
+        from aim.deploy.passive_runtime_bank import normalize_bank_id, BankSelectionError
+        try:
+            if normalize_bank_id(first) != normalize_bank_id(second):
+                raise ApiError(400, "BAD_REQUEST")
+        except BankSelectionError:
+            raise ApiError(400, "BAD_REQUEST")
+    return first if first not in (None, "") else second
+
+
+def _domain_text(body):
+    texts = body.get("texts")
+    if isinstance(texts, list):
+        return [row for row in texts if isinstance(row, str) and row.strip()]
+    text = body.get("text")
+    return text if isinstance(text, str) else ""
+
+
+def _run_item_bank(body, pack_id, scale_id="mhc"):
+    from aim.deploy.passive_runtime_bank import BankSelectionError, resolve_domain, select_runtime_bank
+    requested = _requested_item_bank(body)
+    domain = body.get("domain")
+    try:
+        if "domain_mode" in body or domain in ("auto", "general"):
+            mode = body.get("domain_mode")
+            if "domain_mode" not in body:
+                mode = "auto" if domain == "auto" else "manual"
+            domain = resolve_domain(mode, domain, _domain_text(body))["domain_active"]
+            if domain == "general":
+                domain = None
+        return select_runtime_bank(
+            requested, pack_id=pack_id, domain=domain, scale_id=scale_id,
+        )
+    except BankSelectionError:
+        raise ApiError(400, "BAD_REQUEST")
+
+
+def _run_domain_audit(body, bank):
+    from aim.deploy.passive_runtime_bank import detect_domain, domain_audit
+    if not bank:
+        return None
+    is_v3 = bank.get("pair_correlations_v3") is not None
+    if not is_v3 and "domain_mode" not in body:
+        return None
+    mode = body.get("domain_mode")
+    if "domain_mode" not in body:
+        mode = "auto" if body.get("domain") == "auto" else "manual"
+    return domain_audit(mode, detect_domain(_domain_text(body)), bank)
+
+
+def _job_domain_audit(job):
+    import copy
+    return copy.deepcopy(getattr(job, "domain_audit", None) or {})
+
+
+def _domain_filter_config(bank):
+    if not bank or bank.get("pair_correlations_v3") is None:
+        return None
+    try:
+        from aim.deploy.passive_runtime_bank import domain_filter_config
+        return domain_filter_config()
+    except Exception:
+        return None
 
 
 def _requested_pack_id(value):
@@ -457,7 +534,7 @@ class App:
             sys.stderr.write(line + "\n")
 
     # ---- API
-    def config(self, pack_id=None):
+    def config(self, pack_id=None, item_bank_id=None, domain=None):
         pack_id = _requested_pack_id(pack_id)
         try:
             _root, resolved = resolve_pack(pack_id)
@@ -467,6 +544,23 @@ class App:
         keys_status = self.keys.keys_status() if hasattr(self.keys, "keys_status") else []
         summary = pack_calibrated_summary(resolved)
         reads_max = reads_max_for_pack(resolved, mock=bool(self.provider.is_mock))
+        explicit_bank = item_bank_id not in (None, "") or domain not in (None, "")
+        try:
+            from aim.deploy.passive_runtime_bank import select_runtime_bank
+            active_bank = select_runtime_bank(
+                item_bank_id, pack_id=resolved, domain=domain, scale_id=scale_id,
+            )
+        except ValueError:
+            if explicit_bank:
+                raise ApiError(400, "BAD_REQUEST")
+            active_bank = None
+        if explicit_bank or scale_id != "mhc":
+            count = int(active_bank["item_count"]) if active_bank else 1
+            judges = int(summary.get("distinct_judge_count") or 0)
+            summary = dict(summary)
+            summary["item_count"] = count
+            summary["max_usable_reads"] = count * judges if judges else 0
+            reads_max = summary["max_usable_reads"] or reads_max
         try:
             audit = calibration_audit(resolved)
         except Exception:
@@ -506,7 +600,8 @@ class App:
             "calibration_audit": audit,
             "scale_id": scale_id,
             "stage_scale": stage_scale(scale_id),
-            "item_bank": _item_bank_config(),
+            "item_bank": _item_bank_config(active_bank, loaded=True),
+            "domain_filter": _domain_filter_config(active_bank),
             "active_pack": _active_pack_config(),
             "boundary_se_r5": _boundary_se_r5_config(),
             "passive_narrowband_v1_1": _passive_narrowband_v1_1_config(),
@@ -702,8 +797,19 @@ class App:
         text = texts[0]
         n_texts = len(texts)
         lsl, capability_target = _portfolio_lsl(body, level_num, n_texts)
+        selected_bank = _run_item_bank(
+            body, requested_pack,
+            scale_id=self._scale_id_for_pack(requested_pack) if requested_pack else "mhc",
+        )
         try:
             reads_cap = reads_max_for_pack(requested_pack, mock=False) * n_texts
+            if selected_bank and (
+                _requested_item_bank(body) not in (None, "") or body.get("domain") not in (None, "")
+                or "domain_mode" in body
+            ):
+                judges_total = int(pack_calibrated_summary(requested_pack).get("distinct_judge_count") or 0)
+                if judges_total:
+                    reads_cap = int(selected_bank["item_count"]) * judges_total * n_texts
             reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
@@ -729,16 +835,20 @@ class App:
             except Exception:
                 pass
         scale_id = self._scale_id_for_pack(pack_id)
+        if scale_id != "mhc" or (pack_id and requested_pack and pack_id != requested_pack):
+            selected_bank = _run_item_bank(body, pack_id, scale_id=scale_id)
         job = self.jobs.start(level="L" + level_num, judge=judges[0], text=text, severity=None, reads=reads,
                               clamped=clamped, judges=judges, live=True, prompt=prompt, models=models,
                               surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
                               scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
-                              texts=texts, lsl=lsl, capability_target=capability_target, **limits)
+                              texts=texts, lsl=lsl, capability_target=capability_target,
+                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank), **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
             note = "Adaptive live reads will run with your key until a selected stop rule is true."
-        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
+        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+                    **_job_domain_audit(job))
 
     def run(self, body):
         requested_pack = _requested_pack_id(body.get("pack"))
@@ -785,8 +895,16 @@ class App:
         n_texts = len(texts)
         level_num = str(level)[1:] if str(level)[:1] in ("L", "l") else str(level)
         lsl, capability_target = _portfolio_lsl(body, level_num, n_texts)
+        selected_bank = _run_item_bank(body, requested_pack)
         try:
             reads_cap = reads_max_for_pack(None, mock=True) * n_texts
+            if selected_bank and (
+                _requested_item_bank(body) not in (None, "") or body.get("domain") not in (None, "")
+                or "domain_mode" in body
+            ):
+                judges_total = int(pack_calibrated_summary(requested_pack).get("distinct_judge_count") or 0)
+                if judges_total:
+                    reads_cap = int(selected_bank["item_count"]) * judges_total * n_texts
             reads, clamped = clamp_reads(body.get("reads"), max_reads=reads_cap)
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
@@ -796,12 +914,14 @@ class App:
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
                               judges=judges, models=models, panel=panel_meta,
                               auto_pool=not panel_mode, reads_cap=reads_cap,
-                              texts=texts, lsl=lsl, capability_target=capability_target, **limits)
+                              texts=texts, lsl=lsl, capability_target=capability_target,
+                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank), **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
             note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
-        return {"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note}
+        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+                    **_job_domain_audit(job))
 
     def status(self, job_id):
         job = self.jobs.get(job_id)
@@ -1089,6 +1209,10 @@ class Handler(BaseHTTPRequestHandler):
                 pack = None
                 if "pack" in params and params["pack"]:
                     pack = params["pack"][0]
+                item_bank_id = params.get("item_bank_id", params.get("bank_id", [None]))[0]
+                domain = params.get("domain", [None])[0]
+                if item_bank_id not in (None, "") or domain not in (None, ""):
+                    return self._json(200, app.config(pack, item_bank_id=item_bank_id, domain=domain))
                 return self._json(200, app.config(pack))
             if path == "/api/packs":
                 if not self._origin_ok():
