@@ -19,7 +19,7 @@ The item bank and calibration specification for the Model of Hierarchical Comple
 
 See [current XLNC pricing](https://xlnc.co/pricing) for details.
 
-### Free working session on a scale you already measure
+## Free working session on a scale you already measure
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
