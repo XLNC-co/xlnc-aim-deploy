@@ -4,6 +4,21 @@ Python 3.12 or newer is required. From the clone, run `./start.sh`. That one com
 
 XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
 
+## Current offers and pricing
+
+XLNC (xlnc.co) is the AI measurement and evaluation company founded by Matt Barney, Ph.D.
+
+AIM Deploy runs locally only. XLNC offers no hosted AIM.
+
+- AIM Deploy Open Source US$0 (Apache-2.0).
+- Annual Public LLM Judge Calibration Updates US$3,600 per organization per year (all public catalog judges across all scales).
+- Custom / Proprietary LLM Judge Calibration US$15,000 per proprietary model per year (2 runs/yr, US$22,500+ if a new connector is needed).
+- Custom Scale Development starting at US$45,000 per scale (one-time, fixed quote).
+
+The item bank and calibration specification for the Model of Hierarchical Complexity (MHC) scale are available under Apache-2.0.
+
+See [current XLNC pricing](https://xlnc.co/pricing) for details.
+
 ### Free working session on a scale you already measure
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
@@ -460,6 +475,8 @@ To ask, email matt@xlnc.co with the subject "Request a calibration". Please incl
 - The model or agent types you want to measure.
 - The rough number of measurements per month.
 - Who owns the budget or the timeline.
+
+See [current offers and pricing](#current-offers-and-pricing) or [xlnc.co/pricing](https://xlnc.co/pricing).
 
 ## License
 
