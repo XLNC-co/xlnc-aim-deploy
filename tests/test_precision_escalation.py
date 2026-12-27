@@ -87,7 +87,7 @@ class GateTests(unittest.TestCase):
         g = pe.precision_gate(x, mode="auto")
         self.assertEqual(g["se_cut_logit"], 0.2147)
         for bad in (
-            {"mode": "always"}, {"certainty": 0.90}, {"max_judges": 5},
+            {"mode": "always"}, {"certainty": 0.90}, {"max_judges": 3},
             {"max_sections": 4}, {"max_extra_calls": -1}, {"max_hw_logit": 0},
         ):
             with self.assertRaises(pe.PrecisionEscalationError):
@@ -406,6 +406,349 @@ class BenchmarkTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".")[0])
         self.assertFalse(imported & {"socket", "urllib", "http", "requests", "subprocess"})
+
+
+class FullPoolTests(unittest.TestCase):
+    EXPECTED = {"8|9": 20, "9|10": 19, "10|11": 16, "11|12": 18, "12|13": 14}
+
+    def start(self, boundary, k=8, offset=0.0):
+        p = pe.passive_precision(4, 1, k, boundary=boundary)
+        return {
+            "theta_logit": p["cut_logit"] + offset,
+            "se_theta_logit": p["se_theta_logit"],
+            "target_boundary": boundary,
+        }
+
+    def run_at(self, boundary, text, *, k=8, offset=0.0, score=None, **options):
+        calls = []
+
+        def score_read(judge, unit_text):
+            calls.append((judge, unit_text))
+            if score is not None:
+                return score(judge, unit_text)
+            return 0.0
+
+        cut = pe.passive_precision(4, 1, k, boundary=boundary)["cut_logit"]
+        options.setdefault("max_judges", "all")
+        out = pe.execute_precision_escalation(
+            self.start(boundary, k, offset), text,
+            score_read=score_read, estimate=lambda unit: cut + offset,
+            mode="auto", K=k, **options,
+        )
+        self.assertEqual(out["extra_calls"], len(calls))
+        self.assertEqual(out["total_calls"], k + len(calls))
+        return out, calls
+
+    def test_full_pool_all_boundaries(self):
+        data = json.loads((TREE / "data" / "mhc_passive_narrowband_v3.json").read_text())
+        ctx = pe._context()
+        self.assertEqual(data["calibration_pack_id"], "cal_2027_01_b9offset_only_r5")
+        self.assertEqual(set(self.EXPECTED), {r["upper_cut"] for r in data["single_output_se1_99pct_summary"]})
+        for boundary, expected in self.EXPECTED.items():
+            with self.subTest(boundary=boundary):
+                level = int(boundary.split("|")[0])
+                sealed = []
+                frame = set(ctx["pack"]["pool_seating"]["seat_rules"]["pcm_frame_judges"])
+                for jid in ctx["pack"]["judge_pool"][str(level)]:
+                    seat = ctx["seats"].seats.get((jid, level))
+                    if (
+                        seat is not None and jid in frame and seat.seat_scoring == "SCORED"
+                        and seat.status != "retired" and seat.severity_se is not None
+                        and seat.mcpk is not None
+                    ):
+                        sealed.append(jid)
+                self.assertEqual(len(sealed), expected)
+                pool = pe.calibrated_judges(boundary)
+                self.assertEqual([j["judge_id"] for j in pool], sealed)
+                legacy = pe.widen_judge_panel(boundary=boundary, max_judges=8)
+                for value in ("all", "ALL", "All", expected):
+                    panel = pe.widen_judge_panel(boundary=boundary, max_judges=value)
+                    self.assertEqual(panel["J"], expected)
+                    self.assertEqual(set(panel["judge_ids"]), set(sealed))
+                    self.assertEqual(panel["judge_ids"][:8], legacy["judge_ids"])
+                    self.assertEqual(panel["failover"], [])
+                    self.assertEqual(panel["calibrated_pool_size"], expected)
+                    self.assertEqual(panel["effective_pool_size"], expected)
+                    scores = [j["mcpk_judge"] for j in panel["panel"]]
+                    self.assertEqual(scores, sorted(scores, reverse=True))
+
+                    text = doc(1, 599)
+                    out, calls = self.run_at(boundary, text, max_judges=value)
+                    self.assertEqual((out["J"], out["M"]), (expected, 1))
+                    self.assertEqual(out["judge_ids"], panel["judge_ids"])
+                    self.assertEqual(out["measurement_scope"], "single_text")
+                    self.assertFalse(out["resolved"])
+                    self.assertEqual(out["stop_reason"], "schedule_exhausted")
+                    schedule = list(range(6, expected + 1, 2))
+                    if schedule[-1] != expected:
+                        schedule.append(expected)
+                    self.assertEqual([step["J"] for step in out["steps"]], schedule)
+                    self.assertEqual(len(calls), 2 * (expected - 4))
+                    self.assertEqual({t for _, t in calls}, {text})
+                    self.assertFalse({j for j, _ in calls} & set(panel["judge_ids"][:4]))
+                    model = pe.passive_precision(expected, 1, 2 * expected, boundary=boundary)
+                    self.assertAlmostEqual(out["hw99"], model["hw99"])
+                    self.assertEqual(out["se_cut_logit"], model["se_cut_logit"])
+
+    def test_short_text_never_splits(self):
+        for boundary, expected in self.EXPECTED.items():
+            for k in (8, 12, 16):
+                with self.subTest(boundary=boundary, k=k):
+                    text = doc(2, 299) + " word"
+                    self.assertEqual(len(text.split()), 599)
+                    plan = pe.plan_escalation(
+                        self.start(boundary, k), text, mode="auto", K=k, max_judges="all"
+                    )
+                    self.assertEqual(plan["sections"], [])
+                    self.assertTrue(all(step["M"] == 1 for step in plan["schedule"]))
+                    out, calls = self.run_at(boundary, text, k=k)
+                    self.assertEqual((out["J"], out["M"]), (expected, 1))
+                    self.assertEqual(out["measurement_scope"], "single_text")
+                    self.assertEqual(len(calls), (k // 4) * (expected - 4))
+                    self.assertEqual({t for _, t in calls}, {text})
+                    self.assertEqual(plan["extra_calls"], out["extra_calls"])
+
+    def test_early_stop_at_each_certainty(self):
+        for boundary, expected in self.EXPECTED.items():
+            for certainty in (0.80, 0.95, 0.99):
+                with self.subTest(boundary=boundary, certainty=certainty):
+                    # Resolve at the third escalation step, J=10.
+                    before = pe.passive_precision(8, 1, 16, boundary=boundary, certainty=certainty)
+                    at = pe.passive_precision(10, 1, 20, boundary=boundary, certainty=certainty)
+                    self.assertLess(at["hw"], before["hw"])
+                    for sign in (-1, 1):
+                        offset = sign * (before["hw"] + at["hw"]) / 2.0
+                        out, calls = self.run_at(
+                            boundary, doc(1, 300), offset=offset, certainty=certainty
+                        )
+                        self.assertEqual([s["J"] for s in out["steps"]], [6, 8, 10])
+                        self.assertEqual([s["resolved"] for s in out["steps"]], [False, False, True])
+                        self.assertLess(out["J"], expected)
+                        self.assertTrue(out["resolved"])
+                        self.assertEqual(out["stop_reason"], "certainty_reached")
+                        self.assertEqual(len(calls), 12)
+                        self.assertEqual(out["total_calls"], 20)
+                        self.assertEqual([s["extra_calls"] for s in out["steps"]], [4, 8, 12])
+
+    def test_long_documents_combine_full_pool_and_sections(self):
+        for boundary, expected in self.EXPECTED.items():
+            for paragraphs, words, m in ((2, 350, 2), (3, 400, 3)):
+                with self.subTest(boundary=boundary, m=m):
+                    text = "\n\n".join(
+                        " ".join(["section%d" % i] * words) for i in range(paragraphs)
+                    )
+                    out, calls = self.run_at(boundary, text)
+                    self.assertEqual((out["J"], out["M"]), (expected, m))
+                    self.assertEqual(out["measurement_scope"], "single_document_multi_section")
+                    self.assertEqual(len(set(out["judge_ids"])), expected)
+                    expected_calls = 2 * (expected - 4) + sum(
+                        sections * 2 * expected for sections in range(2, m + 1)
+                    )
+                    self.assertEqual(len(calls), expected_calls)
+                    model = pe.passive_precision(expected, m, 2 * expected, boundary=boundary)
+                    self.assertAlmostEqual(out["hw99"], model["hw99"])
+                    self.assertEqual(out["se_cut_logit"], model["se_cut_logit"])
+                    final_sections = pe.split_document(text, max_sections=m)
+                    for section in final_sections:
+                        self.assertEqual(
+                            {j for j, t in calls if t == section["text"]},
+                            set(out["judge_ids"]),
+                        )
+
+    def test_long_document_stops_before_sections_when_resolved(self):
+        boundary = "12|13"
+        a = pe.passive_precision(6, 1, 12, boundary=boundary)["hw99"]
+        b = pe.passive_precision(4, 1, 8, boundary=boundary)["hw99"]
+        out, calls = self.run_at(boundary, doc(3, 400), offset=(a + b) / 2.0)
+        self.assertEqual((out["J"], out["M"]), (6, 1))
+        self.assertEqual(out["measurement_scope"], "single_text")
+        self.assertEqual(len(calls), 4)
+
+    def test_long_document_stops_at_two_sections(self):
+        boundary = "12|13"
+        single = pe.passive_precision(14, 1, 28, boundary=boundary)["hw99"]
+        two = pe.passive_precision(14, 2, 28, boundary=boundary)["hw99"]
+        out, calls = self.run_at(boundary, doc(3, 400), offset=(single + two) / 2.0)
+        self.assertEqual((out["J"], out["M"]), (14, 2))
+        self.assertTrue(out["resolved"])
+        self.assertEqual(len(calls), 20 + 56)
+
+    def test_capping_and_configurable_steps(self):
+        for boundary, expected in self.EXPECTED.items():
+            panel = pe.widen_judge_panel(boundary=boundary, max_judges=100)
+            self.assertEqual(panel["J"], expected)
+            self.assertEqual(panel["requested_J"], 100)
+            self.assertEqual(panel["effective_pool_size"], expected)
+            self.assertTrue(panel["capped"])
+            out, _ = self.run_at(boundary, doc(1, 100), max_judges=100)
+            self.assertEqual(out["J"], expected)
+            self.assertEqual(out["effective_max_judges"], expected)
+            self.assertTrue(out["capped"])
+
+        out, calls = self.run_at("12|13", doc(1, 100), judge_step=3)
+        self.assertEqual([s["J"] for s in out["steps"]], [7, 10, 13, 14])
+        self.assertEqual(len(calls), 20)
+        out, _ = self.run_at("12|13", doc(1, 100), judge_step=(5, 9, 12))
+        self.assertEqual([s["J"] for s in out["steps"]], [5, 9, 12, 14])
+        out, calls = self.run_at("12|13", doc(1, 100), max_judges=9)
+        self.assertEqual([s["J"] for s in out["steps"]], [6, 8, 9])
+        self.assertEqual(len(calls), 10)
+        out, calls = self.run_at("12|13", doc(1, 100), max_judges=8, judge_step=2)
+        self.assertEqual([s["J"] for s in out["steps"]], [6, 8])
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(pe.judge_panel_schedule("9|10"), (4, 6, 8, 10, 12, 14, 16, 18, 19))
+
+    def test_excludes_uncalibrated_and_uncredentialed_judges(self):
+        boundary = "12|13"
+        pool = [dict(j) for j in pe.calibrated_judges(boundary)]
+        other = {j["judge_id"] for j in pe.calibrated_judges("8|9")} - {j["judge_id"] for j in pool}
+        outsider = sorted(other)[0]
+        pool[4]["calibrated"] = False
+        pool[5]["credentialed"] = False
+        pool[6]["available"] = False
+        pool.append({"judge_id": outsider, "mcpk_judge": 100.0, "calibrated": True})
+        pool.append({"judge_id": "unknown-judge", "mcpk_judge": 100.0, "calibrated": True})
+        panel = pe.widen_judge_panel(judges=pool, boundary=boundary, max_judges="all")
+        expected = [j["judge_id"] for i, j in enumerate(pool[:14]) if i not in (4, 5, 6)]
+        self.assertEqual(panel["judge_ids"], expected)
+        self.assertEqual(panel["effective_pool_size"], 11)
+        out, calls = self.run_at(boundary, doc(1, 100), judges=pool)
+        self.assertEqual(out["J"], 11)
+        self.assertFalse(
+            {j for j, _ in calls} & {outsider, "unknown-judge", pool[4]["judge_id"],
+                                    pool[5]["judge_id"], pool[6]["judge_id"]}
+        )
+        with self.assertRaises(pe.PrecisionEscalationError):
+            pe.widen_judge_panel(
+                [outsider] + [j["judge_id"] for j in pool[1:4]],
+                boundary=boundary, max_judges="all",
+            )
+
+    def test_stepwise_failover_and_budget(self):
+        boundary = "12|13"
+        ids = [j["judge_id"] for j in pe.calibrated_judges(boundary)]
+
+        def fail_fifth(judge, text):
+            if judge == ids[4]:
+                raise pe.JudgeReadError("unavailable")
+            return 0.0
+
+        out, calls = self.run_at(boundary, doc(1, 100), score=fail_fifth)
+        self.assertEqual(out["J"], 13)
+        self.assertEqual(out["judge_ids"], ids[:4] + [ids[6], ids[5]] + ids[7:])
+        self.assertEqual(len(out["failover_events"]), 1)
+        self.assertEqual(len(calls), 1 + 2 * 9)
+
+        out, calls = self.run_at(boundary, doc(1, 100), max_extra_calls=9)
+        self.assertEqual(out["J"], 8)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(out["stop_reason"], "budget_exhausted")
+
+        def fail_last(judge, text):
+            if judge == ids[-1]:
+                raise pe.JudgeReadError("unavailable")
+            return 0.0
+
+        out, calls = self.run_at(boundary, doc(1, 100), score=fail_last)
+        self.assertEqual(out["J"], 12)
+        self.assertEqual(out["stop_reason"], "judges_exhausted_during_execution")
+        self.assertEqual(len(calls), 19)
+
+    def test_multisection_failover_replaces_judge_in_every_section(self):
+        boundary = "12|13"
+        ids = [j["judge_id"] for j in pe.calibrated_judges(boundary)]
+        text = "\n\n".join(" ".join([name] * 350) for name in ("first", "second"))
+        sections = pe.split_document(text)
+        requests = []
+
+        def score(judge, unit_text):
+            if judge == ids[0] and unit_text == sections[1]["text"]:
+                raise pe.JudgeReadError("unavailable")
+            return 0.0
+
+        def estimate(unit):
+            requests.append(unit)
+            return pe.passive_precision(boundary=boundary)["cut_logit"]
+
+        out = pe.execute_precision_escalation(
+            self.start(boundary), text, score_read=score, estimate=estimate,
+            mode="auto", max_judges=10,
+        )
+        self.assertEqual(out["M"], 2)
+        self.assertEqual(len(out["failover_events"]), 1)
+        self.assertNotIn(ids[0], out["judge_ids"])
+        self.assertIn(ids[10], out["judge_ids"])
+        for unit in requests[-2:]:
+            self.assertEqual({r["judge_id"] for r in unit["reads"]}, set(out["judge_ids"]))
+
+    def test_fixed_k_full_pool_is_limited_by_reads(self):
+        boundary = "12|13"
+        out, calls = self.run_at(boundary, doc(1, 100), k=8, read_policy="fixed_k")
+        self.assertEqual((out["J"], out["M"]), (8, 1))
+        self.assertTrue(out["fixed_k_limited"])
+        self.assertEqual([s["J"] for s in out["steps"]], [6, 8])
+        self.assertEqual(len(calls), 16)
+        out, calls = self.run_at(boundary, doc(1, 100), k=16, read_policy="fixed_k")
+        self.assertEqual(out["J"], 14)
+        self.assertFalse(out["fixed_k_limited"])
+        self.assertEqual(len(calls), 16 * len(out["steps"]))
+
+    def test_legacy_and_invalid_limits(self):
+        self.assertEqual(pe.EscalationConfig().max_judges, 8)
+        self.assertIs(pe.PrecisionEscalationConfig, pe.EscalationConfig)
+        for size in (4, 6, 8):
+            cfg = pe.EscalationConfig(max_judges=size)
+            self.assertEqual(cfg.max_judges, size)
+            panel = pe.widen_judge_panel(max_judges=size)
+            self.assertEqual(panel["J"], size)
+            self.assertNotIn("effective_pool_size", panel)
+            out, calls = self.run_at("12|13", doc(1, 100), max_judges=size)
+            self.assertEqual(out["J"], size)
+            self.assertEqual(len(calls), 2 * (size - 4))
+            self.assertNotIn("steps", out)
+        for bad in (None, True, False, 0, -1, 3, 4.0, 6.5, float("nan"),
+                    "", "8", "everything", " all ", [], {}, (8,)):
+            with self.subTest(value=repr(bad)):
+                with self.assertRaises(pe.PrecisionEscalationError):
+                    pe.EscalationConfig(max_judges=bad)
+                with self.assertRaises(pe.PrecisionEscalationError):
+                    pe.widen_judge_panel(max_judges=bad)
+        for bad in (0, -1, True, 1.5, "2", (), (6, 6), (8, 6), (4, 6)):
+            with self.subTest(step=repr(bad)):
+                with self.assertRaises(pe.PrecisionEscalationError):
+                    pe.EscalationConfig(max_judges="all", judge_step=bad)
+
+    def test_nontriggered_full_pool_makes_no_calls(self):
+        def fail(*args):
+            raise AssertionError("callback should not run")
+
+        out = pe.execute_precision_escalation(
+            self.start("12|13", offset=5.0), doc(1, 100),
+            score_read=fail, estimate=fail, mode="auto", max_judges="all",
+        )
+        self.assertFalse(out["escalated"])
+        self.assertEqual(out["extra_calls"], 0)
+        self.assertEqual(out["calibrated_pool_size"], 14)
+
+    def test_full_pool_benchmark_and_sealed_parity(self):
+        report = pe.run_full_pool_benchmark()
+        self.assertEqual(len(report["table"]), 5 * 3 * 4)
+        self.assertEqual(
+            {b["boundary"]: b["calibrated_pool_size"] for b in report["boundaries"]},
+            self.EXPECTED,
+        )
+        self.assertEqual(report["parity"]["values_checked"], 120)
+        self.assertLessEqual(report["parity"]["max_abs_difference"], 0.0001)
+        data = json.loads((TREE / "data" / "mhc_passive_narrowband_v3.json").read_text())
+        floors = {r["upper_cut"]: r["r5_se_cut"] for r in data["single_output_se1_99pct_summary"]}
+        for b in report["boundaries"]:
+            self.assertEqual(b["se_cut_logit"], floors[b["boundary"]])
+            self.assertAlmostEqual(b["se_cut_floor_hw99"], 2.5758293 * floors[b["boundary"]])
+        for row in report["table"]:
+            for policy in ("fixed_k", "additive"):
+                value = row[policy]
+                self.assertGreater(value["hw99"], row["se_cut_floor_hw99"])
+                self.assertEqual(value["total_calls"], row["K"] + value["extra_calls"])
 
 
 if __name__ == "__main__":
