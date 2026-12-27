@@ -4002,3 +4002,180 @@ td.ci-range {
   padding-left: 3px;
   padding-right: 3px;
 }
+
+
+/* Compact live-run table and stop control */
+.judge-progress-table .judge-cell-id {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  min-width: 0;
+}
+.judge-progress-table .judge-cell { gap: 4px; }
+.judge-cell-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 14px;
+}
+.judge-progress-table .se-delta-cell {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 3px;
+  white-space: nowrap;
+}
+.judge-progress-table .se-delta-cell > span:last-child,
+.judge-progress-table .se-delta-separator {
+  font-size: 11px;
+  line-height: 14px;
+}
+.judge-progress-table .se-delta-separator { color: var(--label-secondary); }
+.judge-progress-table .ci-stage-logit {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--label-secondary);
+}
+
+@media (min-width: 1024px) {
+  .topbar-inner,
+  main {
+    max-width: 1200px;
+  }
+  main {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  #wizardWorkbench.wizard-workbench {
+    grid-template-columns: 252px minmax(0, 1fr);
+    gap: 20px;
+  }
+  #wizardWorkbench .wizard-rail,
+  #wizardWorkbench #scalePanel {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  #wizardWorkbench #scalePanel .scale-item {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  #wizardWorkbench #scalePanel .scale-community-footer {
+    white-space: normal;
+  }
+
+  .table-wrap:has(> .judge-progress-table) {
+    overflow-x: auto;
+  }
+  .trace-section .table-wrap table.judge-progress-table {
+    table-layout: fixed;
+    width: 100%;
+    min-width: 720px;
+  }
+  .judge-progress-table col.progress-col-step { width: 44px; }
+  .judge-progress-table col.progress-col-sample { width: 54px; }
+  .judge-progress-table col.progress-col-judge { width: auto; }
+  .judge-progress-table col.progress-col-item { width: 94px; }
+  .judge-progress-table col.progress-col-rating { width: 54px; }
+  .judge-progress-table col.progress-col-range { width: 124px; }
+  .judge-progress-table col.progress-col-theta { width: 62px; }
+  .judge-progress-table col.progress-col-se { width: 104px; }
+  .judge-progress-table col.progress-col-latency { width: 68px; }
+
+  .trace-section .table-wrap table.judge-progress-table th,
+  .trace-section .table-wrap table.judge-progress-table td {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: none;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    vertical-align: middle;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .judge-progress-table tr { height: 36px; }
+  .trace-section .table-wrap table.judge-progress-table th.col-judge,
+  .trace-section .table-wrap table.judge-progress-table td.col-judge {
+    text-align: left;
+  }
+  .trace-section .table-wrap table.judge-progress-table th {
+    font-family: var(--font-sans, system-ui, sans-serif);
+    overflow-wrap: normal;
+    word-break: normal;
+    letter-spacing: -0.01em;
+  }
+  .trace-section .table-wrap table.judge-progress-table td.num-col {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .judge-progress-table .judge-cell { justify-content: flex-start; }
+}
+
+@media (max-width: 1023px) {
+  .judge-progress-table { min-width: 720px; }
+}
+
+.run-stop-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 0;
+  background: var(--canvas);
+}
+.run-stop-bar[hidden] { display: none !important; }
+#runStopBar .stop-run-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 120px;
+  border: 1px solid #B3261E;
+  border-radius: 8px;
+  padding: 10px 16px;
+  background: #B3261E;
+  color: #FFFFFF;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none;
+}
+#runStopBar .stop-run-btn:hover:not(:disabled) {
+  background: #9B211A;
+  border-color: #9B211A;
+}
+#runStopBar .stop-run-btn:disabled {
+  background: #B3261E;
+  color: #FFFFFF;
+  opacity: 1;
+  cursor: wait;
+}
+#runStopBar .stop-run-btn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.stop-run-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #runStopBar,
+  #runStopBar .stop-run-btn {
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
+  }
+}

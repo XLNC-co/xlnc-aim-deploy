@@ -58,7 +58,7 @@ class TestUnifiedProgressTable(unittest.TestCase):
         self.assertNotIn("function renderIterations(", src)
         self.assertIn("function renderJudgeProgress(", src)
         self.assertIn('"Judge Progress"', src)
-        for col in ("Step", "Judge", "Rating", "Theta", "Latency", "Outcome"):
+        for col in ("Step", "Judge", "Rating", "θ", "Latency"):
             self.assertIn('"' + col + '"', src)
         self.assertIn("SE", src)
         self.assertIn("ΔSE", src)

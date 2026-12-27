@@ -1,9 +1,11 @@
 """Offline tests of the MHC item-bank loader and the items-by-judges adaptive engine."""
+import dataclasses
 import json
 import math
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TREE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TREE))
@@ -119,8 +121,27 @@ class MultiItemEngineTests(unittest.TestCase):
         reads = [{"item_id": "HOLISTIC", "judge": ident, "category": cat} for ident, cat in cats.items()]
         scored = mia.score_reads(bank, self.level, reads, {seat.identity: seat, other.identity: other}, self.data.rho_cal_by_level)
         self.assertTrue(scored["scored"])
-        self.assertLessEqual(abs(scored["location"] - doc["location"]), 1e-9)
-        self.assertLessEqual(abs(scored["se"] - doc["se"]), 1e-9)
+        # Calibration uncertainty changes the minimum-variance weights. The reported
+        # location must solve the corresponding weighted PCM score equation.
+        seats = {seat.identity: seat, other.identity: other}
+        prepared = mia.prepare_reads(bank, self.level, reads, seats)
+        residual = 0.0
+        for read, weight in zip(prepared, scored["weights"]):
+            info = mia.fisher_information(scored["variance_theta"], read["thresholds"])
+            probs = mia.pcm_category_probs(scored["location"], read["thresholds"])
+            expected = sum(k * prob for k, prob in enumerate(probs))
+            residual += weight / info * (read["category"] - expected)
+        self.assertAlmostEqual(residual, 0.0, places=8)
+        self.assertLessEqual(scored["se"], doc["se"] + 1e-9)
+
+        # Without calibration uncertainty, independent reads retain the seat estimate.
+        exact = {ident: dataclasses.replace(value, severity_se=0.0) for ident, value in seats.items()}
+        with mock.patch.object(mia, "pair_correlation", return_value=0.0):
+            plain = mia.score_reads(bank, self.level, reads, exact, None)
+        self.assertLessEqual(abs(plain["location"] - doc["location"]), 1e-9)
+        prepared = mia.prepare_reads(bank, self.level, reads, exact)
+        infos = [mia.fisher_information(doc["location"], r["thresholds"]) for r in prepared]
+        self.assertAlmostEqual(plain["se"], 1.0 / math.sqrt(sum(infos)), places=8)
 
     def test_gls_covariance_pooling_and_no_repeat_pairs(self):
         reads = []

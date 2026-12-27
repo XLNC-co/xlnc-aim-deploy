@@ -33,6 +33,11 @@ POOL_EXHAUSTED_NOTE = (
     "Repeating a judge on the same sample adds less than 0.003 logits of standard-error reduction "
     "under local dependence, so the run stopped at the single-sample floor."
 )
+SINGLE_SAMPLE_FLOOR = "SINGLE_SAMPLE_FLOOR"
+SINGLE_SAMPLE_FLOOR_NOTE = (
+    "The best remaining read would reduce the standard error by less than 0.003 logits, "
+    "so the run stopped at the single-sample floor."
+)
 CERTAINTY_99_NOTE = (
     "99% is an uncertified stopping and display setting on the unsigned open pack."
 )
@@ -1135,6 +1140,23 @@ class JobManager:
                 meta[ident] = row
         if not judges:
             return None
+        from aim.deploy.multi_item_adaptive import FLOOR_MIN_READS, _rank_candidates, floor_reached
+        check_floor = (
+            bool(job.certainty)
+            and not self._portfolio_active(job)
+            and job.reads_ok >= FLOOR_MIN_READS
+        )
+        job.floor_stop = None
+        if check_floor and job.failover_pending:
+            _pair, details, _current = _rank_candidates(
+                bank, level, judges, seats, job.used_pairs, job.item_reads,
+                target_level=_level_number(job.level), judge_meta=meta,
+                rho_cal_by_level=data.rho_cal_by_level,
+            )
+            if floor_reached(details):
+                job.floor_stop = details
+                return None
+
         if job.failover_pending:
             ranked = sorted(
                 enumerate(judges),
@@ -1170,10 +1192,21 @@ class JobManager:
             job.pending_text_idx = int(text_idx)
             job.pending_item_id = item_id
             return identity, meta.get(identity) or self._meta(job, identity)
-        pair = select_next_pair(
-            bank, level, judges, seats, job.used_pairs, job.item_reads,
-            target_level=_level_number(job.level), judge_meta=meta,
-        )
+        if check_floor:
+            pair, details, _current = _rank_candidates(
+                bank, level, judges, seats, job.used_pairs, job.item_reads,
+                target_level=_level_number(job.level), judge_meta=meta,
+                rho_cal_by_level=data.rho_cal_by_level,
+            )
+            if floor_reached(details):
+                job.floor_stop = details
+                return None
+        else:
+            pair = select_next_pair(
+                bank, level, judges, seats, job.used_pairs, job.item_reads,
+                target_level=_level_number(job.level), judge_meta=meta,
+                rho_cal_by_level=data.rho_cal_by_level,
+            )
         if not pair:
             return None
         item_id, identity = pair
@@ -1284,7 +1317,18 @@ class JobManager:
                     "calls_made": job.calls_made,
                 }
                 break
+            job.floor_stop = None
             identity, meta = self._mode_a_pick(job, queried)
+            if identity is None and getattr(job, "floor_stop", None):
+                details = job.floor_stop
+                stop = {
+                    "mode": job.certainty, "stop_reason": SINGLE_SAMPLE_FLOOR,
+                    "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
+                    "calls_made": job.calls_made, "note": SINGLE_SAMPLE_FLOOR_NOTE,
+                    "expected_se_drop": max(0.0, float(details["expected_se_drop"])),
+                    "certainty_z": certainty_z(job.certainty) if job.certainty else 1.96,
+                }
+                break
             if identity is None:
                 if job.live or self._ensure_item_bank(job):
                     stop = {
