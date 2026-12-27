@@ -33,7 +33,7 @@ HELPER_MULTI = (
 )
 HELPER_HOLISTIC = (
     "Single-read holistic (fallback without a scale pack): Takes one overall read "
-    "per output. Use for early prompt prototyping and rough checks before a "
+    "per output for early prompt prototyping and rough checks before a "
     "dimension gates releases."
 )
 AMBER = "Calibrated {date} ({n} days ago). Judge endpoints may have drifted since this calibration."
@@ -254,11 +254,11 @@ class TestItemsJudgesCap(unittest.TestCase):
         self.assertIn(active, html)
         self.assertLess(html.index(passive), html.index(active))
         self.assertIn(
-            "Read the work already done — measure an existing output, conversation, or trace to set the business standard a priori or monitor work in production.",
+            "Score existing outputs to set standards or monitor production.",
             html,
         )
         self.assertIn(
-            "Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.",
+            "Prompt a model, human, or robot with calibrated tasks to test peak capability.",
             html,
         )
         self.assertIn("8 calibrated L8–L12 items", html)

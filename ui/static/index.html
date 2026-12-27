@@ -350,31 +350,43 @@
     <div class="wizard-rail">
       <aside id="scalePanel" class="scale-panel" aria-label="Scale and dimension selector">
         <div class="scale-panel-head">
-          <h2 class="context-title">Scale / Dimension</h2>
-          <span id="scaleActiveCount" class="scale-count-meta"></span>
+          <h2 class="context-title">SCALE</h2>
+          <span id="scaleActiveCount" class="scale-count-meta">1 scale</span>
         </div>
-        <p id="scaleActiveFootnote" class="scale-footnote">Active: the Model of Hierarchical Complexity (MHC) scale.</p>
         <section id="passiveScalesSection" class="scale-mode-section" aria-labelledby="passiveScalesHeading">
-          <h3 id="passiveScalesHeading" class="scale-mode-heading">Passive Scales</h3>
-          <p class="scale-mode-guidance">Read the work already done — measure an existing output, conversation, or trace to set the business standard a priori or monitor work in production.</p>
-          <p class="scale-mode-meta">Canonical MHC passive scale pack · 8 calibrated L8–L12 items · active by default.</p>
-          <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 is shipped beside the 8-item bank: 11 admitted items, k_eff 6.883. Two equating anchors show Guttman-like overfit and are retained by design. Live scoring still uses the 8-item bank. COMMUNITY / UNSIGNED. Not a credential.</p>
+          <div class="scale-section-head">
+            <h3 id="passiveScalesHeading" class="scale-mode-heading">Passive Scales</h3>
+            <button type="button" id="passiveScalesDetailsBtn" class="scale-details-btn" aria-expanded="false" aria-controls="passiveScalesDetails" aria-label="Details: Passive Scales">Details</button>
+          </div>
+          <p class="scale-mode-guidance">Score existing outputs to set standards or monitor production.</p>
           <div id="scaleList" class="scale-list" role="radiogroup" aria-label="Installed passive measurement scales">
-            <button type="button" id="scaleMhcBtn" class="scale-item is-active" role="radio" aria-checked="true">
+            <button type="button" id="scaleMhcBtn" class="scale-item is-active" role="radio" aria-checked="true" title="the Model of Hierarchical Complexity (MHC) scale">
               <span class="scale-item-name">MHC</span>
               <span class="trust-pill trust-pill--unsigned">Unsigned · Cal-2027.01 r5</span>
             </button>
           </div>
+          <div id="passiveScalesDetails" class="scale-details" hidden>
+            <p class="scale-mode-meta">Canonical MHC passive scale pack: 8 calibrated L8–L12 items (active by default).</p>
+            <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. Live scoring uses the 8-item bank.</p>
+            <p class="help-copy">Exploratory community/unsigned instrument shipped beside the 8-item bank. Not an XLNC credential.</p>
+            <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
+          </div>
         </section>
         <section id="activeScalesSection" class="scale-mode-section" aria-labelledby="activeScalesHeading">
-          <h3 id="activeScalesHeading" class="scale-mode-heading">Active Scales</h3>
-          <p class="scale-mode-guidance">Probe the performer — prompt an LLM, human, or robot directly with calibrated tasks to test maximum capability.</p>
-          <p class="scale-mode-meta">Canonical MHC active task pack · <span id="activePackScaleId">canonical active pack</span> · <span id="activePackTaskCountCopy">20 calibrated L8–L12 tasks</span>.</p>
+          <div class="scale-section-head">
+            <h3 id="activeScalesHeading" class="scale-mode-heading">Active Scales</h3>
+            <button type="button" id="activeScalesDetailsBtn" class="scale-details-btn" aria-expanded="false" aria-controls="activeScalesDetails" aria-label="Details: Active Scales">Details</button>
+          </div>
+          <p class="scale-mode-guidance">Prompt a model, human, or robot with calibrated tasks to test peak capability.</p>
           <div id="activeScaleList" class="scale-list" role="radiogroup" aria-label="Installed active measurement scales">
             <button type="button" id="scaleActiveMhcBtn" class="scale-item" role="radio" aria-checked="false">
               <span class="scale-item-name">MHC Active</span>
               <span id="activePackTaskPill" class="trust-pill trust-pill--unsigned">Apache-2.0 · 20 tasks</span>
             </button>
+          </div>
+          <div id="activeScalesDetails" class="scale-details" hidden>
+            <p class="scale-mode-meta">Canonical MHC active task pack (<span id="activePackScaleId">canonical active pack</span>): <span id="activePackTaskCountCopy">20 calibrated L8–L12 tasks</span>.</p>
+            <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
           </div>
           <div id="activePackPanel" class="active-pack-panel" hidden>
             <p id="activePackMeta" class="help-copy">Inspect or export the 20 calibrated task prompts, then paste or import performer responses.</p>
@@ -419,10 +431,18 @@
           <span>Add scale or calibration pack</span>
         </button>
         <p id="scaleActionMsg" class="field-error" aria-live="polite"></p>
-        <div id="packFreshnessBox" class="pack-freshness" aria-live="polite"></div>
-        <p class="scale-footnote">Measure one dimension at a time.</p>
-        <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
-        <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output. Use for early prompt prototyping and rough checks before a dimension gates releases.</p>
+        <div id="scaleCommunityFooter" class="scale-community-footer">
+          <div id="packFreshnessBox" class="pack-freshness" aria-live="polite">
+            <p class="unsigned-stamp">COMMUNITY / UNSIGNED · Not an XLNC credential.</p>
+          </div>
+          <div id="scaleFooterDetails" class="scale-details" hidden>
+            <p id="scaleFooterAge" class="help-copy" hidden></p>
+            <p class="help-copy">Bundled community packs are unsigned and not XLNC credentials. For signed packs, visit xlnc.co/aim-deploy or contact matt@xlnc.co.</p>
+            <p class="scale-footnote">Measure one dimension at a time.</p>
+            <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
+            <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output for early prompt prototyping and rough checks before a dimension gates releases.</p>
+          </div>
+        </div>
       </aside>
       <ol id="steps" aria-label="Measurement steps">
         <li data-step="2">Sample</li>
@@ -527,9 +547,9 @@
                 <div class="rule-control" id="stopCertaintyControl">
                   <label class="sr-only" for="certainty">Adaptive certainty level</label>
                   <select id="certainty">
+                    <option value="99%">99%</option>
                     <option value="95%" selected>95%</option>
                     <option value="80%">80%</option>
-                    <option value="99%">99%</option>
                     <option value="">Off</option>
                   </select>
                 </div>
@@ -684,9 +704,9 @@
                 <div class="rule-control">
                   <label class="sr-only" for="cmpCertainty">Adaptive certainty level</label>
                   <select id="cmpCertainty">
+                    <option value="99%">99%</option>
                     <option value="95%" selected>95%</option>
                     <option value="80%">80%</option>
-                    <option value="99%">99%</option>
                     <option value="">Off: fixed reads per sample</option>
                   </select>
                 </div>

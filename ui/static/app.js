@@ -417,8 +417,10 @@
   function renderNewMhcPackNotes() {
     var passive = S.cfg && S.cfg.passive_narrowband_v1_1;
     var passiveNote = byId("passiveNarrowbandNote");
-    if (passiveNote && passive && passive.present && passive.qa_disclosure) {
-      passiveNote.textContent = passive.qa_disclosure + " " + (passive.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential.");
+    if (passiveNote && passive && passive.present === false) {
+      passiveNote.hidden = true;
+    } else if (passiveNote) {
+      passiveNote.hidden = false;
     }
     var cat = S.cfg && S.cfg.active_cat_v1;
     var catNote = byId("activeCatNote");
@@ -433,6 +435,9 @@
     if (pill) { pill.textContent = "Apache-2.0 · " + n + " tasks"; }
     var copy = byId("activePackTaskCountCopy");
     if (copy) { copy.textContent = n + " calibrated L8–L12 tasks"; }
+    var scaleIdEl = byId("activePackScaleId");
+    var activeCfg = S.cfg && S.cfg.active_pack;
+    if (scaleIdEl && activeCfg && activeCfg.scale_id) { scaleIdEl.textContent = activeCfg.scale_id; }
     var meta = byId("activePackMeta");
     if (meta && !(S.activePack && S.activePack.sha256)) {
       meta.textContent = "Inspect or export the " + n + " calibrated task prompts, then paste or import performer responses.";
@@ -442,12 +447,6 @@
   function applyActiveScaleCopy() {
     var sd = getScaleDisplay();
     applyActivePackTaskCount();
-    var footnote = byId("scaleActiveFootnote");
-    if (footnote) {
-      footnote.textContent = S.scaleMode === "active"
-        ? "Active: MHC Active task pack."
-        : ("Active: " + sd.fullName);
-    }
 
     var h2 = byId("h2");
     if (h2) { h2.textContent = "Measure a work sample on " + sd.shortName; }
@@ -1616,23 +1615,33 @@
     return null;
   }
 
+  function positiveCount(value) {
+    return typeof value === "number" && isFinite(value) && value >= 1;
+  }
+
+  function readsDimensions() {
+    var cfg = S.cfg || {};
+    var summary = cfg.pack_summary || {};
+    var items = positiveCount(cfg.item_count) ? cfg.item_count : (positiveCount(summary.item_count) ? summary.item_count : 1);
+    var judges = positiveCount(cfg.distinct_judge_count) ? cfg.distinct_judge_count :
+      (positiveCount(summary.distinct_judge_count) ? summary.distinct_judge_count :
+      (positiveCount(summary.calibrated_identities_total) ? summary.calibrated_identities_total : null));
+    return { items: items, judges: judges };
+  }
+
   function readsMax() {
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
-    if (S.cfg && typeof S.cfg.max_usable_reads === "number" && isFinite(S.cfg.max_usable_reads) && S.cfg.max_usable_reads >= 1) {
+    if (S.cfg && positiveCount(S.cfg.max_usable_reads)) {
       return S.cfg.max_usable_reads * nTexts;
     }
-    if (S.cfg && S.cfg.pack_summary && typeof S.cfg.pack_summary.max_usable_reads === "number" && isFinite(S.cfg.pack_summary.max_usable_reads) && S.cfg.pack_summary.max_usable_reads >= 1) {
+    if (S.cfg && S.cfg.pack_summary && positiveCount(S.cfg.pack_summary.max_usable_reads)) {
       return S.cfg.pack_summary.max_usable_reads * nTexts;
     }
-    if (S.cfg && S.cfg.limits && typeof S.cfg.limits.reads_max === "number" && isFinite(S.cfg.limits.reads_max) && S.cfg.limits.reads_max >= 1) {
+    var dims = readsDimensions();
+    if (dims.judges !== null) { return dims.items * dims.judges * nTexts; }
+    if (S.cfg && S.cfg.limits && positiveCount(S.cfg.limits.reads_max)) {
       return S.cfg.limits.reads_max * nTexts;
     }
-    var items = 1;
-    if (S.cfg && typeof S.cfg.item_count === "number" && isFinite(S.cfg.item_count) && S.cfg.item_count >= 1) {
-      items = S.cfg.item_count;
-    }
-    var judges = S.cfg && typeof S.cfg.distinct_judge_count === "number" ? S.cfg.distinct_judge_count : (S.cfg && S.cfg.pack_summary ? S.cfg.pack_summary.calibrated_identities_total : null);
-    if (typeof judges === "number" && isFinite(judges) && judges >= 1) { return items * judges * nTexts; }
     return 100 * nTexts;
   }
 
@@ -1641,9 +1650,8 @@
     var input = byId("reads");
     if (input) {
       input.setAttribute("max", String(cap));
-      var fallbackDefault = (S.cfg && S.cfg.limits && S.cfg.limits.reads_default) ? S.cfg.limits.reads_default : Math.min(30, cap);
-      if (input.getAttribute("data-reads-defaulted") !== "1") {
-        input.value = String(fallbackDefault);
+      if (input.getAttribute("data-reads-manual") !== "1") {
+        input.value = String(cap);
         input.setAttribute("data-reads-defaulted", "1");
       } else if (/^[0-9]+$/.test(String(input.value).trim()) && parseInt(input.value, 10) > cap) {
         input.value = String(cap);
@@ -1660,15 +1668,16 @@
 
   function updateReadsNote() {
     if (!S.cfg || !byId("readsNote")) { return; }
-    var items = (S.cfg && typeof S.cfg.item_count === "number") ? S.cfg.item_count : 1;
-    var judges = (S.cfg && typeof S.cfg.distinct_judge_count === "number") ? S.cfg.distinct_judge_count : readsMax();
+    var dims = readsDimensions();
+    var items = dims.items;
+    var judges = dims.judges !== null ? dims.judges : readsMax();
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
     var capLine = nTexts > 1
       ? ("Max reads: " + nTexts + " samples x " + items + " items x " + judges + " judges = " + readsMax() + ".")
       : ("Max reads: " + items + " items x " + judges + " judges = " + readsMax() + ".");
     byId("readsNote").textContent = S.live
       ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
-      : ("Default " + S.cfg.limits.reads_default + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
+      : ("Default " + readsMax() + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
     if (!S.live) {
       byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
     }
@@ -2142,7 +2151,7 @@
 
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
-    var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);
+    var n = entry === "" ? readsMax() : parseInt(entry, 10);
     var capped = Math.max(1, Math.min(readsMax(), n));
     var callsLine = S.live
       ? (String(capped) + " live reads will be requested across the calibrated panel.")
@@ -2151,7 +2160,21 @@
     byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput();
     updateContextRail();
   }
-  byId("reads").addEventListener("input", drawReview);
+  byId("reads").addEventListener("input", function () {
+    var input = byId("reads");
+    if (String(input.value).trim() === "") {
+      input.removeAttribute("data-reads-manual");
+    } else {
+      input.setAttribute("data-reads-manual", "1");
+    }
+    drawReview();
+  });
+  byId("reads").addEventListener("change", function () {
+    if (String(byId("reads").value).trim() === "") {
+      applyReadsCap();
+      updateReadsNote();
+    }
+  });
 
   /* ------------------------------------------------------------------
      Shared Visualization Renderers:
@@ -2987,8 +3010,70 @@
     container.appendChild(capBox);
   }
 
+  function bindScaleDetails(button, panel) {
+    if (!button || !panel) { return; }
+    button.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+    button.addEventListener("click", function () {
+      panel.hidden = !panel.hidden;
+      button.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+    });
+  }
+  ["passiveScales", "activeScales", "scaleFooter"].forEach(function (prefix) {
+    bindScaleDetails(byId(prefix + "DetailsBtn"), byId(prefix + "Details"));
+  });
+
+  function renderScaleFooter(container, audit) {
+    empty(container);
+    var unsigned = !audit || audit.unsigned_stamp || audit.signature_status === "UNSIGNED";
+    if (unsigned) {
+      container.appendChild(make("p", "COMMUNITY / UNSIGNED · Not an XLNC credential.", "unsigned-stamp"));
+    } else {
+      container.appendChild(make("p", "Signed XLNC calibration pack.", "scale-signed-stamp"));
+    }
+    var line = make("div", null, "scale-footer-line");
+    var dateText = "Calibration date not available.";
+    if (audit && audit.calibration_date) {
+      dateText = "Calibrated " + audit.calibration_date + ".";
+    } else if (audit && audit.display) {
+      dateText = audit.display;
+    }
+    var ageDetails = byId("scaleFooterAge");
+    if (ageDetails) {
+      if (audit && typeof audit.age_days === "number" && isFinite(audit.age_days)) {
+        ageDetails.textContent = "Calibration age: " + audit.age_days + (audit.age_days === 1 ? " day." : " days.");
+        ageDetails.hidden = false;
+      } else {
+        ageDetails.textContent = "";
+        ageDetails.hidden = true;
+      }
+    }
+    line.appendChild(make("span", dateText, "freshness-date"));
+    var panel = byId("scaleFooterDetails");
+    var button = make("button", "Details", "scale-details-btn");
+    button.type = "button";
+    button.id = "scaleFooterDetailsBtn";
+    button.setAttribute("aria-controls", "scaleFooterDetails");
+    button.setAttribute("aria-label", "Details: calibration and pack status");
+    bindScaleDetails(button, panel);
+    line.appendChild(button);
+    var signed = make("a", "Signed packs", "scale-rail-link");
+    signed.setAttribute("href", "https://xlnc.co/aim-deploy");
+    signed.setAttribute("target", "_blank");
+    signed.setAttribute("rel", "noopener noreferrer");
+    line.appendChild(signed);
+    container.appendChild(line);
+    if (audit && audit.freshness_notice) {
+      var cls = audit.freshness_tier === "stale" ? "freshness-stale" : "freshness-aging";
+      container.appendChild(make("p", audit.freshness_notice, cls));
+    }
+  }
+
   function renderPackFreshness(container, audit) {
     if (!container) { return; }
+    if (container.id === "packFreshnessBox") {
+      renderScaleFooter(container, audit);
+      return;
+    }
     empty(container);
     if (!audit) { return; }
     if (audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
@@ -3239,12 +3324,21 @@
   function poll() {
     if (!S.job) { return; }
     call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
-      if (res.status !== 200) {
+      if (res.status >= 500 || (res.status === 200 && !res.data)) {
+        S.pollErrors = (S.pollErrors || 0) + 1;
+        if (S.pollErrors <= 5) {
+          S.timer = setTimeout(poll, 500);
+          return;
+        }
+      }
+      if (res.status !== 200 || !res.data) {
+        S.pollErrors = 0;
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         byId("runMsg").textContent = message(res);
         return;
       }
+      S.pollErrors = 0;
       var d = res.data;
       var reqCap = Math.max(1, d.reads_requested || 4);
       var okCount = d.reads_ok || 0;
@@ -3259,9 +3353,13 @@
         progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
       }
       byId("progressText").textContent = progMsg;
-      renderLiveTrace(d);
+      try {
+        renderLiveTrace(d);
+      } catch (err) {
+        byId("runMsg").textContent = "The progress table could not be refreshed. The run status is still being checked.";
+      }
 
-      if (d.status === "running") {
+      if (d.status === "running" || d.status === "queued") {
         S.timer = setTimeout(poll, 150);
         return;
       }
@@ -3291,7 +3389,7 @@
     var body = {
       level: S.level || "L10",
       text: isPortfolioMode() ? (portfolioTexts[0] || "") : byId("ratedText").value,
-      reads: reads === "" ? S.cfg.limits.reads_default : reads
+      reads: reads === "" ? readsMax() : reads
     };
     if (isPortfolioMode()) {
       body.texts = portfolioTexts;
@@ -4498,12 +4596,8 @@
       activeBtn.setAttribute("aria-checked", S.scaleMode === "active" ? "true" : "false");
     }
     if (panel) { panel.hidden = S.scaleMode !== "active"; }
-    var footnote = byId("scaleActiveFootnote");
-    if (footnote) {
-      footnote.textContent = S.scaleMode === "active"
-        ? "Active: MHC Active task pack."
-        : "Active: the Model of Hierarchical Complexity (MHC) scale.";
-    }
+    applyReadsCap();
+    updateReadsNote();
   }
 
   function renderActiveTasks(pack) {

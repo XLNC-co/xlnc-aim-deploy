@@ -1,0 +1,408 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+"""Offline regression tests for live judge failover and measurement controls."""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+TREE = ROOT.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(TREE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_stub  # noqa: E402
+from aimui.adapter import ProviderError, VeniceProvider  # noqa: E402
+from aimui.keystore import KeyHolder  # noqa: E402
+from aimui.panel import pack_calibrated_summary, resolve_calibrated_panel  # noqa: E402
+from aimui.runner import Job, JobManager, attempts_cap_for  # noqa: E402
+from aimui.server import App  # noqa: E402
+
+FIRST = resolve_calibrated_panel(10, "cal_2027_01_b9offset_only_r5")[0]["identity"]
+PACK = "cal_2027_01_b9offset_only_r5"
+FAKE_KEY = "".join(["ui-", "fake-", "key-", "2100"])
+SAMPLE = ("A work sample describing the decision and the reasons for it. " * 130)[:7584]
+
+
+class Keys:
+    def get(self):
+        return FAKE_KEY
+
+
+class Scripted:
+    def __init__(self, fail=None, always=False):
+        self.fail = fail
+        self.always = always
+        self.calls = []
+
+    def complete(self, **kw):
+        judge = kw["judge"]
+        self.calls.append(judge)
+        if self.always or (self.fail is not None and judge == FIRST):
+            if isinstance(self.fail, BaseException):
+                raise self.fail
+            return self.fail
+        return "4"
+
+
+def make_job(provider, reads=3, timeout=5.0, **extra):
+    panel = resolve_calibrated_panel(10, PACK)
+    judges = [row["identity"] for row in panel]
+    manager = JobManager(provider, Keys(), lambda value: str(value).replace(FAKE_KEY, "[redacted]"),
+                         call_timeout=timeout)
+    args = dict(judges=judges, live=True, certainty="strict", panel=panel, auto_pool=True,
+                pack_id=PACK, texts=[SAMPLE])
+    args.update(extra)
+    job = Job("test-job", "L10", args["judges"][0], len(SAMPLE), None, reads, False, **args)
+    return manager, job
+
+
+def ranked_level_ten(manager, job):
+    rows = manager._queryable_at(job, 10)
+    return sorted(rows, key=lambda row: -row["mcpk"] if isinstance(row.get("mcpk"), (int, float)) else float("inf"))
+
+
+class TestLiveFailover(unittest.TestCase):
+    def assert_failed_over(self, manager, job, provider):
+        snap = job.snapshot()
+        self.assertEqual(snap["status"], "done", snap)
+        self.assertIsNotNone(snap["report"])
+        self.assertEqual(provider.calls[0], FIRST)
+        expected = [row["identity"] for row in ranked_level_ten(manager, job) if row["identity"] != FIRST][0]
+        self.assertEqual(provider.calls[1], expected)
+        self.assertEqual(provider.calls.count(FIRST), 1)
+        first = snap["iterations"][0]
+        self.assertFalse(first["ok"])
+        self.assertIsNone(first["rating"])
+        self.assertEqual(first["step"], 1)
+        self.assertEqual(snap["calls_failed"], 1)
+        self.assertEqual(snap["reads_ok"], snap["calls_made"] - 1)
+        self.assertGreaterEqual(snap["reads_ok"], 1)
+        self.assertEqual(len(snap["iterations"]), snap["calls_made"])
+        self.assertNotIn(FIRST, [row["judge"] for row in job.item_reads])
+        self.assertNotIn(FAKE_KEY, json.dumps(snap))
+
+    def test_first_judge_errors_fail_over_by_mcpk(self):
+        failures = [
+            RuntimeError("unexpected " + FAKE_KEY),
+            TimeoutError("timed out"),
+            ConnectionResetError("reset"),
+            ProviderError("server error", code="HTTP_500"),
+            ProviderError("bad request", code="HTTP_400"),
+            ProviderError("model error", code="MODEL_REMAP"),
+            json.JSONDecodeError("bad", "{", 0),
+            "{not json",
+            None,
+            {"unexpected": "object"},
+            TypeError("bad payload"),
+            NotImplementedError(),
+        ]
+        for failure in failures:
+            with self.subTest(failure=repr(failure)):
+                provider = Scripted(fail=failure)
+                if failure is None:
+                    original = provider.complete
+
+                    def complete(original=original, **kw):
+                        result = original(**kw)
+                        return None if kw["judge"] == FIRST else result
+                    provider.complete = complete
+                manager, job = make_job(provider)
+                manager._run(job, SAMPLE)
+                self.assert_failed_over(manager, job, provider)
+
+    def test_single_access_refusal_fails_over(self):
+        for code in ("HTTP_401", "HTTP_403"):
+            with self.subTest(code=code):
+                provider = Scripted(fail=ProviderError("refused", code=code))
+                manager, job = make_job(provider)
+                manager._run(job, SAMPLE)
+                self.assert_failed_over(manager, job, provider)
+
+    def test_repeated_access_refusal_stops_with_diagnostic(self):
+        for code in ("HTTP_401", "HTTP_403"):
+            with self.subTest(code=code):
+                provider = Scripted(fail=ProviderError("refused", code=code), always=True)
+                manager, job = make_job(provider)
+                manager._run(job, SAMPLE)
+                self.assertEqual(job.status, "failed")
+                self.assertEqual(job.calls_made, 2)
+                self.assertEqual(job.reads_ok, 0)
+                self.assertEqual(len(job.iterations), 2)
+                self.assertIn("API key", job.error)
+
+    def test_all_judges_failing_stops_within_attempt_cap(self):
+        provider = Scripted(fail=ProviderError("down", code="HTTP_500"), always=True)
+        manager, job = make_job(provider, reads=20)
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "failed")
+        self.assertEqual(job.reads_ok, 0)
+        self.assertLessEqual(job.calls_made, attempts_cap_for(20))
+        self.assertEqual(len(provider.calls), len(set(provider.calls)))
+        self.assertTrue(job.error)
+        self.assertIn("No available calibrated judge", job.error)
+
+        provider = Scripted(fail=ProviderError("down", code="HTTP_500"), always=True)
+        manager, job = make_job(provider, reads=1)
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.calls_made, attempts_cap_for(1))
+        self.assertIn("attempt limit", job.error)
+
+    def test_cancel_stops_before_failover(self):
+        provider = Scripted(fail=RuntimeError("down"))
+        manager, job = make_job(provider)
+        original = provider.complete
+
+        def complete(**kw):
+            job.cancel_event.set()
+            return original(**kw)
+
+        provider.complete = complete
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "canceled")
+        self.assertEqual(provider.calls, [FIRST])
+
+    def test_scoring_error_on_one_read_is_recorded_and_fails_over(self):
+        provider = Scripted()
+        manager, job = make_job(provider)
+        original = manager._score_bits
+        state = {"raised": False}
+
+        def score(j):
+            if j.item_reads and not state["raised"] and j.item_reads[-1]["judge"] == FIRST:
+                state["raised"] = True
+                raise ValueError("cannot score this read")
+            return original(j)
+
+        with mock.patch.object(manager, "_score_bits", side_effect=score):
+            manager._run(job, SAMPLE)
+        self.assert_failed_over(manager, job, provider)
+        self.assertEqual(job.iterations[0]["error_code"], "SCORING_ERROR")
+
+    def test_unexpected_local_error_has_diagnostic(self):
+        manager, job = make_job(Scripted())
+        with mock.patch("aimui.runner.build_report", side_effect=RuntimeError("broken")):
+            manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "failed")
+        self.assertIn("RuntimeError", job.error)
+        self.assertIn("usable read", job.error)
+
+    def test_targeted_and_fixed_runs_fail_over(self):
+        for extra in ({"has_target": True}, {"certainty": None}):
+            with self.subTest(extra=extra):
+                provider = Scripted(fail=RuntimeError("down"))
+                manager, job = make_job(provider, reads=6, **extra)
+                manager._run(job, SAMPLE)
+                self.assertEqual(job.status, "done", job.snapshot())
+                self.assertEqual(provider.calls[0], FIRST)
+                self.assertEqual(provider.calls.count(FIRST), 1)
+                self.assertEqual(job.calls_failed, 1)
+                self.assertGreater(job.reads_ok, 0)
+
+    def test_single_selected_live_judge_fails_over(self):
+        provider = Scripted(fail=RuntimeError("down"))
+        manager, job = make_job(provider, reads=2, judges=[FIRST], auto_pool=False)
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "done", job.snapshot())
+        self.assertEqual(provider.calls[0], FIRST)
+        self.assertNotEqual(provider.calls[1], FIRST)
+        self.assertGreater(job.reads_ok, 0)
+
+
+class TestLiveFailoverHttp(unittest.TestCase):
+    def run_transport(self, failure):
+        from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
+        _pid, manifest, _index = load_pack_manifest(PACK)
+        routes = load_routes(manifest)
+        first_model = model_id_for(FIRST, routes)
+        calls = []
+
+        def transport(url, headers, body, timeout):
+            model = json.loads(body.decode("utf-8"))["model"]
+            calls.append(model)
+            if model == first_model:
+                if isinstance(failure, int):
+                    return failure, b"{}", {}
+                if isinstance(failure, BaseException):
+                    raise failure
+                return 200, failure, {}
+            if url.endswith("/decisions"):
+                payload = {"model": model, "answers": {"q1": {"choice": "MHC order 10"}}}
+            else:
+                payload = {"model": model, "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        app = App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, run = lv.j("POST", "/api/run", {
+            "level": "L10", "text": SAMPLE, "reads": 3, "certainty": "99%", "pack": PACK,
+        })
+        self.assertEqual(st, 200, run)
+        return lv.wait(run["job"]), calls, first_model
+
+    def test_http_and_malformed_replies_complete_through_api(self):
+        malformed_model = json.dumps({"model": "another-model", "choices": []}).encode("utf-8")
+        for failure in (500, 400, b"{bad json", b"[]", malformed_model,
+                        ConnectionResetError("reset"), TimeoutError("timed out")):
+            with self.subTest(failure=repr(failure)):
+                snap, calls, first_model = self.run_transport(failure)
+                self.assertEqual(snap["status"], "done", snap)
+                self.assertEqual(calls[0], first_model)
+                self.assertEqual(snap["iterations"][0]["judge"], FIRST)
+                self.assertFalse(snap["iterations"][0]["ok"])
+                self.assertEqual(snap["iterations"][1]["judge"], resolve_calibrated_panel(10, PACK)[1]["identity"])
+                self.assertEqual(snap["calls_failed"], 1)
+                self.assertEqual(snap["reads_ok"], snap["calls_made"] - 1)
+                self.assertIsNotNone(snap["report"])
+                self.assertNotIn(FAKE_KEY, json.dumps(snap))
+
+
+class RailParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.elements = {}
+        self.options = {}
+        self.select = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.elements[attrs["id"]] = (tag, attrs)
+        if tag == "select":
+            self.select = attrs.get("id")
+            self.options[self.select] = []
+        if tag == "option" and self.select:
+            self.options[self.select].append(attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "select":
+            self.select = None
+
+
+class TestMeasurementControls(unittest.TestCase):
+    def setUp(self):
+        self.html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.parser = RailParser()
+        self.parser.feed(self.html)
+
+    def test_certainty_order_and_default(self):
+        found = 0
+        for select_id, options in self.parser.options.items():
+            values = [o.get("value") for o in options]
+            if "99%" in values and "95%" in values:
+                found += 1
+                self.assertEqual(values[:3], ["99%", "95%", "80%"], select_id)
+                self.assertEqual([o.get("value") for o in options if "selected" in o], ["95%"])
+        self.assertEqual(found, 2)
+
+    def test_maximum_reads_follows_selected_pack_and_preserves_override(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        summary = pack_calibrated_summary(PACK)
+        cfg = {
+            "item_count": summary["item_count"],
+            "distinct_judge_count": summary["distinct_judge_count"],
+            "max_usable_reads": summary["max_usable_reads"],
+            "limits": {"reads_default": 30},
+        }
+        start = self.js.index("  function positiveCount(")
+        end = self.js.index("  function fillText() {")
+        listener_start = self.js.index('  byId("reads").addEventListener("input", function () {')
+        listener_end = self.js.index("  /* ------------------------------------------------------------------", listener_start)
+        script = r"""
+const assert = require('assert');
+const nodes = {};
+function byId(id) {
+  if (!nodes[id]) nodes[id] = {
+    value: '', attrs: {}, listeners: {}, textContent: '',
+    setAttribute(k,v){this.attrs[k]=String(v);},
+    getAttribute(k){return k in this.attrs ? this.attrs[k] : null;},
+    removeAttribute(k){delete this.attrs[k];},
+    addEventListener(k,f){this.listeners[k]=f;}
+  };
+  return nodes[id];
+}
+nodes.cmpReads = null;
+const S = {cfg: CFG, live: true};
+let portfolio = false, samples = 1;
+function isPortfolioMode(){return portfolio;}
+function portfolioSampleCount(){return samples;}
+function drawReview(){}
+""".replace("CFG", json.dumps(cfg))
+        script = script.replace("nodes.cmpReads = null;", "")
+        script += self.js[start:end] + self.js[listener_start:listener_end]
+        script += r"""
+const input = byId('reads');
+applyReadsCap();
+assert.strictEqual(input.value, String(S.cfg.item_count * S.cfg.distinct_judge_count));
+assert.strictEqual(input.value, '176');
+S.cfg = {pack_summary: {item_count: 5, distinct_judge_count: 7}, limits: {reads_default: 30}};
+applyReadsCap(); updateReadsNote();
+assert.strictEqual(input.value, '35');
+assert.ok(byId('readsNote').textContent.includes('5 items x 7 judges = 35'));
+portfolio = true; samples = 2;
+applyReadsCap();
+assert.strictEqual(input.value, '70');
+portfolio = false;
+input.value = '12'; input.listeners.input();
+S.cfg = {item_count: 3, distinct_judge_count: 6, max_usable_reads: 18};
+applyReadsCap();
+assert.strictEqual(input.value, '12');
+input.value = '40'; input.listeners.input();
+applyReadsCap();
+assert.strictEqual(input.value, '18');
+input.value = ''; input.listeners.input(); input.listeners.change();
+assert.strictEqual(input.value, '18');
+S.cfg = {item_count: 4, distinct_judge_count: 9};
+applyReadsCap();
+assert.strictEqual(input.value, '36');
+"""
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_left_rail_progressive_disclosure_and_unsigned_status(self):
+        rail = self.html[self.html.index('<aside id="scalePanel"'):]
+        rail = rail[:rail.index("</aside>")]
+        self.assertIn('<h2 class="context-title">SCALE</h2>', rail)
+        self.assertNotIn("scaleActiveFootnote", self.html)
+        self.assertNotIn("—", rail)
+        for prefix in ("passiveScales", "activeScales", "scaleFooter"):
+            panel_tag, panel = self.parser.elements[prefix + "Details"]
+            self.assertIn("hidden", panel)
+            if prefix != "scaleFooter":
+                tag, button = self.parser.elements[prefix + "DetailsBtn"]
+                self.assertEqual(tag, "button")
+                self.assertEqual(button.get("aria-expanded"), "false")
+                self.assertEqual(button.get("aria-controls"), prefix + "Details")
+        for text in (
+            "Score existing outputs to set standards or monitor production.",
+            "Prompt a model, human, or robot with calibrated tasks to test peak capability.",
+            "COMMUNITY / UNSIGNED · Not an XLNC credential.",
+            "Add scale or calibration pack",
+            "Unsigned · Cal-2027.01 r5",
+        ):
+            self.assertIn(text, rail)
+        links = re.findall(r"<a[ >][^>]*>", rail)
+        self.assertEqual(len(links), 2)
+        for link in links:
+            self.assertIn('href="https://xlnc.co/aim-deploy"', link)
+            self.assertIn('target="_blank"', link)
+            self.assertIn('rel="noopener noreferrer"', link)
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        block = css[css.index("/* Quiet instrument selector in the left rail */"):]
+        self.assertIn("min-height: 44px", block)
+        self.assertIn("var(--warning)", block)
+        shadows = re.findall(r"box-shadow:([^;]+);", block)
+        self.assertTrue(shadows)
+        self.assertEqual({value.strip() for value in shadows}, {"none"})
