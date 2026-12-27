@@ -247,23 +247,37 @@
       if (typeof ps.by_level[lv].staying === "number") { staying = ps.by_level[lv].staying; }
       if (typeof ps.by_level[lv].seatable === "number") { seatable = ps.by_level[lv].seatable; }
     }
+    var itemCount = ps && typeof ps.item_count === "number" && isFinite(ps.item_count) ? ps.item_count : null;
     return {
       level: lv,
       packId: packId,
       totalCal: totalCal,
       levelRange: levelRange,
       staying: staying,
-      seatable: seatable
+      seatable: seatable,
+      itemCount: itemCount
     };
+  }
+
+  function poolItemSuffix(info) {
+    if (info.itemCount === null || info.itemCount === undefined) { return ""; }
+    return " · " + info.itemCount + (info.itemCount === 1 ? " item" : " items");
+  }
+
+  function judgeCountText(n) {
+    return n + (n === 1 ? " judge" : " judges");
   }
 
   function packSummaryLine(levelId) {
     var info = packSummaryInfo(levelId);
     if (info.seatable > 0) {
-      return info.staying + " staying at " + info.level + " of " + info.seatable + " seatable; " +
-        info.totalCal + " calibrated across " + info.levelRange + " (" + info.packId + ")";
+      return info.staying + " staying " + (info.staying === 1 ? "judge" : "judges") + " at " + info.level +
+        " of " + info.seatable + " seatable judges; " +
+        info.totalCal + " calibrated " + (info.totalCal === 1 ? "judge" : "judges") + " across " + info.levelRange +
+        poolItemSuffix(info) + " (" + info.packId + ")";
     }
-    return info.totalCal + " calibrated judges across " + info.levelRange + " (" + info.packId + ")";
+    return info.totalCal + " calibrated " + (info.totalCal === 1 ? "judge" : "judges") + " across " + info.levelRange +
+      poolItemSuffix(info) + " (" + info.packId + ")";
   }
 
   function updatePackSummaryDisplays() {
@@ -1548,7 +1562,8 @@
           : (S.keyOk ? (S.keySource === "env" ? "Env variable" : "Session key") : "Not set")));
     rows.push(["Key", keyRailText]);
     var pInfo = packSummaryInfo(S.level || "L10");
-    rows.push(["Pool", pInfo.staying ? (pInfo.staying + " staying at " + pInfo.level + " \u00b7 " + pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")") : (pInfo.totalCal + " calibrated (" + pInfo.levelRange + ")")]);
+    rows.push(["Pool", (pInfo.staying ? (pInfo.staying + " staying " + (pInfo.staying === 1 ? "judge" : "judges") + " at " + pInfo.level + " · ") : "") +
+      pInfo.totalCal + " calibrated " + (pInfo.totalCal === 1 ? "judge" : "judges") + " (" + pInfo.levelRange + ")" + poolItemSuffix(pInfo)]);
 
     if (S.measureMode === "standard") {
       var nm = byId("standardName") ? byId("standardName").value.trim() : "";
@@ -2006,6 +2021,15 @@
     say("sampleCharCount", len + " character" + (len === 1 ? "" : "s"));
   }
   byId("ratedText").addEventListener("input", function () { updateSampleCounter(); refresh(); });
+  byId("ratedText").addEventListener("paste", function () {
+    var el = byId("ratedText");
+    var scrollToTop = function () { el.scrollTop = 0; };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(scrollToTop);
+    } else {
+      setTimeout(scrollToTop, 0);
+    }
+  });
 
   function syncSampleMode() {
     var portfolio = isPortfolioMode();
@@ -2420,6 +2444,10 @@
       out.headline = "Stopped by: Calibrated judges used";
       out.detail = "Every distinct calibrated judge was queried. Repeating a judge on this sample would not tighten the standard error.";
       out.tone = "warn";
+    } else if (reason === "SINGLE_SAMPLE_FLOOR") {
+      out.headline = "Stopped by: Single-sample precision floor";
+      out.detail = st.note || "Additional reads would reduce the standard error by less than 0.003 logits, so the run stopped at the single-sample floor.";
+      out.tone = "warn";
     } else if (reason === "READ_CAP_REACHED") {
       capHit = true;
       out.headline = "Stopped by: Read cap reached";
@@ -2714,7 +2742,7 @@
     if (pts.length >= 2) {
       var firstSe = pts[0].se;
       var last = pts[pts.length - 1];
-      var summary = "Latest θ " + fmtNum(last.theta, 3) + " · " + ci.level + " CI " + ciText(last.theta, last.se, ci) + (isPlaceholder ? " (placeholder)" : "");
+      var summary = "Latest θ " + fmtFixed(last.theta) + " · " + ci.level + " CI " + ciText(last.theta, last.se, ci) + (isPlaceholder ? " (placeholder)" : "");
       if (typeof firstSe === "number" && typeof last.se === "number") {
         summary += "  (SE " + fmtNum(firstSe, 3) + " → " + fmtNum(last.se, 3) + ")";
       }
@@ -2831,7 +2859,7 @@
     legend.appendChild(l1);
     var l2 = make("span", null, "chart-legend-item");
     l2.appendChild(make("span", "", "legend-swatch-band"));
-    l2.appendChild(make("span", ci.level + " confidence interval (shrinking)" + (isPlaceholder ? " · placeholder" : "")));
+    l2.appendChild(make("span", ci.level + " confidence interval" + (isPlaceholder ? " · placeholder" : "")));
     legend.appendChild(l2);
     var l3 = make("span", null, "chart-legend-item");
     l3.appendChild(make("span", "", "legend-swatch-inner"));
@@ -3144,7 +3172,38 @@
     return map;
   }
 
-  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
+  function fmtFixed(v) {
+    if (typeof v !== "number" || !isFinite(v)) { return "—"; }
+    var text = v.toFixed(2);
+    return text === "-0.00" ? "0.00" : text;
+  }
+
+  function middleJudgeName(judge, judges) {
+    var name = judge === null || judge === undefined ? "" : String(judge);
+    var limit = 32;
+    if (name.length <= limit) { return name; }
+    var common = 0;
+    (judges || []).forEach(function (other) {
+      other = String(other || "");
+      if (other === name) { return; }
+      var i = 0;
+      while (i < name.length && i < other.length && name.charAt(i) === other.charAt(i)) { i += 1; }
+      if (i > common) { common = i; }
+    });
+    var headLen = 7;
+    var start = Math.min(common, name.length - 1);
+    if (start < headLen) { start = headLen; }
+    var tail = name.slice(start);
+    var tailLimit = limit - headLen - 1;
+    if (tail.length > tailLimit) {
+      // Keep the beginning of the distinguishing part and the end of the model ID.
+      var endLen = 6;
+      tail = tail.slice(0, tailLimit - endLen - 1) + "…" + tail.slice(-endLen);
+    }
+    return name.slice(0, headLen) + "…" + tail;
+  }
+
+  function buildJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
     empty(container);
     if (!judgeProgress) { judgeProgress = []; }
     if (!iterations) { iterations = []; }
@@ -3168,6 +3227,8 @@
 
     var wrap = make("div", null, "table-wrap");
     var tbl = make("table", null, "judge-progress-table");
+    var colgroup = make("colgroup");
+    tbl.appendChild(colgroup);
     var thead = make("thead");
     var htr = make("tr");
     renderIssueSummary(container, judgeProgress, iterations);
@@ -3175,13 +3236,21 @@
     if (withSample) { cols.push("Sample"); }
     cols.push("Judge");
     if (withItem) { cols.push("Item"); }
-    cols = cols.concat(["Rating", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "Theta", "SE / ΔSE", "Latency", "Outcome"]);
+    cols = cols.concat(["Rating", getScaleDisplay().shortName + " range (" + ci.level + " CI)", "θ", "SE / ΔSE", "Latency"]);
     cols.forEach(function (col, idx) {
-      var cls = (col === "Judge") ? "col-judge" : ((col === "Outcome") ? "" : "num-col");
+      var cls = (col === "Judge") ? "col-judge" : "num-col";
       if (col.indexOf(" range (") !== -1 && stageScale && S.live) { cls = "ci-range--stage"; }
       var th = make("th", col, cls);
       th.scope = "col";
+      var kind = col.indexOf(" range (") !== -1 ? "range" :
+        ({ "Step": "step", "Sample": "sample", "Judge": "judge", "Item": "item", "Rating": "rating",
+           "θ": "theta", "SE / ΔSE": "se", "Latency": "latency" }[col]);
+      th.className += " progress-col-" + kind;
+      if (kind === "range") { th.title = "MHC stages and confidence interval in logits"; }
+      if (kind === "theta") { th.title = "Theta (logits)"; }
       htr.appendChild(th);
+      var cg = make("col", null, "progress-col-" + kind);
+      colgroup.appendChild(cg);
     });
     thead.appendChild(htr);
     tbl.appendChild(thead);
@@ -3196,16 +3265,44 @@
       tbody.appendChild(emptyRow);
     }
 
+    var allJudges = [];
+    iterations.concat(judgeProgress).forEach(function (row) {
+      if (row && row.judge && allJudges.indexOf(row.judge) === -1) { allJudges.push(row.judge); }
+    });
+    Object.keys(panelMap || {}).forEach(function (judge) {
+      if (allJudges.indexOf(judge) === -1) { allJudges.push(judge); }
+    });
+
     function appendJudgeCell(tr, judge) {
       var meta = panelMap[judge] || {};
       var tdJudge = make("td", null, "col-judge");
       var jcell = make("span", null, "judge-cell");
       jcell.appendChild(makeProviderMark(meta.family_group, judge, true));
-      var idSpan = make("span", judge, "judge-cell-id");
-      idSpan.title = judge;
+      var full = judge === null || judge === undefined ? "" : String(judge);
+      var short = middleJudgeName(full, allJudges);
+      var idSpan = make("span", short, "judge-cell-id");
+      idSpan.title = full;
+      if (short !== full) {
+        idSpan.setAttribute("aria-hidden", "true");
+      }
       jcell.appendChild(idSpan);
+      if (short !== full) { jcell.appendChild(make("span", full, "sr-only")); }
+      tdJudge.title = full;
       tdJudge.appendChild(jcell);
       tr.appendChild(tdJudge);
+    }
+
+    function appendJudgeOutcome(tr, state, detail, code) {
+      var tdJudge = tr.querySelector(".col-judge");
+      if (!tdJudge) { return; }
+      var status = make("span", null, "judge-cell-status");
+      status.appendChild(makeOutcomePill(state, detail, code, !!isTerminal));
+      if (detail && state === "ERROR") {
+        var det = make("span", detail, "help-copy outcome-detail");
+        det.title = detail;
+        status.appendChild(det);
+      }
+      tdJudge.appendChild(status);
     }
 
     function appendRangeCell(tr, est, jp) {
@@ -3213,55 +3310,62 @@
       var stCiPrimary = (stageScale && S.live && stCi) ? formatStageCiPrimary(stCi) : null;
       if (stCiPrimary) {
         var tdRange = make("td", null, "num-col ci-range ci-range--stage");
-        tdRange.appendChild(make("span", stCiPrimary, "ci-stage-primary"));
-        if (est && typeof est.theta === "number") {
-          tdRange.appendChild(make("span", ciText(est.theta, est.se, ci) + " logits", "ci-stage-logit"));
+        var compact = "L" + stCi.low_level;
+        if (stCi.low_level !== stCi.high_level) { compact += "–L" + stCi.high_level; }
+        var fullRange = "L" + stCi.low_level + " " + (stCi.low_label || "");
+        if (stCi.low_level !== stCi.high_level) {
+          fullRange += " to L" + stCi.high_level + " " + (stCi.high_label || "");
         }
+        tdRange.title = fullRange.trim();
+        if (est && typeof est.theta === "number") {
+          tdRange.title += " · " + ciText(est.theta, est.se, ci) + " logits";
+        }
+        tdRange.appendChild(make("span", compact, "ci-stage-primary"));
         tr.appendChild(tdRange);
       } else {
-        tr.appendChild(make("td", est && typeof est.theta === "number" ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range"));
+        var plainRange = make("td", est && typeof est.theta === "number" ? ciText(est.theta, est.se, ci) : "—", "num-col ci-range");
+        if (est && typeof est.theta === "number") { plainRange.title = ciText(est.theta, est.se, ci) + " logits"; }
+        tr.appendChild(plainRange);
       }
     }
 
     function appendSeCell(tr, se, delta) {
       var td = make("td", null, "num-col");
       var box = make("span", null, "se-delta-cell");
-      box.appendChild(make("span", (typeof se === "number" && isFinite(se)) ? fmtNum(se, 4) : "—"));
+      box.appendChild(make("span", fmtFixed(se)));
       var deltaStr = "—";
       var deltaCls = "";
       if (typeof delta === "number" && isFinite(delta)) {
-        deltaStr = "ΔSE " + (delta > 0 ? "+" : "") + delta.toFixed(4);
+        deltaStr = "Δ " + (delta > 0 && fmtFixed(delta) !== "0.00" ? "+" : "") + fmtFixed(delta);
+        box.title = "SE " + fmtNum(se, 4) + " · ΔSE " + fmtNum(delta, 4);
         if (delta < 0) { deltaCls = "delta-down"; }
         else if (delta > 0) { deltaCls = "delta-up"; }
       } else {
-        deltaStr = "ΔSE —";
+        deltaStr = "Δ —";
       }
+      var sep = make("span", "/", "se-delta-separator");
+      sep.setAttribute("aria-hidden", "true");
+      box.appendChild(sep);
       box.appendChild(make("span", deltaStr, deltaCls));
       td.appendChild(box);
       tr.appendChild(td);
     }
 
-    iterations.forEach(function (it) {
+    iterations.forEach(function (it, index) {
       var jp = jpMap[it.judge] || {};
       var tr = make("tr");
+      tr.setAttribute("data-row-key", "step:" + (it.step === null || it.step === undefined ? index : it.step));
       tr.appendChild(make("td", it.step === null || it.step === undefined ? "—" : String(it.step), "num-col"));
       if (withSample) { tr.appendChild(make("td", sampleLabel(it), "num-col")); }
       appendJudgeCell(tr, it.judge);
       if (withItem) { tr.appendChild(make("td", itemLabel(it), "num-col")); }
       tr.appendChild(make("td", it.rating === null || it.rating === undefined ? "—" : String(it.rating), "num-col"));
       appendRangeCell(tr, it, jp);
-      tr.appendChild(make("td", typeof it.theta === "number" ? fmtNum(it.theta, 4) : "—", "num-col"));
+      tr.appendChild(make("td", fmtFixed(it.theta), "num-col"));
       appendSeCell(tr, it.se, it.se_delta);
-      var lat = (typeof it.latency_ms === "number" && isFinite(it.latency_ms)) ? (String(it.latency_ms) + " ms") : "—";
+      var lat = (typeof it.latency_ms === "number" && isFinite(it.latency_ms)) ? ((it.latency_ms / 1000).toFixed(1) + "s") : "—";
       tr.appendChild(make("td", lat, "num-col"));
-      var tdOut = make("td");
-      tdOut.appendChild(makeOutcomePill(it.ok ? "OK" : "ERROR", it.error, it.error_code, !!isTerminal));
-      if (!it.ok && it.error) {
-        var det = make("span", it.error, "help-copy outcome-detail");
-        det.title = it.error;
-        tdOut.appendChild(det);
-      }
-      tr.appendChild(tdOut);
+      if (!it.ok) { appendJudgeOutcome(tr, "ERROR", it.error, it.error_code); }
       tbody.appendChild(tr);
     });
 
@@ -3272,6 +3376,7 @@
       if (seen[jp.judge] && jp.state !== "RUNNING" && jp.state !== "PENDING") { return; }
       if (seen[jp.judge] && jp.state !== "RUNNING") { return; }
       var tr = make("tr");
+      tr.setAttribute("data-row-key", "judge:" + jp.judge);
       tr.appendChild(make("td", "—", "num-col"));
       if (withSample) { tr.appendChild(make("td", sampleLabel(jp), "num-col")); }
       appendJudgeCell(tr, jp.judge);
@@ -3279,18 +3384,97 @@
       tr.appendChild(make("td", "—", "num-col"));
       appendRangeCell(tr, latestJudgeEstimate(iterations, jp.judge), jp);
       var est = latestJudgeEstimate(iterations, jp.judge);
-      tr.appendChild(make("td", est ? fmtNum(est.theta, 4) : "—", "num-col"));
+      tr.appendChild(make("td", est ? fmtFixed(est.theta) : "—", "num-col"));
       appendSeCell(tr, est ? est.se : null, null);
       tr.appendChild(make("td", "—", "num-col"));
-      var tdOut = make("td");
-      tdOut.appendChild(makeOutcomePill(jp.state, jp.last_outcome, jp.error_code, !!isTerminal));
-      tr.appendChild(tdOut);
+      appendJudgeOutcome(tr, jp.state, jp.last_outcome, jp.error_code);
       tbody.appendChild(tr);
     });
 
     tbl.appendChild(tbody);
     wrap.appendChild(tbl);
     container.appendChild(wrap);
+  }
+
+  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
+    if (!container) { return; }
+    var oldWrap = container.querySelector(".table-wrap");
+    const prevX = oldWrap ? oldWrap.scrollLeft : 0;
+    var next = make("div");
+    buildJudgeProgress(next, judgeProgress, panelMap, iterations, ci, isTerminal);
+    var newWrap = next.querySelector(".table-wrap");
+    var oldTable = oldWrap && oldWrap.querySelector("table");
+    var newTable = newWrap && newWrap.querySelector("table");
+
+    if (oldTable && newTable && oldTable.tHead && newTable.tHead &&
+        oldTable.tHead.isEqualNode(newTable.tHead)) {
+      var oldBefore = Array.prototype.filter.call(container.children, function (el) { return el !== oldWrap; });
+      var newBefore = Array.prototype.filter.call(next.children, function (el) { return el !== newWrap; });
+      var sameBefore = oldBefore.length === newBefore.length && oldBefore.every(function (el, i) {
+        return el.isEqualNode(newBefore[i]);
+      });
+      if (!sameBefore) {
+        oldBefore.forEach(function (el) { container.removeChild(el); });
+        newBefore.forEach(function (el) { container.insertBefore(el, oldWrap); });
+      }
+
+      var body = oldTable.tBodies[0];
+      var desired = Array.prototype.slice.call(newTable.tBodies[0].children);
+      var existing = Object.create(null);
+      Array.prototype.forEach.call(body.children, function (row) {
+        existing[row.getAttribute("data-row-key") || "empty"] = row;
+      });
+      var wanted = Object.create(null);
+      desired.forEach(function (row) { wanted[row.getAttribute("data-row-key") || "empty"] = true; });
+      Array.prototype.slice.call(body.children).forEach(function (row) {
+        var key = row.getAttribute("data-row-key") || "empty";
+        if (!wanted[key]) { body.removeChild(row); }
+      });
+
+      // Pending judge rows follow recorded steps. Detach them while appending new steps.
+      var hasNewSteps = desired.some(function (row) {
+        var key = row.getAttribute("data-row-key") || "empty";
+        return key.indexOf("step:") === 0 && !existing[key];
+      });
+      if (hasNewSteps) {
+        Array.prototype.slice.call(body.children).forEach(function (row) {
+          var key = row.getAttribute("data-row-key") || "";
+          if (key.indexOf("judge:") === 0) { body.removeChild(row); }
+        });
+      }
+      desired.forEach(function (row, index) {
+        var key = row.getAttribute("data-row-key") || "empty";
+        var old = existing[key];
+        var node = old && old.isEqualNode(row) ? old : row;
+        var current = body.children[index] || null;
+        if (current === node) { return; }
+        if (old && old.parentNode === body && old !== node) {
+          body.replaceChild(node, old);
+          current = body.children[index] || null;
+          if (current === node) { return; }
+        }
+        if (!current) { body.appendChild(node); }
+        else { body.insertBefore(node, current); }
+      });
+      oldWrap.scrollLeft = prevX;
+      return;
+    }
+
+    empty(container);
+    while (next.firstChild) { container.appendChild(next.firstChild); }
+    if (newWrap) { newWrap.scrollLeft = prevX; }
+  }
+
+  function setRunStopState(running) {
+    var bar = byId("runStopBar");
+    var btn = byId("stopRunBtn");
+    if (!bar || !btn) { return; }
+    bar.hidden = !running;
+    if (!running) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      byId("stopRunLabel").textContent = "Stop run";
+    }
   }
 
   function renderLiveTrace(snap) {
@@ -3335,6 +3519,7 @@
         S.pollErrors = 0;
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
+        setRunStopState(false);
         byId("runMsg").textContent = message(res);
         return;
       }
@@ -3353,6 +3538,7 @@
         progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
       }
       byId("progressText").textContent = progMsg;
+      setRunStopState(d.status === "running");
       try {
         renderLiveTrace(d);
       } catch (err) {
@@ -3365,6 +3551,7 @@
       }
       byId("runBtn").disabled = S.live && !hasAnyLiveKey();
       byId("cancelBtn").hidden = true;
+      setRunStopState(false);
       if (d.status === "done" && d.report) {
         S.report = d.report;
         go(4);
@@ -3422,6 +3609,7 @@
 
     byId("runBtn").disabled = true;
     byId("cancelBtn").hidden = false;
+    setRunStopState(false);
     byId("progressBox").hidden = false;
     byId("liveTraceBox").hidden = true;
     byId("runMsg").textContent = "";
@@ -3430,11 +3618,13 @@
       if (res.status !== 200) {
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
+        setRunStopState(false);
         byId("progressBox").hidden = true;
         byId("runMsg").textContent = message(res);
         return;
       }
       S.job = res.data.job;
+      setRunStopState(res.data.status ? res.data.status === "running" : true);
       byId("progress").max = res.data.reads_requested || 4;
       byId("progress").value = 0;
       byId("progressText").textContent = "Starting adaptive calibrated panel measurement…";
@@ -3443,10 +3633,26 @@
     });
   });
 
-  byId("cancelBtn").addEventListener("click", function () {
+  function cancelCurrentRun() {
     if (!S.job) { return; }
-    call("POST", "/api/cancel", { job: S.job }).then(function () { poll(); });
-  });
+    var job = S.job;
+    var btn = byId("stopRunBtn");
+    if (btn && !byId("runStopBar").hidden) {
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      byId("stopRunLabel").textContent = "Stopping...";
+    }
+    return call("POST", "/api/cancel", { job: job }).then(function (res) {
+      if (S.job === job && res && res.status >= 400 && btn) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        byId("stopRunLabel").textContent = "Stop run";
+      }
+      poll();
+    });
+  }
+  byId("cancelBtn").addEventListener("click", cancelCurrentRun);
+  byId("stopRunBtn").addEventListener("click", cancelCurrentRun);
 
   function line(box, text, cls) {
     if (text) { box.appendChild(make("p", text, cls)); }

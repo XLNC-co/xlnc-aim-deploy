@@ -4,8 +4,8 @@
 
 PCM sign convention matches seat_scoring.py: POSITIVE_SEVERE judge severity,
 POSITIVE_HARD item difficulty, centered steps tau_jm = s_jm - mean(s_j).
-The reported location is the unbiased Fisherian MLE once an interior category
-exists. A weakly informative EAP warm start is used only to pick the next
+The reported location solves the weighted PCM score equation once an interior category
+exists, with nonnegative minimum-variance weights evaluated at the Fisherian MLE. A weakly informative EAP warm start is used only to pick the next
 (item, judge) pair. No network, clock, or key.
 """
 from __future__ import annotations
@@ -336,6 +336,136 @@ def read_covariance(bank, level, reads, infos) -> list:
     return sigma
 
 
+FLOOR_MIN_READS = 8
+FLOOR_SE_DROP = 0.003
+
+
+def simplex_min_variance(sigma, initial=None, tol=1e-11, max_iter=5000) -> list:
+    """Minimize w^T Sigma w over w >= 0, sum(w) = 1, using only the standard library.
+
+    Pairwise transfers preserve the simplex. The stopping test bounds the
+    objective gap for a positive semidefinite covariance matrix.
+    """
+    n = len(sigma)
+    if n == 0:
+        return []
+    if n == 1:
+        return [1.0]
+    if initial is not None and len(initial) == n:
+        w = [max(0.0, float(x)) for x in initial]
+        total_w = math.fsum(w)
+        if total_w > 0.0:
+            w = [x / total_w for x in w]
+        else:
+            initial = None
+    if initial is None or len(initial) != n:
+        best = min(range(n), key=lambda i: sigma[i][i])
+        w = [0.0] * n
+        w[best] = 1.0
+    active = [(j, w[j]) for j in range(n) if w[j] > 0.0]
+    h = [sum(row[j] * wj for j, wj in active) for row in sigma]
+    for _ in range(max_iter):
+        value = sum(w[i] * h[i] for i in range(n))
+        lo = min(range(n), key=h.__getitem__)
+        if value - h[lo] <= tol * max(1.0, abs(value)):
+            break
+        hi = -1
+        for i in range(n):
+            if w[i] > 0.0 and (hi < 0 or h[i] > h[hi]):
+                hi = i
+        diff = h[hi] - h[lo]
+        if diff <= 0.0:
+            break
+        curvature = sigma[hi][hi] + sigma[lo][lo] - 2.0 * sigma[hi][lo]
+        delta = w[hi] if curvature <= 1e-18 else min(w[hi], diff / curvature)
+        if delta <= 0.0:
+            break
+        w[hi] -= delta
+        w[lo] += delta
+        if w[hi] < 1e-15:
+            w[lo] += w[hi]
+            w[hi] = 0.0
+        a, b = sigma[lo], sigma[hi]
+        for k in range(n):
+            h[k] += delta * (a[k] - b[k])
+    total_w = math.fsum(w)
+    return [x / total_w for x in w]
+
+
+def _rho_cal(level, rho_cal_by_level):
+    if rho_cal_by_level and str(level) in {str(k) for k in rho_cal_by_level}:
+        return float(rho_cal_by_level.get(str(level), rho_cal_by_level.get(level)))
+    if rho_cal_by_level and level in rho_cal_by_level:
+        return float(rho_cal_by_level[level])
+    return None
+
+
+def _calibration_covariance(a, b, seats, rho_cal, items, uncalibrated) -> tuple:
+    sa, sb = seats[a["judge"]], seats[b["judge"]]
+    judge = 0.0
+    if a["judge"] == b["judge"]:
+        judge = float(sa.severity_se or 0.0) ** 2
+    elif rho_cal is not None and sa.role != "FIXED_ROW" and sb.role != "FIXED_ROW":
+        judge = rho_cal * float(sa.severity_se or 0.0) * float(sb.severity_se or 0.0)
+    item = 0.0
+    if not uncalibrated and a["item_id"] == b["item_id"]:
+        sd = (items.get(a["item_id"]) or {}).get("se_delta_i")
+        item = (0.0 if sd is None else float(sd)) ** 2
+    return judge, item
+
+
+def weighted_theta(reads, weights, infos, start: float) -> tuple:
+    """Solve sum_i (w_i / I_i) * (category_i - E[K_i | theta]) = 0."""
+    terms = []
+    for read, w, info in zip(reads, weights, infos):
+        if w > 0.0 and info > 0.0:
+            terms.append((read["thresholds"], int(read["category"]), float(w) / float(info)))
+    if not terms:
+        return float(start), "mle"
+
+    def score(theta):
+        sc = 0.0
+        info = 0.0
+        for thresholds, cat, coef in terms:
+            probs = pcm_category_probs(theta, thresholds)
+            ek = sum(k * prob for k, prob in enumerate(probs))
+            ek2 = sum(k * k * prob for k, prob in enumerate(probs))
+            sc += coef * (cat - ek)
+            info += coef * max(ek2 - ek * ek, 0.0)
+        return sc, info
+
+    lo, hi = float(GRID[0]), float(GRID[1])
+    th = min(max(float(start), lo), hi)
+    sc, info = score(th)
+    if abs(sc) < 1e-12:
+        return th, "mle"
+    s_lo, _ = score(lo)
+    s_hi, _ = score(hi)
+    if s_lo == 0.0:
+        return lo, "mle"
+    if s_hi == 0.0:
+        return hi, "mle"
+    if s_lo < 0.0:
+        return lo, "mle_prior_mode"
+    if s_hi > 0.0:
+        return hi, "mle_prior_mode"
+    for _ in range(100):
+        sc, info = score(th)
+        if abs(sc) < 1e-11:
+            return th, "mle"
+        if sc > 0.0:
+            lo = th
+        else:
+            hi = th
+        nxt = th + sc / info if info > 0.0 else 0.5 * (lo + hi)
+        if not (lo < nxt < hi):
+            nxt = 0.5 * (lo + hi)
+        if abs(nxt - th) < 1e-11 or hi - lo < 1e-11:
+            return nxt, "mle"
+        th = nxt
+    return 0.5 * (lo + hi), "mle_bisection"
+
+
 def honest_variance(bank, level, reads, theta, seats, rho_cal_by_level=None) -> dict:
     infos = [fisher_information(theta, read["thresholds"]) for read in reads]
     total = math.fsum(infos)
@@ -349,53 +479,35 @@ def honest_variance(bank, level, reads, theta, seats, rho_cal_by_level=None) -> 
             "infos": infos,
             "k_eff": 0.0,
         }
-    engine_num = math.fsum(infos)
-    for i, read_i in enumerate(reads):
-        for j, read_j in enumerate(reads):
-            if i == j:
-                continue
-            rho = pair_correlation(bank, level, read_i, read_j)
-            engine_num += rho * math.sqrt(max(infos[i], 0.0) * max(infos[j], 0.0))
-    var_engine = engine_num / (total * total)
+    rho_cal = _rho_cal(level, rho_cal_by_level)
+    items = {item["item_id"]: item for item in (bank.get("items") or [])}
+    uncalibrated = bool(bank.get("uncalibrated"))
+    sigma = read_covariance(bank, level, reads, infos)
+    n = len(reads)
+    judge_cov = [[0.0] * n for _ in range(n)]
+    item_cov = [[0.0] * n for _ in range(n)]
+    sigma_total = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i, n):
+            jc, ic = _calibration_covariance(reads[i], reads[j], seats, rho_cal, items, uncalibrated)
+            judge_cov[i][j] = judge_cov[j][i] = jc
+            item_cov[i][j] = item_cov[j][i] = ic
+            sigma_total[i][j] = sigma_total[j][i] = sigma[i][j] + jc + ic
+    weights = simplex_min_variance(sigma_total)
+    active = [(i, w) for i, w in enumerate(weights) if w > 0.0]
+
+    def quadratic(matrix):
+        return math.fsum(wi * wj * matrix[i][j] for i, wi in active for j, wj in active)
+
+    var_engine = quadratic(sigma)
+    var_judge = quadratic(judge_cov)
+    var_item = quadratic(item_cov)
 
     by_judge = {}
     for read, info in zip(reads, infos):
         by_judge.setdefault(read["judge"], 0.0)
         by_judge[read["judge"]] += info
-    var_judge = 0.0
     judges = list(by_judge)
-    for judge in judges:
-        seat = seats[judge]
-        w = by_judge[judge] / total
-        se_l = float(seat.severity_se or 0.0)
-        var_judge += (w * se_l) ** 2
-    rho_cal = None
-    if rho_cal_by_level and str(level) in {str(k) for k in rho_cal_by_level}:
-        rho_cal = float(rho_cal_by_level.get(str(level), rho_cal_by_level.get(level)))
-    elif rho_cal_by_level and level in rho_cal_by_level:
-        rho_cal = float(rho_cal_by_level[level])
-    for a_i, ja in enumerate(judges):
-        for jb in judges[a_i + 1:]:
-            if seats[ja].role == "FIXED_ROW" or seats[jb].role == "FIXED_ROW":
-                continue
-            if rho_cal is None:
-                continue
-            wa, wb = by_judge[ja] / total, by_judge[jb] / total
-            var_judge += 2.0 * rho_cal * wa * wb * float(seats[ja].severity_se or 0.0) * float(seats[jb].severity_se or 0.0)
-
-    by_item = {}
-    se_delta = {}
-    items = {item["item_id"]: item for item in (bank.get("items") or [])}
-    for read, info in zip(reads, infos):
-        by_item.setdefault(read["item_id"], 0.0)
-        by_item[read["item_id"]] += info
-        item = items.get(read["item_id"]) or {}
-        se_delta[read["item_id"]] = 0.0 if item.get("se_delta_i") is None else float(item["se_delta_i"])
-    var_item = 0.0
-    if not bank.get("uncalibrated"):
-        for item_id, info in by_item.items():
-            u = info / total
-            var_item += (u * se_delta.get(item_id, 0.0)) ** 2
 
     se_ind_engine = 1.0 / math.sqrt(total)
     widen = 0.0
@@ -413,7 +525,9 @@ def honest_variance(bank, level, reads, theta, seats, rho_cal_by_level=None) -> 
         "se_target": se_target,
         "infos": infos,
         "k_eff": effective_n(len(reads), rho),
-        "sigma": read_covariance(bank, level, reads, infos),
+        "sigma": sigma,
+        "sigma_total": sigma_total,
+        "weights": weights,
     }
 
 
@@ -494,13 +608,36 @@ def score_reads(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=None)
         }
     theta_for_se = reported if reported is not None else eap["theta"]
     var = honest_variance(bank, level, reads, theta_for_se, seats, rho_cal_by_level)
+    if reported is not None and len(reads) > 1 and var.get("weights"):
+        infos = var["infos"]
+        total_info = math.fsum(infos)
+        weights = var["weights"]
+        proportional = total_info > 0.0 and all(
+            abs(w - info / total_info) <= 1e-12 for w, info in zip(weights, infos)
+        )
+        if not proportional:
+            fitted, fitted_flag = weighted_theta(reads, weights, infos, reported)
+            if fitted_flag == "mle_prior_mode" or fitted <= GRID[0] or fitted >= GRID[1]:
+                return {
+                    "scored": False,
+                    "location": None,
+                    "se": None,
+                    "reason": "OUT_OF_GRID",
+                    "estimator": "mle",
+                    "flag": fitted_flag,
+                    "selection_theta": eap["theta"],
+                    "eap": eap,
+                }
+            reported = fitted
+            selection_theta = fitted
+            estimator = "mle"
     estimates = []
     for read in reads:
         local = eap_theta([read], rho_item=0.0)
         estimates.append(local["theta"])
     gls = gls_pool(estimates, var["sigma"]) if len(estimates) >= 1 else None
     se_target = var["se_target"]
-    boundary = nearest_boundary(theta_for_se, cuts)
+    boundary = nearest_boundary(reported if reported is not None else theta_for_se, cuts)
     se_combined = None
     p_exceed = None
     ci_clears = None
@@ -524,6 +661,8 @@ def score_reads(bank, level, raw_reads, seats, rho_cal_by_level=None, cuts=None)
         "var_item_cal": var["var_item_cal"],
         "se_independence": var["se_independence"],
         "k_eff": var["k_eff"],
+        "weights": var.get("weights"),
+        "variance_theta": theta_for_se,
         "gls": gls,
         "boundary": boundary,
         "p_theta_gt_cut": p_exceed,
@@ -557,11 +696,42 @@ def _cold_start_item(bank, target_level=10):
     return pool[0]
 
 
-def select_next_pair(bank, level, judges, seats, used_pairs, reads, *, target_level=10,
-                     judge_meta=None, costs=None) -> Optional[tuple]:
+def _candidate_variance(bank, level, prepared, base, trial, seats, theta, rho_cal_by_level):
+    """Projected variance after adding one read, extending the current covariance."""
+    info = fisher_information(theta, trial["thresholds"])
+    infos = list(base["infos"]) + [info]
+    total = math.fsum(infos)
+    if total <= 0.0:
+        return float("inf")
+    if "sigma_total" not in base:
+        return honest_variance(bank, level, list(prepared) + [trial], theta, seats, rho_cal_by_level)["se_target"]
+    rho_cal = _rho_cal(level, rho_cal_by_level)
+    items = _item_map(bank)
+    uncalibrated = bool(bank.get("uncalibrated"))
+    new_se = 1.0 / math.sqrt(info) if info > 0.0 else 1e6
+    cross = []
+    for read, old_info in zip(prepared, base["infos"]):
+        old_se = 1.0 / math.sqrt(old_info) if old_info > 0.0 else 1e6
+        jc, ic = _calibration_covariance(read, trial, seats, rho_cal, items, uncalibrated)
+        cross.append(pair_correlation(bank, level, read, trial) * old_se * new_se + jc + ic)
+    jc, ic = _calibration_covariance(trial, trial, seats, rho_cal, items, uncalibrated)
+    matrix = [row + [cross[i]] for i, row in enumerate(base["sigma_total"])]
+    matrix.append(cross + [new_se * new_se + jc + ic])
+    w = simplex_min_variance(matrix, list(base["weights"]) + [0.0])
+    active = [(i, wi) for i, wi in enumerate(w) if wi > 0.0]
+    variance = math.fsum(wi * wj * matrix[i][j] for i, wi in active for j, wj in active)
+    by_judge = {}
+    for read, inf in zip(list(prepared) + [trial], infos):
+        by_judge[read["judge"]] = by_judge.get(read["judge"], 0.0) + inf
+    widen = math.fsum(((inf / total) * float(seats[j].severity_se or 0.0)) ** 2 for j, inf in by_judge.items())
+    return max(math.sqrt(max(variance, 0.0)), math.sqrt(1.0 / total + widen))
+
+
+def _rank_candidates(bank, level, judges, seats, used_pairs, reads, *, target_level=10,
+                     judge_meta=None, costs=None, rho_cal_by_level=None):
     unused = candidate_pairs(bank, judges, used_pairs)
     if not unused:
-        return None
+        return None, None, None
     meta = judge_meta or {}
     if not reads:
         item = _cold_start_item(bank, target_level)
@@ -575,33 +745,47 @@ def select_next_pair(bank, level, judges, seats, used_pairs, reads, *, target_le
         )
         for judge in ranked:
             if (item["item_id"], judge) in unused:
-                return (item["item_id"], judge)
-        return unused[0]
+                return (item["item_id"], judge), None, None
+        return unused[0], None, None
 
-    current = score_reads(bank, level, reads, seats)
-    theta = current.get("selection_theta")
-    if theta is None:
+    prepared = prepare_reads(bank, level, reads, seats)
+    current = None
+    if prepared:
+        # The selector needs only the location and variance, not the auxiliary EAP pooling.
+        interior = has_interior(prepared)
+        if interior and not all_extreme(prepared):
+            fit = mle_theta(prepared)
+            if fit["flag"] != "mle_prior_mode" and GRID[0] < fit["theta"] < GRID[1]:
+                theta = fit["theta"]
+                scored_current = True
+            else:
+                theta = eap_theta(prepared, rho_item=float(bank.get("rho_item_within_text") or 0.15))["theta"]
+                scored_current = False
+        else:
+            theta = eap_theta(prepared, rho_item=float(bank.get("rho_item_within_text") or 0.15))["theta"]
+            scored_current = False
+        current = honest_variance(bank, level, prepared, theta, seats, rho_cal_by_level)
+    else:
         theta = 0.0
-    base_var = current.get("se_target")
-    base_var = (base_var ** 2) if isinstance(base_var, (int, float)) and math.isfinite(base_var) else 1e9
+        scored_current = False
+        current = honest_variance(bank, level, prepared, theta, seats, rho_cal_by_level)
+    base_se = current.get("se_target")
+    base_var = (base_se ** 2) if isinstance(base_se, (int, float)) and math.isfinite(base_se) else 1e9
     scored = []
     items = _item_map(bank)
     for item_id, judge in unused:
-        trial = list(reads) + [{"item_id": item_id, "judge": judge, "category": 4}]
-        # Use expected information at current theta rather than a fake category for variance drop.
-        prepared = prepare_reads(bank, level, reads, seats)
         seat = seats[judge]
         item = items[item_id]
-        trial_reads = prepared + [{
+        trial = {
             "item_id": item_id,
             "judge": judge,
             "category": 4,
             "family": seat.family_group,
             "thresholds": item_judge_thresholds(seat.steps, seat.severity, item["delta_i"]),
             "delta_i": item["delta_i"],
-        }]
-        var = honest_variance(bank, level, trial_reads, theta, seats)
-        new_var = var["se_target"] ** 2 if math.isfinite(var["se_target"]) else 1e9
+        }
+        projected = _candidate_variance(bank, level, prepared, current, trial, seats, theta, rho_cal_by_level)
+        new_var = projected ** 2 if math.isfinite(projected) else 1e9
         gain = base_var - new_var
         scored.append((gain, item_id, judge))
     best = max(row[0] for row in scored)
@@ -616,7 +800,40 @@ def select_next_pair(bank, level, judges, seats, used_pairs, reads, *, target_le
         cost = cost if isinstance(cost, (int, float)) else 1e9
         return (-mcpk, cost, item_id, judge)
     close.sort(key=tie_key)
-    return (close[0][1], close[0][2])
+    drop = None
+    if isinstance(base_se, (int, float)) and math.isfinite(base_se):
+        best_var = base_var - best
+        if best_var >= 0.0:
+            drop = base_se - math.sqrt(best_var)
+    details = {
+        "se_before": base_se,
+        "expected_se_drop": drop,
+        "scored": scored_current,
+        "n_reads": len(prepared),
+    }
+    return (close[0][1], close[0][2]), details, current
+
+
+def select_next_pair(bank, level, judges, seats, used_pairs, reads, *, target_level=10,
+                     judge_meta=None, costs=None, rho_cal_by_level=None) -> Optional[tuple]:
+    pair, _details, _current = _rank_candidates(
+        bank, level, judges, seats, used_pairs, reads,
+        target_level=target_level, judge_meta=judge_meta, costs=costs,
+        rho_cal_by_level=rho_cal_by_level,
+    )
+    return pair
+
+
+def floor_reached(details) -> bool:
+    if not details or not details.get("scored"):
+        return False
+    drop = details.get("expected_se_drop")
+    return (
+        int(details.get("n_reads") or 0) >= FLOOR_MIN_READS
+        and isinstance(drop, (int, float))
+        and math.isfinite(drop)
+        and drop < FLOOR_SE_DROP
+    )
 
 
 def boundary_stop(score) -> bool:

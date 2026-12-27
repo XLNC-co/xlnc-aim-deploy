@@ -67,10 +67,29 @@ def order_to_category(order: float) -> int:
     return max(0, min(8, round_half_up(float(order) - 5.0)))
 
 
+_LINE_START = r"(?:^|[\r\n])[\s>*_\x60#\-]*"
+FINAL_STAGE_LINE = re.compile(
+    r"(?i)" + _LINE_START + r"STAGE" + _MARK + r":" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM
+)
+STAGE_COLON = re.compile(
+    r"(?i)(?<![A-Za-z])STAGE" + _MARK + r":" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM
+)
+
+
 def extract_labeled_order(reply: str) -> Optional[float]:
-    """The labeled MHC order from a reply, including values outside 5..13, or None."""
+    """The final labeled MHC order from a reply, including values outside 5..13, or None.
+
+    Prefer the last line that begins with STAGE: N. If the final answer is
+    inline, use the last STAGE: N. Other labeled formats retain their
+    previous behavior.
+    """
     if not isinstance(reply, str):
         return None
+    matches = list(FINAL_STAGE_LINE.finditer(reply))
+    if not matches:
+        matches = list(STAGE_COLON.finditer(reply))
+    if matches:
+        return float(matches[-1].group(1))
     match = LABELED_ORDER.search(reply)
     if match is None:
         return None

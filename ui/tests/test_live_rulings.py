@@ -581,7 +581,7 @@ class TestCheckpointRulings(unittest.TestCase):
             blob = json.dumps(report)
             self.assertNotIn("IDENTITY_NOT_SEATABLE", blob)
             self.assertNotIn("IDENTITY_STRING_MISMATCH", blob)
-            self.assertIn(report["adaptive_stop"]["stop_reason"], ("POOL_EXHAUSTED", "READ_CAP_REACHED"), report["adaptive_stop"])
+            self.assertIn(report["adaptive_stop"]["stop_reason"], ("POOL_EXHAUSTED", "READ_CAP_REACHED", "SINGLE_SAMPLE_FLOOR"), report["adaptive_stop"])
             doc = report["score"]["document"]
             self.assertTrue(doc.get("scored"), doc)
             self.assertIsNotNone(doc.get("location"))
