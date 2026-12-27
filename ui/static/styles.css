@@ -3846,3 +3846,159 @@ td.ci-range {
 .portfolio-summary, .capability-summary { margin: 12px 0; }
 .portfolio-summary table, .capability-summary table { width: 100%; }
 .capability-summary h3, .portfolio-summary h3 { margin: 0 0 8px; font-size: 15px; }
+
+
+/* Quiet instrument selector in the left rail */
+#scalePanel,
+#scalePanel .scale-mode-section,
+#scalePanel .scale-item,
+#scalePanel .scale-details,
+#scalePanel .scale-community-footer,
+#scalePanel .active-pack-panel {
+  box-shadow: none;
+}
+#scalePanel .scale-panel-head {
+  align-items: center;
+  white-space: nowrap;
+}
+#scalePanel .scale-panel-head .context-title {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--label-secondary);
+}
+#scalePanel #passiveScalesSection {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+#scalePanel #activeScalesSection,
+#scalePanel .scale-community-footer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--separator);
+  background: transparent;
+}
+#scalePanel .scale-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#scalePanel .scale-section-head .scale-mode-heading {
+  margin: 0;
+  font-size: 13px;
+}
+#scalePanel .scale-mode-guidance {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--label-secondary);
+}
+#scalePanel .scale-details-btn,
+#scalePanel .scale-rail-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+#scalePanel .scale-details-btn {
+  color: var(--label-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+#scalePanel .scale-rail-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+#scalePanel .scale-details-btn:focus-visible,
+#scalePanel .scale-rail-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#scalePanel .scale-details {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--label-secondary);
+  overflow-wrap: break-word;
+}
+#scalePanel .scale-details[hidden] {
+  display: none;
+}
+#scalePanel .scale-details p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--label-secondary);
+}
+#scalePanel .scale-item {
+  box-shadow: none;
+}
+#scalePanel .scale-community-footer .pack-freshness {
+  margin: 0;
+  gap: 0;
+}
+#scalePanel .scale-community-footer .unsigned-stamp {
+  margin: 0;
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 600;
+  color: var(--warning);
+}
+#scalePanel .scale-signed-stamp {
+  margin: 0;
+  font-size: 12px;
+  color: var(--label-secondary);
+}
+#scalePanel .scale-footer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--label-tertiary);
+}
+#scalePanel .scale-footer-line .freshness-date {
+  margin: 0;
+  font-size: 11px;
+  color: var(--label-tertiary);
+}
+#scalePanel .scale-footer-line .scale-details-btn,
+#scalePanel .scale-footer-line .scale-rail-link {
+  font-size: 11px;
+}
+#scalePanel .scale-community-footer .freshness-aging {
+  margin: 0;
+  color: var(--warning);
+  font-size: 12px;
+}
+
+@media (min-width: 961px) {
+  #wizardWorkbench.wizard-workbench {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+}
+#scalePanel .scale-footer-line {
+  gap: 0 2px;
+}
+#scalePanel .scale-footer-line .scale-details-btn,
+#scalePanel .scale-footer-line .scale-rail-link {
+  padding-left: 3px;
+  padding-right: 3px;
+}

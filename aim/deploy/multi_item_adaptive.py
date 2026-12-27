@@ -198,10 +198,88 @@ def all_extreme(reads) -> bool:
     return bool(cats) and all(c in (0, 8) for c in cats) and len(set(cats)) == 1
 
 
+def _stdlib_mle_theta_se(items_steps, categories, tol: float = 1e-10) -> tuple:
+    """Same Fisherian MLE as the pinned engine, for a Python without NumPy.
+
+    Newton-Raphson, then bisection, then the declared prior-mode flag. Only used
+    when NumPy cannot be imported; the pinned engine remains the normal path.
+    """
+    from aim.deploy import engine_loader as loader
+    loader.verify_file(loader.PINNED_DIR / "engine.py", loader.ENGINE_BLOB_SHA)
+    loader.verify_file(loader.PINNED_DIR / "artifact.py", loader.ARTIFACT_PY_BLOB_SHA)
+    if not categories:
+        raise ValueError("no ratings to score")
+    lo, hi = float(GRID[0]), float(GRID[1])
+
+    def score(theta):
+        total_s = 0.0
+        total_i = 0.0
+        for steps, cat in zip(items_steps, categories):
+            probs = pcm_category_probs(theta, steps)
+            ek = sum(float(k) * prob for k, prob in enumerate(probs))
+            ek2 = sum(float(k) * float(k) * prob for k, prob in enumerate(probs))
+            total_s += float(cat) - ek
+            total_i += max(ek2 - ek * ek, 0.0)
+        return total_s, total_i
+
+    def se_of(info):
+        return 1.0 / math.sqrt(info) if info > 0.0 else float("inf")
+
+    th = 0.0
+    converged = False
+    for _ in range(100):
+        sc, info = score(th)
+        if info <= 0.0:
+            break
+        step = sc / info
+        th_new = min(max(th + step, lo), hi)
+        if abs(step) < tol and lo < th_new < hi:
+            th = th_new
+            converged = True
+            break
+        if th_new == th:
+            break
+        th = th_new
+    if converged:
+        sc, info = score(th)
+        if abs(sc) < 1e-6 and info > 0.0:
+            return th, 1.0 / math.sqrt(info), "mle"
+
+    s_lo, _ = score(lo)
+    s_hi, _ = score(hi)
+    if s_lo == 0.0:
+        return lo, se_of(score(lo)[1]), "mle_bisection"
+    if s_hi == 0.0:
+        return hi, se_of(score(hi)[1]), "mle_bisection"
+    if s_lo * s_hi < 0:
+        a, b = lo, hi
+        for _ in range(200):
+            m = 0.5 * (a + b)
+            s_m, _ = score(m)
+            if abs(s_m) < tol or (b - a) < tol:
+                break
+            if s_lo * s_m <= 0:
+                b, s_hi = m, s_m
+            else:
+                a, s_lo = m, s_m
+        th = 0.5 * (a + b)
+        return th, se_of(score(th)[1]), "mle_bisection"
+    return 0.0, se_of(score(0.0)[1]), "mle_prior_mode"
+
+
 def mle_theta(reads) -> dict:
-    from aim.deploy import severity
     triples = [(read["thresholds"], int(read["category"]), 0.0) for read in reads]
-    theta, se, flag = severity.estimate_theta(triples)
+    try:
+        from aim.deploy import severity
+    except ModuleNotFoundError as exc:
+        if exc.name != "numpy":
+            raise
+        theta, se, flag = _stdlib_mle_theta_se(
+            [tuple(float(t) - lam for t in steps) for steps, _cat, lam in triples],
+            [cat for _steps, cat, _lam in triples],
+        )
+    else:
+        theta, se, flag = severity.estimate_theta(triples)
     return {"theta": float(theta), "se": float(se), "flag": flag, "estimator": "mle"}
 
 

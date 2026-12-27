@@ -573,7 +573,7 @@ class TestWizardText(unittest.TestCase):
         guard = 'if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }'
         self.assertIn('var entry = byId("reads").value.trim();\n    ' + guard, review)
         self.assertLess(review.index(guard), review.index(_fixed_parts("calls_note")[0]))
-        self.assertIn('var n = entry === "" ? S.cfg.limits.reads_default : parseInt(entry, 10);', review)
+        self.assertIn('var n = entry === "" ? readsMax() : parseInt(entry, 10);', review)
         self.assertGreaterEqual(review.count('byId("runMsg").textContent'), 2)
         self.assertIn('var reads = byId("reads").value.trim();', _handler(src, "runBtn"))
         for entry in ("3", "007", "40", "41", "0", "+3", "-1", "3.0", "1e2", "3 4", "x", "\u0663"):
