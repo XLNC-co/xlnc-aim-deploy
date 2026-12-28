@@ -18,7 +18,8 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 from aim.deploy.tools import score_order      # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 NOTE_SENTENCES = {
     "se_note": ('This standard error is corrected for local dependence: several ratings of one text by one judge '
                 'count as repeat calls of one prompt unless the order declares distinct items, ratings of one text by '
@@ -45,6 +46,7 @@ EXIT_LINES = (
     "- 3: the order was refused. The refusal code and a plain reason were printed. Nothing was scored.",
     "- 4: a data file was refused (changed, missing or mixed). Nothing was scored.",
     "- 5: the engine could not be loaded, for example because numpy is missing. Nothing was scored.",
+    "- 6: `--strict` was set and the pack is stale or its age is unknown. The full result was printed.",
     "- 64: the arguments were refused. Nothing was read.",
     "- 70: the scorer stopped on a failed internal check or an unexpected error. Nothing was scored.",
 )
@@ -290,10 +292,17 @@ class SeatCliTests(unittest.TestCase):
             listed.append(line)
         self.assertEqual(listed, list(EXIT_LINES))
         statuses = [int(line[2:line.index(":")]) for line in listed]
-        self.assertEqual(sorted(statuses), sorted({0, 64} | set(sd.EXIT_BY_KIND.values())))
+        self.assertEqual(sorted(statuses), sorted({0, 6, 64} | set(sd.EXIT_BY_KIND.values())))
+
+    def test_help_prints_usage_and_exits_zero(self):
+        for args in (["--help"], ["-h"]):
+            status, out, err = _cli(args)
+            self.assertEqual((status, err), (0, ""), args)
+            self.assertIn("Usage (each flag once):", out)
+            self.assertIn("--strict", out)
 
     def test_unknown_flag_and_help_are_refused(self):
-        for args in (["--help"], ["-h"], ["--order", str(_example_path(10)), "--verbose"],
+        for args in (["--order", str(_example_path(10)), "--verbose"],
                      ["--order", str(_example_path(10)), "--order", str(_example_path(10))],
                      ["--order", str(_example_path(10)), "--format", "xml"], ["--format", "json"], [],
                      ["--list-level", "10", "--order", str(_example_path(10))]):

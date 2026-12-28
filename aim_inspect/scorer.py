@@ -28,15 +28,15 @@ def score_seat_order(order: Any, *, pack: Optional[str] = None, score_cls: Optio
         data = _load_data(pack)
     except sd.SeatDataRefused as e:
         document = ss.refusal_document(e.code, detail=e.detail, file=e.file)
-        return document_to_score(document, score_cls=score_cls)
+        return document_to_score(document, score_cls=score_cls, pack_id=pack)
     except Exception as e:
         from aim.deploy.pack_select import PackSelectError
         if not isinstance(e, PackSelectError):
             raise
         document = ss.refusal_document("PACK_UNKNOWN", file=pack)
-        return document_to_score(document, score_cls=score_cls)
+        return document_to_score(document, score_cls=score_cls, pack_id=pack)
     document = ss.score_order_document(order, data=data)
-    return document_to_score(document, score_cls=score_cls)
+    return document_to_score(document, score_cls=score_cls, pack_id=pack)
 
 
 def _order_from_sample(state: Any, target: Any) -> Any:

@@ -110,6 +110,9 @@ def parse(argv):
 
 def _write(document) -> None:
     from aim.deploy import seat_scoring
+    if isinstance(document, dict) and document.get("schema") == SCHEMA:
+        from aim.deploy.calibration_age import calibration_age, emit_notice
+        emit_notice(calibration_age())
     sys.stdout.write(seat_scoring.dumps_document(document))
 
 

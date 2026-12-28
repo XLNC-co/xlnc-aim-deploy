@@ -2,13 +2,18 @@
 only.
 
 Usage (each flag once):
-  python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text] [--pack PACK_ID]
-  python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID]
+  python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text] [--pack PACK_ID] [--strict]
+  python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID] [--strict]
   python3 -B -m aim.deploy.tools.score_order --list-level L [--pack PACK_ID]
+  python3 -B -m aim.deploy.tools.score_order --help
 --pack names a seat pack of packs/INDEX.json; without it the default pack of that index is used (Cal-2027.01 band-9
 offset only candidate r5 in this release). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
-result and for a refusal alike. The exit status is 0 for a result, the refusal's exit_status for a refusal (3, 4, 5 or
-70) and 64 for refused arguments, in which case nothing is printed on standard output and nothing is read.
+result and for a refusal alike. The scoring document keeps its existing keys. When the pack is stale or its age is
+unknown, a notice is printed on standard error. --strict still prints the full result, then exits 6 when the pack is
+stale or its age is unknown. Existing refusal exit codes take precedence. The exit status is 0 for a result, the
+refusal's exit_status for a refusal (3, 4, 5 or 70), 6 for --strict on a stale or unknown pack, and 64 for refused
+arguments, in which case nothing is printed on standard output and nothing is read. --help and -h print this usage
+and exit 0.
 """
 from __future__ import annotations
 
@@ -16,7 +21,8 @@ import sys
 
 EXIT_SC_ARGS = 64
 _VALUE_FLAGS = ("--order", "--format", "--list-level", "--pack")
-_SWITCHES = ("--dry-run",)
+_SWITCHES = ("--dry-run", "--strict")
+_HELP_FLAGS = ("--help", "-h")
 _FORMATS = ("json", "text")
 
 
@@ -28,11 +34,13 @@ def _refuse(msg: str) -> int:
 def parse(argv):
     """Returns (dict, None) or (None, refusal message)."""
     from aim.deploy.seat_data import LEVELS
+    if any(a in _HELP_FLAGS for a in argv):
+        return {"--help": True}, None
     got, i = {}, 0
     while i < len(argv):
         a = argv[i]
         if a not in _VALUE_FLAGS + _SWITCHES:
-            return None, f"unknown argument {a!r} (no --help; see the module docstring)"
+            return None, f"unknown argument {a!r} (see --help)"
         if a in got:
             return None, f"{a} given twice"
         if a in _SWITCHES:
@@ -112,6 +120,33 @@ def _load(pack_id):
     return sd.load_seat_data() if pack_id is None else sd.load_seat_data(pack_id=pack_id)
 
 
+def _resolved_pack_id(pack_id):
+    try:
+        from aim.deploy.pack_select import resolve
+        _root, resolved = resolve(pack_id)
+        return resolved
+    except Exception:
+        return pack_id
+
+
+def _age_and_notice(pack_id):
+    from aim.deploy.calibration_age import calibration_age, emit_notice
+    resolved = _resolved_pack_id(pack_id)
+    age = calibration_age(resolved)
+    emit_notice(age)
+    return age
+
+
+def _finish(status, got, pack_id):
+    from aim.deploy.calibration_age import strict_status
+    if status != 0:
+        return status
+    age = _age_and_notice(pack_id)
+    if got.get("--strict"):
+        return strict_status(status, age)
+    return status
+
+
 def _list_level(level: int, pack_id=None):
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
@@ -143,7 +178,7 @@ def _run(got) -> int:
     if "--list-level" in got:
         out, status = _list_level(got["--list-level"], pack_id)
         sys.stdout.write(out)
-        return status
+        return _finish(status, got, pack_id)
     raw = _read_order(got["--order"])
     dry = got.get("--dry-run", False)
     if raw is None:
@@ -169,7 +204,8 @@ def _run(got) -> int:
         _write_text(_check_lines(doc) if dry else _text_lines(doc))
     else:
         sys.stdout.write(seat_scoring.dumps_document(doc))
-    return _check_exit(doc) if dry else seat_scoring.exit_status_of(doc)
+    status = _check_exit(doc) if dry else seat_scoring.exit_status_of(doc)
+    return _finish(status, got, pack_id)
 
 
 def main(argv=None) -> int:
@@ -177,6 +213,9 @@ def main(argv=None) -> int:
     got, err = parse(argv)
     if err:
         return _refuse(err)
+    if got.get("--help"):
+        sys.stdout.write(__doc__)
+        return 0
     try:
         return _run(got)
     except Exception as e:  # no traceback: the fixed INTERNAL_ERROR document, and one line on standard error

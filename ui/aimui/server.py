@@ -1188,6 +1188,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def _seat_answer(self, answer):
         status, body = answer
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            return self._send(status, body, SEAT_DOCUMENT_TYPE)
+        if isinstance(doc, dict) and "error" not in doc:
+            from aim.deploy.calibration_age import calibration_age, emit_notice
+            pack_id = None
+            try:
+                _root, pack_id = resolve_pack(None)
+            except Exception:
+                pack_id = None
+            age = calibration_age(pack_id)
+            doc = dict(doc)
+            doc["calibration_age"] = age
+            notice = age.get("notice")
+            if notice:
+                sys.stderr.write(str(notice) + "\n")
+            body = json.dumps(doc, ensure_ascii=True).encode("utf-8")
         return self._send(status, body, SEAT_DOCUMENT_TYPE)
 
     def do_GET(self):

@@ -277,6 +277,25 @@ def _text_result(payload: Any, is_error: bool = False) -> dict:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
+def _with_calibration_age(payload: dict, pack_id=None) -> dict:
+    """Decorate an outer MCP payload. The core scoring document is left unchanged."""
+    from aim.deploy.calibration_age import calibration_age
+    out = dict(payload)
+    age = calibration_age(pack_id)
+    out["calibration_age"] = age
+    return out
+
+
+def _age_text_result(payload: dict, is_error: bool = False, pack_id=None) -> dict:
+    decorated = _with_calibration_age(payload, pack_id)
+    text = json.dumps(decorated, indent=1, ensure_ascii=True)
+    content = [{"type": "text", "text": text}]
+    notice = (decorated.get("calibration_age") or {}).get("notice")
+    if notice:
+        content.append({"type": "text", "text": str(notice)})
+    return {"content": content, "isError": is_error}
+
+
 def tool_list_seats(args: dict) -> dict:
     from aim.deploy.live.rating import list_level_identities, load_pack_manifest
     level = _level(args.get("level"))
@@ -298,13 +317,13 @@ def tool_list_seats(args: dict) -> dict:
         from aim.deploy.local_packs import reverify_installed
         verified = reverify_installed(pid)
         status = {"status": verified["status_label"], "notice": verified["status_label"]}
-    return _text_result({
+    return _age_text_result({
         "pack_id": pid,
         "level": level,
         "seats": seats,
         "pack_status": status["status"],
         "pack_notice": status["notice"],
-    })
+    }, pack_id=pid)
 
 
 def tool_score_order(args: dict) -> dict:
@@ -331,7 +350,7 @@ def tool_score_order(args: dict) -> dict:
             data = load_resolved_seat_data(pack_id=pack_id)
         except sd.SeatDataRefused as exc:
             doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-            return _text_result(doc, True)
+            return _age_text_result(doc, True, pack_id=pack_id)
         except PackSelectError as exc:
             return _text_result({"error": str(exc)}, True)
     else:
@@ -339,7 +358,7 @@ def tool_score_order(args: dict) -> dict:
             data = load_resolved_seat_data()
         except sd.SeatDataRefused as exc:
             doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-            return _text_result(doc, True)
+            return _age_text_result(doc, True, pack_id=pack_id)
         except PackSelectError as exc:
             return _text_result({"error": str(exc)}, True)
     doc = seat_scoring.score_order_document(text, data=data)
@@ -351,7 +370,7 @@ def tool_score_order(args: dict) -> dict:
         "pack_notice": data.pack_status_notice,
         "result": doc,
     }
-    return _text_result(out, not bool(doc.get("scored")))
+    return _age_text_result(out, not bool(doc.get("scored")), pack_id=pack_id)
 
 
 def _prompt_pair(prompt) -> tuple:
@@ -486,7 +505,7 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         out["se"] = doc.get("se")
         out["pack_status"] = data.pack_commercial_status
         out["result"] = doc
-    return _text_result(out, False)
+    return _age_text_result(out, False, pack_id=pack_id)
 
 
 HANDLERS: dict[str, Callable] = {

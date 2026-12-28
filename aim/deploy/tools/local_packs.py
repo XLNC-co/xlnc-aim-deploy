@@ -101,6 +101,14 @@ def _run(command, pos, opts) -> int:
             return EXIT_OK
         if command == "list":
             doc = LP.list_packs()
+            from aim.deploy.calibration_age import calibration_age, emit_notice
+            packs = []
+            for pack in doc.get("packs") or []:
+                row = dict(pack)
+                age = calibration_age(row.get("pack_id"))
+                row["calibration_age"] = age
+                packs.append(row)
+            doc = dict(doc, packs=packs)
             if as_json:
                 _write(doc)
             else:

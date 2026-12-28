@@ -625,6 +625,9 @@ def _run(argv) -> int:
                     return seat_scoring.exit_status_of(doc)
             score_doc = seat_scoring.score_order_document(blob, data=data)
         payload = adaptive_result_document(level, ratings, stop, score_doc=score_doc)
+        from aim.deploy.calibration_age import attach, emit_notice
+        payload = attach(payload, pack_id)
+        emit_notice(payload["calibration_age"])
         sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
         if score_doc is not None:
             from aim.deploy import seat_scoring
@@ -666,6 +669,9 @@ def _run(argv) -> int:
         if "--out" in got:
             Path(got["--out"]).write_text(blob, encoding="utf-8")
         payload = adaptive_result_document(level, ratings, stop)
+        from aim.deploy.calibration_age import attach, emit_notice
+        payload = attach(payload, pack_id)
+        emit_notice(payload["calibration_age"])
         sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
         return EXIT_OK
     if "--out" in got:
@@ -687,7 +693,11 @@ def _run(argv) -> int:
                 return seat_scoring.exit_status_of(doc)
         doc = seat_scoring.score_order_document(blob, data=data)
         sys.stdout.write(seat_scoring.dumps_document(doc))
+        from aim.deploy.calibration_age import emit_notice
+        emit_notice(pack_id=pack_id)
         return seat_scoring.exit_status_of(doc)
+    from aim.deploy.calibration_age import emit_notice
+    emit_notice(pack_id=pack_id)
     return EXIT_OK
 
 

@@ -36,8 +36,8 @@ HELPER_HOLISTIC = (
     "per output for early prompt prototyping and rough checks before a "
     "dimension gates releases."
 )
-AMBER = "Calibrated {date} ({n} days ago). Judge endpoints may have drifted since this calibration."
-STALE = "Calibration is {n} days old and likely out of date for release decisions."
+STALE = ("Notice: calibration pack cal_2027_01_b9offset_only_r5 was created {date}, {n} days ago "
+         "(older than 100 days). Scores still use this pack; newer calibration may be available.")
 
 
 def _utc(day):
@@ -101,23 +101,23 @@ class TestCalibrationFreshness(ClockMixin, unittest.TestCase):
         self.assertFalse(audit["blocks_runs"])
 
     def test_90_to_179_days_shows_amber_notice(self):
-        set_now_override(_utc(PACK_CREATED + timedelta(days=90)))
+        set_now_override(_utc(PACK_CREATED + timedelta(days=100)))
         audit = calibration_audit()
-        self.assertEqual(audit["age_days"], 90)
-        self.assertEqual(audit["freshness_tier"], "aging")
-        self.assertEqual(audit["freshness_notice"], AMBER.format(date="2026-12-22", n=90))
-        set_now_override(_utc(PACK_CREATED + timedelta(days=179)))
+        self.assertEqual(audit["age_days"], 100)
+        self.assertEqual(audit["freshness_tier"], "current")
+        self.assertIsNone(audit["freshness_notice"])
+        set_now_override(_utc(PACK_CREATED + timedelta(days=101)))
         audit = calibration_audit()
-        self.assertEqual(audit["age_days"], 179)
-        self.assertEqual(audit["freshness_tier"], "aging")
-        self.assertEqual(audit["freshness_notice"], AMBER.format(date="2026-12-22", n=179))
+        self.assertEqual(audit["age_days"], 101)
+        self.assertEqual(audit["freshness_tier"], "stale")
+        self.assertEqual(audit["freshness_notice"], STALE.format(date="2026-12-22", n=101))
 
     def test_180_days_shows_stale_warning(self):
         set_now_override(_utc(PACK_CREATED + timedelta(days=180)))
         audit = calibration_audit()
         self.assertEqual(audit["age_days"], 180)
         self.assertEqual(audit["freshness_tier"], "stale")
-        self.assertEqual(audit["freshness_notice"], STALE.format(n=180))
+        self.assertEqual(audit["freshness_notice"], STALE.format(date="2026-12-22", n=180))
         self.assertEqual(audit["unsigned_stamp"], UNSIGNED_STAMP)
         self.assertFalse(audit["blocks_runs"])
 

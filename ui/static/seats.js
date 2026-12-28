@@ -85,6 +85,11 @@
     }
     P.saved = res.text;
     if (note) { line(root, note); }
+    if (doc.calibration_age && doc.calibration_age.notice) {
+      var banner = make("p", doc.calibration_age.notice, "calibration-age-notice freshness-stale");
+      banner.setAttribute("role", "status");
+      root.appendChild(banner);
+    }
     documentLines(doc).forEach(function (text) { line(root, text); });
     if (doc.scored === true) {
       line(root, P.labels.seat_copy_note);
@@ -208,6 +213,17 @@
         return;
       }
       P.schema = doc.order_schema;
+      var noticeBox = byId("seatCalibrationNotice");
+      if (noticeBox) {
+        if (doc.calibration_age && doc.calibration_age.notice) {
+          noticeBox.hidden = false;
+          noticeBox.textContent = doc.calibration_age.notice;
+          noticeBox.className = "calibration-age-notice freshness-stale";
+        } else {
+          noticeBox.hidden = true;
+          noticeBox.textContent = "";
+        }
+      }
       drawTable(doc);
     });
   }

@@ -46,7 +46,8 @@ def _records():
 def _child(code: str, numpy_blocked: bool):
     head = "import sys\n" + ("sys.modules['numpy'] = None\n" if numpy_blocked else "")
     return subprocess.run([sys.executable, "-B", "-c", head + code], cwd=str(TREE), capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"})
+                          env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+                               "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"})
 
 
 def _changed_copy(folder: Path, rel: str) -> Path:

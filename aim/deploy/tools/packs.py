@@ -39,6 +39,14 @@ def _write(doc) -> None:
     sys.stdout.write(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=True) + "\n")
 
 
+def _age_for(pack_id, root=None, notice=False):
+    from aim.deploy.calibration_age import calibration_age, emit_notice
+    age = calibration_age(pack_id, repo_root=root)
+    if notice:
+        emit_notice(age)
+    return age
+
+
 def parse(argv):
     """(command, positional, options) or raises ValueError with the refusal message."""
     argv = list(argv)
@@ -107,7 +115,8 @@ def _run(command, pos, opts) -> int:
             rows.append({"pack_id": e["pack_id"], "kind": e["kind"], "status": e["status"],
                          "default": e["pack_id"] == index["default"], "release_label": m["release_label"],
                          "created": m["created"], "parent_pack_id": m["parent_pack_id"],
-                         "update_method": m["update_method"], "manifest_sha256": e["manifest_sha256"]})
+                         "update_method": m["update_method"], "manifest_sha256": e["manifest_sha256"],
+                         "calibration_age": _age_for(e["pack_id"], rootp)})
         _write({"schema": "aim.deploy.seat_pack_list.v1", "default": index["default"], "packs": rows})
         return EXIT_OK
     if command == "show":
@@ -120,6 +129,7 @@ def _run(command, pos, opts) -> int:
             data = sd.load_seat_data(rootp, pack_id=e["pack_id"])
             doc["calibration_version"] = data.calibration_version
             doc["seats_by_level"] = {str(lv): sum(1 for (_i, l) in data.seats if l == lv) for lv in data.levels}
+        doc["calibration_age"] = _age_for(e["pack_id"], rootp, notice=True)
         _write(doc)
         return EXIT_OK
     if command == "verify":

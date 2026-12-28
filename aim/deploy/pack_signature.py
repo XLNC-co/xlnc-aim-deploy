@@ -17,9 +17,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Optional
 
-# Built-in XLNC Ed25519 public key slot (32-byte hex). Empty until XLNC publishes
-# a production key. Override with XLNC_PACK_PUBLIC_KEY or a --public-key flag.
-XLNC_ED25519_PUBLIC_KEY_HEX = ""
+# Built-in XLNC Ed25519 public key (32-byte hex). Override with
+# XLNC_PACK_PUBLIC_KEY or a --public-key flag.
+XLNC_ED25519_PUBLIC_KEY_HEX = "e47937330347aecc18d2f865e6da534215883bf49b67c7ed5898f02e0b140d4e"
+XLNC_ED25519_KEY_ID = "xlnc-pack-2026-12-v1"
 PUBLIC_KEY_ENV = "XLNC_PACK_PUBLIC_KEY"
 SIGNATURE_FILE = "SIGNATURE.json"
 SUMS_NAME = "SHA256SUMS"

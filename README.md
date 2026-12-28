@@ -1,6 +1,6 @@
 # XLNC AIM Deploy
 
-Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and opens the local UI.
+Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser.
 
 XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
 
@@ -11,7 +11,7 @@ XLNC (xlnc.co) is the AI measurement and evaluation company founded by Matt Barn
 AIM Deploy runs locally only. XLNC offers no hosted AIM.
 
 - AIM Deploy Open Source US$0 (Apache-2.0).
-- Annual Public LLM Judge Calibration Updates US$3,600 per organization per year (all public catalog judges across all scales).
+- Annual Public LLM Judge Calibration Updates US$3,600 per organization per year. At launch, this subscription covers signed public judge calibration packs for the Model of Hierarchical Complexity (MHC) scale. More scales are added later as they ship. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.
 - Custom / Proprietary LLM Judge Calibration US$15,000 per proprietary model per year (2 runs/yr, US$22,500+ if a new connector is needed).
 - Custom Scale Development starting at US$45,000 per scale (one-time, fixed quote).
 
@@ -54,7 +54,7 @@ Scoring ratings you already hold needs no key and costs $0. Live judge calls are
 | `rc-frozen-20261025-l8l12` | 2026-10-25 | historical, release 1 path | n/a | n/a | n/a | n/a | n/a | unsigned |
 
 
-To see the packs and the default, run `python3 -B -m aim.deploy.tools.packs list`. Each pack's `MANIFEST.json` holds its changelog lines. [packs/CHANGELOG.md](packs/CHANGELOG.md) lists them with the newest pack at the top. [docs/PACKS.md](docs/PACKS.md) explains how packs are checked and how to choose one.
+To see the packs and the default, run `python3 -B -m aim.deploy.tools.packs list`. Each pack's `MANIFEST.json` holds its changelog lines. [packs/CHANGELOG.md](packs/CHANGELOG.md) lists them with the newest pack at the top. [docs/PACKS.md](docs/PACKS.md) explains how repository packs are checked and how to choose one. Subscribers to Annual Public LLM Judge Calibration Updates receive a private download link to a signed `.aimpack` file after payment. Verify and install that file offline with `python3 -B -m aim.deploy.tools.local_packs verify path/to/pack.aimpack` and `python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack`, then select it with `python3 -B -m aim.deploy.tools.local_packs select PACK_ID --scale mhc`. See [docs/LOCAL_PACKS.md](docs/LOCAL_PACKS.md).
 
 ## One scale of many
 
@@ -66,7 +66,7 @@ The MHC scale is one of many scales. A production team often needs a scale for i
 
 A judge's severity is a property of the judge as it was read: the model version, the rating prompt and the sampling settings. When a provider updates an endpoint, the judge behind the same model name can change. XLNC has observed judge severity drift after provider endpoint updates. New judges also appear that are better, faster or cheaper. Each one needs its own severity before its ratings can go on the same scale. For either reason, a production team needs calibration updates that keep its scores comparable over time.
 
-The four bundled packs are community packs, unsigned unless a `SIGNATURE.json` is present. XLNC provides ongoing calibration updates, signed with Ed25519, and additional scales. Each result in this repository carries the line `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
+The four bundled packs are community packs, unsigned unless a `SIGNATURE.json` is present. XLNC provides ongoing calibration updates, signed with Ed25519. At launch, Annual Public LLM Judge Calibration Updates covers signed public judge calibration packs for the MHC scale. More scales are added later as they ship. Each result in this repository carries the line `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
 
 ## Live judge calls
 
@@ -91,13 +91,25 @@ XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 
 ## Quickstart
 
-Python 3.12 or newer is required. Clone the repository, then from the top of the clone run:
+Python 3.12 or newer is required. Copy and paste:
 
 ```
+git clone https://github.com/XLNC-co/xlnc-aim-deploy
+cd xlnc-aim-deploy
 ./start.sh
 ```
 
-`./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and opens the local UI. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
+`./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and prints a local URL. Open that URL yourself. The command does not open a browser. For an offline demo, run `./start.sh --mock`. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
+
+To score ratings you already hold, with no key, open the printed URL and click the footer control **Advanced: Score existing ratings**.
+
+Score the default pack from the command line with the `.venv` Python. Activate `.venv` or use that path. The scorer needs numpy; otherwise it exits 5 with `SCORER_UNAVAILABLE`.
+
+```
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
+```
+
+When a pack's manifest `created` date is more than 100 days old, or that date is missing, the scorer still prints the full result and writes a notice on standard error. `--strict` keeps that result and then exits 6. See [docs/PACKS.md](docs/PACKS.md).
 
 ## Trust & Rigor
 
@@ -112,20 +124,18 @@ Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of
 
 ## Get started
 
-Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.
+Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed.
 
 ```
 git clone https://github.com/XLNC-co/xlnc-aim-deploy.git
 cd xlnc-aim-deploy
+./start.sh
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
-The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). Use a Python environment that already has numpy.
+The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). Use `.venv/bin/python3`, or activate `.venv`. A Python without numpy exits 5 with `SCORER_UNAVAILABLE`.
 
-Save the code block under "Score a real text" as `example.py` in the top folder. Then run it with the command below, which deletes `example.py` afterwards so the clone stays as it was. It scores three ratings from one judge. The severity in it is a placeholder, so replace it with your own estimate for that judge.
-
-```
-python3 -B example.py && rm example.py
-```
+The older release 1 path, which scores with caller-supplied severities, is under "Score a real text" below. Save that code block as `example.py` only when you mean to use that older path.
 
 Run the tests:
 
@@ -138,7 +148,7 @@ python3 -B -m unittest discover -s tests
 
 AIM Deploy scores AI output on one ruler, the Model of Hierarchical Complexity (MHC) scale, from the ratings of LLM judges. It states a standard error with each estimate.
 
-This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12). AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The built-in MHC rating prompt is used by the live judge CLI, the local UI wizard, and the MCP server when no custom prompt is supplied. BYOK live Venice.ai judge calling uses `VENICE_API_KEY`. XLNC creates other custom scales and provides ongoing calibration updates as models change. See [docs/MCP.md](docs/MCP.md) for MCP client setup.
+This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12). AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The built-in MHC rating prompt is used by the live judge CLI, the local UI wizard, and the MCP server when no custom prompt is supplied. BYOK live Venice.ai judge calling uses `VENICE_API_KEY`. At launch, Annual Public LLM Judge Calibration Updates covers signed public judge calibration packs for the MHC scale. More scales are added later as they ship. See [docs/MCP.md](docs/MCP.md) for MCP client setup.
 
 You can read every file, run the tests and run the engine on your own compute. Nothing in the engine calls an XLNC server.
 
@@ -299,7 +309,7 @@ Release 2 of this repository adds a second way to score: with the published Cal-
 An order is a JSON file. It names one level from 8 to 12 and lists the ratings. Each rating names its judge by the exact identity string and gives a category, a whole number from 0 to 8. Five example orders are in `data/seat_orders/`, one for each level.
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
 It prints:
@@ -390,6 +400,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 - 3: the order was refused. The refusal code and a plain reason were printed. Nothing was scored.
 - 4: a data file was refused (changed, missing or mixed). Nothing was scored.
 - 5: the engine could not be loaded, for example because numpy is missing. Nothing was scored.
+- 6: `--strict` was set and the pack is stale or its age is unknown. The full result was printed.
 - 64: the arguments were refused. Nothing was read.
 - 70: the scorer stopped on a failed internal check or an unexpected error. Nothing was scored.
 
@@ -531,7 +542,7 @@ bin/aim-deploy harbor run --config harbor/job_configs/answer_key.yaml
 
 That runs the built-in oracle agent plus three fixture performers (canned answers, some right, some wrong, and two
 trials that write no usable answers file), then prints the results and writes a summary JSON to
-`.harbor-work/summaries/<job>.json`. Other subcommands:
+`.harbor-work/summaries/<job>.json`. After a seat result is written, `python3 -B -m aim_harbor.calibration_notice --result RESULT.json --out calibration_age.json` writes a sidecar with `calibration_age` and prints the stale-pack notice on standard error. Pinned Harbor scoring files are unchanged. Other subcommands:
 
 ```
 bin/aim-deploy harbor run --config harbor/job_configs/aim_panel.yaml   # AIM judge panel (release scorer, fake judges)

@@ -19,8 +19,9 @@ from aim.deploy import messages               # noqa: E402
 from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
-WALKTHROUGH_COMMAND = "python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text"
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
+WALKTHROUGH_COMMAND = ".venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text"
 SEAT_HEADING = "## Score with the Cal-2027.01 seats"
 CALLER_HEADING = "## Call the seat scorer from another program"
 PICKER_HEADING = "## The Cal-2027.01 judge picker"
@@ -28,11 +29,10 @@ CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
 GET_STARTED_HEADING = "## Get started"
 # sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
-GET_STARTED_ONWARD_SHA256 = "76b5618f425e0ae4b1cb14c90e2b146c7255eb27449932e76ac6d13cf3d909fa"
+GET_STARTED_ONWARD_SHA256 = "a5bfacf7e29747d6b354e823b1f24acd34d5d36c79295a5dee553de54a60b9eb"
 LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
 SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
-RM_15 = ("Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key "
-         "is needed: see \"Score with the Cal-2027.01 seats\" below.")
+RM_15 = "Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed."
 KEYS_BLOCK = (
     KEYS_HEADING,
     "If you hold ratings and want a location and a range, start the main app with `ui/start.sh`. Its seat scorer panel "
@@ -235,7 +235,7 @@ SECTION_SHA256 = {
         "4da841e24642ce3d819c256b425488edb591b651bfd8fbd254921ce4f75a39fb",
         "29a7802f26a66a41116bfc3f44759f64e7d7300b4160158da3b98064bbd99f5f",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
-        "7f5705b2d6cbd3b3bd273a37a45d2749a33c54e0ce8f503a0da047fd5dab0223",
+        "5213165732e298f7972e7d8645add2b00b4ee4c805101ad3c46f1f22839cb1c6",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
         "bad4e08db9231875bc1c17177507f263506585770586c2a7c44152af35cd34ba",
         "f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5",
@@ -311,6 +311,7 @@ SECTION_SHA256 = {
         "3346e3fa4cb93a6e5c8db7d480e1d020b229ad922770a5e347cc02a236511b50",
         "e836ab7a10fc9b5a64d4b80c1737055395f8074675389cc834aa5b27599bc8e2",
         "ffbcaf6c2d97aff383e2828f679fe80cfcabeaff94b5b2caad5fcca84f5be9fe",
+        "edb82cabe834a775ff671d22263b78c84140b888432b076428995e913d1516f8",
         "689619e19969cc826a9600639d474645b141c53043e107522b9c273b6b6457d5",
         "6bff533d15d2cadeb230776b7d69252edf89db7f3d3c0869f3006dec27a4312a",
     ),
@@ -344,16 +345,16 @@ SECTION_SHA256 = {
     ),
 }
 REWRITTEN_LINE_SHA256 = {
-    3: "770b6fd2b030f57008632af451a525ca7b176e3f8d54d54de63ef988c957e2d1",
+    3: "3eff5fef019951ef78f1fa08c1d22820caefe8e08505634c52cf099620d7fe8d",
     7: "dad759410db49987a859af11873ad8a39544c35503e2732e7175f598a7a72bb1",
-    15: "0acf01b3b547a01a0dfcb40cdb64cb1b55757ce9349312b06487d023ac88c429",
-    41: "9bf03a96c8a7afa464c11b099fcb0b63a4294eff449fdd2a19d6f5eb35763bee",
+    15: "d318dc50926424f52c61622f2c4b2e00baddff130f69735c38c50d42a524f8be",
+    41: "3cdd3d7f318216b0e075eff9e715e26764852d3ded5f1db682f4de4ec22276a8",
     47: "39f84c7ca4bdaff09a8370078e98978fae84e27a3cc908214223e01748ce9ec4",
     48: "b52c735bf49ff8c212e2006c1528cf63922ae93901018e6e7d42e64a72dde68e",
     49: "278541290f948bcc4175015bc200a6aab8a79216aab6e27a40aa7268f2cdb73f",
     50: "55e694053a60f61bd54fdda6995ec12c0199ba0930e44c8693e5d58b9e2a1708",
     53: "fe58734adc3ca0785bfec9144654e85e10e232a0487d35d32157b5f6c01b7772",
-    58: "5ca349cdcc83dad8037fbae9d24fd67150a262aeee07d26b13b8241ec2dae3e3",
+    58: "2bbf77d97e88dfa13d10bb8390069606c9d28c178de8844659d497322245cf0e",
     61: "c856627d82b61453dbba033bb91ec70637197db58dc3373ca6d91ee3f31ad19a",
     63: "0d21f9221fdc7560666711d892c1706e4ec7620bf30dfbe7c8f76bc1a9e11fab",
     68: "ec3f540cd05994df9fe031ce01838ce622fb09643887339b9489cfafc5630954",
@@ -445,7 +446,7 @@ class ReadmeSeatTests(unittest.TestCase):
 
     def test_walkthrough_output_matches_a_real_run(self):
         lines = _lines()
-        i = lines.index(WALKTHROUGH_COMMAND)
+        i = lines.index(WALKTHROUGH_COMMAND, lines.index(SEAT_HEADING))
         self.assertEqual(lines[i - 1], "```")
         self.assertEqual(lines[i + 1:i + 6], ["```", "", "It prints:", "", "```"])
         block = _code_block_after(lines, i + 4)
@@ -648,8 +649,7 @@ class ReadmeSeatTests(unittest.TestCase):
         self.assertLess(lines.index("## The judge picker"), start)
         self.assertEqual(lines.count(RM_15), 1)
         self.assertGreater(lines.index(RM_15), lines.index(GET_STARTED_HEADING))
-        quoted = re.findall(r'"([^"]+)"', RM_15)
-        self.assertEqual(quoted, [SEAT_HEADING[len("## "):]])
+        self.assertIn("no key is needed", RM_15)
         self.assertGreater(lines.index(SEAT_HEADING), lines.index(RM_15))
         self.assertEqual(lines.count(SEAT_HEADING), 1)
 

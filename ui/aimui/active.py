@@ -64,6 +64,11 @@ def active_pack_payload(*, include_prompts=True) -> dict:
         "text": export_prompts(pack, "text"),
     }
     view["elicitation"] = {"enabled": False, "default": "off"}
+    try:
+        from aim.deploy.calibration_age import calibration_age
+        view["calibration_age"] = calibration_age()
+    except Exception:
+        view["calibration_age"] = None
     return view
 
 

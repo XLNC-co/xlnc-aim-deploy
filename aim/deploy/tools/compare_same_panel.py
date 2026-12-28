@@ -36,8 +36,13 @@ def main(argv=None) -> int:
     except OSError:
         raw = b""
     doc = spc.compare_document(raw)
+    from aim.deploy.calibration_age import attach, emit_notice
+    doc = attach(doc)
+    emit_notice(doc["calibration_age"])
     if got.get("--format") == "text":
         sys.stdout.write("\n".join(spc.text_lines(doc)) + "\n")
+        if doc["calibration_age"].get("notice"):
+            sys.stdout.write(doc["calibration_age"]["notice"] + "\n")
     else:
         sys.stdout.write(json.dumps(doc, indent=1, sort_keys=True, allow_nan=False) + "\n")
     return 0 if doc["compared"] else spc.EXIT_REFUSED

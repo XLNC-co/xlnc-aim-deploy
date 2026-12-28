@@ -3446,8 +3446,15 @@
     line.appendChild(signed);
     container.appendChild(line);
     if (audit && audit.freshness_notice) {
-      var cls = audit.freshness_tier === "stale" ? "freshness-stale" : "freshness-aging";
-      container.appendChild(make("p", audit.freshness_notice, cls));
+      var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
+      var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
+      banner.setAttribute("role", "status");
+      container.appendChild(banner);
+    }
+    if (audit && audit.calibration_age && audit.calibration_age.notice && audit.calibration_age.notice !== audit.freshness_notice) {
+      var ageBanner = make("p", audit.calibration_age.notice, "freshness-stale calibration-age-notice");
+      ageBanner.setAttribute("role", "status");
+      container.appendChild(ageBanner);
     }
   }
 
@@ -3466,8 +3473,10 @@
       container.appendChild(make("p", audit.display, "freshness-date"));
     }
     if (audit.freshness_notice) {
-      var cls = audit.freshness_tier === "stale" ? "freshness-stale" : "freshness-aging";
-      container.appendChild(make("p", audit.freshness_notice, cls));
+      var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
+      var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
+      banner.setAttribute("role", "status");
+      container.appendChild(banner);
     }
     if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
       container.appendChild(make("p", audit.upgrade_line || UPGRADE_LINE, "upgrade-line"));
