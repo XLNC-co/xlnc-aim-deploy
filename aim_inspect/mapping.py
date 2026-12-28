@@ -32,7 +32,12 @@ def _notice_block() -> str:
     return PACK_NOTICE + "\n" + NOT_A_CREDENTIAL
 
 
-def document_to_score(document: Mapping[str, Any], *, score_cls: Optional[type] = None):
+def _calibration_age_metadata(pack_id=None):
+    from aim.deploy.calibration_age import calibration_age
+    return calibration_age(pack_id)
+
+
+def document_to_score(document: Mapping[str, Any], *, score_cls: Optional[type] = None, pack_id=None):
     """Turn one seat result document into an Inspect Score.
 
     A refusal maps to Score.unscored(). The refusal code is the score reason. The refusal message is kept in
@@ -56,6 +61,7 @@ def document_to_score(document: Mapping[str, Any], *, score_cls: Optional[type] 
             "pack_notice": PACK_NOTICE,
             "not_a_credential": NOT_A_CREDENTIAL,
             "result_document": dict(document),
+            "calibration_age": _calibration_age_metadata(pack_id),
         }
         return Score.unscored(
             reason=str(code),
@@ -90,6 +96,7 @@ def document_to_score(document: Mapping[str, Any], *, score_cls: Optional[type] 
         "claim_note": document.get("claim_note"),
         "location_note": LOCATION_NOTE,
         "result_document": dict(document),
+        "calibration_age": _calibration_age_metadata(pack_id),
     }
     return Score(
         value={"location": location, "se": se},

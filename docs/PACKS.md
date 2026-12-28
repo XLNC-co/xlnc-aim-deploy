@@ -37,6 +37,8 @@ later use `aim-deploy-seats-2:<pack id>@<first 16 hex digits of the manifest sha
 
 ## Choosing a pack
 
+The age of a pack is counted from the `created` date in that pack's `MANIFEST.json`, in UTC calendar days. A signature `issued_at` is not used, so re-signing an old pack does not make it look fresher. A pack is stale when its age is greater than 30 days. Exactly 30 days is not stale. A missing or invalid `created` date is age unknown. Scoring still uses the pack. The location, standard error, and COMMUNITY / UNSIGNED labels stay as they are. A stale or unknown pack prints a notice on standard error. `--strict` still prints the full result, then exits 6. Existing refusal exit codes take precedence. Continuous integration can pass `--strict` to fail a job that scores with a stale pack.
+
 The scorer uses the default pack unless you name one:
 
 ```

@@ -189,6 +189,7 @@
       <button id="seatScore" type="button" data-label="seat_score_button" disabled></button>
     </div>
     <p id="seatExampleNote" class="help-copy" data-label="seat_example_note"></p>
+    <div id="seatCalibrationNotice" class="calibration-age-notice" role="status" hidden></div>
     <div id="seatResult" aria-live="polite"></div>
   </section>
 
@@ -853,7 +854,8 @@
 
   <footer id="pageFooter">
     <p data-brand="trademark_line"></p>
-    <button type="button" id="openSeatScorerLink" class="footer-utility-link">Advanced: Score existing ratings</button>
+    <button type="button" id="openSeatScorerLink" class="footer-utility-link seat-scorer-entry">Advanced: Score existing ratings</button>
+    <p class="help-copy">Score ratings you already hold with no key: use "Advanced: Score existing ratings".</p>
   </footer>
 </main>
 <script src="app.js"></script>

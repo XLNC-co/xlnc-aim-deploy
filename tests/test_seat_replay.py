@@ -14,7 +14,8 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 
 TOL = 1e-9
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 EXACT = ("block_lines", "refusal", "warnings")
 
 

@@ -33,7 +33,8 @@ KIND = {"NO_RATINGS": "order", "ORDER_MALFORMED": "order", "ORDER_UNREADABLE": "
         "SCORER_UNAVAILABLE": "environment"}
 EXIT = {"order": 3, "no_estimate": 3, "data": 4, "environment": 5, "internal": 70}
 M = "mistral-small-3-2-24b-instruct"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 
 
 def _text(level, ratings, **extra):

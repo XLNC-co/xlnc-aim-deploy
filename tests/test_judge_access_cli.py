@@ -34,7 +34,8 @@ PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r5"
 PACK = PACK_DIR / "PACK.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
 LISTING = TREE / "packs" / "cal_2027_01_l8l12" / "LISTING_EXAMPLE.json"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 PICKER_COMMAND_START = "python3 -B -m aim.deploy.tools.seat_picker "
 COMMAND_WORDS = ["python3", "-B", "-m", "aim.deploy.tools.judge_access"]
 VARIABLES = ("AIM_FIRST_API_KEY", "AIM_SECOND_API_KEY", "AIM_EXAMPLE_API_KEY")

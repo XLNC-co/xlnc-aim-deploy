@@ -20,7 +20,8 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 from aim.deploy.tools import score_order      # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 M = "mistral-small-3-2-24b-instruct"
 FORBIDDEN_KEYS = {"level", "level_claim", "cut", "reward", "pass", "score", "decision_status"}
 ENGINE_CODES = {"OUT_OF_GRID", "SCORER_UNAVAILABLE", "RHO_CAL_MISSING"}

@@ -11,8 +11,8 @@ from pathlib import Path
 
 UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential"
 UPGRADE_LINE = "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co"
-AGING_DAYS = 90
-STALE_DAYS = 180
+AGING_DAYS = 30
+STALE_DAYS = 30
 
 _NOW_OVERRIDE = None
 _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
@@ -21,6 +21,11 @@ _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 def set_now_override(value):
     """Test hook. Pass a datetime, date, ISO string, or None to restore the local clock."""
     global _NOW_OVERRIDE
+    try:
+        from aim.deploy.calibration_age import set_now_override as set_age_clock
+        set_age_clock(value)
+    except Exception:
+        pass
     if value is None:
         _NOW_OVERRIDE = None
         return
@@ -157,15 +162,17 @@ def calibration_date_for_pack(pack_id=None):
     manifest = _manifest_for_pack(resolved)
     pack_doc = _read_json(pack_dir / "PACK.json") or {}
     scale_doc = _read_json(pack_dir / "SCALE.json") or {}
+    # Prefer the manifest created date. A signature issued_at must not make a pack look fresher.
     parsed = _first_date(
-        issued,
         manifest.get("created") if isinstance(manifest, dict) else None,
+        pack_doc.get("created") if isinstance(pack_doc, dict) else None,
         manifest.get("calibration_date") if isinstance(manifest, dict) else None,
         manifest.get("calibrated_on") if isinstance(manifest, dict) else None,
         scale_doc.get("calibration_date") if isinstance(scale_doc, dict) else None,
-        pack_doc.get("created") if isinstance(pack_doc, dict) else None,
         pack_doc.get("calibration_date") if isinstance(pack_doc, dict) else None,
     )
+    if parsed is None:
+        parsed = _first_date(issued)
     return parsed, resolved
 
 
@@ -179,21 +186,23 @@ def _age_days(cal_date, today):
 def _tier(age):
     if age is None:
         return "unknown"
-    if age >= STALE_DAYS:
+    if age > STALE_DAYS:
         return "stale"
-    if age >= AGING_DAYS:
-        return "aging"
     return "current"
 
 
-def _notice(tier, cal_date, age):
-    if tier == "aging" and cal_date is not None and age is not None:
+def _notice(tier, cal_date, age, pack_id=""):
+    if tier == "unknown":
         return (
-            "Calibrated %s (%d days ago). Judge endpoints may have drifted since this calibration."
-            % (cal_date.isoformat(), age)
+            "Notice: calibration pack %s age unknown. Scores still use this pack; "
+            "newer calibration may be available." % (pack_id or "")
+        ).replace("pack  ", "pack ")
+    if tier == "stale" and cal_date is not None and age is not None:
+        return (
+            "Notice: calibration pack %s was created %s, %d days ago (older than 30 days). "
+            "Scores still use this pack; newer calibration may be available."
+            % (pack_id or "", cal_date.isoformat(), age)
         )
-    if tier == "stale" and age is not None:
-        return "Calibration is %d days old and likely out of date for release decisions." % age
     return None
 
 
@@ -208,8 +217,22 @@ def calibration_audit(pack_id=None):
     tier = _tier(age)
     trust = _trust_for_pack(resolved) if resolved else "UNSIGNED"
     unsigned = trust != "XLNC_SIGNED"
-    notice = _notice(tier, cal_date, age)
-    show_upgrade = unsigned or tier in ("aging", "stale")
+    notice = _notice(tier, cal_date, age, resolved)
+    show_upgrade = unsigned or tier in ("aging", "stale", "unknown")
+    try:
+        from aim.deploy.calibration_age import calibration_age as pack_age
+        age_obj = pack_age(resolved)
+        if age_obj.get("created"):
+            cal_date = parse_calibration_date(age_obj.get("created"))
+            age = age_obj.get("age_days")
+            tier = "unknown" if age is None else ("stale" if age_obj.get("stale") else "current")
+            notice = age_obj.get("notice")
+        elif age_obj.get("created") is None:
+            tier = "unknown"
+            notice = age_obj.get("notice")
+            age = None
+    except Exception:
+        age_obj = None
     date_text = cal_date.isoformat() if cal_date is not None else None
     display = None
     if date_text is not None and age is not None:
@@ -230,6 +253,7 @@ def calibration_audit(pack_id=None):
         "display": display,
         "blocks_runs": False,
         "checked_at_utc": utc_now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "calibration_age": age_obj,
     }
 
 

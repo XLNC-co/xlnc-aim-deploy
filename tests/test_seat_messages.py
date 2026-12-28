@@ -18,9 +18,10 @@ from aim.deploy import messages               # noqa: E402
 from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+       "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 FURNITURE = ("above", "below", "button", "panel", "page", "click", "screen")
-WALKTHROUGH_COMMAND = "python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text"
+WALKTHROUGH_COMMAND = ".venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text"
 REMEDIES = {
     "NO_RATINGS": "Add at least one rating to the order and send it again.",
     "ORDER_MALFORMED": ("Send a JSON object with the keys schema, level and ratings. The files in data/seat_orders show "
@@ -153,7 +154,7 @@ def _cli(args, stdin=None, env=None):
 
 def _readme_block():
     lines = (TREE / "README.md").read_text(encoding="utf-8").split("\n")
-    i = lines.index(WALKTHROUGH_COMMAND)
+    i = lines.index(WALKTHROUGH_COMMAND, lines.index("## Score with the Cal-2027.01 seats"))
     start = lines.index("```", i + 2) + 1
     end = lines.index("```", start)
     return lines[start:end]

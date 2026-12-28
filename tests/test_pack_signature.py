@@ -115,3 +115,13 @@ class TestPackStatus(unittest.TestCase):
         data = sd.load_seat_data()
         self.assertEqual(data.pack_commercial_status, STATUS_COMMUNITY)
         self.assertEqual(data.pack_status_notice, COMMUNITY_NOTICE)
+
+    def test_builtin_public_key_matches_local_trusted_keys(self):
+        from aim.deploy import local_packs as LP
+        from aim.deploy.pack_signature import XLNC_ED25519_KEY_ID, XLNC_ED25519_PUBLIC_KEY_HEX
+        self.assertEqual(
+            XLNC_ED25519_PUBLIC_KEY_HEX,
+            LP.XLNC_TRUSTED_PUBLIC_KEYS["xlnc-pack-2026-12-v1"],
+        )
+        self.assertEqual(XLNC_ED25519_KEY_ID, "xlnc-pack-2026-12-v1")
+        self.assertEqual(LP.XLNC_TRUSTED_PUBLIC_KEYS[XLNC_ED25519_KEY_ID], XLNC_ED25519_PUBLIC_KEY_HEX)

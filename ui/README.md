@@ -2,7 +2,7 @@
 <!-- Copyright 2026 XLNC LLC -->
 # XLNC AIM Deploy local app
 
-Python 3.12 or newer is required. From the top of the clone, run `./start.sh`. That command creates `.venv`, installs numpy, sets `AIM_UI_SCORER_PYTHON`, and opens the local UI. From this folder, `./start.sh` is the fallback and runs the same bootstrap.
+Python 3.12 or newer is required. From the top of the clone, run `./start.sh`. That command creates `.venv`, installs numpy, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser. For an offline demo, run `./start.sh --mock`. From this folder, `./start.sh` is the fallback and runs the same bootstrap. Click the footer control **Advanced: Score existing ratings** to open the keyless scorer.
 
 This folder holds the local app for XLNC AIM Deploy. It runs on your own computer and answers only at 127.0.0.1. Its wizard can run mock demo reads with a placeholder score, or opt-in live BYOK reads that score with the Cal-2027.01 seats. A placeholder score is not a result and not a measurement. A separate panel, the seat scorer, gives a location and a range from ratings you paste, with the Cal-2027.01 seats; read the limits in docs/CERTAINTY.md first.
 
@@ -18,7 +18,7 @@ This folder holds the local app for XLNC AIM Deploy. It runs on your own compute
 
     ./start.sh
 
-Then open the address it prints. `./start.sh --check` only checks the operating system and the Python version.
+Then open the address it prints. The command does not open a browser. `./start.sh --check` only checks the operating system and the Python version.
 
 You can also start it from the top of the clone with `ui/start.sh`. It needs Python 3.12 or newer as `python3`; `ui/start.sh --check` tells you whether yours qualifies. If your `python3` is older than 3.12 and you have a newer one, start the app with it by name from the `ui` folder, for example `python3.12 -B -m aimui`.
 

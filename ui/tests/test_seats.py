@@ -137,6 +137,20 @@ def _command(program, args, stdin_bytes=b"", root=TREE):
     return out.returncode, out.stdout
 
 
+def _json_doc(raw):
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    return json.loads(raw)
+
+
+def _core_doc(raw):
+    doc = _json_doc(raw)
+    if isinstance(doc, dict):
+        doc = dict(doc)
+        doc.pop("calibration_age", None)
+    return doc
+
+
 def _program(folder, name, body):
     """A stand-in program made by the test: a shell script with the given body."""
     path = Path(folder) / name
@@ -387,7 +401,8 @@ class TestSeatPanel(Base):
             st, hd, body = lv.req("POST", "/api/seats/score", raw=order)
             self.assertEqual(st, 200)
             self.scored(body)
-            self.assertEqual(body, _command(SCORER, ["--order", "-"], order)[1])
+            self.assertEqual(_core_doc(body), _core_doc(_command(SCORER, ["--order", "-"], order)[1]))
+            self.assertIn("calibration_age", _json_doc(body))
         helper = _function(APP_JS.read_text(encoding="utf-8"), "call")
         self.assertIn("return resp.text().then(function (text) {", helper)
         self.assertIn("return { status: resp.status, data: data, text: text };", helper)
@@ -475,7 +490,8 @@ class TestSeatPanel(Base):
         for i, order in enumerate(bodies):
             st, hd, body = lv.req("POST", "/api/seats/check", raw=order)
             self.assertEqual(st, 200)
-            self.assertEqual(body, _command(sys.executable, ["--dry-run", "--order", "-"], order)[1])
+            self.assertEqual(_core_doc(body), _core_doc(_command(sys.executable, ["--dry-run", "--order", "-"], order)[1]))
+            self.assertIn("calibration_age", _json_doc(body))
             doc = json.loads(body.decode("utf-8"))
             if i < 3:
                 self.assertIn("would_be_refused", doc)
@@ -766,13 +782,15 @@ class TestSeatPanel(Base):
             st, hd, body = lv.req("POST", "/api/seats/score", raw=order)
             self.assertEqual(st, 200)
             self.assertEqual(hd["content-type"], "application/json")
-            self.assertEqual(body, _command(SCORER, ["--order", "-"], order)[1])
+            self.assertEqual(_core_doc(body), _core_doc(_command(SCORER, ["--order", "-"], order)[1]))
+            self.assertIn("calibration_age", _json_doc(body))
             doc = json.loads(body.decode("utf-8"))
             if doc["scored"] is not True:
                 self.assertNotEqual(doc["refusal"]["kind"], seats.ENVIRONMENT_KIND)
         for level_text in seats.LEVEL_TEXTS:
             st, hd, body = lv.req("GET", "/api/seats?level=" + level_text)
-            self.assertEqual(body, _command(sys.executable, ["--list-level", level_text])[1])
+            self.assertEqual(_core_doc(body), _core_doc(_command(sys.executable, ["--list-level", level_text])[1]))
+            self.assertIn("calibration_age", _json_doc(body))
 
     def test_replay_pairs_through_the_route(self):
         replay = _replay()
@@ -786,7 +804,8 @@ class TestSeatPanel(Base):
             self.assertEqual(st, 200, pair["name"])
             got = json.loads(body.decode("utf-8"))
             want = pair["result"]
-            self.assertEqual(sorted(got), sorted(RESULT_KEYS), pair["name"])
+            self.assertEqual(sorted(k for k in got if k != "calibration_age"), sorted(RESULT_KEYS), pair["name"])
+            self.assertIn("calibration_age", got)
             self.assertEqual(sorted(want), sorted(RESULT_KEYS), pair["name"])
             for key in ("block_lines", "refusal", "warnings"):
                 self.assertEqual(got[key], want[key], (pair["name"], key))
@@ -913,7 +932,8 @@ class TestSeatPanel(Base):
         st, hd, body = lv.req("GET", "/api/seats?level=10")
         rc, expected = _command(sys.executable, ["--list-level", "10"], root=folder)
         self.assertEqual((st, rc), (200, 4))
-        self.assertEqual(body, expected)
+        self.assertEqual(_core_doc(body), _core_doc(expected))
+        self.assertIn("calibration_age", _json_doc(body))
         doc = json.loads(body.decode("utf-8"))
         self.assertIs(doc["scored"], False)
         self.assertEqual((doc["refusal"]["kind"], doc["refusal"]["exit_status"]), ("data", 4))
