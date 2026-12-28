@@ -4,7 +4,7 @@
 
 The date is the pack MANIFEST.json `created` field, never a signature issued_at.
 Re-signing a pack does not make it look fresher. Age is counted in UTC calendar
-days. A pack is stale when that age is greater than 30 days. Exactly 30 days is
+days. A pack is stale when that age is greater than 100 days. Exactly 100 days is
 not stale. A missing or invalid created date is age unknown.
 
 This module reads local files only. It makes no network call.
@@ -18,7 +18,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-THRESHOLD_DAYS = 30
+THRESHOLD_DAYS = 100
 EXIT_STRICT = 6
 CLOCK_ENV = "AIM_CALIBRATION_NOW_UTC"
 AGE_UNKNOWN = "age unknown"
@@ -136,7 +136,7 @@ def notice_for(pack_id: str, created: Optional[str], age_days: Optional[int], st
         )
     if stale:
         return (
-            "Notice: calibration pack %s was created %s, %d days ago (older than 30 days). "
+            "Notice: calibration pack %s was created %s, %d days ago (older than 100 days). "
             "Scores still use this pack; newer calibration may be available."
             % (pack_id, created, age_days)
         )

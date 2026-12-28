@@ -37,7 +37,7 @@ HELPER_HOLISTIC = (
     "dimension gates releases."
 )
 STALE = ("Notice: calibration pack cal_2027_01_b9offset_only_r5 was created {date}, {n} days ago "
-         "(older than 30 days). Scores still use this pack; newer calibration may be available.")
+         "(older than 100 days). Scores still use this pack; newer calibration may be available.")
 
 
 def _utc(day):
@@ -101,16 +101,16 @@ class TestCalibrationFreshness(ClockMixin, unittest.TestCase):
         self.assertFalse(audit["blocks_runs"])
 
     def test_90_to_179_days_shows_amber_notice(self):
-        set_now_override(_utc(PACK_CREATED + timedelta(days=30)))
+        set_now_override(_utc(PACK_CREATED + timedelta(days=100)))
         audit = calibration_audit()
-        self.assertEqual(audit["age_days"], 30)
+        self.assertEqual(audit["age_days"], 100)
         self.assertEqual(audit["freshness_tier"], "current")
         self.assertIsNone(audit["freshness_notice"])
-        set_now_override(_utc(PACK_CREATED + timedelta(days=31)))
+        set_now_override(_utc(PACK_CREATED + timedelta(days=101)))
         audit = calibration_audit()
-        self.assertEqual(audit["age_days"], 31)
+        self.assertEqual(audit["age_days"], 101)
         self.assertEqual(audit["freshness_tier"], "stale")
-        self.assertEqual(audit["freshness_notice"], STALE.format(date="2026-12-22", n=31))
+        self.assertEqual(audit["freshness_notice"], STALE.format(date="2026-12-22", n=101))
 
     def test_180_days_shows_stale_warning(self):
         set_now_override(_utc(PACK_CREATED + timedelta(days=180)))

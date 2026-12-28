@@ -109,7 +109,7 @@ Score the default pack from the command line with the `.venv` Python. Activate `
 .venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
-When a pack's manifest `created` date is more than 30 days old, or that date is missing, the scorer still prints the full result and writes a notice on standard error. `--strict` keeps that result and then exits 6. See [docs/PACKS.md](docs/PACKS.md).
+When a pack's manifest `created` date is more than 100 days old, or that date is missing, the scorer still prints the full result and writes a notice on standard error. `--strict` keeps that result and then exits 6. See [docs/PACKS.md](docs/PACKS.md).
 
 ## Trust & Rigor
 

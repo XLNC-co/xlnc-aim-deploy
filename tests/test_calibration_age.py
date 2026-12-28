@@ -68,7 +68,7 @@ class CalibrationAgeTests(unittest.TestCase):
     def tearDown(self):
         CA.set_now_override(None)
 
-    def test_days_0_30_31(self):
+    def test_days_0_100_101(self):
         created = "2026-12-22"
         CA.set_now_override(_utc("2026-12-22T12:00:00"))
         day0 = CA.calibration_age(DEFAULT)
@@ -76,18 +76,18 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertEqual(day0["age_days"], 0)
         self.assertFalse(day0["stale"])
         self.assertIsNone(day0["notice"])
-        CA.set_now_override(_utc("2027-01-21T12:00:00"))
-        day30 = CA.calibration_age(DEFAULT)
-        self.assertEqual(day30["age_days"], 30)
-        self.assertFalse(day30["stale"])
-        CA.set_now_override(_utc("2027-01-22T12:00:00"))
-        day31 = CA.calibration_age(DEFAULT)
-        self.assertEqual(day31["age_days"], 31)
-        self.assertTrue(day31["stale"])
-        self.assertIn("older than 30 days", day31["notice"])
-        self.assertEqual(day31["threshold_days"], 30)
+        CA.set_now_override(_utc("2027-04-01T12:00:00"))
+        day100 = CA.calibration_age(DEFAULT)
+        self.assertEqual(day100["age_days"], 100)
+        self.assertFalse(day100["stale"])
+        CA.set_now_override(_utc("2027-04-02T12:00:00"))
+        day101 = CA.calibration_age(DEFAULT)
+        self.assertEqual(day101["age_days"], 101)
+        self.assertTrue(day101["stale"])
+        self.assertIn("older than 100 days", day101["notice"])
+        self.assertEqual(day101["threshold_days"], 100)
         self.assertEqual(
-            set(day31),
+            set(day101),
             {"pack_id", "created", "age_days", "threshold_days", "stale", "notice"},
         )
 
@@ -101,8 +101,8 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertEqual(explicit["created"], "2026-12-18")
         historical = CA.calibration_age(OCT25)
         self.assertEqual(historical["created"], "2026-10-25")
-        self.assertTrue(historical["stale"])
-        self.assertGreater(historical["age_days"], 30)
+        self.assertEqual(historical["age_days"], 64)
+        self.assertFalse(historical["stale"])
 
     def test_missing_date_is_age_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,7 +126,7 @@ class CalibrationAgeTests(unittest.TestCase):
                 json.dumps({"issued_at_utc": "2026-12-27T00:00:00Z"}) + "\n",
                 encoding="utf-8",
             )
-            age = CA.calibration_age("old-pack", pack_dir=folder, now=_utc("2026-12-28T00:00:00"))
+            age = CA.calibration_age("old-pack", pack_dir=folder, now=_utc("2027-04-15T00:00:00"))
             self.assertEqual(age["created"], "2026-10-25")
             self.assertTrue(age["stale"])
 
@@ -139,7 +139,7 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertEqual(status, 0)
         doc = json.loads(out)
         self.assertEqual(list(doc), list(ss.RESULT_KEYS))
-        env_stale = dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-02-01T12:00:00Z")
+        env_stale = dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-04-15T12:00:00Z")
         status, out, err = _cli(["--order", str(ORDER), "--format", "text"], env=env_stale)
         self.assertEqual(status, 0)
         self.assertIn("Notice: calibration pack", err)
@@ -153,7 +153,7 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertEqual((status, err), (0, ""))
 
     def test_refusals_take_precedence_over_strict(self):
-        env_stale = dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-02-01T12:00:00Z")
+        env_stale = dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-04-15T12:00:00Z")
         status, out, err = _cli(["--order", str(ORDER), "--strict", "--format", "xml"], env=env_stale)
         self.assertEqual(status, 64)
         bad = json.dumps({"schema": "aim.deploy.seat_order.v1", "level": 10, "ratings": []})
@@ -165,12 +165,12 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertFalse(json.loads(proc.stdout.decode("utf-8"))["scored"])
 
     def test_location_and_se_unchanged(self):
-        CA.set_now_override(_utc("2027-02-01T12:00:00"))
+        CA.set_now_override(_utc("2027-04-15T12:00:00"))
         raw = ORDER.read_bytes()
         doc = ss.score_order_document(raw)
         status, out, err = _cli(
             ["--order", str(ORDER)],
-            env=dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-02-01T12:00:00Z"),
+            env=dict(ENV, AIM_CALIBRATION_NOW_UTC="2027-04-15T12:00:00Z"),
         )
         got = json.loads(out)
         self.assertEqual(got["location"], doc["location"])
@@ -182,7 +182,7 @@ class CalibrationAgeTests(unittest.TestCase):
 
     def test_mcp_inspect_and_harbor_wrapper(self):
         from aim.deploy import mcp
-        CA.set_now_override(_utc("2027-02-01T12:00:00"))
+        CA.set_now_override(_utc("2027-04-15T12:00:00"))
         order = json.loads(ORDER.read_text(encoding="utf-8"))
         reply = mcp.handle_rpc({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",

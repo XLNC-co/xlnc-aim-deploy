@@ -11,8 +11,8 @@ from pathlib import Path
 
 UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential"
 UPGRADE_LINE = "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co"
-AGING_DAYS = 30
-STALE_DAYS = 30
+AGING_DAYS = 100
+STALE_DAYS = 100
 
 _NOW_OVERRIDE = None
 _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
@@ -199,7 +199,7 @@ def _notice(tier, cal_date, age, pack_id=""):
         ).replace("pack  ", "pack ")
     if tier == "stale" and cal_date is not None and age is not None:
         return (
-            "Notice: calibration pack %s was created %s, %d days ago (older than 30 days). "
+            "Notice: calibration pack %s was created %s, %d days ago (older than 100 days). "
             "Scores still use this pack; newer calibration may be available."
             % (pack_id or "", cal_date.isoformat(), age)
         )
