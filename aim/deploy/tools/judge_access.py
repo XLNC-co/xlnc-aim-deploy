@@ -197,8 +197,8 @@ def _run(argv) -> int:
         sys.stderr.write(err + "\n")
         return EXIT_ARGS
     try:
-        from aim.deploy.pack_select import load_seat_data
-        data = load_seat_data()
+        from aim.deploy.pack_select import resolve_and_load
+        data, resolved_root, resolved_id = resolve_and_load()
     except sd.SeatDataRefused as exc:
         document = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
         _write(document)
@@ -210,13 +210,7 @@ def _run(argv) -> int:
     pack_path = got.get("--pack")
     routes_path = got.get("--routes")
     if pack_path is None and routes_path is None:
-        from aim.deploy.pack_select import PackSelectError, is_shipped_root, resolve
-        try:
-            resolved_root, resolved_id = resolve()
-        except PackSelectError:
-            document = seat_scoring.refusal_document("SEAT_DATA_INVALID")
-            _write(document)
-            return seat_scoring.exit_status_of(document)
+        from aim.deploy.pack_select import is_shipped_root
         if not is_shipped_root(resolved_root):
             from aim.deploy import pack_index as pi
             try:

@@ -10,10 +10,7 @@ from aim_inspect.mapping import document_to_score
 
 
 def _load_data(pack: Optional[str]):
-    from aim.deploy.pack_select import is_shipped_root, load_seat_data as load_resolved_seat_data, resolve
-    root, _resolved = resolve(pack)
-    if pack is None and is_shipped_root(root):
-        return None
+    from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
     return load_resolved_seat_data(pack_id=pack)
 
 
@@ -33,7 +30,10 @@ def score_seat_order(order: Any, *, pack: Optional[str] = None, score_cls: Optio
         from aim.deploy.pack_select import PackSelectError
         if not isinstance(e, PackSelectError):
             raise
-        document = ss.refusal_document("PACK_UNKNOWN", file=pack)
+        if e.code == "PACK_UNKNOWN":
+            document = ss.refusal_document("PACK_UNKNOWN", file=pack)
+        else:
+            document = ss.refusal_document("SEAT_DATA_INVALID", file=getattr(e, "file", None))
         return document_to_score(document, score_cls=score_cls, pack_id=pack)
     document = ss.score_order_document(order, data=data)
     return document_to_score(document, score_cls=score_cls, pack_id=pack)

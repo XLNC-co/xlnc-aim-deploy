@@ -172,7 +172,7 @@ def _resolved_pack(pack_id):
     except PackSelectError:
         raise BankSelectionError("The selected calibration pack could not be resolved.")
     except Exception:
-        return v3.CALIBRATION_PACK_ID
+        raise BankSelectionError("The selected calibration pack could not be resolved.")
 
 
 def _declared_item_bank(pack_id, scale_id):
@@ -187,7 +187,7 @@ def _declared_item_bank(pack_id, scale_id):
     except PackSelectError:
         raise BankSelectionError("The selected calibration pack could not be resolved.")
     except Exception:
-        return None
+        raise BankSelectionError("The selected calibration pack could not be resolved.")
     if is_shipped_root(root):
         return None
     scale_path = Path(root) / "packs" / resolved / "SCALE.json"

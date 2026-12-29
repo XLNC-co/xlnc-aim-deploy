@@ -25,9 +25,11 @@ _LOAD_LOCK = threading.RLock()
 
 
 class PackSelectError(ValueError):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, file: Optional[str] = None, index_error: bool = False):
         self.code = code
         self.message = message
+        self.file = file
+        self.index_error = index_error
         super().__init__(code + ": " + message)
 
 
@@ -43,7 +45,8 @@ def resolve(pack_id: Optional[str] = None, scale_id: str = "mhc",
     try:
         index = PI.read_index(repo)
     except PI.PackChainError as exc:
-        raise PackSelectError(exc.code or "SEAT_DATA_INVALID", str(exc.file or "packs/INDEX.json")) from None
+        raise PackSelectError(exc.code or "SEAT_DATA_INVALID", str(exc.file or "packs/INDEX.json"),
+                              file=exc.file, index_error=True) from None
     shipped_ids = {e["pack_id"] for e in index["packs"]}
     if pack_id is not None:
         if not isinstance(pack_id, str) or not pack_id:
@@ -114,23 +117,58 @@ def frozen_loader_key(root: Path, pack_id: str, store_dir: Optional[Path] = None
             os.environ["XLNC_PACK_PUBLIC_KEY"] = previous
 
 
-def load_seat_data(pack_id: Optional[str] = None, scale_id: str = "mhc",
-                   repo_root: Optional[Path] = None, store_dir: Optional[Path] = None):
-    """Load seat data for the resolved pack. Identical to seat_data.load_seat_data when no local pack is active."""
+def _load_resolved(root: Path, resolved: str, pack_id: Optional[str], repo_root: Optional[Path],
+                   store_dir: Optional[Path]):
+    from aim.deploy import seat_data as sd
+    if is_shipped_root(root, repo_root):
+        if pack_id is None and resolved == PI.default_pack_id(_repo(repo_root)):
+            return sd.load_seat_data()
+        return sd.load_seat_data(pack_id=resolved)
+    try:
+        with frozen_loader_key(root, resolved, store_dir=store_dir):
+            return sd.load_seat_data(root, pack_id=resolved)
+    except sd.SeatDataRefused:
+        raise
+    except LP.LocalPackError as exc:
+        raise _as_seat_refusal(PackSelectError(exc.code, exc.message), resolved) from None
+
+
+def _shipped_index_refusal(pack_id: Optional[str], repo_root: Optional[Path]):
+    """Let the frozen loader produce its own refusal for a broken shipped index."""
+    from aim.deploy import seat_data as sd
+    repo = _repo(repo_root)
+    if pack_id is None:
+        return sd.load_seat_data(repo)
+    return sd.load_seat_data(repo, pack_id=pack_id)
+
+
+def resolve_and_load(pack_id: Optional[str] = None, scale_id: str = "mhc",
+                     repo_root: Optional[Path] = None, store_dir: Optional[Path] = None,
+                     map_select_errors: bool = True) -> tuple:
+    """(seat data, root, resolved pack id) from one resolution, so a caller that also reads pack files
+    reads them from the same pack as the seat data."""
     from aim.deploy import seat_data as sd
     with _LOAD_LOCK:
         try:
             root, resolved = resolve(pack_id=pack_id, scale_id=scale_id, repo_root=repo_root, store_dir=store_dir)
         except PackSelectError as exc:
+            if not map_select_errors:
+                raise
+            if exc.index_error:
+                _shipped_index_refusal(pack_id, repo_root)
+                raise sd.SeatDataRefused("SEAT_DATA_INVALID", exc.file or "packs/INDEX.json") from None
             raise _as_seat_refusal(exc, pack_id if pack_id is not None else None) from None
-        if is_shipped_root(root, repo_root):
-            if pack_id is None and resolved == PI.default_pack_id(_repo(repo_root)):
-                return sd.load_seat_data()
-            return sd.load_seat_data(pack_id=resolved)
-        try:
-            with frozen_loader_key(root, resolved, store_dir=store_dir):
-                return sd.load_seat_data(root, pack_id=resolved)
-        except sd.SeatDataRefused:
-            raise
-        except LP.LocalPackError as exc:
-            raise _as_seat_refusal(PackSelectError(exc.code, exc.message), resolved) from None
+        return _load_resolved(root, resolved, pack_id, repo_root, store_dir), root, resolved
+
+
+def load_seat_data(pack_id: Optional[str] = None, scale_id: str = "mhc",
+                   repo_root: Optional[Path] = None, store_dir: Optional[Path] = None,
+                   map_select_errors: bool = True):
+    """Load seat data for the resolved pack. Identical to seat_data.load_seat_data when no local pack is active.
+
+    map_select_errors=False lets PackSelectError through unchanged, for callers such as MCP that report the
+    local refusal code string.
+    """
+    data, _root, _resolved = resolve_and_load(pack_id=pack_id, scale_id=scale_id, repo_root=repo_root,
+                                              store_dir=store_dir, map_select_errors=map_select_errors)
+    return data

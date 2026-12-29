@@ -853,7 +853,7 @@ class App:
     def run(self, body):
         requested_pack = _requested_pack_id(body.get("pack"))
         try:
-            resolve_pack(requested_pack)
+            _root, pinned_pack = resolve_pack(requested_pack)
         except PackSelectError:
             raise ApiError(400, "BAD_REQUEST")
         if not self.provider.is_mock:
@@ -912,7 +912,7 @@ class App:
         models = {ident: ident for ident in judges}
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
-                              judges=judges, models=models, panel=panel_meta,
+                              judges=judges, models=models, panel=panel_meta, pack_id=pinned_pack,
                               auto_pool=not panel_mode, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank), **limits)
