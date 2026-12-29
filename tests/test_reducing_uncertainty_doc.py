@@ -2,6 +2,10 @@
 its tables is recomputed with the picker and the seat scorer of this repository, it recommends three judges from different family groups,
 it states the limits that stay in place, and it holds no barred word, private path or money sign.
 Standard library unittest only (the scorer needs numpy, as for every seat test); no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import hashlib
 import json
 import pathlib
@@ -23,7 +27,7 @@ README = TREE / "README.md"
 CERTAINTY = TREE / "docs" / "CERTAINTY.md"
 PACK = TREE / "packs" / "cal_2027_01_b9offset_only_r5" / "PACK.json"
 PACK_ID = "cal_2027_01_b9offset_only_r5"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 PICKER = ("--pack", "packs/cal_2027_01_b9offset_only_r5/PACK.json", "--routes",
           "packs/cal_2027_01_b9offset_only_r5/ROUTES_HOSTED.json", "--listing",
           "packs/cal_2027_01_l8l12/LISTING_EXAMPLE.json", "--pack-id", PACK_ID)

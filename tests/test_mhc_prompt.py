@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Offline tests of the built-in MHC prompt and of both custom prompt JSON schemas."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import json
 import tempfile
 import unittest

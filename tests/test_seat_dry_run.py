@@ -1,6 +1,10 @@
 """Tests of the dry run (--dry-run, seat_scoring.check_order_document): it agrees with the scorer, lists every rating
 that does not pass, shares the scorer's check functions, scores nothing, writes nothing and runs without numpy.
 Standard library unittest only; no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import os
@@ -20,7 +24,7 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 from aim.deploy.tools import score_order      # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 M = "mistral-small-3-2-24b-instruct"
 FORBIDDEN_KEYS = {"level", "level_claim", "cut", "reward", "pass", "score", "decision_status"}

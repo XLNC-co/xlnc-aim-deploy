@@ -4,7 +4,7 @@ writes nothing.
 Usage (from the repo root, each flag once, each with one value):
   python3 -B -m aim.deploy.tools.seat_picker --pack PATH --routes PATH --listing PATH --level L
       --run-end ISO_INSTANT [--seats N] [--drop MODEL_ID,MODEL_ID] [--pack-id PACK_ID]
---pack-id names a seat pack of packs/INDEX.json whose seats are read (default: the index's default pack); a seat that
+--pack-id names a shipped or installed local seat pack whose seats are read (default: the selected pack); a seat that
 pack marks as retired is never seated. --pack is the calibration pack file, --routes names each judge's provider, model id and optional removes_at, --listing is
 a saved provider listing ({"data": [{"id": ...}]}); --drop removes model ids from it. --run-end is the latest instant
 the run could still read, with a zone. One judge is seated per level unless --seats says otherwise.
@@ -136,7 +136,8 @@ def main(argv=None) -> int:
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     try:
-        data = sd.load_seat_data() if "--pack-id" not in got else sd.load_seat_data(pack_id=got["--pack-id"])
+        from aim.deploy.pack_select import load_seat_data
+        data = load_seat_data(pack_id=got.get("--pack-id"))
     except sd.SeatDataRefused as e:
         doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         _write(doc)

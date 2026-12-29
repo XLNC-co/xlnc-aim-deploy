@@ -41,7 +41,7 @@ def order_document(level, ratings):
 
 
 def _seats_for_reads(level, item_reads, pack_id=None, nearest=False):
-    from aim.deploy.seat_data import load_seat_data
+    from aim.deploy.pack_select import load_seat_data
     data = load_seat_data(pack_id=pack_id)
     seats = {}
     for raw in item_reads:
@@ -116,7 +116,7 @@ def active_portfolio_score(ratings, pack_id=None, lsl=None, target=None, fallbac
     from aim.deploy.mhc_active_tasks import load_active_task_pack
     from aim.deploy.multi_item_adaptive import load_cut_table
     from aim.deploy.portfolio_pooling import score_active_portfolio
-    from aim.deploy.seat_data import load_seat_data
+    from aim.deploy.pack_select import load_seat_data
     pack = load_active_task_pack()
     data = load_seat_data(pack_id=pack_id)
     cuts = load_cut_table()

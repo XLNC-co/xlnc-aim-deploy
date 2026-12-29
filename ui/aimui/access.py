@@ -26,7 +26,7 @@ ROWS_SCHEMA = "aim.deploy.judge_access_rows.v1"
 # AIM, an underscore, groups of capital letters and digits joined by single underscores, and the ending _API_KEY.
 KEY_NAME_PATTERN = re.compile(r"AIM_[A-Z0-9]+(?:_[A-Z0-9]+)*_API_KEY")
 TIMEOUT_SECONDS = 30
-CHILD_ENV_NAMES = ("PATH", "PYTHONDONTWRITEBYTECODE", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT")
+CHILD_ENV_NAMES = ("PATH", "PYTHONDONTWRITEBYTECODE", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT", "AIM_PACKS_DIR")
 NO_NUMPY_EXIT = 5
 ARGS_EXIT = 64
 REFUSED = "ACCESS_REFUSED"

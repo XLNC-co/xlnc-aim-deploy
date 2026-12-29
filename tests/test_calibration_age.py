@@ -1,4 +1,8 @@
 """Offline tests of the stale-calibration notice. Fixed clocks only. No network."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import hashlib
 import json
 import os
@@ -22,7 +26,7 @@ DEFAULT = "cal_2027_01_b9offset_only_r5"
 OLDER = "cal_2027_01_l8l12"
 OCT25 = "rc-frozen-20261025-l8l12"
 ORDER = TREE / "data" / "seat_orders" / "order_l10.json"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 
 FROZEN = [
     "aim/deploy/cut_se.py",

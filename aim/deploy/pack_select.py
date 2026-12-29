@@ -11,6 +11,7 @@ Precedence:
 from __future__ import annotations
 
 import os
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
@@ -18,6 +19,9 @@ from typing import Iterator, Optional
 from aim.deploy import local_packs as LP
 from aim.deploy import pack_index as PI
 from aim.deploy.seat_data import repo_root as shipped_repo_root
+
+# Process-wide lock: frozen_loader_key mutates os.environ around a load.
+_LOAD_LOCK = threading.RLock()
 
 
 class PackSelectError(ValueError):
@@ -36,7 +40,10 @@ def resolve(pack_id: Optional[str] = None, scale_id: str = "mhc",
     """(root, pack_id) for the pack a caller should load."""
     repo = _repo(repo_root)
     store = LP.store_dir(store_dir)
-    index = PI.read_index(repo)
+    try:
+        index = PI.read_index(repo)
+    except PI.PackChainError as exc:
+        raise PackSelectError(exc.code or "SEAT_DATA_INVALID", str(exc.file or "packs/INDEX.json")) from None
     shipped_ids = {e["pack_id"] for e in index["packs"]}
     if pack_id is not None:
         if not isinstance(pack_id, str) or not pack_id:
@@ -50,8 +57,8 @@ def resolve(pack_id: Optional[str] = None, scale_id: str = "mhc",
         return root, pack_id
     try:
         registry = LP.read_registry(store)
-    except LP.LocalPackError:
-        registry = {"active_by_scale": {}, "installed": []}
+    except LP.LocalPackError as exc:
+        raise PackSelectError(exc.code, exc.message) from None
     active = (registry.get("active_by_scale") or {}).get(scale_id)
     if isinstance(active, str) and active:
         if active in shipped_ids:
@@ -69,6 +76,15 @@ def is_shipped_root(root: Path, repo_root: Optional[Path] = None) -> bool:
         return Path(root).resolve() == _repo(repo_root).resolve()
     except OSError:
         return False
+
+
+def _as_seat_refusal(exc: PackSelectError, pack_id: Optional[str]):
+    from aim.deploy import seat_data as sd
+    if exc.code == "PACK_UNKNOWN":
+        return sd.SeatDataRefused("PACK_UNKNOWN", pack_id)
+    if exc.code in sd.REFUSALS:
+        return sd.SeatDataRefused(exc.code)
+    return sd.SeatDataRefused("SEAT_DATA_INVALID")
 
 
 @contextmanager
@@ -102,10 +118,19 @@ def load_seat_data(pack_id: Optional[str] = None, scale_id: str = "mhc",
                    repo_root: Optional[Path] = None, store_dir: Optional[Path] = None):
     """Load seat data for the resolved pack. Identical to seat_data.load_seat_data when no local pack is active."""
     from aim.deploy import seat_data as sd
-    root, resolved = resolve(pack_id=pack_id, scale_id=scale_id, repo_root=repo_root, store_dir=store_dir)
-    if is_shipped_root(root, repo_root):
-        if pack_id is None and resolved == PI.default_pack_id(_repo(repo_root)):
-            return sd.load_seat_data()
-        return sd.load_seat_data(pack_id=resolved)
-    with frozen_loader_key(root, resolved, store_dir=store_dir):
-        return sd.load_seat_data(root, pack_id=resolved)
+    with _LOAD_LOCK:
+        try:
+            root, resolved = resolve(pack_id=pack_id, scale_id=scale_id, repo_root=repo_root, store_dir=store_dir)
+        except PackSelectError as exc:
+            raise _as_seat_refusal(exc, pack_id if pack_id is not None else None) from None
+        if is_shipped_root(root, repo_root):
+            if pack_id is None and resolved == PI.default_pack_id(_repo(repo_root)):
+                return sd.load_seat_data()
+            return sd.load_seat_data(pack_id=resolved)
+        try:
+            with frozen_loader_key(root, resolved, store_dir=store_dir):
+                return sd.load_seat_data(root, pack_id=resolved)
+        except sd.SeatDataRefused:
+            raise
+        except LP.LocalPackError as exc:
+            raise _as_seat_refusal(PackSelectError(exc.code, exc.message), resolved) from None

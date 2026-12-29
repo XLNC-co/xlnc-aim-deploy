@@ -3,6 +3,10 @@
 """Offline tests of the start-up messages and of the words of the mock wizard. Run them with the command in
 ui/README.md (Tests). The suite has no browser: where a test reads the source of the page script, what a browser
 shows is inferred from that source."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import contextlib
 import errno
 import hashlib
@@ -31,7 +35,7 @@ from aimui.server import App  # noqa: E402
 
 APP_JS = ROOT / "static" / "app.js"
 INDEX_HTML = ROOT / "static" / "index.html"
-CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 ENV_VALUE = "placeholder_env_text"
 PASTED_TEXT = "placeholder_pasted_text"
 SECOND_NAME = "AIM_EXAMPLE_API_KEY"

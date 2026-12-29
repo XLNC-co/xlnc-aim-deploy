@@ -4,6 +4,10 @@
 (Tests), with AIM_UI_SCORER_PYTHON set to a Python that has numpy. The suite has no browser: where a test reads the
 source of the page script, what a browser shows is inferred from that source. The reach command runs in child
 processes, and the base module is read in a child or from its source, never imported here."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import ast
 import hashlib
 import json
@@ -95,8 +99,8 @@ REFUSAL_KEYS = {"refused": access.REFUSED, "not_started": access.NOT_STARTED}
 # The lines of ui/README.md the screen adds or changes; the two commands stand as code lines, after four spaces.
 README_COMMANDS = ("readme_command", "readme_command_offline")
 README_KEYS = ("readme_screen", "readme_help", "readme_numpy") + README_COMMANDS
-# The allowlist of the child's environment, as the contract names its seven names.
-CHILD_NAMES = ("PATH", "PYTHONDONTWRITEBYTECODE", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT")
+# The allowlist of the child's environment, as the contract names its eight names.
+CHILD_NAMES = ("PATH", "PYTHONDONTWRITEBYTECODE", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT", "AIM_PACKS_DIR")
 # The elements the page file hides and the page script shows only when reach is ready, and the two it shows only when
 # reach is not ready.
 SHOWN_WHEN_READY = ("accessWayOneNote", "accessWayNoneNote", "accessAsk", "accessShow", "accessPointer")
@@ -161,7 +165,7 @@ def _states(plan):
 
 def _environ():
     """The environment the app is given: one variable of the AIM form set to the marker."""
-    return {SET_NAME: MARKER, "PATH": "/usr/bin:/bin"}
+    return {SET_NAME: MARKER, "PATH": "/usr/bin:/bin", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 
 
 def _base(query):
@@ -628,7 +632,8 @@ class TestAccessScreen(Base):
 
     def test_child_environment_is_narrower_than_the_base_rule(self):
         environ = {"PATH": "/usr/bin:/bin", "HOME": "/made/up", "LANG": "C", "LC_ALL": "C", "TMPDIR": "/made/tmp",
-                   "PYTHONDONTWRITEBYTECODE": "1", "SYSTEMROOT": "C", "EDITOR": "vi", "PYTHONPATH": "/made/up",
+                   "PYTHONDONTWRITEBYTECODE": "1", "SYSTEMROOT": "C", "AIM_PACKS_DIR": "/made/packs",
+                   "EDITOR": "vi", "PYTHONPATH": "/made/up",
                    SET_NAME: MARKER, DEFAULT_ENV_NAME: MARKER, "OTHER" + "_TOKEN": MARKER, "OTHER_SECRET": MARKER,
                    "DB" + "_PASSWORD": MARKER, "SERVICE" + "_KEY": MARKER, "lower" + "_api_key": MARKER}
         ui = access.child_environment(environ)

@@ -1,6 +1,10 @@
 """Tests of the seat refusals: one test per code with its exact message, and through the command its exit status;
 the refusal table, its kinds, the echo caps, the order of the checks. Standard library unittest only; no network, no
 clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import re
@@ -33,7 +37,7 @@ KIND = {"NO_RATINGS": "order", "ORDER_MALFORMED": "order", "ORDER_UNREADABLE": "
         "SCORER_UNAVAILABLE": "environment"}
 EXIT = {"order": 3, "no_estimate": 3, "data": 4, "environment": 5, "internal": 70}
 M = "mistral-small-3-2-24b-instruct"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 
 

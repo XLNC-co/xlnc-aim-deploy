@@ -1,6 +1,10 @@
 """Tests of the replay file tests/seat_replay.json: every pair through the function and the command, the scored pairs
 against the vectors, the codes it covers, its pins and its example orders. Standard library unittest only; no network,
 no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import json
 import subprocess
 import sys
@@ -14,7 +18,7 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 
 TOL = 1e-9
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 EXACT = ("block_lines", "refusal", "warnings")
 

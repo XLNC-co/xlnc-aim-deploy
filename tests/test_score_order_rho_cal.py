@@ -1,6 +1,10 @@
 """End-to-end score_order tests for pack-manifest rho_cal_by_level: a pack that publishes the field scores a
 multi-judge order of estimated seats with the corrected standard error, and a missing field or missing level refuses
 with typed RHO_CAL_MISSING. Standard library unittest only."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import json
 import math
 import sys

@@ -1,6 +1,10 @@
 """Tests of the command aim.deploy.tools.score_order: text and JSON output, one JSON document on standard output, the
 envelope keys, the order schema, unrounded numbers, the exit statuses, the argument rules and --list-level. Standard
 library unittest only; no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import subprocess
@@ -18,7 +22,7 @@ from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 from aim.deploy.tools import score_order      # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 NOTE_SENTENCES = {
     "se_note": ('This standard error is corrected for local dependence: several ratings of one text by one judge '

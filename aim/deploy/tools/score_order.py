@@ -6,8 +6,8 @@ Usage (each flag once):
   python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID] [--strict]
   python3 -B -m aim.deploy.tools.score_order --list-level L [--pack PACK_ID]
   python3 -B -m aim.deploy.tools.score_order --help
---pack names a seat pack of packs/INDEX.json; without it the default pack of that index is used (Cal-2027.01 band-9
-offset only candidate r5 in this release). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
+--pack names a shipped seat pack of packs/INDEX.json or an installed local pack; without it the selected pack is used
+(the shipped default when no local pack is selected). --order - reads the order from standard input. The json format prints one JSON document on standard output for a
 result and for a refusal alike. The scoring document keeps its existing keys. When the pack is stale or its age is
 unknown, a notice is printed on standard error. --strict still prints the full result, then exits 6 when the pack is
 stale or its age is unknown. Existing refusal exit codes take precedence. The exit status is 0 for a result, the
@@ -115,9 +115,9 @@ def _check_exit(document) -> int:
 
 
 def _load(pack_id):
-    """The seat data of the pack the command names, or of the default pack. Raises SeatDataRefused."""
-    from aim.deploy import seat_data as sd
-    return sd.load_seat_data() if pack_id is None else sd.load_seat_data(pack_id=pack_id)
+    """The seat data of the pack the command names, or of the selected pack. Raises SeatDataRefused."""
+    from aim.deploy.pack_select import load_seat_data
+    return load_seat_data(pack_id=pack_id)
 
 
 def _resolved_pack_id(pack_id):
@@ -189,8 +189,6 @@ def _run(got) -> int:
             doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         else:
             doc = seat_scoring.refusal_document("ORDER_UNREADABLE", calibration_version=version)
-    elif pack_id is None:
-        doc = (seat_scoring.check_order_document(raw) if dry else seat_scoring.score_order_document(raw))
     else:
         from aim.deploy import seat_data as sd
         try:

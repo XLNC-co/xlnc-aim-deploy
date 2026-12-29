@@ -229,7 +229,8 @@ def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
     empty = {"theta": None, "se_test": None, "finite": False, "scored": False}
     if not ratings:
         return empty
-    data = sd.load_seat_data(pack_id=pack_id)
+    from aim.deploy.pack_select import load_seat_data
+    data = load_seat_data(pack_id=pack_id)
     order = build_order(level, ratings)
     doc = seat_scoring.score_order_document(order, data=data)
     if not doc.get("scored"):
@@ -613,16 +614,13 @@ def _run(argv) -> int:
         if got.get("--score"):
             from aim.deploy import seat_data as sd
             from aim.deploy import seat_scoring
-            data = None
-            if got.get("--pack"):
-                try:
-                    data = sd.load_seat_data(pack_id=got["--pack"])
-                except TypeError:
-                    data = sd.load_seat_data()
-                except sd.SeatDataRefused as exc:
-                    doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-                    sys.stdout.write(seat_scoring.dumps_document(doc))
-                    return seat_scoring.exit_status_of(doc)
+            from aim.deploy.pack_select import load_seat_data
+            try:
+                data = load_seat_data(pack_id=pack_id)
+            except sd.SeatDataRefused as exc:
+                doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+                sys.stdout.write(seat_scoring.dumps_document(doc))
+                return seat_scoring.exit_status_of(doc)
             score_doc = seat_scoring.score_order_document(blob, data=data)
         payload = adaptive_result_document(level, ratings, stop, score_doc=score_doc)
         from aim.deploy.calibration_age import attach, emit_notice
@@ -681,16 +679,13 @@ def _run(argv) -> int:
     if got.get("--score"):
         from aim.deploy import seat_data as sd
         from aim.deploy import seat_scoring
-        data = None
-        if got.get("--pack"):
-            try:
-                data = sd.load_seat_data(pack_id=got["--pack"])
-            except TypeError:
-                data = sd.load_seat_data()
-            except sd.SeatDataRefused as exc:
-                doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-                sys.stdout.write(seat_scoring.dumps_document(doc))
-                return seat_scoring.exit_status_of(doc)
+        from aim.deploy.pack_select import load_seat_data
+        try:
+            data = load_seat_data(pack_id=pack_id)
+        except sd.SeatDataRefused as exc:
+            doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+            sys.stdout.write(seat_scoring.dumps_document(doc))
+            return seat_scoring.exit_status_of(doc)
         doc = seat_scoring.score_order_document(blob, data=data)
         sys.stdout.write(seat_scoring.dumps_document(doc))
         from aim.deploy.calibration_age import emit_notice

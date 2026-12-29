@@ -30,6 +30,10 @@ python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack --allow-
 
 A pack id that already ships in `packs/INDEX.json` is refused.
 
+`SCALE.json` may set `min_app_version` as three dotted integers. This app is 2.1.0. A pack that asks for a newer app is refused with `PACK_APP_TOO_OLD`. Apps already shipped, including 2.0.0, only check that `min_app_version` is present, so they will install a pack that asks for 2.1.0. State the minimum app version outside the pack until those apps are updated.
+
+`SCALE.json` may also declare an optional `item_bank` object with `passive_bank_id` and `sha256`. Allowed ids are `mhc_passive_narrowband_v3` and `mhc_canonical_items_v1`. The hash is the sha256 of that shipped bank file. Packs carry no item text. An unknown id or a hash mismatch is refused with `PACK_ITEM_BANK_UNKNOWN` at verify and install.
+
 ## Select a scale and roll back
 
 ```
@@ -44,6 +48,25 @@ python3 -B -m aim.deploy.tools.local_packs store
 
 Add `--json` to `list`, `verify`, and `install` for machine-readable output.
 
+## Scoring and listing
+
+Every scoring and listing command resolves the pack through the same selector:
+
+- With no `--pack`, the selected pack for `mhc` is used, or the shipped default when none is selected.
+- An explicit shipped id always reads the repository tree.
+- An explicit installed local id loads that pack after re-verification.
+- An unknown id is refused with `PACK_UNKNOWN` and exit 4.
+- An installed pack that is not selected changes nothing.
+- A corrupt `registry.json` is refused. A missing registry uses the shipped default.
+
+The command-line scorer, the seat picker, judge access, live judge scoring, the local app, MCP, Inspect, and the Harbor seat child all follow that selection. Direct library calls that omit seat data still load the shipped default.
+
+`--pack` and `--routes` on the seat picker and judge access commands stay caller-supplied files. When you pass them, they need to come from the same pack as the seats.
+
+A local pack with a valid `item_bank` declaration uses that shipped bank. A local pack with no declaration keeps the legacy 8-item bank. Shipped r5 keeps the Passive v3 bank.
+
+A verification failure of an installed pack, an invalid registry, or a pack that needs a newer app is refused on scoring paths with `SEAT_DATA_INVALID` and exit 4. MCP keeps the local refusal code string.
+
 ## What stays unchanged
 
-Shipped `packs/` bytes stay as they are. Replay of a shipped pack id always reads the repository tree. Local packs are re-checked for signature and file hashes every time they are loaded.
+Shipped `packs/` bytes stay as they are. Replay of a shipped pack id always reads the repository tree. Local packs are re-checked for signature and file hashes every time they are loaded. Direct library calls to the seat scorer that pass no seat data keep the shipped default.

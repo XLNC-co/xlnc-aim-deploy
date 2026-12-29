@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
@@ -44,10 +45,7 @@ _ERROR_BY_KIND = {"order": C.AimGateFailed, "no_estimate": C.AimNoEstimate, "dat
 def seat_calibration_version() -> str:
     """The calibration version of the seat data in this tree, as the release computes it."""
     try:
-        from aim.deploy.pack_select import is_shipped_root, load_seat_data as load_resolved_seat_data, resolve
-        root, _resolved = resolve()
-        if is_shipped_root(root):
-            return sd.load_seat_data().calibration_version
+        from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
         return load_resolved_seat_data().calibration_version
     except sd.SeatDataRefused as e:
         raise C.AimPreflightError(str(e)) from None
@@ -86,13 +84,21 @@ def _no_document(reason: str) -> C.AimResultInvalid:
     return C.AimResultInvalid(f"SEAT_NO_DOCUMENT: the seat child gave no result document ({reason})")
 
 
+def _seat_child_env() -> dict:
+    """Child environment for the seat path, including AIM_PACKS_DIR when the parent has it."""
+    env = dict(RS._child_env())
+    if "AIM_PACKS_DIR" in os.environ:
+        env["AIM_PACKS_DIR"] = os.environ["AIM_PACKS_DIR"]
+    return env
+
+
 def run_seat(order_text: str, *, timeout_s: float = 120.0) -> dict:
     """Hand the order text to the child and return the result document it wrote. No document (the child did not
     start, a timeout, output that is not one result document) is AimResultInvalid."""
     try:
         r = subprocess.run([str(RS.release_python()), "-B", "-m", "aim_harbor.seat_child"],
                            input=str(order_text).encode("utf-8"), capture_output=True, timeout=timeout_s,
-                           cwd=str(REPO), env=RS._child_env())
+                           cwd=str(REPO), env=_seat_child_env())
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         raise _no_document(type(e).__name__) from None
     try:
