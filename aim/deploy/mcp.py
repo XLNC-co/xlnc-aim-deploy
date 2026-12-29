@@ -347,7 +347,7 @@ def tool_score_order(args: dict) -> dict:
     from aim.deploy.pack_select import PackSelectError, load_seat_data as load_resolved_seat_data
     if pack_id:
         try:
-            data = load_resolved_seat_data(pack_id=pack_id)
+            data = load_resolved_seat_data(pack_id=pack_id, map_select_errors=False)
         except sd.SeatDataRefused as exc:
             doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
             return _age_text_result(doc, True, pack_id=pack_id)
@@ -355,7 +355,7 @@ def tool_score_order(args: dict) -> dict:
             return _text_result({"error": str(exc)}, True)
     else:
         try:
-            data = load_resolved_seat_data()
+            data = load_resolved_seat_data(map_select_errors=False)
         except sd.SeatDataRefused as exc:
             doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
             return _age_text_result(doc, True, pack_id=pack_id)

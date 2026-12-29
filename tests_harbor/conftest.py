@@ -20,6 +20,9 @@ from pathlib import Path
 import pytest
 import tempfile as _tempfile_packs
 _AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+import atexit as _atexit_packs
+import shutil as _shutil_packs
+_atexit_packs.register(_shutil_packs.rmtree, _AIM_PACKS_EMPTY, True)
 os.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 
 REPO_ROOT = Path(__file__).resolve().parent.parent

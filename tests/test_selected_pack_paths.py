@@ -416,7 +416,6 @@ class SelectedPackPathTests(unittest.TestCase):
 
         unsigned = Path(self.tmp.name) / "unsigned-child"
         build_tree(unsigned, "test_untrusted_child", "recal", signed=True, seed=seed)
-        LP.install_bundle  # keep install path unused for untrusted child
         # Install is refused without the throwaway key; a child with production keys must refuse a signed pack.
         with self.assertRaises(LP.LocalPackError):
             LP.install_bundle(unsigned, store=self.store)

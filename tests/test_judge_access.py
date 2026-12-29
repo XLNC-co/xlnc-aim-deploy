@@ -4,6 +4,9 @@ Identities and instants are read from the data files and from the README; no tes
 import os as _os_packs
 import tempfile as _tempfile_packs
 _AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+import atexit as _atexit_packs
+import shutil as _shutil_packs
+_atexit_packs.register(_shutil_packs.rmtree, _AIM_PACKS_EMPTY, True)
 _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import hashlib
 import io
