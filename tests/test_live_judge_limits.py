@@ -4,6 +4,10 @@
 
 Made-up test amounts only. These figures are not Venice prices.
 """
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import os

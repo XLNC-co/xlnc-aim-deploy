@@ -10,11 +10,20 @@ from __future__ import annotations
 
 import sys
 
+from aim.deploy import seat_data as sd
 from aim.deploy import seat_scoring
+from aim.deploy.pack_select import load_seat_data
 
 
 def main() -> int:
-    document = seat_scoring.score_order_document(sys.stdin.buffer.read())
+    try:
+        data = load_seat_data()
+    except sd.SeatDataRefused as exc:
+        document = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+        sys.stdout.write(seat_scoring.dumps_document(document))
+        sys.stdout.flush()
+        return seat_scoring.exit_status_of(document)
+    document = seat_scoring.score_order_document(sys.stdin.buffer.read(), data=data)
     sys.stdout.write(seat_scoring.dumps_document(document))
     sys.stdout.flush()
     return seat_scoring.exit_status_of(document)

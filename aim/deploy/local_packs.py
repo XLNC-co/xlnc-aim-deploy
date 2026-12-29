@@ -31,10 +31,49 @@ from aim.deploy.pack_signature import (
     verify_ed25519,
 )
 LEVELS = (8, 9, 10, 11, 12)
+APP_VERSION = "2.1.0"
+_APP_VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
+ITEM_BANK_IDS = ("mhc_passive_narrowband_v3", "mhc_canonical_items_v1")
+ITEM_BANK_FILES = {
+    "mhc_passive_narrowband_v3": Path("data") / "mhc_passive_narrowband_v3.json",
+    "mhc_canonical_items_v1": Path("data") / "mhc_canonical_items_v1.json",
+}
 
 
 def shipped_repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
+
+
+def parse_app_version(text: str) -> tuple:
+    if not isinstance(text, str) or not _APP_VERSION_RE.match(text):
+        raise LocalPackError("PACK_SCALE_INVALID", "min_app_version must be three dotted integers.")
+    return tuple(int(part) for part in text.split("."))
+
+
+def check_min_app_version(scale: Mapping) -> None:
+    required = parse_app_version(scale.get("min_app_version"))
+    if parse_app_version(APP_VERSION) < required:
+        raise LocalPackError("PACK_APP_TOO_OLD", "This pack needs a newer AIM Deploy than this app.")
+
+
+def check_item_bank(scale: Mapping, repo_root: Optional[Path] = None) -> None:
+    declared = scale.get("item_bank")
+    if declared is None:
+        return
+    if not isinstance(declared, Mapping):
+        raise LocalPackError("PACK_SCALE_INVALID", "SCALE.json item_bank must be an object.")
+    bank_id = declared.get("passive_bank_id")
+    digest = declared.get("sha256")
+    if bank_id not in ITEM_BANK_IDS or not isinstance(digest, str) or not _SHA.match(digest):
+        raise LocalPackError("PACK_ITEM_BANK_UNKNOWN", "SCALE.json item_bank is not a known shipped bank.")
+    repo = shipped_repo_root() if repo_root is None else Path(repo_root)
+    path = repo / ITEM_BANK_FILES[bank_id]
+    try:
+        got = _sha256_file(path)
+    except OSError:
+        raise LocalPackError("PACK_ITEM_BANK_UNKNOWN", "The declared item bank file is missing.") from None
+    if got != digest:
+        raise LocalPackError("PACK_ITEM_BANK_UNKNOWN", "SCALE.json item_bank sha256 does not match the shipped bank.")
 
 XLNC_TRUSTED_PUBLIC_KEYS = {
     "xlnc-pack-2026-12-v1": "e47937330347aecc18d2f865e6da534215883bf49b67c7ed5898f02e0b140d4e",
@@ -487,6 +526,15 @@ def check_scale(doc: Mapping, pack_id: str, manifest: Mapping) -> dict:
             raise LocalPackError("PACK_LEVELS_UNSUPPORTED", "SCALE.json levels must match the pack levels within 8-12.")
     if doc.get("engine") != ENGINE_SEAT_V1:
         raise LocalPackError("PACK_SCALE_INVALID", "SCALE.json engine must be seat_v1.")
+    parse_app_version(doc.get("min_app_version"))
+    if "item_bank" in doc:
+        declared = doc.get("item_bank")
+        if not isinstance(declared, Mapping):
+            raise LocalPackError("PACK_SCALE_INVALID", "SCALE.json item_bank must be an object.")
+        bank_id = declared.get("passive_bank_id")
+        digest = declared.get("sha256")
+        if not isinstance(bank_id, str) or not bank_id or not isinstance(digest, str) or not _SHA.match(digest):
+            raise LocalPackError("PACK_SCALE_INVALID", "SCALE.json item_bank is missing passive_bank_id or sha256.")
     return dict(doc)
 
 
@@ -644,6 +692,8 @@ def verify_tree(root: Path, *, allow_unsigned: bool = False, trusted_keys: Optio
     if any(type(x) is not int or x not in LEVELS for x in levels):
         raise LocalPackError("PACK_LEVELS_UNSUPPORTED", "Pack levels must be within 8-12.")
     scale = _load_scale(pack_dir, pack_id, manifest, required=require_scale)
+    check_item_bank(scale, repo_root=repo_root)
+    check_min_app_version(scale)
     sums_path = pack_dir / SUMS_NAME
     if not sums_path.is_file():
         raise LocalPackError("PACK_HASH_MISMATCH", "SHA256SUMS is missing.")

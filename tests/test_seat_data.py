@@ -1,5 +1,9 @@
 """Tests of the seat loader, aim.deploy.seat_data: counts, pins, refusals of changed or mixed files, seats, tags and
 instants. Standard library unittest only; no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import dataclasses
 import hashlib
 import json
@@ -46,7 +50,7 @@ def _records():
 def _child(code: str, numpy_blocked: bool):
     head = "import sys\n" + ("sys.modules['numpy'] = None\n" if numpy_blocked else "")
     return subprocess.run([sys.executable, "-B", "-c", head + code], cwd=str(TREE), capture_output=True, text=True,
-                          env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+                          env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
                                "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"})
 
 
@@ -218,7 +222,7 @@ class SeatDataTests(unittest.TestCase):
         self.assertEqual(refused["calibration_version"], want)
         listing = subprocess.run([sys.executable, "-B", "-m", "aim.deploy.tools.score_order", "--list-level", "9"],
                                  cwd=str(TREE), capture_output=True, text=True,
-                                 env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"})
+                                 env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         self.assertEqual(json.loads(listing.stdout)["calibration_version"], want)
         refusal = sd.SeatDataRefused("SEAT_DATA_PIN_MISMATCH", sd.STEP_FILE)
         with mock.patch.object(sd, "load_seat_data", side_effect=refusal):

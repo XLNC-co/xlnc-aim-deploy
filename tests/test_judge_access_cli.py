@@ -2,6 +2,10 @@
 is present, the two formats, the exit statuses, a Python without numpy and the README command. Standard library
 unittest only; no network, no clock, no key. Identities and instants are read from the data files and from the README;
 no test names a service, and the variable name of release 1 is read from its one constant."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import re
@@ -34,7 +38,7 @@ PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r5"
 PACK = PACK_DIR / "PACK.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
 LISTING = TREE / "packs" / "cal_2027_01_l8l12" / "LISTING_EXAMPLE.json"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 PICKER_COMMAND_START = "python3 -B -m aim.deploy.tools.seat_picker "
 COMMAND_WORDS = ["python3", "-B", "-m", "aim.deploy.tools.judge_access"]

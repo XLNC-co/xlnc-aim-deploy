@@ -3,6 +3,10 @@
 """Offline tests of the seat scorer panel. Run them with the command in ui/README.md (Tests), with
 AIM_UI_SCORER_PYTHON set to a Python that has numpy. The suite has no browser: where a test reads the source of the
 page script, what a browser shows is inferred from that source. The scorer runs in child processes."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import ast
 import hashlib
 import importlib.util
@@ -36,7 +40,7 @@ LABELS_PY = ROOT / "aimui" / "labels.py"
 README = ROOT / "README.md"
 REPLAY = TREE / "tests" / "seat_replay.json"
 SCORER = os.environ.get(seats.SCORER_VARIABLE) or sys.executable
-CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 for _name in ("HOME", "TMPDIR"):
     if _name in os.environ:
         CHILD_ENV[_name] = os.environ[_name]
@@ -299,7 +303,7 @@ class TestSeatPanel(Base):
         self.assertEqual(labels.LABELS["seat_heading"], PLANNED["heading"])
         src = SEATS_JS.read_text(encoding="utf-8")
         self.assertIn('byId("seatLimitsLead").textContent = parts(P.labels.seat_result_controls)[2];', src)
-        pipe = CountingPipe(environ={})
+        pipe = CountingPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         lv = self.live(App(environ={}, seat_pipe=pipe))
         st, cfg = lv.j("GET", "/api/config")
         self.assertFalse(cfg["key"]["key_present"])
@@ -502,7 +506,7 @@ class TestSeatPanel(Base):
                 self.assertNotIn("would_be_refused", doc)
         self.assertEqual(json.loads(bodies[0].decode("utf-8"))["level"], 10)
         folder = self.scratch()
-        pipe = seats.SeatPipe(environ={})
+        pipe = seats.SeatPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         pipe.executable = _program(folder, "not_a_document", "printf '[]'")
         lv = self.live(App(environ={}, seat_pipe=pipe))
         st, err = lv.j("POST", "/api/seats/check", raw=bodies[0])
@@ -656,7 +660,7 @@ class TestSeatPanel(Base):
                    "AIM_EXAMPLE_API_KEY": "placeholder_env_text", release_1_name: "placeholder_env_text"}
         self.assertEqual(seats.child_environment(made_up), {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent",
                                                             "LANG": "C", "PYTHONDONTWRITEBYTECODE": "1"})
-        self.assertEqual(seats.CHILD_ENV_NAMES, ("PATH", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT"))
+        self.assertEqual(seats.CHILD_ENV_NAMES, ("PATH", "LANG", "LC_ALL", "TMPDIR", "HOME", "SYSTEMROOT", "AIM_PACKS_DIR"))
         self.assertEqual(seats.TIMEOUT_SECONDS, 30)
         seen = []
         orig_run = seats.subprocess.run
@@ -673,7 +677,7 @@ class TestSeatPanel(Base):
         self.assertIsNone(got)
         self.assertEqual([kw.get("timeout") for kw in seen], [seats.TIMEOUT_SECONDS])
         self.assertEqual(seen[0]["env"], seats.child_environment(made_up))
-        pipe = CountingPipe(environ={})
+        pipe = CountingPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         lv = self.live(App(environ={}, seat_pipe=pipe))
         self.assertEqual(MAX_BODY, 200000)
         for path in ("/api/seats/score", "/api/seats/check"):
@@ -851,7 +855,7 @@ class TestSeatPanel(Base):
         pipe.executable, pipe.base_executable = SCORER, SCORER
         self.assertEqual(pipe.score(order), (200, expected_env))
         self.assertEqual([p for p, _ in pipe.runs], [five_a])
-        pipe = CountingPipe(environ={})
+        pipe = CountingPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         pipe.executable, pipe.base_executable = five_a, SCORER
         st, body = pipe.score(order)
         self.assertEqual(st, 200)
@@ -861,12 +865,12 @@ class TestSeatPanel(Base):
         st, body = pipe.score(order)
         self.scored(body)
         self.assertEqual([p for p, _ in pipe.runs], [five_a, SCORER, SCORER])
-        pipe = CountingPipe(environ={})
+        pipe = CountingPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         pipe.executable, pipe.base_executable = five_a, five_b
         self.assertEqual(pipe.score(order), (200, expected_env))
         self.assertEqual([p for p, _ in pipe.runs], [five_a, five_b])
         self.assertIsNone(pipe.kept)
-        pipe = CountingPipe(environ={})
+        pipe = CountingPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         pipe.executable, pipe.base_executable = missing, _program(folder, "silent", "exit 0")
         st, body = pipe.score(order)
         self.assertEqual(st, 503)
@@ -941,7 +945,7 @@ class TestSeatPanel(Base):
         st, hd, scored = lv.req("POST", "/api/seats/score", raw=order)
         other = json.loads(scored.decode("utf-8"))
         self.assertEqual((st, other["scored"], other["refusal"]["code"]), (200, False, doc["refusal"]["code"]))
-        pipe = seats.SeatPipe(environ={})
+        pipe = seats.SeatPipe(environ={"AIM_PACKS_DIR": _AIM_PACKS_EMPTY})
         pipe.executable = _program(str(folder), "prints_nothing", "exit 0")
         lv = self.live(App(environ={}, seat_pipe=pipe))
         st, err = lv.j("GET", "/api/seats?level=10")

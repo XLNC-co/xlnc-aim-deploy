@@ -2,6 +2,10 @@
 of a seat with no seat standard error, failover, the family rule, the argument rules, the pauses, the output keys and
 the README command. Standard library unittest only; no network, no clock, no key. Instants come from the data files
 and from the README command."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import shlex
@@ -32,7 +36,7 @@ PACK_DIR = TREE / "packs" / "cal_2027_01_l8l12"
 PACK = PACK_DIR / "CAL_2027_01_L8L12.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
 LISTING = PACK_DIR / "LISTING_EXAMPLE.json"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 COMMAND_START = "python3 -B -m aim.deploy.tools.seat_picker "
 PC_1 = "SEAT_PACK_INVALID: the pack or the routes file cannot be used, or the pack, the routes file and the published table do not describe the same seats."

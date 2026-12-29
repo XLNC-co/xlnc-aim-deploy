@@ -39,15 +39,14 @@ later use `aim-deploy-seats-2:<pack id>@<first 16 hex digits of the manifest sha
 
 The age of a pack is counted from the `created` date in that pack's `MANIFEST.json`, in UTC calendar days. A signature `issued_at` is not used, so re-signing an old pack does not make it look fresher. A pack is stale when its age is greater than 100 days. Exactly 100 days is not stale. A missing or invalid `created` date is age unknown. Scoring still uses the pack. The location, standard error, and COMMUNITY / UNSIGNED labels stay as they are. A stale or unknown pack prints a notice on standard error. `--strict` still prints the full result, then exits 6. Existing refusal exit codes take precedence. Continuous integration can pass `--strict` to fail a job that scores with a stale pack.
 
-The scorer uses the default pack unless you name one:
+The scorer uses the selected pack unless you name one. With no local pack selected, that is the shipped default pack. An explicit shipped `--pack` id always reads the repository tree. An explicit installed local id loads that pack.
 
 ```
 python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --pack cal_2027_01_b9offset_only_r5
 python3 -B -m aim.deploy.tools.score_order --list-level 10 --pack cal_2027_01_l8l12
 ```
 
-The judge picker takes `--pack-id` for the seats it reads. Its `--pack` flag still names the pack file. A pack id
-that the index does not list as a seat pack is refused with `PACK_UNKNOWN` (exit 4).
+The judge picker takes `--pack-id` for the seats it reads. With no `--pack-id`, it uses the selected pack. Its `--pack` flag still names the pack file, which needs to come from the same pack as the seats. A pack id that is neither a shipped seat pack nor an installed local pack is refused with `PACK_UNKNOWN` (exit 4).
 
 ## Retired and deprecated seats
 

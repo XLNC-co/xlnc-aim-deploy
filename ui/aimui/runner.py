@@ -1100,7 +1100,7 @@ class JobManager:
 
     def _mode_a_pick_pair(self, job):
         from aim.deploy.multi_item_adaptive import select_next_pair
-        from aim.deploy.seat_data import load_seat_data
+        from aim.deploy.pack_select import load_seat_data
         bank = self._ensure_item_bank(job)
         if not bank:
             return None

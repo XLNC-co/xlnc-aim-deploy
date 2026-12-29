@@ -18,7 +18,7 @@ from aim.deploy.mhc_active_tasks import (
 )
 from aim.deploy.multi_item_adaptive import load_cut_table
 from aim.deploy.portfolio_pooling import parse_active_import, ratings_from_responses, score_active_portfolio
-from aim.deploy.seat_data import load_seat_data
+from aim.deploy.pack_select import load_seat_data
 
 from .adapter import MockProvider, parse_category
 from .freshness import UNSIGNED_STAMP, _escape

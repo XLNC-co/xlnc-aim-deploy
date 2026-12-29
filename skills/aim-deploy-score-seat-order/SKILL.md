@@ -94,6 +94,8 @@ From the repository root, with the order on standard input:
 python3 -B -m aim.deploy.tools.score_order --order - < my_order.json
 ```
 
+With no `--pack`, the command uses the selected pack, or the shipped default when none is selected. `--pack` may name a shipped pack id or an installed local pack id.
+
 The command prints one JSON document. Exit code 0 means a result was printed.
 Exit codes 3, 4, 5 and 70 mean a refusal was printed. Exit code 64 means bad
 arguments.

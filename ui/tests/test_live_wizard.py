@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Offline tests of the live wizard path. Fake transport and fake keys only."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import http.client
 import json
 import os
@@ -32,7 +36,7 @@ MADE_UP_USD_PER_CALL = 0.10
 
 FAKE_KEY = "".join(["ui-", "fake-", "key-", "0002"])
 PROMPT = "SYS PROMPT FOR TEST"
-CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+CHILD_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 
 
 def chat_transport(url, headers, body, timeout):

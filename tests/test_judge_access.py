@@ -1,6 +1,10 @@
 """Tests of aim/deploy/judge_access.py: the rows file, the lists, whether a key is present, and the reach document beside
 the picker, held against the unchanged picker code. Standard library unittest only; no network, no clock, no key.
 Identities and instants are read from the data files and from the README; no test names a service."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import hashlib
 import io
 import json
@@ -32,7 +36,7 @@ PACK_DIR = TREE / "packs" / "cal_2027_01_b9offset_only_r5"
 PACK = PACK_DIR / "PACK.json"
 ROUTES = PACK_DIR / "ROUTES_HOSTED.json"
 LISTING = TREE / "packs" / "cal_2027_01_l8l12" / "LISTING_EXAMPLE.json"
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY}
 PICKER_COMMAND_START = "python3 -B -m aim.deploy.tools.seat_picker "
 VARIABLES = ("AIM_FIRST_API_KEY", "AIM_SECOND_API_KEY", "AIM_EXAMPLE_API_KEY")
 # a word that stands nowhere in the tree; built from parts so that this file does not hold it either

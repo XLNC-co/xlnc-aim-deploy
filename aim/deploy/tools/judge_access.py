@@ -197,7 +197,8 @@ def _run(argv) -> int:
         sys.stderr.write(err + "\n")
         return EXIT_ARGS
     try:
-        data = sd.load_seat_data()
+        from aim.deploy.pack_select import load_seat_data
+        data = load_seat_data()
     except sd.SeatDataRefused as exc:
         document = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
         _write(document)
@@ -206,10 +207,31 @@ def _run(argv) -> int:
             "rule_id": JP.POOL_RULE_ID, "levels": [level], "seats_per_order": 1, "dropped_model_ids": [],
             "run_end": as_of, "seat_note": SEAT_NOTE, "mcpk_note": data.mcpk_note}
     root = sd.repo_root()
+    pack_path = got.get("--pack")
+    routes_path = got.get("--routes")
+    if pack_path is None and routes_path is None:
+        from aim.deploy.pack_select import PackSelectError, is_shipped_root, resolve
+        try:
+            resolved_root, resolved_id = resolve()
+        except PackSelectError:
+            document = seat_scoring.refusal_document("SEAT_DATA_INVALID")
+            _write(document)
+            return seat_scoring.exit_status_of(document)
+        if not is_shipped_root(resolved_root):
+            from aim.deploy import pack_index as pi
+            try:
+                _index, _entry, manifest, _sha = pi.load_chain(resolved_root, resolved_id)
+            except pi.PackChainError:
+                document = seat_scoring.refusal_document("SEAT_DATA_INVALID")
+                _write(document)
+                return seat_scoring.exit_status_of(document)
+            pack_path = str(Path(resolved_root) / manifest["files"]["pack"]["path"])
+            routes_path = str(Path(resolved_root) / manifest["files"]["routes"]["path"])
+            root = Path(resolved_root)
     # every error the unchanged loaders raise on a file of the wrong form is this pause; nothing else is caught here
     try:
-        pack = PP.load_pack(got.get("--pack") or root / PACK_FILE)
-        routes = PF.load_routes(got.get("--routes") or root / ROUTES_FILE)
+        pack = PP.load_pack(pack_path or root / PACK_FILE)
+        routes = PF.load_routes(routes_path or root / ROUTES_FILE)
         rules = PP.rules_from_pack(pack)
     except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError, RecursionError):
         _write(dict(head, pause=SPC.SEAT_PACK_INVALID, detail=SPC.PACK_INVALID_TEXT))

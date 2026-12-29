@@ -3,6 +3,10 @@ command, ingested and made the default with no change to any code file; old resu
 old pack; a retired seat is refused under the new default and still scores under the old pack; a deprecated seat
 warns; the picker skips a retired seat; a judge is added by data alone; and a failed ingest puts every file back.
 Standard library unittest only (numpy for scoring, as the scorer needs); no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import copy
 import hashlib
 import json
@@ -21,7 +25,7 @@ from aim.deploy import pack_tools as PT      # noqa: E402
 from aim.deploy import seat_data as sd       # noqa: E402
 from aim.deploy import seat_scoring as ss    # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 OLD = "cal_2027_01_l8l12"
 NEW = "cal_2027_02_l8l12"

@@ -2,6 +2,10 @@
 location in logits and its standard error, and the COMMUNITY / UNSIGNED labels stay on the score. Standard
 library unittest only. inspect_ai is optional: the mapping is checked with a stand-in, and with the real
 inspect_ai Score when that package is installed. No network, no live judge calls, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import json
 import math
 import sys

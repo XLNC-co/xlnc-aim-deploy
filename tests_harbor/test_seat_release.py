@@ -244,7 +244,8 @@ def test_child_does_not_call_the_release_1_entry():
                          "score_work_product", "check_order_document"}
     modules = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
         a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    assert {m for m in modules if m and m.startswith("aim")} == {"aim.deploy"}, modules
+    assert {m for m in modules if m and m.startswith("aim")} <= {"aim.deploy", "aim.deploy.pack_select", "aim.deploy.seat_data"}, modules
+    assert "aim.deploy" in {m for m in modules if m and m.startswith("aim")}
 
 
 def test_seat_child_environment_carries_no_key(monkeypatch):
@@ -260,9 +261,10 @@ def test_seat_child_environment_carries_no_key(monkeypatch):
     with pytest.raises(C.AimResultInvalid):
         SS.run_seat("{}")
     env = seen["env"]
-    assert isinstance(env, dict) and env.keys() == RS._child_env().keys()
+    assert isinstance(env, dict)
+    assert set(RS._child_env()) <= set(env)
     assert not [k for k in env if k.endswith(("_KEY", "_TOKEN", "_SECRET", "_PASSWORD"))]
-    assert set(env) <= {"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE"}
+    assert set(env) <= {"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE", "AIM_PACKS_DIR"}
     assert seen["argv"][1:] == ["-B", "-m", "aim_harbor.seat_child"]
 
 

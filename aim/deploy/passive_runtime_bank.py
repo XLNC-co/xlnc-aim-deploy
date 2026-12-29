@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
+from pathlib import Path
 from typing import Optional
 
 from aim.deploy import mhc_items
@@ -163,11 +166,59 @@ def _legacy(fallback_reason=None):
 def _resolved_pack(pack_id):
     if pack_id:
         return pack_id
+    from aim.deploy.pack_select import PackSelectError, resolve
     try:
-        from aim.deploy.pack_select import resolve
         return resolve(None)[1]
+    except PackSelectError:
+        raise BankSelectionError("The selected calibration pack could not be resolved.")
     except Exception:
         return v3.CALIBRATION_PACK_ID
+
+
+def _declared_item_bank(pack_id, scale_id):
+    """Return (kind, bank_id) for a local pack declaration, or None to keep shipped rules.
+
+    kind is "declared" when SCALE.json names a bank, "legacy" when a local pack has no declaration.
+    """
+    from aim.deploy.pack_select import PackSelectError, is_shipped_root, resolve
+    from aim.deploy.seat_data import repo_root as shipped_root
+    try:
+        root, resolved = resolve(pack_id)
+    except PackSelectError:
+        raise BankSelectionError("The selected calibration pack could not be resolved.")
+    except Exception:
+        return None
+    if is_shipped_root(root):
+        return None
+    scale_path = Path(root) / "packs" / resolved / "SCALE.json"
+    try:
+        scale = json.loads(scale_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise BankSelectionError("The selected pack scale could not be read.")
+    declared = scale.get("item_bank") if isinstance(scale, dict) else None
+    if declared is None:
+        return ("legacy", None)
+    if not isinstance(declared, dict):
+        raise BankSelectionError("Unknown item bank.")
+    bank_id = declared.get("passive_bank_id")
+    digest = declared.get("sha256")
+    if bank_id not in (V1_ID, V3_ID) or not isinstance(digest, str):
+        raise BankSelectionError("Unknown item bank.")
+    if bank_id == V3_ID:
+        bank_file = shipped_root() / "data" / "mhc_passive_narrowband_v3.json"
+        expected = v3.SHIPPED_SHA256
+    else:
+        bank_file = shipped_root() / "data" / "mhc_canonical_items_v1.json"
+        expected = None
+    try:
+        got = hashlib.sha256(bank_file.read_bytes()).hexdigest()
+    except OSError:
+        raise BankSelectionError("The declared item bank is not available.")
+    if digest != got or (expected is not None and digest != expected):
+        raise BankSelectionError("The declared item bank hash does not match.")
+    if scale_id != "mhc":
+        raise BankSelectionError("The declared item bank requires the MHC scale.")
+    return ("declared", bank_id)
 
 
 def select_runtime_bank(bank_id=None, *, pack_id=None, domain=None, scale_id="mhc"):
@@ -179,6 +230,37 @@ def select_runtime_bank(bank_id=None, *, pack_id=None, domain=None, scale_id="mh
         return bank
     if requested is None and mhc_items._PATH_OVERRIDE is not None:
         return mhc_items.load_item_bank()
+
+    declared = _declared_item_bank(pack_id, scale_id)
+    if declared is not None:
+        kind, declared_id = declared
+        if kind == "legacy":
+            if requested == V3_ID:
+                raise BankSelectionError("Passive v3.0 requires the Cal-2027.01 r5 MHC calibration pack.")
+            return _legacy("The selected calibration pack uses the legacy 8-item bank.")
+        if declared_id == V1_ID:
+            if requested == V3_ID:
+                raise BankSelectionError("Unknown item bank.")
+            bank = _legacy()
+            if bank is None:
+                raise BankSelectionError("The legacy item bank is not available.")
+            return bank
+        # declared v3
+        if requested == V1_ID:
+            bank = _legacy()
+            if bank is None:
+                raise BankSelectionError("The legacy item bank is not available.")
+            return bank
+        if domain not in (None, ""):
+            domains = ("banking_model_risk", "clinical_protocols", "multi_agent_rfcs", "robotics_control")
+            if not isinstance(domain, str) or domain not in domains:
+                raise BankSelectionError("Unknown domain.")
+        try:
+            return load_v3_runtime(domain)
+        except BankSelectionError:
+            raise
+        except (OSError, ValueError, KeyError, TypeError):
+            raise BankSelectionError("Passive v3.0 is not available.")
 
     resolved = _resolved_pack(pack_id)
     compatible = resolved == v3.CALIBRATION_PACK_ID and scale_id == "mhc"

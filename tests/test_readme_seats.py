@@ -1,6 +1,10 @@
 """Tests of the README text for the seat scorer: the walk-through output, the example orders, the status line, the six
 release 1 cells, the tag list, the picker gap counts, the release 1 head of the file, the caller section and the block
 "Where to start, and keys". Standard library unittest only; no network, no clock, no key."""
+import os as _os_packs
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+_os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import hashlib
 import json
 import math
@@ -19,7 +23,7 @@ from aim.deploy import messages               # noqa: E402
 from aim.deploy import seat_data as sd        # noqa: E402
 from aim.deploy import seat_scoring as ss     # noqa: E402
 
-ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1",
+ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "AIM_PACKS_DIR": _AIM_PACKS_EMPTY,
        "AIM_CALIBRATION_NOW_UTC": "2026-12-28T12:00:00Z"}
 WALKTHROUGH_COMMAND = ".venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text"
 SEAT_HEADING = "## Score with the Cal-2027.01 seats"

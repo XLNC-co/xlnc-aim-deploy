@@ -18,6 +18,9 @@ import sys
 from pathlib import Path
 
 import pytest
+import tempfile as _tempfile_packs
+_AIM_PACKS_EMPTY = _tempfile_packs.mkdtemp(prefix="aim-packs-empty-")
+os.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:

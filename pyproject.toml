@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "xlnc-aim-deploy"
-version = "2.0.0"
+version = "2.1.0"
 description = "Score LLM judge ratings with a many-facet Rasch model: judge severity separated from the text, with a standard error."
 readme = "PYPI_README.md"
 license = "Apache-2.0"

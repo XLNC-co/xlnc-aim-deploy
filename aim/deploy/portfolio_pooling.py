@@ -904,7 +904,7 @@ def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judg
         if not judge_ids:
             judge_ids = sorted({raw.get("judge") for raw in (raw_reads or []) if raw.get("judge")})
         if data is None:
-            from aim.deploy.seat_data import load_seat_data
+            from aim.deploy.pack_select import load_seat_data
             data = load_seat_data()
         seats_by_level = _seats_by_level(data, judge_ids, levels)
         if rho_cal_by_level is None:
