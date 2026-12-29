@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Questions and feedback
+    url: https://github.com/XLNC-co/xlnc-aim-deploy/discussions
+    about: Ask a question or give feedback in Discussions. Report a bug with the bug report form.
   - name: AIM Deploy documentation and overview
     url: https://xlnc.co/aim-deploy
     about: Instrument overview, quickstart, and scale calibration details.

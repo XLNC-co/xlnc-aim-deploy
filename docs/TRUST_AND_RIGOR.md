@@ -71,3 +71,9 @@ Dual MCpk keeps two ranking indices apart. Judge MCpk orders judges, and Item MC
 ## How instrument quality stays apart from location
 
 The Rasch admission rule and Dual MCpk decide which items and judges may measure on the MHC scale. These checks act on the instrument. The location of the measured text or model is then estimated on the shared MHC scale from the admitted items, with its standard error, so a difference in how well an item or judge fits is not read as a difference in location.
+
+## Independent reviews and feedback
+
+Independent reviews of AIM Deploy are recorded in [docs/reviews/](reviews/README.md). Each review names the exact commit it examined and lists the findings, XLNC's point-by-point response, and links to the Issues, pull requests and commits that fixed each finding. A review records what a reviewer found and how XLNC responded. It is not an approval of AIM Deploy or of any calibration pack.
+
+Report a bug in [Issues](https://github.com/XLNC-co/xlnc-aim-deploy/issues). Ask a question or give feedback in [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions).

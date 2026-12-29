@@ -122,6 +122,12 @@ This repository ships two sealed banks, dated Dec 26, 2026, on the Model of Hier
 
 Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of the MHC scale are explained in [docs/MHC_SCALE.md](docs/MHC_SCALE.md), and the limits of the Cal-2027.01 seat results are in [docs/CERTAINTY.md](docs/CERTAINTY.md).
 
+## Feedback, bugs and independent reviews
+
+- **Bugs.** Open an [Issue](https://github.com/XLNC-co/xlnc-aim-deploy/issues) with the bug report form.
+- **Questions and feedback.** Use [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions).
+- **Independent reviews.** Reviews of AIM Deploy, XLNC's responses and the fixes that followed are in [docs/reviews/](docs/reviews/README.md).
+
 ## Get started
 
 Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed.
