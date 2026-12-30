@@ -594,6 +594,61 @@ assert.ok(subs[0].textContent.indexOf('Not separated at 95%') !== -1);
 """
         self.node(script)
 
+    def test_target_mark_clears_rows_without_stage_bands(self):
+        script = DOM + self.geometry_prelude() + r"""
+function render(id, placeholder, rows, target) {
+  const wrap = add(id);
+  renderMhcRuler(wrap, rows[0].theta, rows[0].se, placeholder, rows[0].name, ciSpec('95%'), null, null, {
+    rows: rows, rowLabels: rows.length > 1, target: target
+  });
+  return wrap;
+}
+const rows = [
+  {theta: 0.62, se: 0.10, name: 'Candidate C', sub: '0.620 logits'},
+  {theta: 0.412, se: 0.188, name: 'Candidate A', sub: '0.412 logits'}
+];
+const target = {theta: 0.85, label: 'Target standard: 0.85 logits'};
+const hexBottom = hex => Math.max(...hex.getAttribute('points').split(' ').map(pt => Number(pt.split(',')[1])));
+// Multi-candidate, no stage bands: row labels sit below the hexagon.
+const multi = render('m', true, rows, target);
+const mHex = multi.querySelector('.plumb-target-hex');
+const firstLabel = Number(multi.querySelectorAll('.plumb-row-name')[0].getAttribute('y'));
+assert.ok(firstLabel - 10 >= hexBottom(mHex) + 2, 'row label ' + firstLabel + ' overlaps hexagon bottom ' + hexBottom(mHex));
+const mDash = multi.querySelectorAll('.plumb-target');
+assert.ok(Number(mDash[0].getAttribute('y1')) >= hexBottom(mHex), 'dashed line starts inside the hexagon');
+// Single candidate, no stage bands: the axis sits below the hexagon.
+const single = render('s', true, [rows[1]], target);
+const sHex = single.querySelector('.plumb-target-hex');
+const axisY = Number(single.querySelector('.plumb-axis').getAttribute('y1'));
+assert.ok(axisY - 7 >= hexBottom(sHex), 'hexagon sits on the axis at ' + axisY);
+assert.ok(Number(single.querySelector('.plumb-target').getAttribute('y1')) >= hexBottom(sHex));
+// Stage bands with a target keep the old positions.
+const staged = render('b', false, rows, target);
+assert.strictEqual(Number(staged.querySelector('.plumb-target-hex').getAttribute('points').split(' ')[0].split(',')[1]), 24.8);
+const stagedDash = Math.min(...staged.querySelectorAll('.plumb-target').map(l => Number(l.getAttribute('y1'))));
+assert.ok(stagedDash === 148, 'stage-band dashed line start moved: ' + stagedDash);
+// No target, no stage bands: first row stays where it was.
+const plain = render('n', true, rows, null);
+assert.strictEqual(plain.querySelectorAll('.plumb-target-hex').length, 0);
+const plainAxis = Number(plain.querySelector('.plumb-axis').getAttribute('y1'));
+const plainLabel = Number(plain.querySelectorAll('.plumb-row-name')[0].getAttribute('y'));
+assert.strictEqual(plainLabel, plainAxis - 24);
+const plainRy = Number(plain.querySelector('.plumb-halo-a') ? plain.querySelector('.plumb-halo-a').getAttribute('ry') : 0);
+assert.strictEqual(plainAxis, Math.max(38, plainRy + 16), 'no-target layout moved');
+// Target near either edge: the label stays inside the SVG.
+const left = render('l', true, [rows[1]], {theta: -0.2, label: 'Target standard: L7 Primary, -0.20 logits'});
+const ll = left.querySelector('.plumb-target-label');
+assert.strictEqual(ll.getAttribute('text-anchor'), 'start');
+assert.ok(Number(ll.getAttribute('x')) >= 0);
+const right = render('r', true, [rows[1]], {theta: 8.2, label: 'Target standard: L13 Metasystematic, 8.20 logits'});
+const rl = right.querySelector('.plumb-target-label');
+assert.strictEqual(rl.getAttribute('text-anchor'), 'end');
+assert.ok(Number(rl.getAttribute('x')) <= 560);
+const middle = render('c', true, [rows[1]], target);
+assert.strictEqual(middle.querySelector('.plumb-target-label').getAttribute('text-anchor'), 'middle');
+"""
+        self.node(script)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3151,6 +3151,9 @@
     var bandTop = showStage ? (target ? 80 : 26) : 8;
     var bandH = 52;
     var bandBottom = showStage ? (bandTop + bandH) : 8;
+    var hasTargetMark = !!(target && typeof target.theta === "number" && isFinite(target.theta));
+    // Without stage bands, keep the target label and hexagon in their own space above the rows.
+    var targetSpace = (!showStage && hasTargetMark) ? 46 : 0;
     var rowMeta = drawable.map(function (row) {
       var half = plumbHalf(row.se, ci);
       var rx = half > 0 ? (half * plotW / (maxX - minX)) : 0;
@@ -3162,7 +3165,7 @@
     var y = bandBottom + (hasRowLabels
       ? Math.max(36, 24 + rowMeta[0].ry + 4)
       : Math.max(22, rowMeta[0].ry + 4));
-    if (!showStage) { y = Math.max(38, rowMeta[0].ry + 16); }
+    if (!showStage) { y = Math.max(38, rowMeta[0].ry + 16) + targetSpace; }
     yPositions.push(y);
     for (var ri = 1; ri < rowMeta.length; ri++) {
       var pitch = hasRowLabels
@@ -3284,13 +3287,19 @@
       });
       svg.appendChild(hex);
       svg.appendChild(makeSvg("circle", { "class": "plumb-target-dot", cx: tx.toFixed(1), cy: String(hexY), r: "2.1" }));
+      var tText = target.label || ("Target standard: " + target.theta.toFixed(2) + " logits");
+      var tHalf = tText.length * 3.1;
+      var tAnchor = "middle";
+      var tX = tx;
+      if (tx - tHalf < 2) { tAnchor = "start"; tX = 2; }
+      else if (tx + tHalf > W - 2) { tAnchor = "end"; tX = W - 2; }
       var tLbl = makeSvg("text", {
         "class": "plumb-target-label",
-        x: tx.toFixed(1),
+        x: tX.toFixed(1),
         y: "12",
-        "text-anchor": "middle"
+        "text-anchor": tAnchor
       });
-      tLbl.textContent = target.label || ("Target standard: " + target.theta.toFixed(2) + " logits");
+      tLbl.textContent = tText;
       svg.appendChild(tLbl);
     }
 
@@ -3418,7 +3427,7 @@
     if (target && typeof target.theta === "number") {
       var dashX = sxClamped(target.theta);
       var labelYs = hasRowLabels ? yPositions.map(function (yAxis) { return yAxis - 24; }) : [];
-      plumbTargetSegments(bandBottom, lastY, labelYs).forEach(function (seg) {
+      plumbTargetSegments(targetSpace ? (34 + 9.25 + 4) : bandBottom, lastY, labelYs).forEach(function (seg) {
         svg.appendChild(makeSvg("line", {
           "class": "plumb-target",
           x1: dashX.toFixed(1), y1: Number(seg[0]).toFixed(1),
