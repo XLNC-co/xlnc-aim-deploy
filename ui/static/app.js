@@ -1933,7 +1933,7 @@
       var totalS = validModels.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
       rows.push(["Candidates", validModels.length + " LLMs · " + totalS + " samples"]);
       var cCert = byId("cmpCertainty") ? byId("cmpCertainty").value : "";
-      rows.push(["Stop", cCert === "full" ? "95% certainty" : cCert === "fast" ? "80% certainty" : "Fixed reads"]);
+      rows.push(["Stop", cCert ? (ciSpec(cCert).level + " certainty") : "Fixed reads"]);
     }
 
     rows.forEach(function (pair) {
@@ -3042,6 +3042,34 @@
     return ((typeof se === "number" && isFinite(se) && se > 0) ? se : 0) * (ci && ci.z ? ci.z : 1.96);
   }
 
+  function fitPlumbRowName(name, rightText) {
+    var full = String(name || "");
+    var rightWidth = String(rightText || "").length * 6.5;
+    var available = 512 - rightWidth - 18;
+    var maxChars = Math.max(4, Math.floor(available / 7.8));
+    if (full.length <= maxChars) { return full; }
+    return full.slice(0, Math.max(1, maxChars - 1)) + "…";
+  }
+
+  function plumbTargetSegments(bandBottom, lastY, labelYs) {
+    var segments = [[bandBottom, lastY]];
+    (labelYs || []).forEach(function (labelY) {
+      var skipTop = labelY - 14;
+      var skipBot = labelY + 4;
+      var next = [];
+      segments.forEach(function (seg) {
+        if (seg[1] <= skipTop || seg[0] >= skipBot) {
+          next.push(seg);
+          return;
+        }
+        if (seg[0] < skipTop) { next.push([seg[0], skipTop]); }
+        if (seg[1] > skipBot) { next.push([skipBot, seg[1]]); }
+      });
+      segments = next;
+    });
+    return segments.filter(function (seg) { return seg[1] - seg[0] > 1; });
+  }
+
   function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci, stageObj, stageCiObj, options) {
     empty(container);
     options = options || {};
@@ -3153,6 +3181,7 @@
       var rowHasSe = typeof row.se === "number" && isFinite(row.se);
       var bit = (row.name ? (row.name + ": ") : "") + row.theta.toFixed(3) + " logits";
       if (rowHasSe) { bit += ", " + ci.level + " confidence interval " + ciText(row.theta, row.se, ci); }
+      if (row.comparison) { bit += ", " + row.comparison; }
       ariaParts.push(bit);
       if (row.theta < minX || row.theta > maxX) {
         notes.push("The location estimate is outside the axis.");
@@ -3167,8 +3196,8 @@
       ? ("Likely " + sName + " Stage " + stagePrimary + " (display only), " + theta.toFixed(3) + " logits with " + ci.level + " confidence interval " + (stageCiPrimary ? (stageCiPrimary + ", ") : "") + ciText(theta, se, ci) + " on the " + sName + " continuum. ")
       : (ariaParts.join(". ") + ". "))
       + (hasSe || drawable.some(function (row) { return typeof row.se === "number" && isFinite(row.se); })
-        ? ("The shaded plumbline spans the " + ci.level + " confidence interval and its dark center mark is the location estimate.")
-        : "The dark center mark is the location estimate.");
+        ? ("The shaded plumbline spans the " + ci.level + " confidence interval and its center mark is the location estimate.")
+        : "The center mark is the location estimate.");
     if (target) { ariaText += " The dashed line marks the target standard."; }
     notes.forEach(function (note) { ariaText += " " + note; });
 
@@ -3294,13 +3323,49 @@
       var row = meta.row;
       var yAxis = yPositions[idx];
       if (hasRowLabels) {
+        var fullName = row.name || ("Candidate " + (idx + 1));
+        var rightText = row.sub || "";
+        if (row.comparisonShort) { rightText += (rightText ? " · " : "") + row.comparisonShort; }
+        var visibleName = fitPlumbRowName(fullName, rightText);
         var nameEl = makeSvg("text", { "class": "plumb-row-name", x: String(padL), y: String(yAxis - 24) });
-        nameEl.textContent = row.name || ("Candidate " + (idx + 1));
+        nameEl.textContent = visibleName;
+        if (visibleName !== fullName) {
+          var nameTitle = makeSvg("title");
+          nameTitle.textContent = fullName;
+          nameEl.appendChild(nameTitle);
+        }
         svg.appendChild(nameEl);
-        if (row.sub) {
+        if (row.sub || row.comparisonShort) {
           var subEl = makeSvg("text", { "class": "plumb-row-sub", x: String(W - padR), y: String(yAxis - 24), "text-anchor": "end" });
-          subEl.textContent = row.sub;
+          subEl.textContent = row.sub || "";
+          if (row.comparisonShort) {
+            if (row.sub) { subEl.textContent += " · "; }
+            var cmpSpan = makeSvg("tspan", { "class": "plumb-row-comparison" });
+            cmpSpan.textContent = row.comparisonShort;
+            if (row.comparison) {
+              var cmpTitle = makeSvg("title");
+              cmpTitle.textContent = row.comparison;
+              cmpSpan.appendChild(cmpTitle);
+            }
+            subEl.appendChild(cmpSpan);
+          }
           svg.appendChild(subEl);
+          if (nameEl.getComputedTextLength && subEl.getComputedTextLength) {
+            var guard = 0;
+            var shown = visibleName;
+            while (guard < 48 && shown.length > 2 &&
+                   nameEl.getComputedTextLength() + subEl.getComputedTextLength() + 16 > plotW) {
+              shown = shown.replace(/…$/, "");
+              shown = shown.slice(0, Math.max(1, shown.length - 1)) + "…";
+              nameEl.textContent = shown;
+              guard += 1;
+            }
+            if (shown !== fullName && !nameEl.querySelector("title")) {
+              var fitTitle = makeSvg("title");
+              fitTitle.textContent = fullName;
+              nameEl.appendChild(fitTitle);
+            }
+          }
         }
       }
       var estimateOutside = row.theta < minX || row.theta > maxX;
@@ -3352,11 +3417,14 @@
 
     if (target && typeof target.theta === "number") {
       var dashX = sxClamped(target.theta);
-      svg.appendChild(makeSvg("line", {
-        "class": "plumb-target",
-        x1: dashX.toFixed(1), y1: String(bandBottom),
-        x2: dashX.toFixed(1), y2: String(lastY)
-      }));
+      var labelYs = hasRowLabels ? yPositions.map(function (yAxis) { return yAxis - 24; }) : [];
+      plumbTargetSegments(bandBottom, lastY, labelYs).forEach(function (seg) {
+        svg.appendChild(makeSvg("line", {
+          "class": "plumb-target",
+          x1: dashX.toFixed(1), y1: Number(seg[0]).toFixed(1),
+          x2: dashX.toFixed(1), y2: Number(seg[1]).toFixed(1)
+        }));
+      });
       dots.forEach(function (dot) {
         svg.appendChild(makeSvg("circle", { "class": "plumb-estimate", cx: dot.cx.toFixed(1), cy: String(dot.cy), r: dot.r.toFixed(1) }));
       });
@@ -3382,8 +3450,8 @@
     var key = make("p", null, "plumb-key");
     key.appendChild(make("span", null, "plumb-key-swatch")).setAttribute("aria-hidden", "true");
     var keyText = drawable.some(function (row) { return typeof row.se === "number" && isFinite(row.se); })
-      ? ("Shaded plumbline: " + ci.level + " confidence interval. Dark center mark: location estimate.")
-      : "Dark center mark: location estimate.";
+      ? ("Shaded plumbline: " + ci.level + " confidence interval. Center mark: location estimate.")
+      : "Center mark: location estimate.";
     if (target) { keyText += " Hexagon: target standard."; }
     if (multi) { keyText = keyText.replace("confidence interval.", "confidence interval of each candidate."); }
     notes.forEach(function (note) { keyText += " " + note; });
@@ -4175,6 +4243,18 @@
     }, ciSpec(S.activeCertainty));
   }
 
+  function resetCompareProgress() {
+    var box = byId("cmpProgressBox");
+    if (box) { box.hidden = true; }
+    var btn = byId("cmpStopRunBtn");
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+    }
+    if (byId("cmpStopRunLabel")) { byId("cmpStopRunLabel").textContent = "Stop run"; }
+    clearCompareLiveTrace();
+  }
+
   function clearCompareLiveTrace() {
     var box = byId("cmpLiveTraceBox");
     if (box) { box.hidden = true; }
@@ -4217,7 +4297,7 @@
     if (byId("cmpUsableReads")) { byId("cmpUsableReads").textContent = String(usable); }
     var used = 0;
     ((snap && snap.judge_progress) || []).forEach(function (row) {
-      if (row && row.calls > 0) { used += 1; }
+      if (row && (row.calls > 0 || row.state === "RUNNING")) { used += 1; }
     });
     var pool = snap && typeof snap.pool_total === "number" ? snap.pool_total : used;
     if (byId("cmpJudgesInUse")) { byId("cmpJudgesInUse").textContent = used + " of " + pool; }
@@ -4640,7 +4720,7 @@
     var typed = Number(raw);
     var applied = S.cmpAppliedStandard;
     if (applied && typeof applied.theta === "number" && isFinite(typed) &&
-        Math.abs(typed - applied.theta) < 1e-9 &&
+        Math.abs(typed - Number(applied.theta.toFixed(4))) < 1e-9 &&
         typeof applied.se === "number" && isFinite(applied.se) && applied.se >= 0) {
       return applied.se;
     }
@@ -4985,6 +5065,13 @@
     return "Measured location is not separated from the target standard at " + certaintyLabel + ".";
   }
 
+  function comparisonShortWords(sentence, certaintyLabel) {
+    if (sentence.indexOf("not separated") !== -1) { return "Not separated at " + certaintyLabel; }
+    if (sentence.indexOf("below the target standard") !== -1) { return "Below target at " + certaintyLabel; }
+    if (sentence.indexOf("above the target standard") !== -1) { return "Above target at " + certaintyLabel; }
+    return sentence;
+  }
+
   function compareAgainstTarget(meanTheta, pooledSe, targetTheta, certaintyVal, standardSe) {
     var ci = comparisonCi(certaintyVal);
     var seCand = typeof pooledSe === "number" && isFinite(pooledSe) ? pooledSe : 0;
@@ -5170,6 +5257,7 @@
       S.cmpRunning = false;
       stopCompareClock();
       byId("cmpRunBtn").disabled = false;
+      resetCompareProgress();
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
     });
   });
@@ -5426,7 +5514,11 @@
         stageObj: info.stageObj,
         stageCiObj: info.stageCiObj,
         name: model.name,
-        sub: sub
+        sub: sub,
+        comparison: models.length > 1 && hasTarget ? (model.comparison_result || null) : null,
+        comparisonShort: models.length > 1 && hasTarget && model.comparison_result
+          ? comparisonShortWords(model.comparison_result, ci.level)
+          : null
       };
     });
     var rulerWrap = make("div", null, "ruler-wrap plumb-surface");
@@ -5460,13 +5552,6 @@
       }
     );
     root.appendChild(rulerWrap);
-    if (!single && hasTarget) {
-      models.forEach(function (model) {
-        if (model.comparison_result) {
-          root.appendChild(make("p", model.name + ": " + model.comparison_result, "help-copy"));
-        }
-      });
-    }
 
     if (oneSample && models[0].samples[0] && models[0].samples[0].report) {
       renderStopStrip(root, models[0].samples[0].report, null);

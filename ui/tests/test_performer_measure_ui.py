@@ -104,6 +104,36 @@ class TestPerformerMeasureUi(unittest.TestCase):
     def extract(self, *names):
         return "\n".join(js_function(self.js, name) for name in names)
 
+    def geometry_prelude(self):
+        return r"""
+const S = { cfg: { stage_scale: {
+  cuts: [
+    {logit: -1.5, lower_level: 7, upper_level: 8},
+    {logit: -0.8, lower_level: 8, upper_level: 9},
+    {logit: -0.3, lower_level: 9, upper_level: 10},
+    {logit: 0.2, lower_level: 10, upper_level: 11},
+    {logit: 0.8, lower_level: 11, upper_level: 12},
+    {logit: 1.6, lower_level: 12, upper_level: 13}
+  ],
+  levels: [
+    {level: 8, label: 'Primary'}, {level: 9, label: 'Concrete'}, {level: 10, label: 'Abstract'},
+    {level: 11, label: 'Formal'}, {level: 12, label: 'Systematic'}, {level: 13, label: 'Metasystematic'}
+  ]
+}}};
+function getScaleDisplay(){ return { shortName: 'MHC' }; }
+function activeStageScale(){ return S.cfg.stage_scale; }
+function formatStagePrimary(stageObj){ return stageObj ? ('L' + stageObj.level + ' ' + (stageObj.label || '')) : null; }
+function formatStageCiPrimary(stageCiObj){ return stageCiObj ? ('L' + stageCiObj.low_level + ' - L' + stageCiObj.high_level) : null; }
+function ciSpec(certainty){
+  if (certainty === '80%') return { level: '80%', z: 1.2816 };
+  if (certainty === '99%') return { level: '99%', z: 2.5758 };
+  return { level: '95%', z: 1.96 };
+}
+function ciText(theta, se, ci){ return '[' + (theta - ci.z * se).toFixed(2) + ', ' + (theta + ci.z * se).toFixed(2) + ']'; }
+const SVG_NS = 'http://www.w3.org/2000/svg';
+var plumbClipSeq = 0;
+""" + self.extract("stageForLogitClient", "stageCiForRangeClient", "plumbHalf", "fitPlumbRowName", "plumbTargetSegments", "renderMhcRuler")
+
     def test_markup_progress_end_screen_and_stop_run(self):
         self.assertIn("Maximum reads per sample", self.html)
         self.assertIn("Defaults to the full pool of active items times calibrated judges.", self.html)
@@ -300,7 +330,7 @@ assert.strictEqual(byId('cmpLiveJudgeProgress').textContent, 'pool:11');
 assert.strictEqual(String(byId('cmpProgress').value), '1');
 assert.strictEqual(String(byId('cmpProgress').max), '3');
 assert.strictEqual(byId('cmpUsableReads').textContent, '4');
-assert.strictEqual(byId('cmpJudgesInUse').textContent, '1 of 11');
+assert.strictEqual(byId('cmpJudgesInUse').textContent, '2 of 11');
 assert.ok(byId('cmpJudgeChips').textContent.indexOf('Reading now') !== -1);
 """
         self.node(script)
@@ -335,7 +365,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 """
         script += "var plumbClipSeq = 0;\n"
         script += self.extract(
-            "stageForLogitClient", "stageCiForRangeClient", "plumbHalf", "renderMhcRuler",
+            "stageForLogitClient", "stageCiForRangeClient", "plumbHalf", "fitPlumbRowName", "plumbTargetSegments", "renderMhcRuler",
         )
         script += r"""
 const wrap = add('ruler');
@@ -372,6 +402,195 @@ const cx = Number(ell.getAttribute('cx'));
 const rx = Number(ell.getAttribute('rx'));
 assert.ok(Math.abs((cx - rx + cx + rx) / 2 - cx) < 1e-9);
 assert.ok(forced.querySelector('clipPath') || forced.textContent.indexOf('continues past the axis') !== -1 || forced.querySelector('.plumb-estimate'));
+"""
+        self.node(script)
+
+
+    def test_saved_standard_se_survives_four_decimal_display(self):
+        script = DOM + r"""
+add('cmpTargetTheta', 'input');
+const S = { cmpAppliedStandard: { theta: 0.4123456789, se: 0.188 } };
+"""
+        script += self.extract("standardSeUsed")
+        script += r"""
+byId('cmpTargetTheta').value = (0.4123456789).toFixed(4);
+assert.strictEqual(standardSeUsed(), 0.188);
+byId('cmpTargetTheta').value = '0.5000';
+assert.strictEqual(standardSeUsed(), 0);
+"""
+        self.node(script)
+
+    def test_judges_in_use_counts_a_judge_on_its_first_read(self):
+        script = DOM + r"""
+['cmpLiveTraceBox','cmpLiveTrajectory','cmpLiveJudgeProgress','cmpProgress','cmpUsableReads','cmpJudgesInUse','cmpElapsed','cmpJudgeChips','cmpProgressText','cmpRunMsg'].forEach(id => add(id));
+const S = { live: true, activeCertainty: '95%', cmpStartedAt: Date.now() };
+function buildPanelLookup(){ return {}; }
+function renderNonVeniceNotice(){}
+function renderTrajectory(){}
+function renderJudgeProgress(){}
+function ciSpec(){ return { level: '95%', z: 1.96 }; }
+"""
+        script += self.extract("renderLiveTraceInto", "fmtElapsed", "updateCompareElapsed", "renderCompareJudgeChips", "updateCompareProgress")
+        script += r"""
+updateCompareProgress({ status: 'running', reads_ok: 2, pool_total: 22, iterations: [], judge_progress: [
+  {judge: 'judge-1', calls: 2, state: 'OK'},
+  {judge: 'judge-2', calls: 0, state: 'RUNNING'},
+  {judge: 'judge-3', calls: 0, state: 'PENDING'}
+]}, 0, 2, 'Candidate A', 1, 2);
+assert.strictEqual(byId('cmpJudgesInUse').textContent, '2 of 22');
+"""
+        self.node(script)
+
+    def test_sidebar_stop_names_the_selected_certainty(self):
+        script = DOM + r"""
+['contextList','cmpUseTarget','cmpTargetName','cmpTargetTheta','cmpCertainty'].forEach(id => add(id));
+byId('cmpUseTarget').checked = true;
+byId('cmpCertainty').value = '95%';
+const S = { measureMode: 'compare', cfg: {}, savedStandards: [] };
+function getValidCompareModels(){ return []; }
+function ciSpec(v){ return { level: v || '95%', z: 1.96 }; }
+function getScaleDisplay(){ return { shortName: 'MHC', fullName: 'MHC' }; }
+function connectedProviderList(){ return []; }
+function packSummaryInfo(){ return { staying: 0, level: 'L10', totalCal: 22, levelRange: '' }; }
+function poolItemSuffix(){ return ''; }
+function difAppendSummary(){}
+function difSyncReads(){}
+function difRender(){}
+"""
+        script += self.extract("updateContextRail")
+        script += r"""
+updateContextRail();
+assert.ok(byId('contextList').textContent.indexOf('95% certainty') !== -1, byId('contextList').textContent);
+assert.ok(byId('contextList').textContent.indexOf('Fixed reads') === -1);
+byId('cmpCertainty').value = '';
+updateContextRail();
+assert.ok(byId('contextList').textContent.indexOf('Fixed reads') !== -1);
+"""
+        self.node(script)
+
+    def test_dark_center_mark_contrast_and_neutral_wording(self):
+        css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+        dark = css[css.index(".ruler-wrap.plumb-surface { background-color: #1C1C1E; }") - 40:]
+        dark = dark[:dark.index("\n}")]
+        rule = [ln for ln in dark.splitlines() if ".plumb-estimate" in ln]
+        self.assertEqual(len(rule), 1, dark)
+        self.assertIn("fill: #12161C", rule[0])
+        self.assertIn("stroke: #F5F5F7", rule[0])
+
+        def lum(h):
+            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+        def ratio(a, b):
+            la, lb = lum(a), lum(b)
+            return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+        for pale in ("#82A7CE", "#AEC5DE", "#D2DEEB", "#EAEFF5"):
+            self.assertGreaterEqual(ratio("#12161C", pale), 3.0, pale)
+        self.assertGreaterEqual(ratio("#F5F5F7", "#1C1C1E"), 3.0)
+        self.assertNotIn("Dark center mark", self.js)
+        self.assertNotIn("dark center mark", self.js)
+        script = DOM + self.geometry_prelude() + r"""
+const wrap = add('wording');
+renderMhcRuler(wrap, 0.15, 0.20, false, 'Sample', ciSpec('95%'), {level: 10, label: 'Abstract'}, null);
+assert.ok(wrap.textContent.indexOf('Center mark: location estimate.') !== -1, wrap.textContent);
+assert.ok(wrap.querySelector('svg').getAttribute('aria-label').indexOf('center mark is the location estimate') !== -1);
+const noSe = add('wording2');
+renderMhcRuler(noSe, 0.15, null, false, 'Sample', ciSpec('95%'), {level: 10, label: 'Abstract'}, null);
+assert.ok(noSe.textContent.indexOf('Center mark: location estimate.') !== -1);
+"""
+        self.node(script)
+
+    def test_multi_candidate_comparison_sits_on_each_row(self):
+        script = DOM + self.geometry_prelude() + r"""
+const wrap = add('multi');
+renderMhcRuler(wrap, 0.62, 0.1, false, 'Candidate C', ciSpec('95%'), null, null, {
+  rows: [
+    {theta: 0.62, se: 0.10, name: 'Candidate C', sub: 'L12 Systematic, 0.620 logits', comparison: 'Measured location is not separated from the target standard at 95%.', comparisonShort: comparisonShortWords('Measured location is not separated from the target standard at 95%.', '95%')},
+    {theta: 0.412, se: 0.188, name: 'Candidate A', sub: 'L12 Systematic, 0.412 logits', comparison: 'Measured location is below the target standard at 95%.', comparisonShort: comparisonShortWords('Measured location is below the target standard at 95%.', '95%')}
+  ],
+  rowLabels: true,
+  target: {theta: 0.85, label: 'Target standard'}
+});
+const subs = wrap.querySelectorAll('.plumb-row-sub');
+assert.strictEqual(subs.length, 2);
+assert.ok(subs[0].textContent.indexOf('0.620 logits') !== -1 && subs[0].textContent.indexOf('Not separated at 95%') !== -1, subs[0].textContent);
+assert.ok(subs[1].textContent.indexOf('Below target at 95%') !== -1, subs[1].textContent);
+const spans = wrap.querySelectorAll('.plumb-row-comparison');
+assert.strictEqual(spans.length, 2);
+assert.strictEqual(spans[1].querySelector('title').textContent, 'Measured location is below the target standard at 95%.');
+const aria = wrap.querySelector('svg').getAttribute('aria-label');
+assert.ok(aria.indexOf('Candidate A: 0.412 logits') !== -1 && aria.indexOf('Measured location is below the target standard at 95%.') !== -1, aria);
+assert.strictEqual(comparisonShortWords('Measured location is above the target standard at 80%.', '80%'), 'Above target at 80%');
+"""
+        script = script.replace("var plumbClipSeq = 0;\n", "var plumbClipSeq = 0;\n" + self.extract("comparisonShortWords") + "\n", 1)
+        self.node(script)
+        draw = js_function(self.js, "drawCompareResults")
+        self.assertIn("comparisonShort:", draw)
+        self.assertNotIn('model.name + ": " + model.comparison_result', draw)
+
+    def test_stop_or_error_hides_progress_and_resets_stop_button(self):
+        script = DOM + r"""
+['cmpProgressBox','cmpStopRunBtn','cmpStopRunLabel','cmpLiveTraceBox','cmpLiveTrajectory','cmpLiveJudgeProgress','cmpJudgeChips'].forEach(id => add(id));
+byId('cmpProgressBox').hidden = false;
+byId('cmpStopRunBtn').disabled = true;
+byId('cmpStopRunBtn').setAttribute('aria-busy', 'true');
+byId('cmpStopRunLabel').textContent = 'Stopping...';
+byId('cmpLiveTraceBox').hidden = false;
+"""
+        script += self.extract("clearCompareLiveTrace", "resetCompareProgress")
+        script += r"""
+resetCompareProgress();
+assert.strictEqual(byId('cmpProgressBox').hidden, true);
+assert.strictEqual(byId('cmpStopRunBtn').disabled, false);
+assert.strictEqual(byId('cmpStopRunBtn').getAttribute('aria-busy'), null);
+assert.strictEqual(byId('cmpStopRunLabel').textContent, 'Stop run');
+assert.strictEqual(byId('cmpLiveTraceBox').hidden, true);
+"""
+        self.node(script)
+        start = self.js.index('}).catch(function (err) {\n      S.cmpRunning = false;\n      stopCompareClock();')
+        catch_body = self.js[start:self.js.index("\n    });", start)]
+        self.assertIn("resetCompareProgress();", catch_body)
+        self.assertIn('say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");', catch_body)
+        self.assertIn('reject(new Error("Evaluation canceled."));', self.js)
+
+    def test_multi_row_labels_clear_target_line_and_long_names(self):
+        script = DOM + self.geometry_prelude() + r"""
+const longName = 'Northwind Regional Operations Review Candidate';
+const wrap = add('labels');
+renderMhcRuler(wrap, 0.62, 0.1, false, longName, ciSpec('95%'), null, null, {
+  rows: [
+    {theta: 0.62, se: 0.10, name: longName, sub: 'L12 Systematic, 0.620 logits', comparison: 'Measured location is not separated from the target standard at 95%.', comparisonShort: 'Not separated at 95%'},
+    {theta: 0.412, se: 0.188, name: 'Candidate A', sub: 'L12 Systematic, 0.412 logits', comparison: 'Measured location is below the target standard at 95%.', comparisonShort: 'Below target at 95%'}
+  ],
+  rowLabels: true,
+  target: {theta: 0.85, label: 'Target standard'}
+});
+const names = wrap.querySelectorAll('.plumb-row-name');
+assert.strictEqual(names.length, 2);
+assert.ok(names[0].textContent.indexOf('…') !== -1, names[0].textContent);
+assert.ok(names[0].textContent.indexOf(longName) === -1 || names[0].querySelector('title'));
+assert.strictEqual(names[0].querySelector('title').textContent, longName);
+assert.strictEqual(names[1].textContent, 'Candidate A');
+const aria = wrap.querySelector('svg').getAttribute('aria-label');
+assert.ok(aria.indexOf(longName) !== -1, aria);
+const fitted = fitPlumbRowName(longName, 'L12 Systematic, 0.620 logits · Not separated at 95%');
+assert.ok(fitted.length < longName.length);
+assert.ok(fitted.endsWith('…'));
+assert.strictEqual(fitPlumbRowName('Candidate A', 'L12 Systematic, 0.412 logits · Below target at 95%'), 'Candidate A');
+const lines = wrap.querySelectorAll('.plumb-target');
+assert.ok(lines.length >= 2, 'target line should skip label bands');
+names.forEach(function (label) {
+  const ly = Number(label.getAttribute('y'));
+  lines.forEach(function (line) {
+    const y1 = Math.min(Number(line.getAttribute('y1')), Number(line.getAttribute('y2')));
+    const y2 = Math.max(Number(line.getAttribute('y1')), Number(line.getAttribute('y2')));
+    assert.ok(y2 <= ly - 12 || y1 >= ly + 4, 'target segment ' + y1 + '-' + y2 + ' crosses label at ' + ly);
+  });
+});
+const subs = wrap.querySelectorAll('.plumb-row-sub');
+assert.ok(subs[0].textContent.indexOf('Not separated at 95%') !== -1);
 """
         self.node(script)
 
