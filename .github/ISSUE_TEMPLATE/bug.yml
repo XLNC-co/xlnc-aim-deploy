@@ -1,0 +1,94 @@
+name: Bug report
+description: Report a reproducible bug in AIM Deploy. Remove API keys and private data before you paste logs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AIM Deploy is local-first and adds no telemetry. Include your environment and the exact error output.
+
+        Usage questions and ideas belong in [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions). Security reports go privately to `matt@xlnc.co` or the Security tab. See [SUPPORT.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/SUPPORT.md).
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Name and version.
+      placeholder: Ubuntu 24.04, macOS 15
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Python 3.12 or newer is required.
+      placeholder: "3.12.8"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AIM Deploy version or commit
+      description: Package version, git commit, or both.
+      placeholder: 2.1.0 or the 40-character commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: how_run
+    attributes:
+      label: How it was run
+      description: Which entry point showed the problem?
+      options:
+        - CLI
+        - Local UI
+        - Both CLI and local UI
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: pack
+    attributes:
+      label: Scale or pack used
+      description: Scale name and pack id, if you used one.
+      placeholder: MHC, cal_2027_01_b9offset_only_r5
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: Exact command or UI action
+      description: Paste the command, or name the screen and the control you used.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Exact error message or log snippet
+      description: Paste the error text. Remove API keys and private data first.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction steps
+      description: The shortest path that shows the bug.
+      placeholder: |
+        1. Command or UI path
+        2. Inputs used
+        3. What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true

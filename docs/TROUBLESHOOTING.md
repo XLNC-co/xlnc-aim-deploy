@@ -1,0 +1,197 @@
+# Troubleshooting
+
+Each item names the symptom, a likely cause, and a fix. Commands run from the clone unless a step says otherwise. AIM Deploy adds no telemetry, so keep the exact error text when you report a bug. See [SUPPORT.md](../SUPPORT.md).
+
+## Python, operating system, and numpy
+
+**Symptom.** `./start.sh` prints `This app runs on macOS and Linux only.` and exits 3.
+
+**Cause.** The start script allows Darwin and Linux only.
+
+**Fix.** Run AIM Deploy on macOS or Linux.
+
+**Symptom.** `./start.sh` prints `Python 3.12 or newer is needed. Install it from python.org or use uv.` and exits 4.
+
+**Cause.** No Python 3.12 or newer was found. The script looks at `AIM_PYTHON`, `.venv`, `python3.14`, `python3.13`, `python3.12`, `python3`, then `uv`.
+
+**Fix.** Install Python 3.12 or newer, or set `AIM_PYTHON` to that interpreter. Then run `./start.sh --check`. A passing check prints `OK: operating system and Python version are fine.` or `OK: operating system is fine and uv is available for Python 3.12 or newer.`
+
+**Symptom.** The seat scorer exits 5 and prints `SCORER_UNAVAILABLE: the seat scorer needs a Python that has numpy. Nothing was scored.`
+
+**Cause.** The Python that ran the scorer has no numpy, or numpy is older than 2.5.
+
+**Fix.** Run `./start.sh` so it creates `.venv` and installs `numpy>=2.5` from `requirements.txt`. Score with `.venv/bin/python3`. Do not use a system Python that lacks numpy.
+
+**Symptom.** The local UI seat panel says `Scoring is off: no Python with numpy was found. The judge list still works, and so does the mock wizard. To turn scoring on, stop the app and start it again with AIM_UI_SCORER_PYTHON set to the path of a Python that has numpy.`
+
+**Cause.** `AIM_UI_SCORER_PYTHON` is unset or names a Python without numpy.
+
+**Fix.** Stop the app. Run `./start.sh` from the clone. That script sets `AIM_UI_SCORER_PYTHON` to `.venv`.
+
+## API key, Venice.ai, and other providers
+
+**Symptom.** Live judge CLI prints `live_judge refused: live calls are off. Pass --live to call judges, or --dry-run to plan with no network.`
+
+**Cause.** The command ran with neither `--live` nor `--dry-run`. It makes no network call in that case.
+
+**Fix.** Plan first:
+
+```
+python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+```
+
+Call judges only when you intend to, with `--live`.
+
+**Symptom.** Live judge CLI prints `live_judge refused: no key is set in VENICE_API_KEY`. MCP `aim_live_judge` returns `no key is set in VENICE_API_KEY`.
+
+**Cause.** Live CLI and MCP live calls read `VENICE_API_KEY`. The variable is unset.
+
+**Fix.** Set `VENICE_API_KEY` in the environment before the call. The key is never written to disk by these commands. Scoring ratings you already hold needs no key.
+
+**Symptom.** The local UI live key screen says `Paste a Venice API key to continue, or switch to mock demo mode.` A run fails with `Set a key first.` or `No key was supplied.`
+
+**Cause.** Live mode is the default for `./start.sh`. No session key and no usable environment key were present.
+
+**Fix.** Paste a Venice.ai key, or set `VENICE_API_KEY` before you start the app. For an offline demo, start with `./start.sh --mock`. Mock mode does not send a text off the machine.
+
+**Symptom.** The UI refuses a custom URL with `The custom base URL must be HTTPS, with no embedded credentials and no spaces.` A live call fails with `The live host is not allowed.`
+
+**Cause.** A custom OpenAI-compatible base URL must be HTTPS, with no user name, password, or spaces. Venice live calls go only to `api.venice.ai`.
+
+**Fix.** Use the Venice.ai preset, or enter an HTTPS base URL with no credentials in the URL. The UI provider names are Venice.ai, OpenRouter, OpenAI, xAI, and Custom OpenAI-compatible. Their environment variables are `VENICE_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, and `AIM_CUSTOM_API_KEY`.
+
+**Symptom.** A live call prints `The live call was refused with status 401.` or `The live call was refused with status 403.` The UI may print `The provider refused access (HTTP 401) for N judge(s). Check the API key and its permissions, then start a new run.`
+
+**Cause.** The provider rejected the key or the key lacks permission for that model.
+
+**Fix.** Check the key and its permissions. Start a new run. Do not paste the key into a public issue.
+
+**Symptom.** A live call prints `The live call timed out.` or `The live call could not be completed.`
+
+**Cause.** The HTTPS call to the provider failed or timed out.
+
+**Fix.** Check the network path to the provider host. Retry. Use `--dry-run` to confirm the plan with zero network calls.
+
+## Judge panel and failover
+
+**Symptom.** The release 1 picker exits 3 with `POOL_INVALID`. A request for levels 10 to 12 together is refused. The Oct 25 pack has no judge pool at L12 (`the pack has no judge pool at L12`).
+
+**Cause.** The pool cannot seat that design. One order is seated at one level.
+
+**Fix.** Run the picker for one level at a time. Use a level the pack offers.
+
+**Symptom.** A run pauses with `POOL_EXHAUSTED`. The UI note says `Every distinct calibrated judge in this pack has been queried.`
+
+**Cause.** No remaining judge in that level's pool can be seated. On the Oct 25 pack, `deepseek-v4-1-flash-1017` is never promoted during a run. If the judges above it are gone, the run pauses with `POOL_EXHAUSTED`.
+
+**Fix.** Check the listing, the routes, and `--run-end`. A judge whose "not pickable from" instant is at or before the run end is not seated. Seat from a pack that still has a reachable judge at that level.
+
+**Symptom.** The seat scorer refuses with `IDENTITY_STRING_MISMATCH` or `IDENTITY_NOT_SEATABLE` or `SEAT_SE_MISSING`.
+
+**Cause.** The identity string must match the seat at that level. Some models have two identity strings. Three seats have no seat standard error: `llama-3.3-70b` at L9, L10, and L11.
+
+**Fix.** Use the identity string the refusal names. Do not score a seat that has no seat standard error. List seats with `python3 -B -m aim.deploy.tools.score_order --list-level 10`.
+
+**Symptom.** The seat scorer refuses with `RHO_CAL_MISSING`.
+
+**Cause.** The order has two or more estimated seats, and the pack does not publish `rho_cal` for that level. The pack `cal_2027_01_l8l12` refuses such an order.
+
+**Fix.** Score with the default pack `cal_2027_01_b9offset_only_r5`, or score one estimated seat.
+
+## Pack loading and signature checks
+
+**Symptom.** Scoring exits 4 with `PACK_UNKNOWN: <file> is not a seat pack listed in packs/INDEX.json. Nothing is scored.`
+
+**Cause.** `--pack` named an id that is neither a shipped seat pack nor an installed local pack.
+
+**Fix.** Run `python3 -B -m aim.deploy.tools.packs list`. Use a listed pack id, or install a local pack first.
+
+**Symptom.** Scoring exits 4 with `SEAT_DATA_PIN_MISMATCH: <file> does not have the sha256 this code expects. Nothing is scored.`
+
+**Cause.** A pack file, the published table, or the pin chain changed.
+
+**Fix.** Restore the shipped files. Run `python3 -B -m aim.deploy.tools.packs verify --all`. Do not edit a pack manifest after the pack is added.
+
+**Symptom.** Local pack verify or install refuses with `PACK_SIGNATURE_INVALID` and `The Ed25519 signature of this pack is not valid.` Other signature refusals include `SIGNATURE.json is missing fields.` and `The pack signature is not yet valid.`
+
+**Cause.** The signature does not match the pack, the signature file is incomplete, or the local clock is before the signature window.
+
+**Fix.** Download the pack again. Check the local clock. Do not install a pack whose signature fails.
+
+**Symptom.** Install refuses with `PACK_UNSIGNED_OPT_IN_REQUIRED` and `An unsigned pack needs an explicit unsigned opt-in.`
+
+**Cause.** The pack has no valid signature. Install needs an explicit opt-in.
+
+**Fix.**
+
+```
+python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack --allow-unsigned
+```
+
+An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
+
+**Symptom.** Verify or install refuses with `PACK_APP_TOO_OLD` and `This pack needs a newer AIM Deploy than this app.`
+
+**Cause.** `SCALE.json` sets `min_app_version` above this app.
+
+**Fix.** Use a newer AIM Deploy, or a pack whose minimum app version this app meets. This app is 2.1.0.
+
+**Symptom.** Scoring still prints a result, and standard error shows `Notice: calibration pack PACK_ID was created DATE, N days ago (older than 100 days). Scores still use this pack; newer calibration may be available.` or `Notice: calibration pack PACK_ID age unknown. Scores still use this pack; newer calibration may be available.` With `--strict`, the command then exits 6.
+
+**Cause.** Pack age comes from the manifest `created` date. Age greater than 100 days is stale. A missing or invalid date is age unknown. Scoring still uses the pack.
+
+**Fix.** Read the notice. For a signed update, see [SUPPORT.md](../SUPPORT.md). `--strict` is for jobs that must fail on a stale or unknown pack.
+
+## Local UI port conflicts
+
+**Symptom.** The main local app prints `Port 8765 is in use, so this app started on port 8766. Open the address shown on the next line.`
+
+**Cause.** Port 8765 was taken. With no `--port`, the app tries 8765 through 8785.
+
+**Fix.** Open the URL on the next line.
+
+**Symptom.** The app prints `Port N is in use. Start the app again with another port, for example --port M.` and exits 1.
+
+**Cause.** You passed `--port N` and that port was taken, or every port from 8765 through 8785 was taken.
+
+**Fix.** Start again with a free port, for example `./start.sh --port 8766`. The server binds `127.0.0.1` only.
+
+**Symptom.** The Harbor demo UI (`bin/aim-deploy ui`) prints `Port 8765 on 127.0.0.1 is in use by another program, so a free port is used instead (to choose one: bin/aim-deploy ui --port N).`
+
+**Cause.** That demo UI uses the same default port as the main local app.
+
+**Fix.** Open the printed URL, or start one of the two apps on another port.
+
+## SE and certainty stop behavior
+
+**Symptom.** Live judge CLI prints `live_judge refused: --mode must be fast or full. Exit 64; nothing was called.` or `live_judge refused: --se-target must be a positive finite float. Exit 64; nothing was called.`
+
+**Cause.** Adaptive stop flags were present with a bad value.
+
+**Fix.** Use `--mode fast` or `--mode full`. Use `--se-target` with a positive finite number of logits. Without `--mode` and without `--se-target`, `--reads N` is a fixed count (default 1).
+
+**Symptom.** The local UI refuses with `Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.`
+
+**Cause.** The certainty field was not one of those settings and was not blank. Those names are the UI labels for the stop settings. They are not verified percentage claims.
+
+**Fix.** Choose one of those settings, or leave the field blank.
+
+**Symptom.** An adaptive run stops with `READ_CAP_REACHED`, `POOL_EXHAUSTED`, or `SINGLE_SAMPLE_FLOOR`. A dollar or time stop stays not decided yet.
+
+**Cause.** `--mode` and `--se-target` turn on adaptive early stopping. `--max-calls` is a hard ceiling. `--max-dollars` needs `--cost-table`. `--max-seconds` stops before the next call when elapsed time has reached the limit. A dollar or time stop is not a certainty decision. The stop rule is marked `UNCERTIFIED`. Do not read a stopped result as a verified percentage claim. The public scorer's plain standard error is not `SE_test`.
+
+**Fix.** Read `adaptive_stop` in the JSON: stop reason, calls made, max calls, `SE_test`, and decision status. Raise `--max-calls` only when you intend more calls. Pass `--cost-table` with `--max-dollars`. Leave dollar and time limits off to keep the default stop behavior.
+
+## Seat order refusals
+
+**Symptom.** The seat scorer exits 3 and prints a code such as `NO_RATINGS`, `ORDER_MALFORMED`, `CATEGORY_INVALID`, or `LEVEL_OUT_OF_RANGE`. A refusal ends with a line that starts with `What to do:`.
+
+**Cause.** The order file is missing, unreadable, or not a seat order. A category must be a whole number from 0 to 8. A level must be 8, 9, 10, 11, or 12. One order is scored at one level.
+
+**Fix.** Check the order against `data/seat_orders/order_l10.json`. Run the same command with `--dry-run` to name each rating the scorer would refuse.
+
+**Symptom.** The seat scorer prints `EXTREME_PATTERN` or `OUT_OF_GRID`.
+
+**Cause.** Every rating is in the lowest category, every rating is in the highest category, or the location lies outside the scoring grid.
+
+**Fix.** Score a mixed set of ratings. Nothing is reported for an extreme pattern or an out-of-grid location.

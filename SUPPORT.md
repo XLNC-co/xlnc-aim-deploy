@@ -1,0 +1,33 @@
+# Support
+
+AIM Deploy runs on your machine. It adds no telemetry. A bug report needs your environment and the exact error output. Remove API keys and private data before you paste logs.
+
+## Where to go
+
+| Need | Where |
+|---|---|
+| Usage questions and ideas | [GitHub Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions) (Q&A and Ideas) |
+| A reproducible bug | The [bug report form](https://github.com/XLNC-co/xlnc-aim-deploy/issues/new?template=bug.yml) |
+| A security vulnerability | Private report to `matt@xlnc.co` with the subject `Security: AIM Deploy`, or the [GitHub Security tab](https://github.com/XLNC-co/xlnc-aim-deploy/security). Do not open a public issue. See [SECURITY.md](SECURITY.md). |
+| Commercial support, an SLA, or calibrated pack updates | XLNC Annual Updates: `matt@xlnc.co` |
+
+Start with [docs/QUICKSTART.md](docs/QUICKSTART.md) for a first measurement. Use [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) when a command or the local UI fails.
+
+## What to include in a bug report
+
+AIM Deploy does not send run data to XLNC. Include:
+
+- Operating system and Python version
+- AIM Deploy version or commit
+- Whether you used the CLI or the local UI
+- The scale or pack you used
+- The exact command or UI action
+- The exact error message or log snippet
+- Minimal steps to reproduce
+- Expected behavior and actual behavior
+
+The bundled packs are COMMUNITY / UNSIGNED. They are not a credential.
+
+## License
+
+The code, data files, and calibration packs in this repository are Apache-2.0. Patent pending.

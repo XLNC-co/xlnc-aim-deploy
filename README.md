@@ -101,6 +101,12 @@ cd xlnc-aim-deploy
 
 `./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and prints a local URL. Open that URL yourself. The command does not open a browser. For an offline demo, run `./start.sh --mock`. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
 
+## Help and support
+
+- First measurement: [docs/QUICKSTART.md](docs/QUICKSTART.md)
+- Setup and runtime errors: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- Questions, bugs, security reports, and pack updates: [SUPPORT.md](SUPPORT.md)
+
 To score ratings you already hold, with no key, open the printed URL and click the footer control **Advanced: Score existing ratings**.
 
 Score the default pack from the command line with the `.venv` Python. Activate `.venv` or use that path. The scorer needs numpy; otherwise it exits 5 with `SCORER_UNAVAILABLE`.
@@ -123,6 +129,8 @@ This repository ships two sealed banks, dated Dec 26, 2026, on the Model of Hier
 Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of the MHC scale are explained in [docs/MHC_SCALE.md](docs/MHC_SCALE.md), and the limits of the Cal-2027.01 seat results are in [docs/CERTAINTY.md](docs/CERTAINTY.md).
 
 ## Feedback, bugs and independent reviews
+
+See [SUPPORT.md](SUPPORT.md) for the full routing table.
 
 - **Bugs.** Open an [Issue](https://github.com/XLNC-co/xlnc-aim-deploy/issues) with the bug report form.
 - **Questions and feedback.** Use [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions).

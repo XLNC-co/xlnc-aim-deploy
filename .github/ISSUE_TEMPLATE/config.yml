@@ -1,11 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Questions and feedback
+  - name: Usage questions and ideas
     url: https://github.com/XLNC-co/xlnc-aim-deploy/discussions
-    about: Ask a question or give feedback in Discussions. Report a bug with the bug report form.
-  - name: AIM Deploy documentation and overview
-    url: https://xlnc.co/aim-deploy
-    about: Instrument overview, quickstart, and scale calibration details.
-  - name: Confidential custom-scale or calibration inquiry
-    url: mailto:matt@xlnc.co?subject=Request%20a%20calibration
-    about: Email XLNC directly for private scale onboarding, judge calibration updates, or behind-the-firewall deployments.
+    about: Ask a usage question or propose an idea in Discussions (Q&A and Ideas).
+  - name: Commercial support and pack updates
+    url: https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/SUPPORT.md
+    about: Commercial support, an SLA, and calibrated pack updates are listed in SUPPORT.md.
+  - name: Security vulnerability
+    url: https://github.com/XLNC-co/xlnc-aim-deploy/security
+    about: Report a security problem privately. Do not open a public issue.
