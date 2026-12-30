@@ -722,7 +722,7 @@
           <dl id="cmpReviewSummary" class="review-dl"></dl>
           <fieldset class="stopping-rules">
             <legend>Per-sample stopping rules</legend>
-            <p class="help-copy">AIM evaluates each candidate sample sequentially using the auto-selected calibrated panel and applies these stopping rules per sample.</p>
+            <p class="help-copy">AIM measures each candidate sample with the same adaptive item-by-judge measurement as Measure a sample, and applies these stopping rules per sample.</p>
             <div class="rule-list">
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="cmpCertCheck">
@@ -741,11 +741,12 @@
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="cmpReadsLabel">
-                  <span>Reads per sample (cap)</span>
+                  <span>Maximum reads per sample</span>
                 </label>
                 <div class="rule-control">
-                  <label class="sr-only" for="cmpReads">Reads per sample</label>
-                  <input id="cmpReads" type="text" inputmode="numeric" value="6" autocomplete="off" class="input-measure">
+                  <label class="sr-only" for="cmpReads">Maximum reads per sample</label>
+                  <input id="cmpReads" type="text" inputmode="numeric" value="" autocomplete="off" class="input-measure">
+                  <p id="cmpReadsNote" class="help-copy">Defaults to the full pool of active items times calibrated judges. Type a lower number to limit each sample. With certainty Off, the default is 6 unless you type a number.</p>
                 </div>
               </div>
             </div>
@@ -753,18 +754,36 @@
           <div class="form-section">
             <div class="button-group">
               <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
-              <button id="cmpCancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
             </div>
             <div id="cmpProgressBox" class="cmp-progress-box" hidden>
-              <progress id="cmpProgress" value="0" max="6"></progress>
+              <h2 id="cmpProgressHeading" class="cmp-progress-heading">Evaluation running</h2>
+              <div class="run-summary-row">
+                <p class="run-summary">
+                  <span>Elapsed <strong id="cmpElapsed">0:00</strong></span>
+                  <span>Usable reads <strong id="cmpUsableReads">0</strong></span>
+                  <span>Judges in use <strong id="cmpJudgesInUse">0 of 0</strong></span>
+                </p>
+                <div id="cmpRunStopBar" class="run-stop-bar run-stop-bar--static">
+                  <button id="cmpStopRunBtn" type="button" class="stop-run-btn">
+                    <svg class="stop-run-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor"></rect></svg>
+                    <span id="cmpStopRunLabel">Stop run</span>
+                  </button>
+                </div>
+              </div>
               <p id="cmpProgressText" aria-live="polite"></p>
+              <progress id="cmpProgress" value="0" max="1" aria-label="Completed samples"></progress>
+              <ul id="cmpJudgeChips" class="judge-chips" aria-label="Judges in use for this sample"></ul>
+              <div id="cmpLiveTraceBox" class="trace-live" hidden>
+                <div id="cmpLiveTrajectory" class="trace-chart-wrap"></div>
+                <div id="cmpLiveJudgeProgress" class="trace-section"></div>
+              </div>
             </div>
             <p id="cmpRunMsg" aria-live="polite"></p>
           </div>
         </section>
 
         <section class="compare-screen" data-cmp-step="2" aria-labelledby="cmpH2" hidden>
-          <h1 id="cmpH2">LLM comparison against target standard</h1>
+          <h1 id="cmpH2">Performer evaluation against target standard</h1>
           <div id="cmpResultsRoot" class="cmp-results-root"></div>
           <div class="results-actions">
             <button id="cmpExportBtn" type="button" class="btn-primary">Export comparison report (JSON)</button>

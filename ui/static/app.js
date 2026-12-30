@@ -44,6 +44,9 @@
     cmpResults: null,
     cmpExpandedModel: null,
     cmpExpandedSample: 0,
+    cmpAppliedStandard: null,
+    cmpStartedAt: null,
+    cmpElapsedTimer: null,
     packsApiAvailable: false,
     packsData: null,
     activeScaleId: "mhc",
@@ -533,6 +536,7 @@
       promptNote.textContent = "Scoring prompt is bundled with the selected scale pack (" + sd.shortName + " built in).";
     }
     applyReadsCap();
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
 
     var seatPill = byId("seatScalePill");
     if (seatPill) {
@@ -550,6 +554,7 @@
     updateContextRail();
     if (S.screen === 3 && S.measureMode === "standard") { drawReview(); }
     if (S.screen === 4 && S.report && S.measureMode === "standard") { drawReport(); }
+    if (S.measureMode === "compare" && typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
     if (S.measureMode === "compare" && S.cmpStep === 1) { drawCompareReview(); }
     if (S.measureMode === "compare" && S.cmpStep === 2 && S.cmpResults) { drawCompareResults(); }
 
@@ -1593,6 +1598,21 @@
     return cfg.domain_filter;
   }
 
+  function difConfigCompare() {
+    var cfg = S.cfg;
+    if (!cfg || !cfg.domain_filter || !cfg.item_bank || !cfg.item_bank.present ||
+        cfg.item_bank.bank_id !== "mhc_passive_narrowband_v3") { return null; }
+    return cfg.domain_filter;
+  }
+
+  function cmpDomainForText(text) {
+    var cfg = difConfigCompare();
+    if (!cfg) { return null; }
+    var mode = difState.selection === "auto" ? "auto" : "manual";
+    var domain = mode === "auto" ? difDetect(text, cfg.detector) : (difState.selection || "general");
+    return { domain_mode: mode, domain: domain };
+  }
+
   function difText() {
     if (isPortfolioMode()) { return collectPortfolioTexts().join("\n"); }
     var el = document.getElementById("ratedText");
@@ -1803,6 +1823,7 @@
 
   function difChanged() {
     applyReadsCap();
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
     updateReadsNote();
     updatePackSummaryDisplays();
     difRender();
@@ -1850,6 +1871,7 @@
       difState.readsKey = key;
       if (S.cfg) {
         applyReadsCap();
+        if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
         updateReadsNote();
         updatePackSummaryDisplays();
       }
@@ -2009,13 +2031,6 @@
         input.value = String(cap);
       }
     }
-    var cmp = byId("cmpReads");
-    if (cmp) {
-      cmp.setAttribute("max", String(cap));
-      if (/^[0-9]+$/.test(String(cmp.value).trim()) && parseInt(cmp.value, 10) > cap) {
-        cmp.value = String(cap);
-      }
-    }
   }
 
   function updateReadsNote() {
@@ -2045,6 +2060,7 @@
     byId("providerNote").textContent = S.cfg.provider.mock ? l.provider_note_mock : l.provider_note_live;
     byId("sampleNote").textContent = "The sample is labeled: " + l.sample_label + ".";
     applyReadsCap();
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
     updateReadsNote();
     var caveat = byId("itemBankCaveat");
     if (caveat) {
@@ -2059,6 +2075,78 @@
     updatePackSummaryDisplays();
     renderPackFreshness(byId("packFreshnessBox"), currentCalibrationAudit());
     updateContextRail();
+  }
+
+  function cmpCertaintyOff() {
+    var sel = byId("cmpCertainty");
+    return !sel || sel.value === "";
+  }
+
+  function cmpReadsManual() {
+    var input = byId("cmpReads");
+    return !!(input && input.getAttribute("data-reads-manual") === "1");
+  }
+
+  function cmpJudgeCount() {
+    var dims = readsDimensions();
+    return dims.judges;
+  }
+
+  function cmpPoolCapForText(text) {
+    var judges = cmpJudgeCount();
+    var domain = cmpDomainForText(text);
+    if (domain && judges !== null) {
+      var cfg = difConfigCompare();
+      var data = cfg && cfg.breakdowns ? cfg.breakdowns[domain.domain] : null;
+      if (data && data.items_active && data.items_active.length) {
+        return data.items_active.length * judges;
+      }
+    }
+    var cfgBank = S.cfg || {};
+    var bank = cfgBank.item_bank;
+    var items = bank && bank.present && positiveCount(bank.item_count) ? bank.item_count :
+      (positiveCount(cfgBank.item_count) ? cfgBank.item_count :
+      (cfgBank.pack_summary && positiveCount(cfgBank.pack_summary.item_count) ? cfgBank.pack_summary.item_count : 1));
+    if (judges !== null) { return items * judges; }
+    if (positiveCount(cfgBank.max_usable_reads)) { return cfgBank.max_usable_reads; }
+    if (cfgBank.pack_summary && positiveCount(cfgBank.pack_summary.max_usable_reads)) {
+      return cfgBank.pack_summary.max_usable_reads;
+    }
+    if (cfgBank.limits && positiveCount(cfgBank.limits.reads_max)) { return cfgBank.limits.reads_max; }
+    return 100;
+  }
+
+  function cmpPoolCap() {
+    var models = typeof getValidCompareModels === "function" ? getValidCompareModels() : [];
+    var texts = [];
+    models.forEach(function (model) {
+      (model.samples || []).forEach(function (text) { texts.push(text); });
+    });
+    if (!texts.length) { texts = [""]; }
+    var cap = 1;
+    texts.forEach(function (text) {
+      var next = cmpPoolCapForText(text);
+      if (next > cap) { cap = next; }
+    });
+    return cap;
+  }
+
+  function cmpReadsDefault() {
+    if (cmpCertaintyOff() && !cmpReadsManual()) { return 6; }
+    return cmpPoolCap();
+  }
+
+  function applyCmpReadsCap() {
+    var input = byId("cmpReads");
+    if (!input) { return; }
+    var poolCap = cmpPoolCap();
+    input.setAttribute("max", String(poolCap));
+    if (!cmpReadsManual()) {
+      input.value = String(cmpReadsDefault());
+      input.setAttribute("data-reads-defaulted", "1");
+    } else if (/^[0-9]+$/.test(String(input.value).trim()) && parseInt(input.value, 10) > poolCap) {
+      input.value = String(poolCap);
+    }
   }
 
   function keyWords(st) {
@@ -2380,6 +2468,7 @@
       byId("portfolioSampleCount").textContent = count + " sample" + (count === 1 ? "" : "s");
     }
     applyReadsCap();
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
     updateReadsNote();
     refresh();
   }
@@ -2535,6 +2624,7 @@
   byId("reads").addEventListener("change", function () {
     if (String(byId("reads").value).trim() === "") {
       applyReadsCap();
+      if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
       updateReadsNote();
     }
   });
@@ -2920,51 +3010,167 @@
     container.appendChild(box);
   }
 
-  function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci, stageObj, stageCiObj) {
+  var plumbClipSeq = 0;
+
+  function stageForLogitClient(logit) {
+    var scale = activeStageScale();
+    if (!scale || typeof logit !== "number" || !isFinite(logit)) { return null; }
+    var cuts = (scale.cuts || []).slice().sort(function (a, b) { return a.logit - b.logit; });
+    var i = 0;
+    while (i < cuts.length && cuts[i].logit <= logit) { i += 1; }
+    var level = 7 + i;
+    var label = "";
+    (scale.levels || []).forEach(function (lv) {
+      if (lv.level === level) { label = lv.label || ""; }
+    });
+    return { level: level, label: label };
+  }
+
+  function stageCiForRangeClient(low, high) {
+    var lo = stageForLogitClient(low);
+    var hi = stageForLogitClient(high);
+    if (!lo || !hi) { return null; }
+    return {
+      low_level: lo.level,
+      low_label: lo.label,
+      high_level: hi.level,
+      high_label: hi.label
+    };
+  }
+
+  function plumbHalf(se, ci) {
+    return ((typeof se === "number" && isFinite(se) && se > 0) ? se : 0) * (ci && ci.z ? ci.z : 1.96);
+  }
+
+  function renderMhcRuler(container, theta, se, isPlaceholder, labelText, ci, stageObj, stageCiObj, options) {
     empty(container);
+    options = options || {};
+    if (container && container.classList) {
+      container.classList.add("ruler-wrap");
+      container.classList.add("plumb-surface");
+    }
     var head = make("div", null, "trace-heading-row ruler-heading-row");
     var sName = getScaleDisplay().shortName;
     var stageScale = !isPlaceholder ? activeStageScale() : null;
     var showStage = !!(stageScale && stageScale.cuts && stageScale.cuts.length);
-    head.appendChild(make("h3", sName + " Location Continuum", "trace-heading"));
+    var rows = options.rows && options.rows.length ? options.rows : [{
+      theta: theta, se: se, stageObj: stageObj, stageCiObj: stageCiObj, name: labelText || "Sample"
+    }];
+    var target = options.target || null;
+    var multi = rows.length > 1;
+    head.appendChild(make("h3", options.heading || (sName + " Location Continuum"), "trace-heading"));
     ci = ci || ciSpec(null);
+    var first = rows[0] || {};
+    theta = first.theta;
+    se = first.se;
+    stageObj = first.stageObj;
+    stageCiObj = first.stageCiObj;
     var hasSe = typeof se === "number" && isFinite(se);
     var stagePrimary = showStage ? formatStagePrimary(stageObj) : null;
     var stageCiPrimary = showStage ? formatStageCiPrimary(stageCiObj) : null;
 
-    if (typeof theta === "number" && isFinite(theta)) {
+    if (options.captionStage) {
+      head.appendChild(make("p", options.captionStage, "trace-caption trace-caption--stage"));
+    } else if (typeof theta === "number" && isFinite(theta) && !multi) {
       if (stagePrimary) {
         var callout = stageCiPrimary && stageCiObj && stageCiObj.low_level === stageCiObj.high_level
           ? ("Inside " + stageCiPrimary + " (" + ci.level + " CI, display only)")
           : (stageCiPrimary ? ("Straddles " + stageCiPrimary + " (" + ci.level + " CI, display only)") : ("Likely stage: " + stagePrimary + " (display only)"));
         head.appendChild(make("p", callout, "trace-caption trace-caption--stage"));
+      }
+    }
+    if (options.captionSecondary) {
+      head.appendChild(make("p", options.captionSecondary, "trace-caption trace-caption--secondary"));
+    } else if (typeof theta === "number" && isFinite(theta) && !multi) {
+      if (stagePrimary) {
         var capSec = theta.toFixed(3) + " logits" + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "");
         head.appendChild(make("p", capSec, "trace-caption trace-caption--secondary"));
       } else {
         var cap = "Location " + theta.toFixed(3) + (hasSe ? (" · " + ci.level + " CI " + ciText(theta, se, ci) + " · SE " + se.toFixed(3)) : "") + (isPlaceholder ? " (placeholder)" : " logits");
         head.appendChild(make("p", cap, "trace-caption"));
       }
-    } else {
+    } else if (!(typeof theta === "number" && isFinite(theta)) && !multi) {
       head.appendChild(make("p", "No location estimate available", "trace-caption"));
     }
     container.appendChild(head);
-    if (typeof theta !== "number" || !isFinite(theta)) { return; }
+
+    var drawable = rows.filter(function (row) { return typeof row.theta === "number" && isFinite(row.theta); });
+    if (!drawable.length) { return; }
 
     var W = 560;
-    var H = showStage ? 128 : 76;
     var padL = 24, padR = 24;
     var plotW = W - padL - padR;
-    var halfR = (se || 0.5) * ci.z;
-    var minX = isPlaceholder ? Math.min(0, Math.floor(theta - halfR - 0.5)) : Math.min(-4, Math.floor(theta - halfR - 1));
-    var maxX = isPlaceholder ? Math.max(8, Math.ceil(theta + halfR + 0.5)) : Math.max(4, Math.ceil(theta + halfR + 1));
-    function sx(v) {
+    var lo = Infinity, hi = -Infinity;
+    drawable.forEach(function (row) {
+      var half = plumbHalf(row.se, ci) || 0.5 * ci.z;
+      lo = Math.min(lo, row.theta - half);
+      hi = Math.max(hi, row.theta + half);
+    });
+    if (target && typeof target.theta === "number" && isFinite(target.theta)) {
+      lo = Math.min(lo, target.theta);
+      hi = Math.max(hi, target.theta);
+    }
+    var minX = isPlaceholder ? Math.min(0, Math.floor(lo - 0.5)) : Math.min(-4, Math.floor(lo - 1));
+    var maxX = isPlaceholder ? Math.max(8, Math.ceil(hi + 0.5)) : Math.max(4, Math.ceil(hi + 1));
+    function sxClamped(v) {
       var clamped = Math.max(minX, Math.min(maxX, v));
       return padL + ((clamped - minX) / (maxX - minX)) * plotW;
     }
+    function sxFree(v) {
+      return padL + ((v - minX) / (maxX - minX)) * plotW;
+    }
 
-    var ariaText = stagePrimary
-      ? ("Likely " + sName + " Stage " + stagePrimary + " (display only), " + theta.toFixed(3) + " logits with " + ci.level + " confidence interval " + (stageCiPrimary ? (stageCiPrimary + ", ") : "") + ciText(theta, se, ci) + " on the " + sName + " continuum")
-      : ("Measured location " + theta.toFixed(3) + " with " + ci.level + " confidence interval " + ciText(theta, se, ci) + " on the " + sName + " continuum");
+    var bandTop = showStage ? (target ? 80 : 26) : 8;
+    var bandH = 52;
+    var bandBottom = showStage ? (bandTop + bandH) : 8;
+    var rowMeta = drawable.map(function (row) {
+      var half = plumbHalf(row.se, ci);
+      var rx = half > 0 ? (half * plotW / (maxX - minX)) : 0;
+      var k = rx / 142;
+      return { row: row, half: half, rx: rx, k: k, ry: 44 * k, tick: Math.max(9, 20 * k) };
+    });
+    var hasRowLabels = multi || !!options.rowLabels;
+    var yPositions = [];
+    var y = bandBottom + (hasRowLabels
+      ? Math.max(36, 24 + rowMeta[0].ry + 4)
+      : Math.max(22, rowMeta[0].ry + 4));
+    if (!showStage) { y = Math.max(38, rowMeta[0].ry + 16); }
+    yPositions.push(y);
+    for (var ri = 1; ri < rowMeta.length; ri++) {
+      var pitch = hasRowLabels
+        ? Math.max(76, rowMeta[ri - 1].ry + 28 + rowMeta[ri].ry + 8)
+        : Math.max(76, rowMeta[ri - 1].ry + rowMeta[ri].ry + 8);
+      y += pitch;
+      yPositions.push(y);
+    }
+    var lastY = yPositions[yPositions.length - 1];
+    var below = Math.max(36, rowMeta[rowMeta.length - 1].ry + 14);
+    var H = lastY + below + (showStage ? 16 : 8);
+
+    var notes = [];
+    var ariaParts = [];
+    drawable.forEach(function (row) {
+      var rowHasSe = typeof row.se === "number" && isFinite(row.se);
+      var bit = (row.name ? (row.name + ": ") : "") + row.theta.toFixed(3) + " logits";
+      if (rowHasSe) { bit += ", " + ci.level + " confidence interval " + ciText(row.theta, row.se, ci); }
+      ariaParts.push(bit);
+      if (row.theta < minX || row.theta > maxX) {
+        notes.push("The location estimate is outside the axis.");
+      } else if (rowHasSe && ((row.theta - row.se * ci.z) < minX || (row.theta + row.se * ci.z) > maxX)) {
+        notes.push("The interval continues past the axis.");
+      }
+    });
+    if (target && typeof target.theta === "number") {
+      ariaParts.push("Target standard " + target.theta.toFixed(3) + " logits");
+    }
+    var ariaText = (stagePrimary && !multi
+      ? ("Likely " + sName + " Stage " + stagePrimary + " (display only), " + theta.toFixed(3) + " logits with " + ci.level + " confidence interval " + (stageCiPrimary ? (stageCiPrimary + ", ") : "") + ciText(theta, se, ci) + " on the " + sName + " continuum. ")
+      : (ariaParts.join(". ") + ". "))
+      + (hasSe || drawable.some(function (row) { return typeof row.se === "number" && isFinite(row.se); })
+        ? ("The shaded plumbline spans the " + ci.level + " confidence interval and its dark center mark is the location estimate.")
+        : "The dark center mark is the location estimate.");
+    if (target) { ariaText += " The dashed line marks the target standard."; }
+    notes.forEach(function (note) { ariaText += " " + note; });
 
     var svg = makeSvg("svg", {
       "class": "ruler-svg",
@@ -2973,23 +3179,24 @@
       "aria-label": ariaText
     });
 
-    var yAxis = showStage ? 78 : 38;
-    var bandTop = 28;
-    var bandH = 52;
-
     if (showStage) {
       var cuts = stageScale.cuts.slice().sort(function (a, b) { return a.logit - b.logit; });
       var levelMap = {};
       (stageScale.levels || []).forEach(function (lv) { levelMap[lv.level] = lv.label; });
-      var ciLo = hasSe ? (theta - se * ci.z) : theta;
-      var ciHi = hasSe ? (theta + se * ci.z) : theta;
+      var ciLo = drawable[0].theta;
+      var ciHi = drawable[0].theta;
+      drawable.forEach(function (row) {
+        var half = plumbHalf(row.se, ci);
+        ciLo = Math.min(ciLo, row.theta - half);
+        ciHi = Math.max(ciHi, row.theta + half);
+      });
       for (var bi = 0; bi <= cuts.length; bi++) {
         var bLo = bi === 0 ? minX : cuts[bi - 1].logit;
         var bHi = bi === cuts.length ? maxX : cuts[bi].logit;
         var bLevel = bi === 0 ? cuts[0].lower_level : cuts[bi - 1].upper_level;
         if (bHi <= minX || bLo >= maxX) { continue; }
-        var xLo = sx(Math.max(minX, bLo));
-        var xHi = sx(Math.min(maxX, bHi));
+        var xLo = sxClamped(Math.max(minX, bLo));
+        var xHi = sxClamped(Math.min(maxX, bHi));
         var overlap = !(ciHi < bLo || ciLo > bHi);
         svg.appendChild(makeSvg("rect", {
           "class": "ruler-band" + (bi % 2 ? " ruler-band--alt" : "") + (overlap ? " ruler-band--ci" : ""),
@@ -3024,7 +3231,7 @@
       }
       cuts.forEach(function (c) {
         if (c.logit > minX && c.logit < maxX) {
-          var cxCut = sx(c.logit);
+          var cxCut = sxClamped(c.logit);
           svg.appendChild(makeSvg("line", {
             "class": "ruler-cut-line",
             x1: cxCut.toFixed(1),
@@ -3036,54 +3243,152 @@
       });
     }
 
-    svg.appendChild(makeSvg("line", { "class": "ruler-track", x1: padL, y1: yAxis, x2: W - padR, y2: yAxis }));
+    if (target && typeof target.theta === "number" && isFinite(target.theta)) {
+      var tx = sxClamped(target.theta);
+      var hexY = 34;
+      var hex = makeSvg("polygon", {
+        "class": "plumb-target-hex",
+        points: [
+          [tx, hexY - 9.25], [tx + 8, hexY - 4.625], [tx + 8, hexY + 4.625],
+          [tx, hexY + 9.25], [tx - 8, hexY + 4.625], [tx - 8, hexY - 4.625]
+        ].map(function (pt) { return pt[0].toFixed(1) + "," + pt[1].toFixed(1); }).join(" ")
+      });
+      svg.appendChild(hex);
+      svg.appendChild(makeSvg("circle", { "class": "plumb-target-dot", cx: tx.toFixed(1), cy: String(hexY), r: "2.1" }));
+      var tLbl = makeSvg("text", {
+        "class": "plumb-target-label",
+        x: tx.toFixed(1),
+        y: "12",
+        "text-anchor": "middle"
+      });
+      tLbl.textContent = target.label || ("Target standard: " + target.theta.toFixed(2) + " logits");
+      svg.appendChild(tLbl);
+    }
 
-    var tickCount = 5;
-    for (var i = 0; i < tickCount; i++) {
-      var val = minX + (i / (tickCount - 1)) * (maxX - minX);
-      var x = sx(val);
-      svg.appendChild(makeSvg("line", { "class": "ruler-tick", x1: x.toFixed(1), y1: yAxis - 6, x2: x.toFixed(1), y2: yAxis + 6 }));
-      var anchor = i === 0 ? "start" : (i === tickCount - 1 ? "end" : "middle");
-      var lbl = makeSvg("text", { "class": showStage ? "chart-axis-label chart-axis-label--secondary" : "chart-axis-label", x: x.toFixed(1), y: yAxis + 22, "text-anchor": anchor });
-      lbl.textContent = val.toFixed(1);
-      svg.appendChild(lbl);
+    if (!target && !multi && typeof theta === "number") {
+      var tagX = sxClamped(theta);
+      var tag = makeSvg("text", { "class": "chart-axis-label ruler-marker-tag", x: tagX.toFixed(1), y: 14, "text-anchor": "middle" });
+      tag.textContent = stagePrimary
+        ? (stagePrimary + " (" + theta.toFixed(2) + " logits)")
+        : ((labelText || "Sample") + ": " + theta.toFixed(2));
+      svg.appendChild(tag);
+    }
+
+    var clipNeeded = rowMeta.some(function (meta) {
+      return meta.row.theta < minX || meta.row.theta > maxX ||
+        (meta.half > 0 && ((meta.row.theta - meta.half) < minX || (meta.row.theta + meta.half) > maxX));
+    });
+    var clipId = null;
+    if (clipNeeded) {
+      plumbClipSeq += 1;
+      clipId = "plumbClip" + plumbClipSeq;
+      var defs = makeSvg("defs");
+      var clip = makeSvg("clipPath", { id: clipId });
+      clip.appendChild(makeSvg("rect", { x: String(padL), y: "0", width: String(plotW), height: String(H) }));
+      defs.appendChild(clip);
+      svg.appendChild(defs);
+    }
+
+    var dots = [];
+    rowMeta.forEach(function (meta, idx) {
+      var row = meta.row;
+      var yAxis = yPositions[idx];
+      if (hasRowLabels) {
+        var nameEl = makeSvg("text", { "class": "plumb-row-name", x: String(padL), y: String(yAxis - 24) });
+        nameEl.textContent = row.name || ("Candidate " + (idx + 1));
+        svg.appendChild(nameEl);
+        if (row.sub) {
+          var subEl = makeSvg("text", { "class": "plumb-row-sub", x: String(W - padR), y: String(yAxis - 24), "text-anchor": "end" });
+          subEl.textContent = row.sub;
+          svg.appendChild(subEl);
+        }
+      }
+      var estimateOutside = row.theta < minX || row.theta > maxX;
+      var cx = estimateOutside ? sxClamped(row.theta) : sxFree(row.theta);
+      var group = makeSvg("g", clipId ? { "clip-path": "url(#" + clipId + ")" } : {});
+      if (meta.half > 0) {
+        var radii = [
+          [142, 44, "plumb-halo-a"],
+          [106, 43, "plumb-halo-b"],
+          [71, 42, "plumb-halo-c"],
+          [42, 42, "plumb-halo-d"]
+        ];
+        radii.forEach(function (spec) {
+          group.appendChild(makeSvg("ellipse", {
+            "class": "plumb-halo " + spec[2],
+            cx: cx.toFixed(1),
+            cy: String(yAxis),
+            rx: (spec[0] * meta.k).toFixed(1),
+            ry: (spec[1] * meta.k).toFixed(1)
+          }));
+        });
+      }
+      svg.appendChild(group);
+      svg.appendChild(makeSvg("line", { "class": "plumb-axis", x1: String(padL), y1: String(yAxis), x2: String(W - padR), y2: String(yAxis) }));
+      var tickCount = 5;
+      for (var i = 0; i < tickCount; i++) {
+        var val = minX + (i / (tickCount - 1)) * (maxX - minX);
+        var x = sxClamped(val);
+        svg.appendChild(makeSvg("line", { "class": "plumb-axis-tick", x1: x.toFixed(1), y1: String(yAxis - 7), x2: x.toFixed(1), y2: String(yAxis + 7) }));
+      }
+      if (meta.half > 0) {
+        [row.theta - meta.half, row.theta + meta.half].forEach(function (end) {
+          if (end >= minX && end <= maxX) {
+            var ex = sxFree(end);
+            svg.appendChild(makeSvg("line", {
+              "class": "plumb-ci-end",
+              x1: ex.toFixed(1), y1: (yAxis - meta.tick).toFixed(1),
+              x2: ex.toFixed(1), y2: (yAxis + meta.tick).toFixed(1)
+            }));
+          }
+        });
+      }
+      var radius = Math.max(4, 13.2 * (meta.k || 0));
+      if (!(meta.half > 0)) { radius = 4; }
+      var dot = makeSvg("circle", { "class": "plumb-estimate", cx: cx.toFixed(1), cy: String(yAxis), r: radius.toFixed(1) });
+      svg.appendChild(dot);
+      dots.push({ cx: cx, cy: yAxis, r: radius });
+    });
+
+    if (target && typeof target.theta === "number") {
+      var dashX = sxClamped(target.theta);
+      svg.appendChild(makeSvg("line", {
+        "class": "plumb-target",
+        x1: dashX.toFixed(1), y1: String(bandBottom),
+        x2: dashX.toFixed(1), y2: String(lastY)
+      }));
+      dots.forEach(function (dot) {
+        svg.appendChild(makeSvg("circle", { "class": "plumb-estimate", cx: dot.cx.toFixed(1), cy: String(dot.cy), r: dot.r.toFixed(1) }));
+      });
+    }
+
+    var labelY = lastY + Math.max(22, rowMeta[rowMeta.length - 1].ry + 12);
+    var tickCountLabels = 5;
+    for (var li = 0; li < tickCountLabels; li++) {
+      var lval = minX + (li / (tickCountLabels - 1)) * (maxX - minX);
+      var lx = sxClamped(lval);
+      var lanchor = li === 0 ? "start" : (li === tickCountLabels - 1 ? "end" : "middle");
+      var llbl = makeSvg("text", { "class": showStage ? "chart-axis-label chart-axis-label--secondary" : "chart-axis-label", x: lx.toFixed(1), y: String(labelY), "text-anchor": lanchor });
+      llbl.textContent = lval.toFixed(1);
+      svg.appendChild(llbl);
     }
     if (showStage) {
-      var unitLbl = makeSvg("text", { "class": "chart-axis-label chart-axis-label--secondary", x: W - padR, y: yAxis + 36, "text-anchor": "end" });
+      var unitLbl = makeSvg("text", { "class": "chart-axis-label chart-axis-label--secondary", x: String(W - padR), y: String(labelY + 14), "text-anchor": "end" });
       unitLbl.textContent = "logits (secondary)";
       svg.appendChild(unitLbl);
     }
 
-    var seVal = ((typeof se === "number" && isFinite(se)) ? se : 0) * ci.z;
-    if (seVal > 0) {
-      var x1 = sx(theta - seVal);
-      var x2 = sx(theta + seVal);
-      svg.appendChild(makeSvg("rect", {
-        "class": "ruler-ci",
-        x: x1.toFixed(1),
-        y: yAxis - 10,
-        width: Math.max(4, x2 - x1).toFixed(1),
-        height: 16,
-        rx: 8
-      }));
-    }
-
-    var rawSe = (typeof se === "number" && isFinite(se)) ? se : 0;
-    if (rawSe > 0) {
-      [theta - rawSe, theta + rawSe].forEach(function (v) {
-        svg.appendChild(makeSvg("line", { "class": "ruler-se-mark", x1: sx(v).toFixed(1), y1: yAxis - 8, x2: sx(v).toFixed(1), y2: yAxis + 8 }));
-      });
-    }
-
-    var cx = sx(theta);
-    svg.appendChild(makeSvg("circle", { "class": "ruler-marker", cx: cx.toFixed(1), cy: yAxis, r: 5 }));
-    var tag = makeSvg("text", { "class": "chart-axis-label ruler-marker-tag", x: cx.toFixed(1), y: 14, "text-anchor": "middle" });
-    tag.textContent = stagePrimary
-      ? (stagePrimary + " (" + theta.toFixed(2) + " logits)")
-      : ((labelText || "Sample") + ": " + theta.toFixed(2));
-    svg.appendChild(tag);
-
     container.appendChild(svg);
+    var key = make("p", null, "plumb-key");
+    key.appendChild(make("span", null, "plumb-key-swatch")).setAttribute("aria-hidden", "true");
+    var keyText = drawable.some(function (row) { return typeof row.se === "number" && isFinite(row.se); })
+      ? ("Shaded plumbline: " + ci.level + " confidence interval. Dark center mark: location estimate.")
+      : "Dark center mark: location estimate.";
+    if (target) { keyText += " Hexagon: target standard."; }
+    if (multi) { keyText = keyText.replace("confidence interval.", "confidence interval of each candidate."); }
+    notes.forEach(function (note) { keyText += " " + note; });
+    key.appendChild(document.createTextNode(keyText));
+    container.appendChild(key);
   }
 
   function renderTrajectory(container, iterations, isPlaceholder, ci) {
@@ -3567,7 +3872,7 @@
     return name.slice(0, headLen) + "…" + tail;
   }
 
-  function buildJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
+  function buildJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal, poolTotal) {
     empty(container);
     if (!judgeProgress) { judgeProgress = []; }
     if (!iterations) { iterations = []; }
@@ -3580,7 +3885,7 @@
     var head = make("div", null, "trace-heading-row");
     head.appendChild(make("h3", "Judge Progress", "trace-heading"));
     var used = judgeProgress.length;
-    var poolTotal = (S.report && S.report.pool_total) || (S.cfg && S.cfg.pack_summary && S.cfg.pack_summary.calibrated_identities_total) || used;
+    poolTotal = poolTotal || (S.report && S.report.pool_total) || (S.cfg && S.cfg.pack_summary && S.cfg.pack_summary.calibrated_identities_total) || used;
     var caption = used + " of " + poolTotal + " calibrated judges used · selected adaptively by MCpk";
     if (iterations.length) {
       caption += " · " + iterations.length + " read" + (iterations.length === 1 ? "" : "s") + " recorded";
@@ -3760,12 +4065,12 @@
     container.appendChild(wrap);
   }
 
-  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal) {
+  function renderJudgeProgress(container, judgeProgress, panelMap, iterations, ci, isTerminal, poolTotal) {
     if (!container) { return; }
     var oldWrap = container.querySelector(".table-wrap");
     const prevX = oldWrap ? oldWrap.scrollLeft : 0;
     var next = make("div");
-    buildJudgeProgress(next, judgeProgress, panelMap, iterations, ci, isTerminal);
+    buildJudgeProgress(next, judgeProgress, panelMap, iterations, ci, isTerminal, poolTotal);
     var newWrap = next.querySelector(".table-wrap");
     var oldTable = oldWrap && oldWrap.querySelector("table");
     var newTable = newWrap && newWrap.querySelector("table");
@@ -3841,8 +4146,8 @@
     }
   }
 
-  function renderLiveTrace(snap) {
-    var box = byId("liveTraceBox");
+  function renderLiveTraceInto(snap, refs, ci, poolTotal) {
+    var box = refs && refs.box;
     if (!box) { return; }
     var hasData = (snap.iterations && snap.iterations.length > 0) || (snap.judge_progress && snap.judge_progress.length > 0);
     box.hidden = !hasData;
@@ -3856,10 +4161,85 @@
     }
     var panelMap = buildPanelLookup(snap.panel);
     var isPlaceholder = !S.live || (snap.iterations && snap.iterations.length > 0 && !!snap.iterations[0].is_placeholder);
-    var liveCi = ciSpec(S.activeCertainty);
+    var liveCi = ci || ciSpec(S.activeCertainty);
     var isTerminal = snap.status && snap.status !== "running" && snap.status !== "queued";
-    renderTrajectory(byId("liveTrajectory"), snap.iterations, isPlaceholder, liveCi);
-    renderJudgeProgress(byId("liveJudgeProgress"), snap.judge_progress, panelMap, snap.iterations, liveCi, isTerminal);
+    renderTrajectory(refs.trajectory, snap.iterations, isPlaceholder, liveCi);
+    renderJudgeProgress(refs.judgeProgress, snap.judge_progress, panelMap, snap.iterations, liveCi, isTerminal, poolTotal);
+  }
+
+  function renderLiveTrace(snap) {
+    renderLiveTraceInto(snap, {
+      box: byId("liveTraceBox"),
+      trajectory: byId("liveTrajectory"),
+      judgeProgress: byId("liveJudgeProgress")
+    }, ciSpec(S.activeCertainty));
+  }
+
+  function clearCompareLiveTrace() {
+    var box = byId("cmpLiveTraceBox");
+    if (box) { box.hidden = true; }
+    if (byId("cmpLiveTrajectory")) { empty(byId("cmpLiveTrajectory")); }
+    if (byId("cmpLiveJudgeProgress")) { empty(byId("cmpLiveJudgeProgress")); }
+    if (byId("cmpJudgeChips")) { empty(byId("cmpJudgeChips")); }
+  }
+
+  function fmtElapsed(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var mins = Math.floor(total / 60);
+    var secs = total % 60;
+    return mins + ":" + (secs < 10 ? "0" : "") + secs;
+  }
+
+  function updateCompareElapsed() {
+    if (!S.cmpStartedAt || !byId("cmpElapsed")) { return; }
+    byId("cmpElapsed").textContent = fmtElapsed(Date.now() - S.cmpStartedAt);
+  }
+
+  function renderCompareJudgeChips(snap) {
+    var list = byId("cmpJudgeChips");
+    if (!list) { return; }
+    empty(list);
+    (snap.judge_progress || []).forEach(function (row) {
+      if (!row) { return; }
+      var calls = row.calls || 0;
+      var running = row.state === "RUNNING";
+      if (!calls && !running) { return; }
+      var item = make("li", null, "judge-chip" + (running ? " judge-chip--current" : ""));
+      item.appendChild(make("span", row.judge || row.identity || "Judge"));
+      item.appendChild(make("span", running ? "Reading now" : (calls + (calls === 1 ? " read" : " reads")), "judge-chip-state"));
+      list.appendChild(item);
+    });
+  }
+
+  function updateCompareProgress(snap, doneCount, totalSamples, modelName, sampleIndex, sampleCount) {
+    updateCompareElapsed();
+    var usable = snap && typeof snap.reads_ok === "number" ? snap.reads_ok : 0;
+    if (byId("cmpUsableReads")) { byId("cmpUsableReads").textContent = String(usable); }
+    var used = 0;
+    ((snap && snap.judge_progress) || []).forEach(function (row) {
+      if (row && row.calls > 0) { used += 1; }
+    });
+    var pool = snap && typeof snap.pool_total === "number" ? snap.pool_total : used;
+    if (byId("cmpJudgesInUse")) { byId("cmpJudgesInUse").textContent = used + " of " + pool; }
+    if (byId("cmpProgress")) {
+      byId("cmpProgress").max = Math.max(1, totalSamples);
+      byId("cmpProgress").value = doneCount;
+    }
+    if (modelName) {
+      say("cmpProgressText", "Measuring " + modelName + ", sample " + sampleIndex + " of " + sampleCount);
+    }
+    if (snap) {
+      renderCompareJudgeChips(snap);
+      try {
+        renderLiveTraceInto(snap, {
+          box: byId("cmpLiveTraceBox"),
+          trajectory: byId("cmpLiveTrajectory"),
+          judgeProgress: byId("cmpLiveJudgeProgress")
+        }, ciSpec(S.activeCertainty), snap.pool_total);
+      } catch (err) {
+        say("cmpRunMsg", "The progress table could not be refreshed. The run status is still being checked.");
+      }
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -4066,7 +4446,7 @@
     var repStage = r.stage || (r.score && r.score.stage) || null;
     var repStageCi = r.stage_ci || (r.score && r.score.stage_ci) || null;
     var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
-    var rulerWrap = make("div", null, "ruler-wrap");
+    var rulerWrap = make("div", null, "ruler-wrap plumb-surface");
     var repCi = reportCi(r);
     renderMhcRuler(rulerWrap, loc.theta, loc.se, loc.isPlaceholder, stdName || "Sample", repCi, repStage, repStageCi);
     root.appendChild(rulerWrap);
@@ -4247,7 +4627,24 @@
     if (!std) { return; }
     byId("cmpTargetName").value = std.name;
     byId("cmpTargetTheta").value = std.theta.toFixed(4);
+    S.cmpAppliedStandard = {
+      name: std.name,
+      theta: std.theta,
+      se: typeof std.se === "number" && isFinite(std.se) ? std.se : null
+    };
     updateContextRail();
+  }
+
+  function standardSeUsed() {
+    var raw = byId("cmpTargetTheta") ? byId("cmpTargetTheta").value.trim() : "";
+    var typed = Number(raw);
+    var applied = S.cmpAppliedStandard;
+    if (applied && typeof applied.theta === "number" && isFinite(typed) &&
+        Math.abs(typed - applied.theta) < 1e-9 &&
+        typeof applied.se === "number" && isFinite(applied.se) && applied.se >= 0) {
+      return applied.se;
+    }
+    return 0;
   }
 
   function renderSavedStandardsDropdown() {
@@ -4367,6 +4764,7 @@
       block.appendChild(samplesWrap);
       list.appendChild(block);
     });
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
   }
 
   byId("cmpAddModel").addEventListener("click", function () {
@@ -4466,15 +4864,30 @@
     var sel = byId("cmpCertainty");
     if (!byId("cmpCertCheck").checked) { sel.value = ""; sel.disabled = true; }
     else { sel.disabled = false; if (!sel.value) { sel.value = "95%"; } }
+    applyCmpReadsCap();
     drawCompareReview();
     updateContextRail();
   });
   byId("cmpCertainty").addEventListener("change", function () {
     byId("cmpCertCheck").checked = byId("cmpCertainty").value !== "";
+    applyCmpReadsCap();
     drawCompareReview();
     updateContextRail();
   });
-  byId("cmpReads").addEventListener("input", function () { drawCompareReview(); });
+  byId("cmpReads").addEventListener("input", function () {
+    var input = byId("cmpReads");
+    if (String(input.value).trim() === "") {
+      input.removeAttribute("data-reads-manual");
+    } else {
+      input.setAttribute("data-reads-manual", "1");
+    }
+    drawCompareReview();
+  });
+  byId("cmpReads").addEventListener("change", function () {
+    if (String(byId("cmpReads").value).trim() === "") {
+      applyCmpReadsCap();
+    }
+  });
 
   function drawCompareReview() {
     var dl = empty(byId("cmpReviewSummary"));
@@ -4491,7 +4904,7 @@
       ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
-      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || "6") + " reads/sample"]
+      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || String(cmpReadsDefault())) + " reads/sample"]
     ];
     rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
@@ -4515,7 +4928,12 @@
       }
 
       if (certaintyVal) { body.certainty = certaintyVal; }
-      body.has_target = !!(byId("cmpUseTarget") && byId("cmpUseTarget").checked);
+      body.has_target = false;
+      var domain = cmpDomainForText(text);
+      if (domain) {
+        body.domain_mode = domain.domain_mode;
+        body.domain = domain.domain;
+      }
 
       call("POST", "/api/run", body).then(function (res) {
         if (res.status !== 200) {
@@ -4537,7 +4955,9 @@
               return;
             }
             var d = stRes.data;
-            if (d.status === "running") {
+            var ctx = S.cmpProgressCtx || {};
+            if (d.status === "running" || d.status === "queued") {
+              updateCompareProgress(d, ctx.doneCount || 0, ctx.totalSamples || 1, ctx.modelName, ctx.sampleIndex, ctx.sampleCount);
               setTimeout(check, 120);
             } else if (d.status === "done" && d.report) {
               resolve(d.report);
@@ -4549,6 +4969,57 @@
         check();
       });
     });
+  }
+
+  function comparisonCi(certaintyVal) {
+    return certaintyVal ? ciSpec(certaintyVal) : ciSpec("95%");
+  }
+
+  function comparisonWords(result, certaintyLabel) {
+    if (result === "above") {
+      return "Measured location is above the target standard at " + certaintyLabel + ".";
+    }
+    if (result === "below") {
+      return "Measured location is below the target standard at " + certaintyLabel + ".";
+    }
+    return "Measured location is not separated from the target standard at " + certaintyLabel + ".";
+  }
+
+  function compareAgainstTarget(meanTheta, pooledSe, targetTheta, certaintyVal, standardSe) {
+    var ci = comparisonCi(certaintyVal);
+    var seCand = typeof pooledSe === "number" && isFinite(pooledSe) ? pooledSe : 0;
+    var seStd = typeof standardSe === "number" && isFinite(standardSe) ? standardSe : 0;
+    var diff = meanTheta - targetTheta;
+    var seD = Math.sqrt(seCand * seCand + seStd * seStd);
+    var half = ci.z * seD;
+    var low = diff - half;
+    var high = diff + half;
+    var result = "not_separated";
+    if (low > 0) { result = "above"; }
+    else if (high < 0) { result = "below"; }
+    return {
+      comparison_difference: diff,
+      comparison_se: seD,
+      comparison_interval: [low, high],
+      comparison_result: comparisonWords(result, ci.level),
+      comparison_code: result,
+      standard_se_used: seStd,
+      certainty: ci.level
+    };
+  }
+
+  function legacyVerdict(useTarget, meanTheta, pooledSe, targetTheta, northCount, scoredCount) {
+    var verdict = useTarget ? "NOT DECIDED YET" : "MEASURED";
+    if (useTarget && meanTheta !== null && pooledSe !== null) {
+      if (meanTheta - pooledSe >= targetTheta && northCount === scoredCount) {
+        verdict = "NORTH OF STANDARD";
+      } else if (meanTheta + pooledSe < targetTheta) {
+        verdict = "BELOW STANDARD";
+      } else if (meanTheta >= targetTheta && northCount === scoredCount) {
+        verdict = "NORTH OF STANDARD";
+      }
+    }
+    return verdict;
   }
 
   byId("cmpRunBtn").addEventListener("click", function () {
@@ -4567,7 +5038,8 @@
     }
     var targetName = useTarget ? (byId("cmpTargetName").value.trim() || "Target standard") : "";
     var certVal = byId("cmpCertainty").value;
-    var readsVal = byId("cmpReads").value.trim() || "6";
+    applyCmpReadsCap();
+    var readsVal = byId("cmpReads").value.trim() || String(cmpReadsDefault());
     S.activeCertainty = certVal || null;
 
     var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
@@ -4575,24 +5047,40 @@
     S.cmpCanceled = false;
     S.cmpExpandedModel = null;
     S.cmpExpandedSample = 0;
+    S.cmpStartedAt = Date.now();
+    if (S.cmpElapsedTimer) { clearInterval(S.cmpElapsedTimer); }
+    S.cmpElapsedTimer = setInterval(updateCompareElapsed, 1000);
 
     byId("cmpRunBtn").disabled = true;
-    byId("cmpCancelBtn").hidden = false;
     byId("cmpProgressBox").hidden = false;
     byId("cmpProgress").max = Math.max(1, totalSamples);
     byId("cmpProgress").value = 0;
+    if (byId("cmpStopRunBtn")) {
+      byId("cmpStopRunBtn").disabled = false;
+      byId("cmpStopRunLabel").textContent = "Stop run";
+    }
     say("cmpRunMsg", "");
+    updateCompareProgress(null, 0, totalSamples);
 
     var doneCount = 0;
     var modelSummaries = [];
     var chain = Promise.resolve();
+    var stdSe = useTarget ? standardSeUsed() : 0;
 
     valid.forEach(function (model) {
       var sampleRuns = [];
       model.samples.forEach(function (sampleText, sIdx) {
         chain = chain.then(function () {
           if (S.cmpCanceled) { throw new Error("Evaluation canceled."); }
-          say("cmpProgressText", "Measuring " + model.name + " — sample " + (sIdx + 1) + " of " + model.samples.length + " (" + (doneCount + 1) + " / " + totalSamples + ")…");
+          clearCompareLiveTrace();
+          S.cmpProgressCtx = {
+            doneCount: doneCount,
+            totalSamples: totalSamples,
+            modelName: model.name,
+            sampleIndex: sIdx + 1,
+            sampleCount: model.samples.length
+          };
+          say("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
           return runSingleSamplePromise(sampleText, certVal, readsVal).then(function (rep) {
             doneCount += 1;
             byId("cmpProgress").value = doneCount;
@@ -4620,17 +5108,12 @@
         var maxTheta = scored.length ? Math.max.apply(null, scored.map(function (s) { return s.theta; })) : null;
         var spread = (minTheta !== null && maxTheta !== null) ? (maxTheta - minTheta) : null;
         var northCount = useTarget ? scored.filter(function (s) { return s.theta >= targetTheta; }).length : 0;
-        var verdict = useTarget ? "NOT DECIDED YET" : "MEASURED";
-        if (useTarget && meanTheta !== null && pooledSe !== null) {
-          if (meanTheta - pooledSe >= targetTheta && northCount === scored.length) {
-            verdict = "NORTH OF STANDARD";
-          } else if (meanTheta + pooledSe < targetTheta) {
-            verdict = "BELOW STANDARD";
-          } else if (meanTheta >= targetTheta && northCount === scored.length) {
-            verdict = "NORTH OF STANDARD";
-          }
+        var verdict = legacyVerdict(useTarget, meanTheta, pooledSe, targetTheta, northCount, scored.length);
+        var comparison = null;
+        if (useTarget && meanTheta !== null) {
+          comparison = compareAgainstTarget(meanTheta, pooledSe, targetTheta, certVal, stdSe);
         }
-        modelSummaries.push({
+        var summary = {
           name: model.name,
           samples: sampleRuns,
           scoredCount: scored.length,
@@ -4641,9 +5124,21 @@
           maxTheta: maxTheta,
           spread: spread,
           verdict: verdict
-        });
+        };
+        if (comparison) {
+          summary.comparison_difference = comparison.comparison_difference;
+          summary.comparison_se = comparison.comparison_se;
+          summary.comparison_interval = comparison.comparison_interval;
+          summary.comparison_result = comparison.comparison_result;
+          summary.standard_se_used = comparison.standard_se_used;
+        }
+        modelSummaries.push(summary);
       });
     });
+
+    function stopCompareClock() {
+      if (S.cmpElapsedTimer) { clearInterval(S.cmpElapsedTimer); S.cmpElapsedTimer = null; }
+    }
 
     chain.then(function () {
       modelSummaries.sort(function (a, b) {
@@ -4661,24 +5156,32 @@
         targetTheta: targetTheta,
         isPlaceholder: !S.live,
         timestamp: new Date().toISOString(),
+        certainty: certVal || null,
+        standard_se_used: useTarget ? stdSe : null,
         models: modelSummaries
       };
       S.cmpRunning = false;
+      stopCompareClock();
       byId("cmpRunBtn").disabled = false;
-      byId("cmpCancelBtn").hidden = true;
       S.cmpStep = 2;
       drawCompareResults();
       refresh();
     }).catch(function (err) {
       S.cmpRunning = false;
+      stopCompareClock();
       byId("cmpRunBtn").disabled = false;
-      byId("cmpCancelBtn").hidden = true;
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
     });
   });
 
-  byId("cmpCancelBtn").addEventListener("click", function () {
+  byId("cmpStopRunBtn").addEventListener("click", function () {
     S.cmpCanceled = true;
+    var btn = byId("cmpStopRunBtn");
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      byId("cmpStopRunLabel").textContent = "Stopping...";
+    }
     if (S.cmpActiveJob) {
       call("POST", "/api/cancel", { job: S.cmpActiveJob });
     }
@@ -4757,8 +5260,8 @@
       svg.appendChild(rLbl);
 
       if (m.meanTheta === null) { return; }
-      var barCls = m.verdict === "NORTH OF STANDARD" ? "compare-bar-north" : (m.verdict === "BELOW STANDARD" ? "compare-bar-below" : "compare-bar-mid");
-      var dotCls = m.verdict === "NORTH OF STANDARD" ? "compare-dot-north" : (m.verdict === "BELOW STANDARD" ? "compare-dot-below" : "compare-dot-mid");
+      var barCls = "compare-bar-mid";
+      var dotCls = "compare-dot-mid";
 
       var lo = m.minTheta !== null ? Math.min(m.minTheta, m.meanTheta - (m.pooledSe || 0)) : (m.meanTheta - (m.pooledSe || 0));
       var hi = m.maxTheta !== null ? Math.max(m.maxTheta, m.meanTheta + (m.pooledSe || 0)) : (m.meanTheta + (m.pooledSe || 0));
@@ -4783,31 +5286,205 @@
     container.appendChild(svg);
   }
 
+  function displayStage(stageObj) {
+    return formatStagePrimary(stageObj);
+  }
+
+  function candidateStageInfo(model, res, ci) {
+    var placeholder = !!(res.isPlaceholder || (model.samples[0] && model.samples[0].isPlaceholder));
+    var liveStage = !placeholder && S.live && activeStageScale();
+    var stageObj = null;
+    var stageCiObj = null;
+    if (liveStage && model.samples.length === 1 && model.samples[0].report) {
+      var rep = model.samples[0].report;
+      stageObj = rep.stage || (rep.score && rep.score.stage) || stageForLogitClient(model.meanTheta);
+      stageCiObj = rep.stage_ci || (rep.score && rep.score.stage_ci) || null;
+    } else if (liveStage && typeof model.meanTheta === "number") {
+      stageObj = stageForLogitClient(model.meanTheta);
+      if (typeof model.pooledSe === "number") {
+        stageCiObj = stageCiForRangeClient(model.meanTheta - ci.z * model.pooledSe, model.meanTheta + ci.z * model.pooledSe);
+      }
+    }
+    if (!stageCiObj && liveStage && typeof model.meanTheta === "number" && typeof model.pooledSe === "number") {
+      stageCiObj = stageCiForRangeClient(model.meanTheta - ci.z * model.pooledSe, model.meanTheta + ci.z * model.pooledSe);
+    }
+    return { stageObj: stageObj, stageCiObj: stageCiObj, placeholder: placeholder, liveStage: !!liveStage };
+  }
+
+  function descriptiveStatement(measuredStage, targetStage, measuredTheta, targetTheta) {
+    var parts = [];
+    if (measuredStage && targetStage) {
+      var delta = measuredStage.level - targetStage.level;
+      if (delta === 0) {
+        parts.push("Measured level is at the same stage as the target standard.");
+      } else {
+        var n = Math.abs(delta);
+        parts.push("Measured level is " + n + " stage" + (n === 1 ? "" : "s") + " " + (delta < 0 ? "below" : "above") + " the target standard.");
+      }
+    }
+    if (typeof measuredTheta === "number" && typeof targetTheta === "number") {
+      var gap = Math.abs(measuredTheta - targetTheta);
+      if (gap < 0.0005) {
+        parts.push("Measured location matches the target standard.");
+      } else {
+        parts.push("Measured location is " + gap.toFixed(3) + " logits " + (measuredTheta < targetTheta ? "below" : "above") + " the target standard.");
+      }
+    }
+    parts.push("Stage names are display only.");
+    return parts.join(" ");
+  }
+
+  function appendLevelCell(parent, kicker, role, primary, logits, ciStage, measured) {
+    var cell = make("div", null, "level-cell" + (measured ? " level-cell--measured" : ""));
+    var kick = make("p", null, "level-kicker");
+    kick.appendChild(document.createTextNode(kicker + " "));
+    kick.appendChild(make("span", "Display only", "stage-display-pill"));
+    cell.appendChild(kick);
+    cell.appendChild(make("p", role, "level-role"));
+    cell.appendChild(make("p", primary, "level-primary"));
+    cell.appendChild(make("p", logits, "level-logits"));
+    if (ciStage) { cell.appendChild(make("p", ciStage, "level-ci-stage")); }
+    parent.appendChild(cell);
+  }
+
   function drawCompareResults() {
     var root = empty(byId("cmpResultsRoot"));
     var res = S.cmpResults;
     if (!root || !res) { return; }
 
-    // 1. Honest placeholder banner in mock mode
+    var hasTarget = !!res.useTarget && typeof res.targetTheta === "number" && isFinite(res.targetTheta);
+    var sName = res.scale || getScaleDisplay().shortName;
+    var heading = byId("cmpH2");
+    if (heading) {
+      heading.textContent = hasTarget ? "Performer evaluation against target standard" : (sName + " Location Comparison");
+    }
+    var ci = comparisonCi(res.certainty);
+    var models = res.models || [];
+    var single = models.length === 1;
+    var oneSample = single && models[0].samples && models[0].samples.length === 1;
+
     if (res.isPlaceholder) {
       var warn = make("div", null, "notice-inline");
       warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
       root.appendChild(warn);
     }
+    var fresh = make("div", null, "pack-freshness");
+    renderPackFreshness(fresh, currentCalibrationAudit());
+    root.appendChild(fresh);
 
-    // 2. MHC Comparison Plot
+    var head = make("div", null, "performer-head");
+    if (single) {
+      head.appendChild(make("p", "Candidate performer", "performer-kicker"));
+      head.appendChild(make("h2", models[0].name, "performer-name"));
+    } else {
+      head.appendChild(make("p", "Candidate performers", "performer-kicker"));
+      head.appendChild(make("h2", models.length + " candidates", "performer-name"));
+    }
+    root.appendChild(head);
+
+    var targetStage = hasTarget && !res.isPlaceholder && S.live ? stageForLogitClient(res.targetTheta) : null;
+    if (hasTarget) {
+      var levels = make("div", null, "level-compare" + (single ? "" : " level-compare--target-only"));
+      var targetPrimary = targetStage ? displayStage(targetStage) : (res.targetTheta.toFixed(3) + (res.isPlaceholder ? " (placeholder)" : " logits"));
+      var targetLogits = res.targetTheta.toFixed(3) + (res.isPlaceholder ? " (placeholder)" : " logits");
+      appendLevelCell(levels, "Level the performer should be at", "Target standard", targetPrimary, targetLogits, null, false);
+      if (single) {
+        var info = candidateStageInfo(models[0], res, ci);
+        var measuredPrimary = info.stageObj ? displayStage(info.stageObj) : (fmtNum(models[0].meanTheta, 3) + (info.placeholder ? " (placeholder)" : " logits"));
+        var measuredLogits = fmtNum(models[0].meanTheta, 3) + (info.placeholder ? " (placeholder)" : " logits");
+        if (typeof models[0].pooledSe === "number") {
+          measuredLogits += " · " + ci.level + " CI " + ciText(models[0].meanTheta, models[0].pooledSe, ci) + " · SE " + models[0].pooledSe.toFixed(3);
+        }
+        if (models[0].samples.length > 1 && models[0].spread !== null) {
+          measuredLogits += " · spread " + models[0].spread.toFixed(3);
+        }
+        var ciStage = info.stageCiObj ? (ci.level + " CI spans " + formatStageCiPrimary(info.stageCiObj)) : null;
+        appendLevelCell(levels, "Level the performer is at", "Measured level", measuredPrimary, measuredLogits, ciStage, true);
+      }
+      root.appendChild(levels);
+    }
+
+    if (hasTarget && single && !res.isPlaceholder && S.live && targetStage) {
+      var measuredInfo = candidateStageInfo(models[0], res, ci);
+      root.appendChild(make("p", descriptiveStatement(measuredInfo.stageObj, targetStage, models[0].meanTheta, res.targetTheta), "level-statement"));
+      if (models[0].comparison_result) {
+        root.appendChild(make("p", models[0].comparison_result, "level-statement"));
+      }
+      if (models[0].standard_se_used === 0) {
+        root.appendChild(make("p", "The standard is treated as a fixed point.", "help-copy"));
+      }
+    } else if (hasTarget && !single) {
+      root.appendChild(make("p", "Each row below shows one candidate's measured level and logits against the shared target standard. Stage names are display only.", "level-statement"));
+    }
+
+    var rows = models.map(function (model) {
+      var info = candidateStageInfo(model, res, ci);
+      var sub = (info.stageObj ? (displayStage(info.stageObj) + ", ") : "") + fmtNum(model.meanTheta, 3) + (info.placeholder ? " (placeholder)" : " logits");
+      return {
+        theta: model.meanTheta,
+        se: model.pooledSe,
+        stageObj: info.stageObj,
+        stageCiObj: info.stageCiObj,
+        name: model.name,
+        sub: sub
+      };
+    });
+    var rulerWrap = make("div", null, "ruler-wrap plumb-surface");
+    var firstInfo = models[0] ? candidateStageInfo(models[0], res, ci) : { stageObj: null, stageCiObj: null };
+    var targetOpt = hasTarget ? {
+      theta: res.targetTheta,
+      label: "Target standard: " + (targetStage ? (displayStage(targetStage) + ", ") : "") + res.targetTheta.toFixed(2) + " logits"
+    } : null;
+    renderMhcRuler(
+      rulerWrap,
+      models[0] ? models[0].meanTheta : null,
+      models[0] ? models[0].pooledSe : null,
+      !!res.isPlaceholder,
+      models[0] ? models[0].name : "Sample",
+      ci,
+      firstInfo.stageObj,
+      firstInfo.stageCiObj,
+      {
+        rows: rows,
+        target: targetOpt,
+        heading: models.length > 1 ? (sName + " Location Continuum, all candidates") : (sName + " Location Continuum"),
+        captionStage: hasTarget && single && firstInfo.stageObj
+          ? ("Measured: " + displayStage(firstInfo.stageObj) + ". Target standard: " + (targetStage ? displayStage(targetStage) : res.targetTheta.toFixed(3)) + " (display only)")
+          : (models.length > 1 ? "One row per candidate, each against the shared target standard (display only)" : null),
+        captionSecondary: models.length > 1
+          ? (hasTarget ? ("Shared target standard " + res.targetTheta.toFixed(3) + " logits") : "One row per candidate")
+          : (models[0] && typeof models[0].meanTheta === "number"
+            ? ("Measured " + models[0].meanTheta.toFixed(3) + (typeof models[0].pooledSe === "number" ? (" · " + ci.level + " CI " + ciText(models[0].meanTheta, models[0].pooledSe, ci) + " · SE " + models[0].pooledSe.toFixed(3)) : "") + (hasTarget ? (" · Target standard " + res.targetTheta.toFixed(3) + " logits") : ""))
+            : null),
+        rowLabels: models.length > 1
+      }
+    );
+    root.appendChild(rulerWrap);
+    if (!single && hasTarget) {
+      models.forEach(function (model) {
+        if (model.comparison_result) {
+          root.appendChild(make("p", model.name + ": " + model.comparison_result, "help-copy"));
+        }
+      });
+    }
+
+    if (oneSample && models[0].samples[0] && models[0].samples[0].report) {
+      renderStopStrip(root, models[0].samples[0].report, null);
+    }
+
+    var details = make("details", null, "audit-details cmp-legacy-details");
+    if (S.cmpExpandedModel !== null) { details.open = true; }
+    details.appendChild(make("summary", "Comparison plot and ranked table", "audit-details-summary"));
     var plotWrap = make("div", null, "trace-chart-wrap");
     renderComparisonPlot(plotWrap, res);
-    root.appendChild(plotWrap);
+    details.appendChild(plotWrap);
 
-    // 3. Ranked Verdict / Location Table
-    var hasTarget = !!res.useTarget && typeof res.targetTheta === "number" && isFinite(res.targetTheta);
     var tableSec = make("div", null, "trace-section");
     var tHeadRow = make("div", null, "trace-heading-row");
-    tHeadRow.appendChild(make("h3", hasTarget ? "Ranked Candidate Verdicts" : "Ranked Candidate Locations", "trace-heading"));
+    tHeadRow.appendChild(make("h3", hasTarget ? "Ranked candidates" : "Ranked Candidate Locations", "trace-heading"));
     tHeadRow.appendChild(make("p", hasTarget
-      ? ("Sorted by consistency north of " + res.targetName + " (" + res.targetTheta.toFixed(2) + ")")
-      : ("Sorted by mean " + (res.scale || getScaleDisplay().shortName) + " location (no target standard)"), "trace-caption"));
+      ? ("Sorted by samples at or above " + res.targetName + " (" + res.targetTheta.toFixed(2) + ")")
+      : ("Sorted by mean " + sName + " location (no target standard)"), "trace-caption"));
     tableSec.appendChild(tHeadRow);
 
     var wrap = make("div", null, "table-wrap");
@@ -4815,7 +5492,7 @@
     var thead = make("thead");
     var htr = make("tr");
     var cols = hasTarget
-      ? ["Rank", "Candidate LLM", "North of standard", "Mean ± SE", "Spread", "Verdict", "Trace"]
+      ? ["Rank", "Candidate LLM", "Samples at or above target", "Mean ± SE", "Spread", "Comparison", "Trace"]
       : ["Rank", "Candidate LLM", "Samples", "Mean ± SE", "Spread", "Trace"];
     cols.forEach(function (col, idx) {
       var th = make("th", col, (idx === 0 || idx === 2 || idx === 3 || idx === 4) ? "num-col" : "");
@@ -4826,20 +5503,16 @@
     tbl.appendChild(thead);
 
     var tbody = make("tbody");
-    res.models.forEach(function (m, idx) {
+    models.forEach(function (m, idx) {
       var tr = make("tr");
       tr.appendChild(make("td", "#" + (idx + 1), "num-col"));
       tr.appendChild(make("td", m.name));
       tr.appendChild(make("td", hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount), "num-col"));
       tr.appendChild(make("td", fmtNum(m.meanTheta, 3) + " ± " + fmtNum(m.pooledSe, 3), "num-col"));
       tr.appendChild(make("td", m.spread !== null ? m.spread.toFixed(3) : "—", "num-col"));
-
       if (hasTarget) {
-        var tdV = make("td");
-        tdV.appendChild(makeStatePill(m.verdict));
-        tr.appendChild(tdV);
+        tr.appendChild(make("td", m.comparison_result || "—"));
       }
-
       var tdT = make("td");
       var isOpen = S.cmpExpandedModel === idx;
       var tBtn = make("button", isOpen ? "Hide trace" : "View trace", "btn-quiet");
@@ -4856,11 +5529,10 @@
     tbl.appendChild(tbody);
     wrap.appendChild(tbl);
     tableSec.appendChild(wrap);
-    root.appendChild(tableSec);
+    details.appendChild(tableSec);
 
-    // 4. Expandable Per-Run Adaptive Trace
-    if (S.cmpExpandedModel !== null && res.models[S.cmpExpandedModel]) {
-      var expModel = res.models[S.cmpExpandedModel];
+    if (S.cmpExpandedModel !== null && models[S.cmpExpandedModel]) {
+      var expModel = models[S.cmpExpandedModel];
       var drawer = make("div", null, "cmp-trace-drawer");
       var dHead = make("div", null, "trace-heading-row");
       dHead.appendChild(make("h3", "Adaptive Trace — " + expModel.name, "trace-heading"));
@@ -4892,14 +5564,15 @@
         drawer.appendChild(chartW);
 
         var jpW = make("div", null, "trace-section");
-        renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi, true);
+        renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi, true, rep.pool_total);
         drawer.appendChild(jpW);
         var freshW = make("div", null, "pack-freshness");
         renderPackFreshness(freshW, rep.calibration_audit || currentCalibrationAudit());
         drawer.appendChild(freshW);
       }
-      root.appendChild(drawer);
+      details.appendChild(drawer);
     }
+    root.appendChild(details);
   }
 
   byId("cmpExportBtn").addEventListener("click", function () {
@@ -5172,6 +5845,7 @@
     }
     if (panel) { panel.hidden = S.scaleMode !== "active"; }
     applyReadsCap();
+    if (typeof applyCmpReadsCap === "function") { applyCmpReadsCap(); }
     updateReadsNote();
   }
 
