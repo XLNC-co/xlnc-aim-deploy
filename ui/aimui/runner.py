@@ -143,7 +143,7 @@ class Job:
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
                  max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
                  scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
-                 texts=None, lsl=None, capability_target=None):
+                 texts=None, lsl=None, capability_target=None, disabled_judges=None):
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -167,6 +167,7 @@ class Job:
         self.scale_id = scale_id or "mhc"
         self.has_target = bool(has_target)
         self.auto_pool = bool(auto_pool)
+        self.disabled_judges = set(disabled_judges or ())
         self.pool_total = 0
         self.scoring_level = _level_number(level) if str(level).lstrip("Ll").isdigit() else 10
         self.scoring_levels_seen = {self.scoring_level}
@@ -251,6 +252,7 @@ class Job:
                 "pool_total": self.pool_total,
                 "judges_used": sum(1 for row in self.judge_progress if row.get("calls")),
                 "has_target": bool(self.has_target),
+                "disabled_judges": sorted(self.disabled_judges),
                 "n_texts": int(getattr(self, "n_texts", 1) or 1),
                 "routed_via_non_venice": bool(self.routed_via_non_venice),
                 "non_venice_host_note": self.non_venice_host_note,
@@ -279,7 +281,8 @@ class JobManager:
               prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
-              texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None):
+              texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None,
+              disabled_judges=None):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
@@ -291,7 +294,8 @@ class JobManager:
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
                       pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
                       has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap,
-                      texts=samples, lsl=lsl, capability_target=capability_target)
+                      texts=samples, lsl=lsl, capability_target=capability_target,
+                      disabled_judges=disabled_judges)
             if item_bank is not None:
                 job.item_bank = item_bank
             if domain_audit is not None:
@@ -334,11 +338,18 @@ class JobManager:
                 return row
         return None
 
+    def _disabled(self, job):
+        got = getattr(job, "disabled_judges", None)
+        if isinstance(got, (set, frozenset, list, tuple)):
+            return set(got)
+        return set()
+
     def _usable(self, job):
+        disabled = self._disabled(job)
         if not self._panel_active(job):
             ident = job.judges[0] if job.judges else job.judge
-            return [] if ident in job.retired else [ident]
-        return [ident for ident in job.judges if ident not in job.retired]
+            return [] if ident in job.retired or ident in disabled else [ident]
+        return [ident for ident in job.judges if ident not in job.retired and ident not in disabled]
 
     def _rank_key(self, meta, identity, index=0):
         rank = meta.get("rank")
@@ -677,6 +688,11 @@ class JobManager:
                 job.retired.add(identity)
 
     def _one_read(self, job, identity, text, read_index, dollars_counted):
+        if identity in self._disabled(job):
+            with job.lock:
+                job.status = "failed"
+                job.error = "A disabled judge was selected. The run stopped without calling it."
+            return "failed", dollars_counted, job.error
         job.failover_pending = False
         key = None
         routing_error = None
@@ -826,9 +842,10 @@ class JobManager:
             return False
         from .panel import fallback_pool
         theta, se, range_low, range_high = self._score_bits(job)
-        already = set(job.judges) | set(job.retired)
+        disabled = self._disabled(job)
+        already = set(job.judges) | set(job.retired) | disabled
         pool = fallback_pool(job.level, already=already, ci_low=range_low, ci_high=range_high,
-                             pack_id=job.pack_id)
+                             pack_id=job.pack_id, disabled=disabled)
         if not pool:
             return False
         row = pool[0]
@@ -1009,6 +1026,8 @@ class JobManager:
             ident = row.get("identity")
             if not isinstance(ident, str) or ident in seen or not _scored_seatable(row):
                 continue
+            if ident in self._disabled(job):
+                continue
             if job.live and not self._routable(job, ident):
                 continue
             seen.add(ident)
@@ -1140,7 +1159,7 @@ class JobManager:
                 seat = nearest_seat(data, ident, level)
             if seat is None:
                 continue
-            if ident in excluded:
+            if ident in excluded or ident in self._disabled(job):
                 continue
             if allowed is not None and ident not in allowed:
                 continue
@@ -1165,9 +1184,9 @@ class JobManager:
             # The current level or the selected judges may have no remaining judges.
             # Use the canonical calibrated fallback pool.
             from .panel import fallback_pool
-            for row in fallback_pool(level, already=excluded, pack_id=job.pack_id):
+            for row in fallback_pool(level, already=excluded, pack_id=job.pack_id, disabled=self._disabled(job)):
                 ident = row.get("identity")
-                if not ident or ident in judges or ident in excluded:
+                if not ident or ident in judges or ident in excluded or ident in self._disabled(job):
                     continue
                 if not self._routable(job, ident):
                     continue
@@ -1289,19 +1308,20 @@ class JobManager:
                 )
                 for _index, row in ranked:
                     ident = row["identity"]
-                    if ident not in queried and ident not in job.retired:
+                    if ident not in queried and ident not in job.retired and ident not in self._disabled(job):
                         return ident, row
             for row in resolve_calibrated_panel(stage, job.pack_id):
                 ident = row.get("identity")
-                if ident and ident in allowed and ident not in queried and ident not in job.retired:
+                if (ident and ident in allowed and ident not in queried and ident not in job.retired
+                        and ident not in self._disabled(job)):
                     return ident, allowed[ident]
             for meta in self._queryable_at(job, scoring):
                 ident = meta["identity"]
-                if ident not in queried and ident not in job.retired:
+                if ident not in queried and ident not in job.retired and ident not in self._disabled(job):
                     return ident, meta
             return None, None
         for ident in job.judges:
-            if ident in job.retired:
+            if ident in job.retired or ident in self._disabled(job):
                 continue
             if ident not in queried and (not job.live or ident in allowed or not allowed):
                 return ident, self._meta(job, ident)

@@ -32,6 +32,7 @@
     panelSeats: [],
     seatMap: {},
     showAllJudges: false,
+    disabledJudges: {},
     job: null,
     report: null,
     timer: null,
@@ -529,7 +530,7 @@
     if (poolRegion) { poolRegion.textContent = sd.shortName + " region"; }
     var poolBrowse = byId("poolBrowseHelp");
     if (poolBrowse) {
-      poolBrowse.textContent = "AIM adaptively selects the optimal judge for the current θ from the full calibrated pool by MCpk. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
+      poolBrowse.textContent = "AIM adaptively selects the optimal judge for the current θ from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
     }
     var promptNote = byId("bundledPromptNote");
     if (promptNote) {
@@ -1120,6 +1121,15 @@
     });
   }
   byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
+  if (byId("panelReenableAll")) {
+    byId("panelReenableAll").addEventListener("click", function () {
+      S.disabledJudges = {};
+      applyActivePicked();
+      drawJudges();
+      updatePackSummaryDisplays();
+      refresh();
+    });
+  }
   byId("panelBackBtn").addEventListener("click", function () { setView("measure"); });
   byId("openSeatScorerLink").addEventListener("click", function () { setView("seats"); });
   byId("seatBackBtn").addEventListener("click", function () { setView("measure"); });
@@ -1910,7 +1920,12 @@
           : (S.keyOk ? (S.keySource === "env" ? "Env variable" : "Session key") : "Not set")));
     rows.push(["Key", keyRailText]);
     var pInfo = packSummaryInfo(S.level || "L10");
-    rows.push(["Pool", (pInfo.staying ? (pInfo.staying + " staying " + (pInfo.staying === 1 ? "judge" : "judges") + " at " + pInfo.level + " · ") : "") +
+    var cov = panelCoverageState();
+    var poolLead = pInfo.staying ? (pInfo.staying + " staying " + (pInfo.staying === 1 ? "judge" : "judges") + " at " + pInfo.level + " · ") : "";
+    if (cov.staying && cov.disabled) {
+      poolLead = cov.active + " of " + cov.staying + " staying judges active at " + (S.level || pInfo.level) + " · ";
+    }
+    rows.push(["Pool", poolLead +
       pInfo.totalCal + " calibrated " + (pInfo.totalCal === 1 ? "judge" : "judges") + " (" + pInfo.levelRange + ")" + poolItemSuffix(pInfo)]);
 
     if (S.measureMode === "standard") {
@@ -2299,6 +2314,115 @@
     S.judge = S.picked.length ? S.picked[0] : null;
   }
 
+  function disabledJudgeList() {
+    return Object.keys(S.disabledJudges).filter(function (id) { return S.disabledJudges[id]; }).sort();
+  }
+
+  function isJudgeDisabled(identity) {
+    return !!(identity && S.disabledJudges[identity]);
+  }
+
+  function stayingIdentities() {
+    if (S.panelSeats.length) {
+      return S.panelSeats
+        .filter(function (r) { return r.rank_after_hosting_cutoffs !== null && r.rank_after_hosting_cutoffs !== undefined; })
+        .map(function (r) { return r.identity; });
+    }
+    return S.judges.map(function (j) { return j.id; });
+  }
+
+  function applyActivePicked() {
+    S.picked = stayingIdentities().filter(function (id) { return !isJudgeDisabled(id); });
+    sortPickedByRank();
+  }
+
+  function panelCoverageState() {
+    var staying = stayingIdentities();
+    var active = staying.filter(function (id) { return !isJudgeDisabled(id); });
+    var disabledHere = staying.filter(function (id) { return isJudgeDisabled(id); });
+    return {
+      staying: staying.length,
+      active: active.length,
+      disabled: disabledHere.length,
+      disabledAll: disabledJudgeList().length
+    };
+  }
+
+  function panelCoverageText() {
+    var cov = panelCoverageState();
+    if (!cov.staying) { return ""; }
+    var level = S.level || "L10";
+    var line = cov.active + " of " + cov.staying + " calibrated staying judges active for " + level;
+    if (cov.disabled) {
+      line += " · " + cov.disabled + " disabled and never called";
+    } else {
+      line += " · ranked by MCpk";
+    }
+    if (cov.active >= 2) {
+      line += ". Failover can still move to another active judge.";
+    } else if (cov.active === 1) {
+      line += ". Failover has no replacement if that judge fails.";
+    } else {
+      line += ". A run cannot start until at least one judge is re-enabled.";
+    }
+    return line;
+  }
+
+  function panelDisableWarning() {
+    var cov = panelCoverageState();
+    if (!cov.staying) { return { text: "", blocking: false }; }
+    if (cov.active === 0) {
+      return {
+        text: "No calibrated judges are active. Re-enable at least one judge before running. Disabled endpoints are never called.",
+        blocking: true
+      };
+    }
+    if (cov.active === 1) {
+      return {
+        text: "Only 1 calibrated judge is active. The SE/certainty stop can still look after the minimum reads, but failover cannot replace a failed judge, panel coverage is narrower, and a one-judge result is not a precision claim.",
+        blocking: false
+      };
+    }
+    if (cov.disabled) {
+      return {
+        text: cov.disabled + " judge" + (cov.disabled === 1 ? " is" : "s are") + " disabled. Adaptive selection and failover use the remaining " + cov.active + " active judges only.",
+        blocking: false
+      };
+    }
+    return { text: "", blocking: false };
+  }
+
+  function syncPanelCoverageUi() {
+    var cov = panelCoverageState();
+    var coverage = byId("panelCoverage");
+    if (coverage) { coverage.textContent = panelCoverageText(); }
+    var warn = byId("panelDisableWarn");
+    var state = panelDisableWarning();
+    if (warn) {
+      warn.hidden = !state.text;
+      warn.textContent = state.text;
+      warn.className = "panel-disable-warn" + (state.blocking ? " is-blocking" : "");
+    }
+    var reset = byId("panelReenableAll");
+    if (reset) { reset.hidden = cov.disabledAll === 0; }
+    var noteEl = byId("autoPanelNote");
+    if (noteEl && cov.staying) {
+      noteEl.textContent = cov.disabled
+        ? ("Active adaptive pool (" + cov.active + " of " + cov.staying + " staying judges, ranked by MCpk)")
+        : ("Full adaptive pool (" + cov.staying + " staying judges, ranked by MCpk)");
+    }
+  }
+
+  function setJudgeDisabled(identity, disabled) {
+    if (!identity) { return; }
+    if (disabled) { S.disabledJudges[identity] = true; }
+    else { delete S.disabledJudges[identity]; }
+    applyActivePicked();
+    drawJudges();
+    updatePackSummaryDisplays();
+    refresh();
+  }
+
   function drawJudges() {
     var box = empty(byId("judgeGrid"));
     if (!box) { return; }
@@ -2319,22 +2443,22 @@
     }).length;
 
     if (rows.length > 0 && S.level) {
-      say("panelMeta", stayingCount + " staying judges in the full adaptive pool for " + S.level + " · ranked by MCpk (higher is closer to the Rasch model)");
-      var noteEl = byId("autoPanelNote");
-      if (noteEl && stayingCount > 0) {
-        noteEl.textContent = "Full adaptive pool (" + stayingCount + " staying judges, ranked by MCpk)";
-      }
+      say("panelMeta", stayingCount + " staying judges in the calibrated pool for " + S.level + " · ranked by MCpk (higher is closer to the Rasch model)");
     }
+    syncPanelCoverageUi();
 
     var visibleRows = S.showAllJudges ? rows : rows.slice(0, 6);
     visibleRows.forEach(function (row) {
       var rank = row.rank_after_hosting_cutoffs;
       var retiring = (rank === null || rank === undefined);
-      var isOptimal = rank === 1;
+      var disabled = !retiring && isJudgeDisabled(row.identity);
+      var isOptimal = rank === 1 && !disabled;
       var pInfo = providerInfo(row.family_group, row.identity);
 
-      var card = make("article", null, "judge-card judge-card-readonly" + (isOptimal ? " is-optimal" : "") + (retiring ? " is-retiring" : ""));
+      var card = make("article", null, "judge-card judge-card-readonly" + (isOptimal ? " is-optimal" : "") + (retiring ? " is-retiring" : "") + (disabled ? " is-disabled" : ""));
       card.setAttribute("role", "listitem");
+      card.setAttribute("data-judge", row.identity);
+      if (disabled) { card.setAttribute("data-disabled", "true"); }
 
       var top = make("div", null, "judge-card-top");
       var rankGroup = make("div", null, "judge-rank-group");
@@ -2360,11 +2484,28 @@
       card.appendChild(metrics);
 
       var foot = make("div", null, "judge-card-foot");
-      foot.appendChild(make("span", isOptimal ? pInfo.label : (retiring ? "Excluded by hosting cutoff" : (getScaleDisplay().calVersion + " staying judge"))));
+      foot.appendChild(make("span", isOptimal ? pInfo.label : (retiring ? "Excluded by hosting cutoff" : (disabled ? "Disabled for this session" : (getScaleDisplay().calVersion + " staying judge")))));
       if (!retiring) {
-        foot.appendChild(make("span", "In adaptive pool", "judge-pool-indicator"));
+        foot.appendChild(make("span", disabled ? "Not called" : "In adaptive pool", "judge-pool-indicator"));
       }
       card.appendChild(foot);
+
+      if (!retiring) {
+        var enableRow = make("div", null, "judge-enable-row");
+        enableRow.appendChild(make("span", disabled ? "Disabled" : "Enabled", "judge-state-badge " + (disabled ? "is-off" : "is-on")));
+        var sw = make("button", null, "judge-enable-switch");
+        sw.type = "button";
+        sw.setAttribute("role", "switch");
+        sw.setAttribute("aria-checked", disabled ? "false" : "true");
+        sw.setAttribute("aria-label", (disabled ? "Re-enable " : "Disable ") + row.identity);
+        sw.appendChild(make("span", null, "judge-enable-knob"));
+        sw.appendChild(make("span", disabled ? "Off" : "On"));
+        sw.addEventListener("click", function () {
+          setJudgeDisabled(row.identity, !isJudgeDisabled(row.identity));
+        });
+        enableRow.appendChild(sw);
+        card.appendChild(enableRow);
+      }
 
       box.appendChild(card);
     });
@@ -2404,10 +2545,7 @@
         S.panelSeats = sorted;
         sorted.forEach(function (row) { S.seatMap[row.identity] = row; });
         say("judgeCaption", S.level ? ("Calibrated judge pool for " + S.level) : "Calibrated judge pool");
-        S.picked = sorted
-          .filter(function (r) { return r.rank_after_hosting_cutoffs !== null && r.rank_after_hosting_cutoffs !== undefined; })
-          .map(function (r) { return r.identity; });
-        sortPickedByRank();
+        applyActivePicked();
         ensureMockSeverityDefault();
       } else {
         S.panelSeats = [];
@@ -2417,8 +2555,7 @@
         S.judges = judgeRes.data.judges;
         if (!S.panelSeats.length) {
           byId("judgeCaption").textContent = S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable;
-          S.picked = S.judges.map(function (j) { return j.id; });
-          S.judge = S.picked[0] || null;
+          applyActivePicked();
           ensureMockSeverityDefault();
         }
       } else if (!S.panelSeats.length) {
@@ -2592,7 +2729,7 @@
       isPortfolioMode()
         ? ["Portfolio samples", String(collectPortfolioTexts().length)]
         : ["Sample length", String(byId("ratedText").value.trim().length) + " characters"],
-      ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
+      ["Adaptive pool", S.picked.length ? ((disabledJudgeList().length ? "Active calibrated pool (" : "Full calibrated pool (") + S.picked.length + " staying judges, ranked by MCpk)") : "No active calibrated judges"],
       ["Stopping rules", stoppingSummaryText()]
     ];
     rows.forEach(function (pair) {
@@ -2609,7 +2746,9 @@
       ? (String(capped) + " live reads will be requested across the calibrated panel.")
       : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
     byId("runMsg").textContent = callsLine;
-    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput();
+    var coverageWarn = panelDisableWarning();
+    if (coverageWarn.blocking) { byId("runMsg").textContent = coverageWarn.text; }
+    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput() || coverageWarn.blocking || S.picked.length === 0;
     updateContextRail();
   }
   byId("reads").addEventListener("input", function () {
@@ -4402,6 +4541,10 @@
       byId("runMsg").textContent = S.live ? "Add an API key for Venice.ai or another supported provider in Step 1 before running." : "Set a key (or click Use a made-up key) in the key panel above to run.";
       return;
     }
+    if (S.picked.length === 0 || panelDisableWarning().blocking) {
+      byId("runMsg").textContent = panelDisableWarning().text || "No calibrated judges are active. Re-enable at least one judge before running.";
+      return;
+    }
     if (!validateCostInput()) { return; }
     ensureMockSeverityDefault();
     var reads = byId("reads").value.trim();
@@ -4425,6 +4568,7 @@
       body.judge = S.judge;
       body.severity = severityNumber();
     }
+    if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
     var difRun = difCurrent();
     if (difRun) {
       body.domain_mode = difRun.domain_mode;
@@ -4992,7 +5136,7 @@
       ["Target standard", useTarget ? (tName + " (" + tVal + ")") : ("None (compare raw " + getScaleDisplay().shortName + " locations)")],
       ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
-      ["Adaptive pool", S.picked.length ? ("Full calibrated pool (" + S.picked.length + " staying judges, ranked by MCpk)") : "Full calibrated pool"],
+      ["Adaptive pool", S.picked.length ? ((disabledJudgeList().length ? "Active calibrated pool (" : "Full calibrated pool (") + S.picked.length + " staying judges, ranked by MCpk)") : "No active calibrated judges"],
       ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || String(cmpReadsDefault())) + " reads/sample"]
     ];
     rows.forEach(function (pair) {
@@ -5015,6 +5159,7 @@
         body.judge = S.judge;
         body.severity = severityNumber();
       }
+      if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
 
       if (certaintyVal) { body.certainty = certaintyVal; }
       body.has_target = false;
@@ -5122,6 +5267,10 @@
     if (!S.keyOk) {
       toggleKeyDrawer(true);
       say("cmpRunMsg", S.live ? "Set a Venice API key above before running." : "Set a key (or click Use a made-up key) in the key panel above to run.");
+      return;
+    }
+    if (S.picked.length === 0 || panelDisableWarning().blocking) {
+      say("cmpRunMsg", panelDisableWarning().text || "No calibrated judges are active. Re-enable at least one judge before running.");
       return;
     }
     var valid = getValidCompareModels();

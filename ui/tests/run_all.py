@@ -22,8 +22,9 @@ import test_stage_boundary_stop
 import test_passive_v3_ui
 import test_domain_dif_ui
 import test_performer_measure_ui
+import test_judge_disable  # noqa: E402
 
-TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui)
+TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable)
 
 
 def main():
