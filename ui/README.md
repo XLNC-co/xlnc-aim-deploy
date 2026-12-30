@@ -60,6 +60,8 @@ The form of a saved listing file is in the help of the reach command: `python3 -
 
 Mock demo mode offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. Live mode lists the judges of L8 to L12 from the active pack. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.
 
+On the calibrated judge pool screen, each staying judge has an Enabled/Disabled switch. A disabled judge stays off for this session, is left out of adaptive selection and failover, and is never called. Re-enable all judges restores the full pool. The page keeps this choice in memory only. A run is refused when every staying judge is disabled. With one active judge left, the screen warns that failover has no replacement and that a one-judge result is not a precision claim.
+
 ## Severity sign
 
 Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.

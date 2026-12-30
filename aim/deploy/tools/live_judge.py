@@ -57,7 +57,7 @@ EXIT_ARGS = 64
 EXIT_UNEXPECTED = 70
 KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
-    "--level", "--judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
+    "--level", "--judges", "--disable-judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
     "--max-calls", "--surfaces", "--mode", "--se-target", "--max-dollars", "--cost-table",
     "--max-seconds",
 )
@@ -195,6 +195,8 @@ def _help() -> str:
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
         "Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.",
         "--prompt FILE overrides the default. JSON may use system/user or system_prompt/user_template.",
+        "--disable-judges a,b leaves those identities out of --judges. Disabled judges are never called.",
+        "If every named judge is disabled, the command refuses and makes no network call.",
     )) + "\n"
 
 
@@ -527,6 +529,14 @@ def _run(argv) -> int:
     judges = [j for j in got["--judges"].split(",") if j]
     if not judges:
         return _args("--judges needs at least one identity")
+    if "--disable-judges" in got:
+        disabled = [j for j in got["--disable-judges"].split(",") if j]
+        if not disabled:
+            return _args("--disable-judges needs at least one identity")
+        blocked = set(disabled)
+        judges = [j for j in judges if j not in blocked]
+        if not judges:
+            return _refuse("every named judge is disabled. Re-enable at least one judge.")
     mode = None
     if "--mode" in got:
         mode = parse_mode(got["--mode"])

@@ -2934,6 +2934,107 @@ main {
   opacity: 0.65;
 }
 
+.judge-card.is-disabled {
+  opacity: 0.72;
+  border-style: dashed;
+  background: var(--surface-sunken);
+}
+
+.judge-card.is-disabled .judge-card-name {
+  text-decoration: line-through;
+  color: var(--label-secondary);
+}
+
+.judge-enable-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.judge-enable-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit-min);
+  padding: 4px 10px 4px 6px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--label);
+  cursor: pointer;
+  font: inherit;
+}
+
+.judge-enable-switch[aria-checked="true"] {
+  border-color: var(--success);
+  background: var(--success-tint);
+  color: var(--success);
+}
+
+.judge-enable-switch[aria-checked="false"] {
+  border-color: var(--separator-strong);
+  background: var(--surface-sunken);
+  color: var(--label-secondary);
+}
+
+.judge-enable-knob {
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--separator-strong);
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.judge-enable-switch[aria-checked="true"] .judge-enable-knob {
+  background: var(--success);
+}
+
+.judge-enable-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.judge-enable-switch[aria-checked="true"] .judge-enable-knob::after {
+  left: 14px;
+}
+
+.judge-state-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.judge-state-badge.is-on {
+  color: var(--success);
+}
+
+.judge-state-badge.is-off {
+  color: var(--label-secondary);
+}
+
+.panel-disable-warn {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--warning-border);
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+
+.panel-disable-warn.is-blocking {
+  border-color: var(--error-border);
+  background: var(--error-tint);
+  color: var(--error);
+}
+
 .judge-pool-indicator {
   font-size: 11.5px;
   font-weight: 500;

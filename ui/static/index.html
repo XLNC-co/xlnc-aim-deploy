@@ -105,7 +105,7 @@
         <h1 id="h1">Calibrated judge pool</h1>
         <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
-      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the full calibrated pool by MCpk. Browse by MHC region below to inspect how the pool ranks.</p>
+      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.</p>
     </div>
     <div class="form-section">
       <h2 id="poolRegionHeading">MHC region</h2>
@@ -116,11 +116,14 @@
         <div>
           <h2 id="judgeCaption">Calibrated judge pool</h2>
           <p id="panelMeta" class="help-copy" aria-live="polite"></p>
+          <p id="panelCoverage" class="help-copy" aria-live="polite"></p>
         </div>
+        <button type="button" id="panelReenableAll" class="btn-quiet" hidden>Re-enable all judges</button>
       </div>
+      <p id="panelDisableWarn" class="panel-disable-warn" role="status" hidden></p>
       <div id="judgeGrid" role="list" aria-label="Calibrated judge pool"></div>
       <p id="judgeMsg" aria-live="polite"></p>
-      <p class="pool-future-note">Subset restriction (when only selected providers are available) is planned for a future release.</p>
+      <p class="pool-future-note">Disabled judges stay off for this session. They are left out of adaptive selection and failover, and they are never called. Reload the page to restore the full pool.</p>
     </div>
     <div class="form-section" id="severitySection">
       <p class="notice-inline"><strong data-label="example_severity"></strong></p>
@@ -473,7 +476,7 @@
       <div id="standardFlow">
         <section class="screen" data-screen="2" aria-labelledby="h2">
           <h1 id="h2">Measure a work sample on MHC</h1>
-          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the full calibrated pool by MCpk and stops when certainty is reached.</p>
+          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when certainty is reached. Disable a judge on the pool screen if you do not want that endpoint called.</p>
 
           <div class="form-section">
             <label for="standardName">Sample or standard name (optional)</label>

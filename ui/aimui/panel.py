@@ -276,13 +276,14 @@ def _scored_seatable(row):
     return True
 
 
-def fallback_pool(level, *, already=None, ci_low=None, ci_high=None, pack_id=None):
+def fallback_pool(level, *, already=None, ci_low=None, ci_high=None, pack_id=None, disabled=None):
     """Remaining seatable scored rows for the 95% CI levels, then other calibrated levels.
 
     Includes second members of a family. Order is rank_after_hosting_cutoffs (MCpk).
-    Reads pack data only.
+    Reads pack data only. Identities in ``disabled`` are left out before ranking.
     """
     taken = set(already or [])
+    taken.update(disabled or ())
     try:
         _pack_id, rows, routes = _pack_table(pack_id)
     except Exception:
@@ -352,3 +353,30 @@ def order_identities(identities, panel_meta):
         rank.get(ident) if rank.get(ident) is not None else 10 ** 9,
         ident,
     ))
+
+
+def normalize_disabled_judges(value):
+    """Identity strings the caller asked to leave out of this run.
+
+    None means nothing is disabled. A list of non-empty identity strings is
+    accepted; duplicates are dropped. Anything else raises ValueError.
+    """
+    if value is None:
+        return frozenset()
+    if not isinstance(value, list):
+        raise ValueError("disabled_judges")
+    out = []
+    seen = set()
+    for item in value:
+        if not isinstance(item, str) or not item or item.strip() != item:
+            raise ValueError("disabled_judges")
+        if item in seen:
+            continue
+        seen.add(item)
+        out.append(item)
+    return frozenset(out)
+
+
+def without_disabled(identities, disabled):
+    blocked = set(disabled or ())
+    return [ident for ident in identities if ident not in blocked]

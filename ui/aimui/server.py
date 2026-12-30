@@ -19,8 +19,8 @@ from .keystore import KeyError_, KeyHolder, KeyStore
 from .labels import LABELS, REFUSALS
 from .redact import redact
 from .panel import (
-    empty_meta, metadata_for_identities, mock_allowed_identities, order_identities,
-    pack_calibrated_summary, resolve_calibrated_panel,
+    empty_meta, metadata_for_identities, mock_allowed_identities, normalize_disabled_judges,
+    order_identities, pack_calibrated_summary, resolve_calibrated_panel, without_disabled,
 )
 from .freshness import calibration_audit
 from .runner import (
@@ -793,6 +793,14 @@ class App:
             panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
             judges = order_identities(judges, panel_meta)
             panel_meta = metadata_for_identities(judges, int(level_num), live=True, pack_id=requested_pack)
+        try:
+            disabled = normalize_disabled_judges(body.get("disabled_judges"))
+        except ValueError:
+            raise ApiError(400, "DISABLED_JUDGES_INVALID")
+        judges = without_disabled(judges, disabled)
+        panel_meta = [row for row in panel_meta if row.get("identity") not in disabled]
+        if not judges:
+            raise ApiError(400, "PANEL_NO_ACTIVE_JUDGES")
         texts = _parse_portfolio_texts(body)
         text = texts[0]
         n_texts = len(texts)
@@ -830,6 +838,8 @@ class App:
                 from .seats import LEVEL_TEXTS as _LEVELS
                 for lv_text in _LEVELS:
                     for ident in scored_seatable_identities(int(lv_text), pack_id):
+                        if ident in disabled:
+                            continue
                         if ident not in models:
                             models[ident] = model_id_for(ident, routes)
             except Exception:
@@ -842,7 +852,8 @@ class App:
                               surfaces=surfaces, pack_id=pack_id, routes=routes, panel=panel_meta,
                               scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
-                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank), **limits)
+                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
+                              disabled_judges=disabled, **limits)
         n = reads * len(judges)
         note = "%d live reads will be made with your key." % n
         if limits.get("certainty"):
@@ -909,13 +920,22 @@ class App:
         except ValueError:
             raise ApiError(400, "READS_NOT_NUMBER")
         limits = _parse_run_limits(body)
+        try:
+            disabled = normalize_disabled_judges(body.get("disabled_judges"))
+        except ValueError:
+            raise ApiError(400, "DISABLED_JUDGES_INVALID")
+        judges = without_disabled(judges, disabled)
+        if not judges:
+            raise ApiError(400, "PANEL_NO_ACTIVE_JUDGES")
+        judge = judges[0]
         models = {ident: ident for ident in judges}
         panel_meta = [empty_meta(ident, live=False) for ident in judges]
         job = self.jobs.start(level=level, judge=judge, text=text, severity=float(sev), reads=reads, clamped=clamped,
                               judges=judges, models=models, panel=panel_meta, pack_id=pinned_pack,
                               auto_pool=not panel_mode, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
-                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank), **limits)
+                              item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
+                              disabled_judges=disabled, **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):

@@ -100,6 +100,8 @@ REFUSALS = {
     "ENV_NAME_INVALID": "That isn't a usable variable name. Use capital letters, digits and underscores, ending in KEY.",
     "ENV_NOT_SET": "No usable key was found in that variable. The variable must be set before this app starts, and must hold 8 to 512 printable characters with no spaces. Nothing was changed.",
     "JUDGE_NOT_IN_PACK": "That judge isn't part of this open pack.",
+    "PANEL_NO_ACTIVE_JUDGES": "No calibrated judges are active. Re-enable at least one judge before running.",
+    "DISABLED_JUDGES_INVALID": "Disabled judges must be a list of judge identities.",
     "JUDGE_NOT_REACHABLE": "That judge is not offered by this mock wizard right now.",
     "LISTING_FAILED": "The mock list of judges couldn't be read. Nothing was run. Try again in a moment.",
     "LEVEL_UNKNOWN": "Pick L10 or L11.",
