@@ -4393,7 +4393,7 @@ td.ci-range {
 
 @media (prefers-color-scheme: dark) {
   .ruler-wrap.plumb-surface { background-color: #1C1C1E; }
-  .plumb-estimate { fill: #F5F5F7; }
+  .plumb-estimate { fill: #12161C; stroke: #F5F5F7; stroke-width: 1.5; }
   .plumb-axis { stroke: #F5F5F7; }
   .plumb-target-hex { fill: #F5F5F7; }
   .plumb-target { stroke: #F5F5F7; }
