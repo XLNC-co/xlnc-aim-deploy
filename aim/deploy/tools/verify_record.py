@@ -100,8 +100,10 @@ def _check(record) -> tuple:
         return EXIT_CANNOT, ["the record holds no seat order to score again"]
     if record["order_sha256"] != RR.sha256_of(order):
         return EXIT_MISMATCH, ["order_sha256 does not match the order in the record"]
-    if record["status"] == RR.STATUS_INCOMPLETE or result is None:
+    if record["status"] == RR.STATUS_INCOMPLETE:
         return EXIT_CANNOT, ["the run did not finish, so the record holds no result to compare"]
+    if result is None:
+        return EXIT_CANNOT, ["the ratings were not scored in this run, so the record holds no result to compare"]
     stated = {"level": record["level"], "ratings_are": record["ratings_are"]}
     given = {"level": order["level"],
              "ratings_are": order.get("ratings_are", seat_scoring.RATINGS_ARE_REPEAT_CALLS)}

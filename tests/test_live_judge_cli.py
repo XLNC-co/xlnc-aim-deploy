@@ -174,7 +174,7 @@ class TestLiveJudgeCli(unittest.TestCase):
         self.assertTrue(link.is_symlink())
         self.assertEqual(len(json.loads(real.read_text(encoding="utf-8"))["ratings"]), 1)
         self.assertEqual(sorted(p.name for p in folder.iterdir()),
-                         ["order.json", "order.json.journal.jsonl", "real.json"])
+                         ["order.json", "order.json.journal.jsonl", "order.json.record.json", "real.json"])
 
     def test_out_may_still_name_a_device(self):
         status, out, err, sent = self._live_out("/dev/null")

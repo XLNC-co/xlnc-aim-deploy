@@ -322,6 +322,9 @@ class TestMcpPreflight(unittest.TestCase):
         self.assertEqual(len(doc["order"]["ratings"]), 2)
         self.assertIn("Stopped after 2 calls", doc["error"])
         self.assertEqual((doc["partial"], doc["stop_reason"]), (True, "SCORER_UNAVAILABLE"))
+        record = doc["run_record"]
+        self.assertEqual((record["status"], record["stop_reason"], record["result"], len(record["judges"])),
+                         ("INCOMPLETE", "SCORER_UNAVAILABLE", None, 2))
 
 
 class TestMcpPartialRuns(unittest.TestCase):
@@ -361,6 +364,80 @@ class TestMcpPartialRuns(unittest.TestCase):
         self.assertEqual((doc["code"], doc["stop_reason"]), ("HTTP_402", "PROVIDER_OUT_OF_CREDIT"))
         self.assertIn("out of credit", doc["error"])
         self.assertEqual(len(doc["order"]["ratings"]), 2)
+
+
+class TestMcpRunRecord(unittest.TestCase):
+    """Both scoring tools return a run record beside a result that keeps its keys."""
+
+    SAID = "It quotes a private matter.\nSTAGE: 10"
+
+    def _live(self, transport=None, env=(), **arguments):
+        def said(url, headers, body, timeout):
+            doc = {"model": json.loads(body.decode("utf-8"))["model"], "choices": [{"message": {"content": self.SAID}}]}
+            return 200, json.dumps(doc).encode("utf-8"), {}
+
+        judge = next(j for j in list_level_identities(10) if j != "clef-api")
+        args = {"text": "sample", "level": 10, "judges": [judge], **arguments}
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, **dict(env)}):
+            reply = mcp.tool_live_judge(args, transport=transport or said)
+        self.assertNotIn(FAKE_KEY, json.dumps(reply))
+        return json.loads(reply["content"][0]["text"])
+
+    def test_a_stub_transport_gives_a_mock_record_with_provenance(self):
+        import hashlib
+        from aim.deploy import run_record as RR
+        from aim.deploy.seat_scoring import RESULT_KEYS
+        doc = self._live(reads=2)
+        record = doc["run_record"]
+        self.assertEqual(list(record)[0], "banner")
+        self.assertEqual((record["banner"], record["ratings_source"], record["status"], record["stop_reason"]),
+                         (RR.MOCK_BANNER, "mock", "COMPLETE", "COMPLETED"))
+        self.assertEqual(record["record_sha256"], RR.record_digest(record))
+        self.assertEqual((record["order"], record["result"]), (doc["order"], doc["result"]))
+        self.assertEqual(set(doc["result"]), set(RESULT_KEYS))
+        self.assertEqual(record["inputs"], [{"text_index": 0, **RR.input_entry("sample")}])
+        self.assertEqual([r["rating_index"] for r in record["judges"]], [0, 1])
+        for read in record["judges"]:
+            self.assertEqual((read["prompt_kind"], read["reply_sha256"]),
+                             ("built-in prompt", hashlib.sha256(self.SAID.encode("utf-8")).hexdigest()))
+
+    def test_only_the_operator_can_turn_on_raw_replies(self):
+        for env in ({}, {"AIM_MCP_SAVE_RAW_REPLIES": "0"}):
+            doc = self._live(env=env, save_raw_replies=True, AIM_MCP_SAVE_RAW_REPLIES="1")
+            self.assertNotIn("private matter", json.dumps(doc))
+        doc = self._live(env={"AIM_MCP_SAVE_RAW_REPLIES": "1"})
+        self.assertEqual(doc["run_record"]["judges"][0]["reply_text"], self.SAID)
+
+    def test_a_partial_run_has_an_incomplete_record_without_a_location(self):
+        for extra in ({"reads": 3}, {"mode": "full"}):
+            doc = self._live(transport=lambda *_a: (500, b"{}", {}), **extra)
+            record = doc["run_record"]
+            self.assertEqual((record["status"], record["stop_reason"], record["result"], record["order"]),
+                             ("INCOMPLETE", doc["stop_reason"], None, None))
+            self.assertEqual(record["judges"][0]["error_code"], "HTTP_500")
+
+    def test_a_record_that_cannot_be_built_never_costs_the_ratings(self):
+        with mock.patch("aim.deploy.run_record.build_record", side_effect=RuntimeError("bad " + FAKE_KEY)):
+            doc = self._live()
+        self.assertEqual(len(doc["order"]["ratings"]), 1)
+        self.assertIsNone(doc["run_record"])
+        self.assertIn("RuntimeError", doc["run_record_problem"])
+        doc = self._live(text="lone \ud800 surrogate")
+        self.assertEqual((len(doc["order"]["ratings"]), doc["run_record"]["status"]), (1, "COMPLETE"))
+
+    def test_the_offline_tool_returns_a_supplied_record_that_verifies(self):
+        from aim.deploy.tools import verify_record
+        order = json.loads((TREE / "data" / "seat_orders" / "order_l10.json").read_text(encoding="utf-8"))
+        doc = json.loads(mcp.tool_score_order({"order": order})["content"][0]["text"])
+        record = doc["run_record"]
+        self.assertEqual((record["ratings_source"], record["status"], record["order"], record["result"]),
+                         ("supplied", "COMPLETE", order, doc["result"]))
+        self.assertEqual((record["judges"], record["inputs"][0]["kind"]), ([], "seat_order"))
+        with tempfile.TemporaryDirectory() as folder:
+            for i, kept in enumerate((record, self._live()["run_record"])):
+                path = Path(folder) / ("%d.json" % i)
+                path.write_text(json.dumps(kept), encoding="utf-8")
+                self.assertEqual(verify_record.verify(path)[0], verify_record.EXIT_MATCH)
 
 
 def _stdio_env():

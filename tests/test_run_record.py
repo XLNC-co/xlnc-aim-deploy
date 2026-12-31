@@ -34,7 +34,8 @@ from pack_fixtures import CHANGED, KEY_ID, SRC, build_tree, new_seed  # noqa: E4
 EXAMPLE = TREE / "data" / "seat_orders" / "order_l10.json"
 DISTINCT_LINE = "This order declares distinct items; the repeat-call correlation is set to 0.\n"
 RECORD_KEYS = {
-    "schema", "status", "ratings_source", "run_id", "started_utc", "finished_utc", "clock_source", "local_utc_offset",
+    "schema", "status", "stop_reason", "ratings_source", "run_settings",
+"run_id", "started_utc", "finished_utc", "clock_source", "local_utc_offset",
     "build", "environment", "engine", "pack", "calibration", "inputs", "level", "level_source", "ratings_are",
     "ratings_are_declared", "order", "order_sha256", "judges", "warnings", "result", "note", "record_sha256",
 }

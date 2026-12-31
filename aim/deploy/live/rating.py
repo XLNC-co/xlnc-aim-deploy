@@ -4,15 +4,21 @@
 
 When no prompt file is supplied, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.
 A --prompt FILE still overrides that default. Two JSON schemas are accepted.
+
+rate_one also returns the provenance of each read: which model was asked for and which one answered, where, with what
+settings and prompt, and the sha256 of the reply. The reply text itself is returned only when the caller asks.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 from typing import Mapping, Optional
 
+from aim.deploy.calibration_age import utc_now
 from aim.deploy.live.venice import LiveError, chat_complete, decide, redact_key
+from aim.deploy.run_journal import prompt_sha256
 
 ORDER_SCHEMA = "aim.deploy.seat_order.v1"
 SURFACE_CHAT = "chat_completions"
@@ -38,6 +44,10 @@ _DECISION_CHOICE = re.compile(
 )
 DATE_SUFFIX = re.compile(r"@\d{4}-\d{2}-\d{2}$")
 LEVELS = (8, 9, 10, 11, 12)
+BUILT_IN_PROMPT, CUSTOM_PROMPT = "built-in prompt", "custom prompt"
+# What is known of one read, beside its category. None marks a fact that is not known or was not returned.
+PROVENANCE_KEYS = ("model_requested", "model_returned", "host", "surface", "settings", "prompt_sha256", "prompt_kind",
+                   "response_id", "system_fingerprint", "called_utc", "attempts", "reply_sha256", "warnings")
 ORDER_MIN = 5.0
 ORDER_MAX = 13.0
 REFUSAL_PATTERNS = (
@@ -257,32 +267,58 @@ def dumps_order(order: dict) -> str:
     return json.dumps(order, indent=1, ensure_ascii=True) + "\n"
 
 
+def prompt_kind(sys_prompt: str, user_template: str) -> str:
+    from aim.deploy.live.mhc_prompt import default_prompt
+    return BUILT_IN_PROMPT if (sys_prompt, user_template) == default_prompt() else CUSTOM_PROMPT
+
+
+def _add_reply(facts: dict, reply: str, key: str, keep_reply: bool) -> None:
+    """The sha256 of the reply (UTF-8), and its text only when asked. A key in a reply is redacted before both."""
+    said = redact_key(reply, key)
+    facts["reply_sha256"] = hashlib.sha256(said.encode("utf-8", "surrogatepass")).hexdigest()
+    if keep_reply:
+        facts["reply_text"] = said
+
+
 def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_template: str, key: str,
-             surfaces: Mapping, transport=None, max_wait: Optional[float] = None, sleep=None) -> dict:
-    """One live read. Returns {"identity", "category", "order", "surface"} or raises LiveError.
+             surfaces: Mapping, transport=None, max_wait: Optional[float] = None, sleep=None,
+             keep_reply: bool = False) -> dict:
+    """One live read. Returns {"identity", "category", "order", "surface", "provenance"} or raises LiveError.
+
+    provenance has PROVENANCE_KEYS; a LiveError carries it too. keep_reply adds the reply text as "reply_text".
 
     max_wait is the longest rate-limit wait, in seconds, that the caller's own time limit allows.
     sleep makes that wait. When it returns True the wait was interrupted and the request is not sent again.
     """
     user_prompt = fill_user(user_template, text)
     surface = surface_for(identity, surfaces, model)
+    facts = dict.fromkeys(PROVENANCE_KEYS)
+    facts.update(model_requested=model, surface=surface, prompt_sha256=prompt_sha256(sys_prompt, user_template),
+                 prompt_kind=prompt_kind(sys_prompt, user_template), warnings=[],
+                 called_utc=utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z"))
     waits = {name: value for name, value in (("max_wait", max_wait), ("sleep", sleep)) if value is not None}
     try:
         if surface == SURFACE_DECISIONS:
             got = decide(model, sys_prompt, user_prompt, key, transport=transport, **waits)
-            category = parse_decision_category(got["choice"])
-            order = parse_decision_order(got["choice"])
+            reply = got["choice"]
+            category, order = parse_decision_category(reply), parse_decision_order(reply)
         else:
             got = chat_complete(model, sys_prompt, user_prompt, key, transport=transport, **waits)
-            category = parse_chat_category(got["content"])
-            order = parse_stage_order(got["content"])
+            reply = got["content"]
+            category, order = parse_chat_category(reply), parse_stage_order(reply)
     except LiveError as exc:
-        raise LiveError(exc.code, redact_key(exc.message, key)) from None
+        facts.update(exc.provenance or {})
+        failed = LiveError(exc.code, redact_key(exc.message, key))
+        failed.provenance = facts
+        raise failed from None
+    facts.update(got.get("provenance") or {})
+    _add_reply(facts, reply, key, keep_reply)
     if category is None:
-        text = got["choice"] if surface == SURFACE_DECISIONS else got["content"]
-        code = classify_unusable_reply(text)
-        raise LiveError(code, unusable_reply_message(code))
-    return {"identity": identity, "category": category, "order": order, "surface": surface}
+        code = classify_unusable_reply(reply)
+        failed = LiveError(code, unusable_reply_message(code))
+        failed.provenance = facts
+        raise failed
+    return {"identity": identity, "category": category, "order": order, "surface": surface, "provenance": facts}
 
 
 def repo_root() -> Path:

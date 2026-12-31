@@ -12,6 +12,12 @@ hash of a text file with `shasum -a 256 FILE`. A seat order is stored only when 
 refused file that is something else is identified by its hash alone. The scorer's refusal message, kept unchanged in
 the result, can quote the start of a refused value.
 
+A live run has one entry in "judges" per judge call, in call order, failed calls included: the judge, text_index (which
+input), read_index, rating_index (which rating of the order, or null), category, error_code and the facts of the call
+(aim.deploy.live.rating.PROVENANCE_KEYS). A judge reply can quote the text, so it is stored as its sha256 only;
+reply_text is there only when the operator asked for raw replies. An INCOMPLETE record has a stop_reason and no result,
+so no location. A record of a mock or stub judge has ratings_source mock and a banner.
+
 sha256 values show that a record changed by accident. They are not a signature: a person who edits a record can also
 write new ones. To protect a record against deliberate edits, sign the file with your own key.
 
@@ -64,7 +70,7 @@ def record_digest(record: Mapping) -> str:
 
 def input_entry(raw, kind: str = KIND_TEXT) -> dict:
     """The identity of one input: its kind, sha256 and length in bytes. Never the input itself."""
-    data = raw.encode("utf-8") if isinstance(raw, str) else bytes(raw)
+    data = raw.encode("utf-8", "surrogatepass") if isinstance(raw, str) else bytes(raw)
     return {"kind": kind, "input_sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
 
 
@@ -162,10 +168,64 @@ def _order_warnings(order: Optional[Mapping]) -> list:
             "they rate different items." % len(order["ratings"])]
 
 
+# ---------------------------------------------------------------- the judge calls of a live run
+
+def judge_entries(calls: Sequence[Mapping], ratings: Sequence[Mapping], keep_replies: bool = False) -> list:
+    """The "judges" of a record from the calls of a run (journal rows) and its ratings, each with text_index and
+    read_index. Reply text is left out unless keep_replies is true, also when a journal holds it."""
+    from aim.deploy.live.rating import PROVENANCE_KEYS
+    places = {(r["text_index"], r["identity"], r["read_index"]): i for i, r in enumerate(ratings)}
+    out = []
+    for call in calls:
+        found = call.get("provenance") if isinstance(call.get("provenance"), Mapping) else {}
+        place = (call["item_index"], call["identity"], call["read_index"])
+        entry = {"identity": call["identity"], "text_index": call["item_index"], "read_index": call["read_index"],
+                 "rating_index": None if call["category"] is None else places.get(place),
+                 "category": call["category"], "error_code": call["error_code"],
+                 **{name: found.get(name) for name in PROVENANCE_KEYS}}
+        entry["warnings"] = list(entry["warnings"] or [])
+        if keep_replies and "reply_text" in found:
+            entry["reply_text"] = found["reply_text"]
+        out.append(entry)
+    return out
+
+
+def _judge_warnings(judges: Sequence[Mapping]) -> list:
+    from aim.deploy.live.venice import MODEL_NOT_RETURNED
+    unnamed = [j["identity"] for j in judges if MODEL_NOT_RETURNED in j.get("warnings", ())]
+    unknown = sum(1 for j in judges if j.get("model_requested") is None)
+    out = []
+    if unnamed:
+        out.append("Model name not returned in %d of %d judge calls (%s)."
+                   % (len(unnamed), len(judges), ", ".join(dict.fromkeys(unnamed))))
+    if unknown:
+        out.append("The judge, prompt and settings facts of %d of %d judge calls were not recorded."
+                   % (unknown, len(judges)))
+    return out
+
+
+def live_record(*, order: Optional[Mapping], ratings: Sequence[Mapping], result: Optional[Mapping], data, pack_id,
+                calls: Sequence[Mapping], earlier_calls: int, inputs: Sequence[Mapping], started: datetime,
+                stop_reason: str, partial: bool, run_settings: Mapping, ratings_source: str,
+                keep_replies: bool = False) -> dict:
+    """The record of a run that called judges. A partial run is INCOMPLETE and its record holds no result."""
+    warnings = []
+    if earlier_calls:
+        warnings.append("%d of %d judge calls were made before this run was resumed. The build and environment of this "
+                        "record are those of the resumed run." % (earlier_calls, len(calls)))
+    status = STATUS_INCOMPLETE if partial else STATUS_COMPLETE if result is None else None
+    return build_record(
+        order=order if ratings else None, result=None if partial else result, data=data, pack_id=pack_id,
+        ratings_source=ratings_source, started=started, status=status, stop_reason=stop_reason,
+        run_settings=run_settings, warnings=warnings, judges=judge_entries(calls, ratings, keep_replies),
+        inputs=[{"text_index": i, **entry} for i, entry in enumerate(inputs)])
+
+
 def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[str], ratings_source: str,
                  inputs: Sequence[Mapping], started: datetime, finished: Optional[datetime] = None,
                  judges: Sequence[Mapping] = (), status: Optional[str] = None,
-                 warnings: Sequence[str] = ()) -> dict:
+                 warnings: Sequence[str] = (), stop_reason: Optional[str] = None,
+                 run_settings: Optional[Mapping] = None) -> dict:
     """One run record. order is the seat order that was scored (bytes, text or a mapping) or None; result is the
     scorer's document, stored unchanged; started and finished come from calibration_age.utc_now."""
     from aim.deploy import engine_loader
@@ -181,7 +241,9 @@ def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[st
     record = {
         "schema": SCHEMA,
         "status": status,
+        "stop_reason": stop_reason,
         "ratings_source": ratings_source,
+        "run_settings": None if run_settings is None else dict(run_settings),
         "run_id": str(uuid.uuid4()),
         "started_utc": _stamp(started),
         "finished_utc": _stamp(finished if finished is not None else CA.utc_now()),
@@ -201,7 +263,7 @@ def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[st
         "order": kept,
         "order_sha256": None if kept is None else sha256_of(kept),
         "judges": [dict(judge) for judge in judges],
-        "warnings": list(warnings) + _order_warnings(kept),
+        "warnings": list(warnings) + _judge_warnings(judges) + _order_warnings(kept),
         "result": result,
         "note": DIGEST_NOTE,
     }
@@ -235,11 +297,14 @@ def path_problem(path: str, flag: str = "--record", inputs: Sequence[str] = ()) 
 
 
 def write_record(path: str, record: Mapping) -> None:
-    """Write the record, whole or not at all. A file already at path is replaced. Raises OSError."""
+    """Write the record, whole or not at all. A file already at path is replaced. Raises OSError.
+
+    A record that holds the text of a judge reply can be read and written by its owner only."""
     target = Path(os.path.realpath(path))
     temp = target.with_name(".run_record-" + uuid.uuid4().hex + ".tmp")
     try:
-        with open(temp, "x", encoding="ascii") as handle:
+        mode = 0o600 if any("reply_text" in judge for judge in record["judges"]) else 0o666
+        with open(temp, "x", encoding="ascii", opener=lambda name, flags: os.open(name, flags, mode)) as handle:
             json.dump(record, handle, indent=1, ensure_ascii=True, allow_nan=False)
             handle.write("\n")
             handle.flush()

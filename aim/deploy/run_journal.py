@@ -6,13 +6,15 @@ The file holds JSON lines, schema aim.deploy.run_journal.v1:
 
   first line     schema, run_key, started_utc, level, pack_id, judges, text_sha256, prompt_sha256,
                  settings (mode, se_target, reads)
-  one per call   seq, identity, item_index, read_index, category (or null), error_code (or null), utc
+  one per call   seq, identity, item_index, read_index, category (or null), error_code (or null), utc,
+                 and provenance (model, host, settings, prompt and reply sha256) when the caller has it
   on a resume    event "resumed", settings, utc
   last line      event "stopped", stop_reason, partial, reads_ok, reads_failed, utc
 
 Each line is flushed and synced to disk before the next call is made. A missing read has a null category and an
 error code; it is never written as a rating. partial is true when a fault ended the run or left a planned read
-missing. The journal never holds the key, the text or the prompt: only their digests identify the run.
+missing. The journal never holds the key, the text or the prompt: only their digests identify the run. A judge reply
+is held as its sha256; its text is there only when the operator asked for raw replies (--save-raw-replies).
 settings is not part of run_key, because a resumed run may use others. A journal without it is still read.
 """
 from __future__ import annotations
@@ -42,6 +44,11 @@ def _utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def prompt_sha256(sys_prompt: str, user_template: str) -> str:
+    """sha256 of the JSON list [system prompt, user template], as json.dumps writes it with its default settings."""
+    return _sha256(json.dumps([sys_prompt, user_template]))
+
+
 def texts_sha256(texts: list) -> str:
     """sha256 of one text. Several texts: sha256 of their own digests, one per line, in order."""
     digests = [_sha256(text) for text in texts]
@@ -53,7 +60,7 @@ def make_header(*, texts: list, sys_prompt: str, user_template: str, pack_id: st
     """The first line of a journal. run_key is the same for two runs of the same texts, prompt, pack, level, judges."""
     identity = {
         "text_sha256": texts_sha256(texts),
-        "prompt_sha256": _sha256(json.dumps([sys_prompt, user_template])),
+        "prompt_sha256": prompt_sha256(sys_prompt, user_template),
         "pack_id": pack_id,
         "level": int(level),
         "judges": list(judges),
@@ -178,10 +185,13 @@ class RunJournal:
         """The reads that hold a rating, in the order they were made."""
         return [row for row in self.attempts if row["category"] is not None]
 
-    def attempt(self, *, identity: str, item_index: int, read_index: int, category=None, error_code=None) -> None:
+    def attempt(self, *, identity: str, item_index: int, read_index: int, category=None, error_code=None,
+                provenance=None) -> None:
         """Record one judge call. Returns only after the line is on disk."""
         row = {"seq": len(self.attempts), "identity": identity, "item_index": item_index, "read_index": read_index,
                "category": category, "error_code": error_code, "utc": _utc()}
+        if provenance is not None:
+            row["provenance"] = provenance
         self.attempts.append(row)
         self._append(row)
 

@@ -7,6 +7,9 @@ logged, or written to output. Every error message strips the key string.
 
 A 429 or 503 reply is retried once after a wait: Retry-After when the provider sends it, else a short random
 backoff. The wait is at most MAX_WAIT_SECONDS per call. When max_wait does not cover it, there is no retry.
+
+Each result has "provenance": the model asked for, the model the reply names (None when it names none), the host, the
+settings as sent, the provider's reply id and fingerprint, and the number of attempts. A LiveError has it too.
 """
 from __future__ import annotations
 
@@ -36,12 +39,17 @@ WAIT_STATUSES = frozenset((429, 503))
 BACKOFF_FIRST_SECONDS = 1.0
 MAX_WAIT_SECONDS = 20.0
 REDACTED = "[redacted]"
+SAMPLING_SETTINGS = ("temperature", "top_p", "max_tokens")
+MODEL_NOT_RETURNED = "model name not returned"
+MAX_PROVIDER_FIELD = 200  # characters kept of a name or id that the provider chose
 
 Transport = Callable[..., tuple]
 
 
 class LiveError(Exception):
-    """A live call that failed. code is a short token; message holds no key."""
+    """A live call that failed. code is a short token; message holds no key; provenance is that of the call, if any."""
+
+    provenance = None
 
     def __init__(self, code: str, message: str):
         self.code = code
@@ -144,6 +152,25 @@ def _check_model(doc: dict, requested: str, key: str) -> None:
         _raise("MODEL_REMAP", "The reply named a different model than the one requested.", key)
 
 
+def _settings_sent(body: dict) -> dict:
+    """The rating settings in a request body. None marks a setting that was not sent."""
+    out = {name: body.get(name) for name in SAMPLING_SETTINGS}
+    if "venice_parameters" in body:
+        out["venice_parameters"] = body["venice_parameters"]
+    return out
+
+
+def _reply_facts(doc: dict, key: str) -> dict:
+    """What a reply says about itself. A missing model name is None with a warning: never guessed, never refused."""
+    def stated(name):
+        value = doc.get(name)
+        return redact_key(value, key)[:MAX_PROVIDER_FIELD] if isinstance(value, str) and value else None
+
+    return {"model_returned": stated("model"), "response_id": stated("id"),
+            "system_fingerprint": stated("system_fingerprint"),
+            "warnings": [MODEL_NOT_RETURNED] if doc.get("model") is None else []}
+
+
 def _retryable_status(status: int) -> bool:
     return status in RETRY_STATUSES or status >= 500
 
@@ -180,9 +207,25 @@ def _wait_before_retry(headers, attempt: int, waited: float, max_wait: Optional[
     return delay
 
 
+_NO_REPLY = {"model_returned": None, "response_id": None, "system_fingerprint": None, "warnings": []}
+
+
 def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
           transport: Optional[Transport], parse_reply: Callable, sleep: Optional[Callable] = None,
           max_wait: Optional[float] = None) -> dict:
+    facts = {"model_requested": requested_model, "host": urlsplit(url).hostname, "settings": _settings_sent(body),
+             "attempts": 0, **_NO_REPLY}
+    try:
+        got = _send(url, body, key, timeout, requested_model, transport, parse_reply, sleep, max_wait, facts)
+    except LiveError as exc:
+        exc.provenance = facts
+        raise
+    return {**got, "provenance": facts}
+
+
+def _send(url: str, body: dict, key: str, timeout: float, requested_model: str, transport: Optional[Transport],
+          parse_reply: Callable, sleep: Optional[Callable], max_wait: Optional[float], facts: dict) -> dict:
+    """The attempts of one call. facts is brought up to date before anything can fail."""
     if not key:
         _raise("NO_KEY", "No key was supplied.", key)
     if transport is None and not host_allowed(url):
@@ -193,6 +236,7 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
     last_error = None
     waited = 0.0
     for attempt in range(MAX_ATTEMPTS):
+        facts.update(_NO_REPLY, attempts=attempt + 1)
         try:
             status, raw, hdrs = send(url, headers, payload, timeout)
         except LiveError as exc:
@@ -227,6 +271,7 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
             _raise("HTTP_%d" % status, "The live call failed with status %d." % status, key)
         try:
             doc = _parse_json(raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode("utf-8"), key)
+            facts.update(_reply_facts(doc, key))
             _check_model(doc, requested_model, key)
             parsed = parse_reply(doc)
         except LiveError as exc:
@@ -279,10 +324,10 @@ def _chat_content(doc: dict) -> str:
 def chat_complete(model: str, sys_prompt: str, user_prompt: str, key: str, *,
                   transport: Optional[Transport] = None, timeout: float = CHAT_TIMEOUT,
                   sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
-    """POST /api/v1/chat/completions. Returns {"content": assistant text, "model": requested model}."""
+    """POST /api/v1/chat/completions. Returns "content", "model" (as returned, or None) and "provenance"."""
 
     def parse_reply(doc):
-        return {"content": _chat_content(doc), "model": doc.get("model", model), "raw": doc}
+        return {"content": _chat_content(doc), "model": doc.get("model"), "raw": doc}
 
     return _post(CHAT_URL, chat_body(model, sys_prompt, user_prompt), key, timeout, model, transport, parse_reply,
                  sleep=sleep, max_wait=max_wait)
@@ -333,10 +378,10 @@ def _decision_choice(doc: dict) -> str:
 def decide(model: str, sys_prompt: str, user_prompt: str, key: str, *,
            transport: Optional[Transport] = None, timeout: float = DECISIONS_TIMEOUT,
            sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
-    """POST /api/v1/decisions. Returns {"choice": selected label, "model": requested model}."""
+    """POST /api/v1/decisions. Returns "choice", "model" (as returned, or None) and "provenance"."""
 
     def parse_reply(doc):
-        return {"choice": _decision_choice(doc), "model": doc.get("model", model), "raw": doc}
+        return {"choice": _decision_choice(doc), "model": doc.get("model"), "raw": doc}
 
     return _post(DECISIONS_URL, decisions_body(model, sys_prompt, user_prompt), key, timeout, model,
                  transport, parse_reply, sleep=sleep, max_wait=max_wait)

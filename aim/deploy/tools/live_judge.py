@@ -5,7 +5,7 @@ Usage:
   python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE
       [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
       [--mode fast|full] [--se-target LOGITS] [--max-dollars USD] [--cost-table FILE] [--max-seconds SECONDS]
-      [--journal JOURNAL | --resume JOURNAL]
+      [--journal JOURNAL | --resume JOURNAL] [--record PATH] [--save-raw-replies]
   python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
@@ -17,9 +17,14 @@ Without --mode and without --se-target, --reads is a fixed count (default 1).
 --max-dollars and --max-seconds are optional extra stops. Omitting them keeps today's behavior.
 Each call is recorded in a journal (aim.deploy.run_journal) before the next call. A failed read never discards the
 ratings already collected: they are saved as a partial order (exit 7) and --resume continues the run.
+A run record (aim.deploy.run_record.v1) is written beside --out: what was asked of which model, with which settings and
+prompt, the sha256 of each text and of each reply, the order and the result. It holds no text, no reply and no key;
+--save-raw-replies adds the reply texts. Check it with python3 -B -m aim.deploy.tools.verify_record RECORD.json.
 """
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import math
 import os
@@ -30,6 +35,8 @@ from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 
+from aim.deploy import run_record as RR
+from aim.deploy.calibration_age import utc_now
 from aim.deploy.live.call_limits import (
     COST_UNKNOWN_NOTE,
     MAX_FAILED_READS,
@@ -76,9 +83,11 @@ KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
     "--level", "--judges", "--disable-judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
     "--max-calls", "--surfaces", "--mode", "--se-target", "--max-dollars", "--cost-table",
-    "--max-seconds", "--journal", "--resume",
+    "--max-seconds", "--journal", "--resume", "--record",
 )
-SWITCHES = ("--live", "--dry-run", "--score", "--help")
+SWITCHES = ("--live", "--dry-run", "--score", "--save-raw-replies", "--help")
+RECORD_SUFFIX = ".record.json"
+COMPLETED = "COMPLETED"
 MODES = ("fast", "full")
 
 
@@ -164,6 +173,28 @@ def journal_problem(got):
         except JournalError as exc:
             return "%s: %s" % (path, exc)
     return None
+
+
+def record_path(got):
+    """The run record of this run: --record, else beside --out. None when there is no --out file."""
+    if "--record" in got:
+        return got["--record"]
+    if "--out" in got and not _is_stream(_out_target(got["--out"])):
+        return got["--out"] + RECORD_SUFFIX
+    return None
+
+
+def record_problem(got):
+    """One plain sentence when the run record could not be written, else None. Leaves no file behind."""
+    path = record_path(got)
+    if path is None:
+        return "--save-raw-replies needs --out or --record" if "--save-raw-replies" in got else None
+    flag = "--record" if "--record" in got else "the run record (--out with %s added)" % RECORD_SUFFIX
+    for other, name in ((got.get("--out"), "--out"), (journal_path(got), "the journal")):
+        if other is not None and os.path.realpath(path) == os.path.realpath(other):
+            return "%s and %s name the same file" % (flag, name)
+    inputs = [got[name] for name in ("--text", "--items", "--prompt", "--surfaces", "--cost-table") if name in got]
+    return RR.path_problem(path, flag, inputs)
 
 
 def _open_journal(got, header: dict):
@@ -271,16 +302,19 @@ def parse_se_target(value):
     return number
 
 
-def _load_texts(got) -> list:
+def _load_texts(got) -> tuple:
+    """(texts, sha256 of the file they came from). The file is read once, so it may be a pipe."""
     if "--text" in got and "--items" in got:
         raise LiveError("ARGS", "give --text or --items, not both")
-    if "--text" in got:
-        path = Path(got["--text"])
-        return [path.read_text(encoding="utf-8")]
-    if "--items" not in got:
+    if "--text" not in got and "--items" not in got:
         raise LiveError("ARGS", "missing --text or --items")
-    path = Path(got["--items"])
-    raw = path.read_text(encoding="utf-8")
+    data = Path(got["--text"] if "--text" in got else got["--items"]).read_bytes()
+    # The same reading as Path.read_text: UTF-8, with every line end read as a newline.
+    text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8").read()
+    return ([text] if "--text" in got else _items_in(text)), hashlib.sha256(data).hexdigest()
+
+
+def _items_in(raw: str) -> list:
     try:
         doc = json.loads(raw)
     except ValueError:
@@ -327,6 +361,9 @@ def _help() -> str:
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
         "Each call is recorded in ORDER.json.journal.jsonl beside --out (or --journal JOURNAL) before the next call: judge, category or error code, time. It holds no key and no text.",
         "Without --out and without --journal there is no journal. An earlier journal at the same path is kept: a finished run as JOURNAL.previous (one copy), an unfinished run as JOURNAL.1, JOURNAL.2 and so on.",
+        "A run record is written to ORDER.json.record.json beside --out: for each judge call the model asked for and the model that answered, host, settings, prompt sha256, reply sha256 and time; the sha256 and length of each text; the build, the order and, with --score, the result.",
+        "--record PATH names another file for the run record and works without --out. A file already there is replaced. With no rating in hand a record is written only for --record. A run that stopped early has status INCOMPLETE and no result in its record.",
+        "--save-raw-replies also stores the text of each judge reply, in the run record and in the journal. A reply can quote your text. Without this flag only its sha256 is stored.",
         "A failed read is recorded as missing, never as a rating, and that judge is set aside for the run. The other named judges carry on. No judge is added.",
         "The run stops after %d failed reads, when no named judge is left, or at the first sign that the provider account is out of credit (HTTP 402)." % MAX_FAILED_READS,
         "--resume JOURNAL continues a stopped run of the same text, prompt, pack, level and judges. Reads already recorded are used and never paid for again. Every named judge may be called again.",
@@ -334,7 +371,7 @@ def _help() -> str:
         "With --resume, --max-calls and --max-dollars count the calls made before the stop too. --max-seconds starts again.",
         "Exit 0: the run finished. Exit 2: refused, nothing was called. Exit 64: refused arguments, nothing was called.",
         "Exit 7: stopped early, partial ratings saved. A fault ended the run or left a planned read missing. The order holds the ratings in hand; with none in hand no order is written.",
-        "Exit 3, 4 or 5: the scorer refused. Exit 70: an unexpected error or a failed final write.",
+        "Exit 3, 4 or 5: the scorer refused. Exit 70: an unexpected error or a failed final write (order or run record).",
         "Adaptive runs print JSON with the order and adaptive_stop metadata (stop reason, calls made, max calls, SE_test, decision status).",
         "--score prints the calibrated seat score of that order.",
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
@@ -529,17 +566,26 @@ class AdaptiveCanceled(Exception):
     """The caller asked to stop before the next judge call."""
 
 
+def _rating(text_index: int, identity: str, read_index: int, category: int) -> dict:
+    """One rating in hand. The seat order keeps its identity and category only; the run record uses the rest."""
+    return {"identity": identity, "category": category, "text_index": text_index, "read_index": read_index}
+
+
 class JudgeRun:
     """The judge calls of one run: reads in hand, judges set aside, the journal, and why the run ended early.
 
     A judge whose call fails is retired for the run, as in the canonical pool rule, and only judges the caller named
     are ever called. A resumed run is a new start: it uses the recorded reads and may call every named judge.
+    calls holds every judge call with its provenance, in order, the failed and the earlier ones included. The text of
+    a reply is kept only with keep_replies.
     """
 
-    def __init__(self, judges, journal=None, earlier=()):
+    def __init__(self, judges, journal=None, earlier=(), keep_replies=False):
         self.judges = list(judges)
         self.journal = journal
         self.earlier = list(earlier if journal is None else journal.attempts)
+        self.calls = list(self.earlier)
+        self.keep_replies = keep_replies
         self.reads = {}  # (item index, judge, read index) -> category
         for row in self.earlier:
             if row["category"] is not None:
@@ -553,8 +599,8 @@ class JudgeRun:
         return [j for j in self.judges if j not in self.retired]
 
     def recorded(self, item_index: int) -> list:
-        """(judge, category) of the reads of one item that are already in hand, in the order they were made."""
-        return [(who, category) for (item, who, _n), category in self.reads.items() if item == item_index]
+        """The ratings of one item that are already in hand, in the order they were made."""
+        return [_rating(*place, category) for place, category in self.reads.items() if place[0] == item_index]
 
     def next_read_index(self, item_index: int, identity: str) -> int:
         n = 0
@@ -570,10 +616,13 @@ class JudgeRun:
     def read(self, rater, item_index: int, identity: str, read_index: int, **call):
         """Make one call and record it before returning. The category, or None for a missing read."""
         category, code, message = None, "UNPARSEABLE", "The judge gave no usable category."
+        if self.keep_replies:
+            call["keep_reply"] = True
         try:
-            category = rater(identity=identity, **call).get("category")
+            got = rater(identity=identity, **call)
+            category, facts = got.get("category"), got.get("provenance")
         except LiveError as exc:
-            code, message = exc.code, exc.message
+            code, message, facts = exc.code, exc.message, exc.provenance
         except Exception:
             self._record(item_index, identity, read_index, None, "UNEXPECTED")
             raise
@@ -581,7 +630,7 @@ class JudgeRun:
             self._retire(identity, code, message)
         else:
             self.reads[(item_index, identity, read_index)] = category
-        self._record(item_index, identity, read_index, category, None if category is not None else code)
+        self._record(item_index, identity, read_index, category, None if category is not None else code, facts)
         return category
 
     def _retire(self, identity: str, code: str, message: str) -> None:
@@ -603,12 +652,14 @@ class JudgeRun:
         """A fixed plan ran to its end without the reads of a judge that was set aside."""
         self._stop(REASON_READS_MISSING, self.code, self.message)
 
-    def _record(self, item_index, identity, read_index, category, error_code) -> None:
+    def _record(self, item_index, identity, read_index, category, error_code, provenance=None) -> None:
+        call = dict(identity=identity, item_index=item_index, read_index=read_index, category=category,
+                    error_code=error_code, provenance=provenance)
+        self.calls.append(call)
         if self.journal is None:
             return
         try:
-            self.journal.attempt(identity=identity, item_index=item_index, read_index=read_index,
-                                 category=category, error_code=error_code)
+            self.journal.attempt(**call)
         except JournalError as exc:
             self._stop(REASON_JOURNAL_FAILED, REASON_JOURNAL_FAILED, "%s." % (str(exc)[:1].upper() + str(exc)[1:]))
 
@@ -679,7 +730,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                              max_dollars=max_dollars, dollars_counted=dollars_counted,
                              max_seconds=max_seconds, elapsed_seconds=0.0)
     for item_index, text in enumerate(texts):
-        item_ratings = [{"identity": who, "category": category} for who, category in run.recorded(item_index)]
+        item_ratings = run.recorded(item_index)
         billed = [SQ.Read(judge_id=row["identity"], category=row["category"]) for row in item_ratings]
         item_calls = len(billed)
         item_stop = stop_after_read(item_ratings, billed) if billed else None
@@ -727,8 +778,9 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 limit_stop["se_test"] = est["se_test"]
                 item_stop = limit_stop
                 break
+            read_index = run.next_read_index(item_index, identity)
             category = run.read(
-                rater, item_index, identity, run.next_read_index(item_index, identity), model=model, text=text,
+                rater, item_index, identity, read_index, model=model, text=text,
                 sys_prompt=sys_prompt, user_template=user_template, key=key, surfaces=surfaces,
                 transport=transport, **_wait_limit(max_seconds, started, clock()),
             )
@@ -738,7 +790,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 dollars_counted += reserved
             if category is None:
                 continue
-            item_ratings.append({"identity": identity, "category": category})
+            item_ratings.append(_rating(item_index, identity, read_index, category))
             billed.append(SQ.Read(judge_id=identity, category=category))
             item_stop = stop_after_read(item_ratings, billed)
         ratings.extend(item_ratings)
@@ -751,7 +803,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
         if last_stop.get("stop_reason") in (REASON_DOLLAR_LIMIT, REASON_TIME_LIMIT, REASON_COST_UNKNOWN):
             break
     for later in range(item_index + 1, len(texts)):  # reads a resumed run already holds for items not reached
-        ratings.extend({"identity": who, "category": category} for who, category in run.recorded(later))
+        ratings.extend(run.recorded(later))
     last_stop["calls_made"] = calls_made
     last_stop["max_calls"] = max_calls
     if max_dollars is not None:
@@ -784,7 +836,7 @@ def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_temp
     for item_index, identity, read_index in planned_reads(len(texts), judges, reads):
         category = run.reads.get((item_index, identity, read_index))
         if category is not None:
-            ratings.append({"identity": identity, "category": category})
+            ratings.append(_rating(item_index, identity, read_index, category))
             continue
         if stop is not None or run.stop_reason is not None or identity in run.retired:
             continue
@@ -806,7 +858,7 @@ def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_temp
         if reserved is not None:
             dollars_counted += reserved
         if category is not None:
-            ratings.append({"identity": identity, "category": category})
+            ratings.append(_rating(item_index, identity, read_index, category))
     if stop is None and run.retired:
         run.missing_planned_read()
     if stop is None and (max_dollars is not None or max_seconds is not None):
@@ -823,6 +875,31 @@ def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_temp
         if max_seconds is not None:
             stop["elapsed_seconds"] = clock() - started
     return ratings, stop, calls_made
+
+
+def _save_record(got, run: JudgeRun, *, level, started, inputs, ratings, result, pack_id, run_settings, stop_reason,
+                 partial, key) -> bool:
+    """Write the run record beside the order. False, with one line on standard error, when that fails."""
+    path = record_path(got)
+    if path is None or (partial and not ratings and "--record" not in got):
+        return True  # no order was written either: a record beside an earlier order would not belong to it
+    from aim.deploy import seat_data as sd
+    from aim.deploy.pack_select import load_seat_data
+    try:
+        try:
+            data = load_seat_data(pack_id=pack_id)
+        except sd.SeatDataRefused:
+            data = None  # reads can be collected without the scorer; the record then names no pack digest
+        RR.write_record(path, RR.live_record(
+            order=build_order(level, ratings), ratings=ratings, result=result, data=data, pack_id=got.get("--pack"),
+            calls=run.calls, earlier_calls=len(run.earlier), inputs=inputs, started=started,
+            stop_reason=run.stop_reason or stop_reason, partial=partial, run_settings=run_settings,
+            ratings_source=RR.SOURCE_LIVE, keep_replies=run.keep_replies))
+    except Exception as exc:
+        sys.stderr.write(redact_key("live_judge: the run record was not written (%s). A file already at %s is from an "
+                                    "earlier run.\n" % (_why(exc), path), key))
+        return False
+    return True
 
 
 class _CallNeeded(Exception):
@@ -870,7 +947,7 @@ def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
         problem = out_path_problem(got["--out"])
         if problem:
             return _args(problem)
-    problem = journal_problem(got)
+    problem = journal_problem(got) or record_problem(got)
     if problem:
         return _args(problem)
     needs_scorer = any(flag in got for flag in ("--mode", "--se-target", "--score"))
@@ -928,6 +1005,7 @@ def _collect(collector, run: JudgeRun, **call):
 
 
 def _run(argv) -> int:
+    started = utc_now()
     got, err = parse(argv)
     if err:
         return _args(err)
@@ -996,7 +1074,7 @@ def _run(argv) -> int:
     if max_dollars is not None and not cost_table_path:
         return _args("--max-dollars needs --cost-table")
     try:
-        texts = _load_texts(got)
+        texts, file_sha256 = _load_texts(got)
         sys_prompt, user_template = load_prompt(got.get("--prompt"))
         pack_id, manifest, _index = load_pack_manifest(got.get("--pack"))
         routes = load_routes(manifest)
@@ -1016,6 +1094,9 @@ def _run(argv) -> int:
     header = make_header(texts=texts, sys_prompt=sys_prompt, user_template=user_template, pack_id=pack_id,
                          level=level, judges=judges,
                          settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads})
+    about = dict(level=level, started=started, pack_id=pack_id, run_settings=header["settings"],
+                 inputs=[{**RR.input_entry(text), "file_sha256": file_sha256} for text in texts])
+    keep_replies = "--save-raw-replies" in got
     earlier = []
     if "--resume" in got:
         try:
@@ -1051,7 +1132,7 @@ def _run(argv) -> int:
         if not key and not (earlier and not adaptive_needs_a_call(judges, earlier, **plan)):
             return _refuse("no key is set in VENICE_API_KEY")
         try:
-            run = JudgeRun(judges, _open_journal(got, header))
+            run = JudgeRun(judges, _open_journal(got, header), keep_replies=keep_replies)
         except (JournalError, OSError) as exc:
             return _args(str(exc) if isinstance(exc, JournalError) else "the journal could not be created")
         partial = False
@@ -1059,18 +1140,22 @@ def _run(argv) -> int:
             ratings, stop, _calls = _collect(collect_adaptive_ratings, run, **plan)
         except ScoringStopped as exc:
             ratings, stop, score_doc = exc.ratings, None, exc.document
+            about.update(stop_reason=score_doc["refusal"]["code"], partial=True, key=key)
             run.close(score_doc["refusal"]["code"], partial=True)
             sys.stderr.write("live_judge stopped after %d calls: %s %s\n"
                              % (exc.calls_made, score_doc["refusal"]["message"], score_doc["refusal"]["remedy"]))
         else:
             score_doc = None
             partial = _end_run(run, stop["stop_reason"], len(ratings), key)
+            about.update(stop_reason=stop["stop_reason"], partial=partial, key=key)
             if partial and not ratings:
+                _save_record(got, run, ratings=ratings, result=None, **about)
                 return EXIT_PARTIAL
         blob = dumps_order(build_order(level, ratings))
         saved = "--out" not in got or _save_order(got["--out"], blob)
         if got.get("--score") and score_doc is None:
             score_doc = score_with_pack(blob, pack_id)
+        saved = _save_record(got, run, ratings=ratings, result=score_doc, **about) and saved
         payload = adaptive_result_document(level, ratings, stop, score_doc=score_doc)
         from aim.deploy.calibration_age import attach, emit_notice
         payload = attach(payload, pack_id)
@@ -1098,7 +1183,7 @@ def _run(argv) -> int:
     if not key and n_calls:
         return _refuse("no key is set in VENICE_API_KEY")
     try:
-        run = JudgeRun(judges, _open_journal(got, header))
+        run = JudgeRun(judges, _open_journal(got, header), keep_replies=keep_replies)
     except (JournalError, OSError) as exc:
         return _args(str(exc) if isinstance(exc, JournalError) else "the journal could not be created")
     ratings, stop, _calls = _collect(
@@ -1107,11 +1192,17 @@ def _run(argv) -> int:
         user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
         max_seconds=max_seconds, cost_table=cost_table,
     )
-    partial = _end_run(run, stop["stop_reason"] if stop is not None else "COMPLETED", len(ratings), key)
+    stop_reason = stop["stop_reason"] if stop is not None else COMPLETED
+    partial = _end_run(run, stop_reason, len(ratings), key)
+    about.update(stop_reason=stop_reason, partial=partial, key=key)
     if partial and not ratings:
+        _save_record(got, run, ratings=ratings, result=None, **about)
         return EXIT_PARTIAL
     blob = dumps_order(build_order(level, ratings))
     saved = "--out" not in got or _save_order(got["--out"], blob)
+    print_order = "--out" not in got or not saved
+    doc = score_with_pack(blob, pack_id) if got.get("--score") and stop is None else None
+    saved = _save_record(got, run, ratings=ratings, result=doc, **about) and saved
     from aim.deploy.calibration_age import attach, emit_notice
     if stop is not None:
         payload = attach(adaptive_result_document(level, ratings, stop), pack_id)
@@ -1120,12 +1211,11 @@ def _run(argv) -> int:
         if partial:
             return EXIT_PARTIAL
         return EXIT_OK if saved else EXIT_UNEXPECTED
-    if "--out" not in got or not saved:
+    if print_order:
         sys.stdout.write(blob)
     status = EXIT_OK
-    if got.get("--score"):
+    if doc is not None:
         from aim.deploy import seat_scoring
-        doc = score_with_pack(blob, pack_id)
         sys.stdout.write(seat_scoring.dumps_document(doc))
         status = seat_scoring.exit_status_of(doc)
     emit_notice(pack_id=pack_id)

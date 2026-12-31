@@ -12,6 +12,10 @@ Tools:
   aim_list_seats   list calibrated seats for a level (L8-L12)
   aim_score_order  score a seat order and return score, standard error, pack status
   aim_live_judge   BYOK live judge scoring with VENICE_API_KEY
+
+Both scoring tools also return run_record (aim.deploy.run_record.v1) beside the unchanged result. It holds the sha256 of
+the text and of each judge reply, not their words. Only the operator can add the reply texts, by starting the server
+with AIM_MCP_SAVE_RAW_REPLIES=1; no tool argument does.
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ from aim.deploy._build import VERSION as SERVER_VERSION
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "aim-deploy"
+RAW_REPLIES_ENV = "AIM_MCP_SAVE_RAW_REPLIES"
 
 _LEVEL_DESCRIPTION = (
     "MHC level as an integer 8 to 12, or as the strings 8 to 12 or L8 to L12."
@@ -83,7 +88,8 @@ TOOLS = (
             "Give either order (a seat order object or its JSON text) or both level and ratings; "
             "each rating names a seat identity and a whole-number category from 0 to 8; "
             "optional pack selects a pack id and otherwise uses the default pack. "
-            "Returns scored, location, se, pack_status, pack_notice, and the full result document. "
+            "Returns scored, location, se, pack_status, pack_notice, the full result document, and run_record, "
+            "which says what produced the result. "
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
@@ -154,6 +160,7 @@ TOOLS = (
             "Optional max_dollars, cost_table, and max_seconds add dollar and elapsed-time stops. "
             "A dollar or time stop stays not decided yet. Omit those fields to keep fixed or adaptive behavior unchanged. "
             "Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. "
+            "Also returns run_record: the model, host, settings, prompt sha256 and reply sha256 of each judge call. "
             "A failed read is recorded as missing and that judge is set aside for the run. When the run cannot "
             "finish, the error result has partial true, a stop_reason, and order with the ratings already collected: "
             "score that order with aim_score_order instead of calling the judges again. "
@@ -300,6 +307,15 @@ def _age_text_result(payload: dict, is_error: bool = False, pack_id=None) -> dic
     return {"content": content, "isError": is_error}
 
 
+def _run_record(build: Callable, **fields) -> dict:
+    """The run_record of a payload. A record that cannot be built is named and never costs the caller its ratings."""
+    try:
+        return {"run_record": build(**fields)}
+    except Exception as exc:
+        # The type name only: an exception message could carry request text or a key.
+        return {"run_record": None, "run_record_problem": "The run record could not be built (%s)." % type(exc).__name__}
+
+
 def tool_list_seats(args: dict) -> dict:
     from aim.deploy.live.rating import list_level_identities, load_pack_manifest
     level = _level(args.get("level"))
@@ -331,8 +347,11 @@ def tool_list_seats(args: dict) -> dict:
 
 
 def tool_score_order(args: dict) -> dict:
+    from aim.deploy import run_record as RR
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
+    from aim.deploy.calibration_age import utc_now
+    started = utc_now()
     pack_id = args.get("pack")
     order = args.get("order")
     if order is None:
@@ -373,6 +392,9 @@ def tool_score_order(args: dict) -> dict:
         "pack_status": data.pack_commercial_status,
         "pack_notice": data.pack_status_notice,
         "result": doc,
+        **_run_record(RR.build_record, order=text, result=doc, data=data, pack_id=pack_id or None,
+                      ratings_source=RR.SOURCE_SUPPLIED, started=started,
+                      inputs=[RR.input_entry(text, RR.KIND_ORDER)]),
     }
     return _age_text_result(out, not bool(doc.get("scored")), pack_id=pack_id)
 
@@ -399,7 +421,9 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         build_order, dumps_order, list_level_identities, load_pack_manifest, load_routes,
         load_surfaces,
     )
+    from aim.deploy.calibration_age import utc_now
     from aim.deploy.live.venice import redact_key
+    started = utc_now()
     text = args.get("text")
     level = _level(args.get("level"))
     judges = args.get("judges")
@@ -469,8 +493,10 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
+    from aim.deploy import run_record as RR
     from aim.deploy.tools.live_judge import (
-        NO_JUDGE_CALLED, JudgeRun, ScoringStopped, collect_adaptive_ratings, collect_fixed_ratings, scoring_refusal,
+        COMPLETED, NO_JUDGE_CALLED, JudgeRun, ScoringStopped, collect_adaptive_ratings, collect_fixed_ratings,
+        scoring_refusal,
     )
     wants_score = bool(args.get("score", True))
     data = refused = None
@@ -485,7 +511,24 @@ def tool_live_judge(args: dict, transport=None) -> dict:
             "error": refused["refusal"]["message"] + " " + NO_JUDGE_CALLED,
             "code": refused["refusal"]["code"], "pack_id": pack_id, "scored": False, "result": refused,
         }, True, pack_id=pack_id)
-    run = JudgeRun(judges)
+    run = JudgeRun(judges, keep_replies=os.environ.get(RAW_REPLIES_ENV) == "1")
+
+    def record(ratings, stop_reason, partial, result=None) -> dict:
+        def build():
+            seats = data
+            if seats is None:  # collected without the scorer: the pack is read here only to name it
+                try:
+                    seats = load_resolved_seat_data(pack_id=pack_id)
+                except sd.SeatDataRefused:
+                    pass
+            return RR.live_record(
+                order=build_order(level, ratings), ratings=ratings, result=result, data=seats,
+                pack_id=args.get("pack") or None, calls=run.calls, earlier_calls=0, inputs=[RR.input_entry(text)],
+                started=started, stop_reason=stop_reason, partial=partial, keep_replies=run.keep_replies,
+                run_settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads},
+                ratings_source=RR.SOURCE_LIVE if transport is None else RR.SOURCE_MOCK)
+        return _run_record(build)
+
     call = dict(texts=[text], judges=judges, routes=routes, sys_prompt=sys_prompt, user_template=user_template,
                 key=key, surfaces=surfaces, max_dollars=max_dollars, max_seconds=max_seconds,
                 cost_table=cost_table, transport=transport, run=run)
@@ -501,6 +544,7 @@ def tool_live_judge(args: dict, transport=None) -> dict:
             "code": exc.document["refusal"]["code"], "partial": True,
             "stop_reason": exc.document["refusal"]["code"], "order": build_order(level, exc.ratings),
             "pack_id": pack_id, "scored": False, "result": exc.document,
+            **record(exc.ratings, exc.document["refusal"]["code"], True),
         }, True, pack_id=pack_id)
     order = build_order(level, ratings)
     aside = [{"identity": who, "code": code} for who, code in run.retired.items()]
@@ -508,18 +552,21 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         return _age_text_result({
             "error": redact_key(run.message, key), "code": run.code, "partial": True,
             "stop_reason": run.stop_reason, "order": order, "judges_set_aside": aside, "pack_id": pack_id,
+            **record(ratings, run.stop_reason, True),
         }, True, pack_id=pack_id)
     out = {"order": order, "pack_id": pack_id}
     if aside:
         out["judges_set_aside"] = aside
     if stop is not None:
         out["adaptive_stop"] = stop
+    doc = None
     if wants_score:
         doc = seat_scoring.score_order_document(dumps_order(order), data=data)
         out["score"] = doc.get("location")
         out["se"] = doc.get("se")
         out["pack_status"] = data.pack_commercial_status
         out["result"] = doc
+    out.update(record(ratings, stop["stop_reason"] if stop is not None else COMPLETED, False, doc))
     return _age_text_result(out, False, pack_id=pack_id)
 
 

@@ -110,6 +110,57 @@ class TestChatAndDecisionsBodies(unittest.TestCase):
         self.assertEqual(got["choice"], "MHC order 8")
 
 
+class TestProvenance(unittest.TestCase):
+    """What was asked, what answered and how many attempts it took, for a good and for a failed call."""
+
+    def _call(self, call, *replies):
+        try:
+            return call(MODEL, "SYS", "USER", FAKE_KEY, transport=RecordingTransport(replies),
+                        sleep=lambda _s: None)["provenance"]
+        except LiveError as exc:
+            return {**exc.provenance, "code": exc.code}
+
+    def test_a_chat_reply(self):
+        doc = {"id": "r-1", "system_fingerprint": "fp-1", "model": MODEL,
+               "choices": [{"message": {"content": "STAGE: 10"}}]}
+        self.assertEqual(self._call(chat_complete, (500, b"{}", {}), (200, json.dumps(doc).encode("utf-8"), {})), {
+            "model_requested": MODEL, "model_returned": MODEL, "host": "api.venice.ai",
+            "settings": {"temperature": 1.0, "top_p": 0.9, "max_tokens": 4500,
+                         "venice_parameters": {"include_venice_system_prompt": False}},
+            "response_id": "r-1", "system_fingerprint": "fp-1", "attempts": 2, "warnings": []})
+
+    def test_a_decisions_call_sends_no_sampling_settings(self):
+        got = self._call(decide, decisions_ok("MHC order 10"))
+        self.assertEqual(got["settings"], {"temperature": None, "top_p": None, "max_tokens": None})
+        self.assertEqual((got["response_id"], got["system_fingerprint"], got["attempts"]), (None, None, 1))
+
+    def test_a_missing_model_name_is_null_with_a_warning(self):
+        doc = {"choices": [{"message": {"content": "STAGE: 10"}}]}
+        transport = RecordingTransport([(200, json.dumps(doc).encode("utf-8"), {})])
+        got = chat_complete(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
+        self.assertIsNone(got["model"])
+        self.assertEqual((got["provenance"]["model_returned"], got["provenance"]["warnings"]),
+                         (None, ["model name not returned"]))
+
+    def test_failed_calls_carry_the_facts_too(self):
+        got = self._call(chat_complete, (503, b"{}", {}), (503, b"{}", {}))
+        self.assertEqual((got["code"], got["attempts"], got["model_requested"], got["model_returned"],
+                          got["warnings"]), ("HTTP_503", 2, MODEL, None, []))
+        got = self._call(chat_complete, chat_ok("STAGE: 10", model="another-model"))
+        self.assertEqual((got["code"], got["model_returned"]), ("MODEL_REMAP", "another-model"))
+        # The facts of a first reply do not stand in for those of a second attempt that got no reply.
+        first = json.dumps({"model": MODEL, "id": "r-1"}).encode("utf-8")
+        got = self._call(chat_complete, (200, first, {}), (500, b"{}", {}))
+        self.assertEqual((got["code"], got["attempts"], got["model_returned"], got["response_id"]),
+                         ("HTTP_500", 2, None, None))
+
+    def test_text_from_the_provider_is_redacted_and_bounded(self):
+        doc = {"id": "x" * 5000, "system_fingerprint": FAKE_KEY, "model": MODEL,
+               "choices": [{"message": {"content": "STAGE: 10"}}]}
+        got = self._call(chat_complete, (200, json.dumps(doc).encode("utf-8"), {}))
+        self.assertEqual((len(got["response_id"]), got["system_fingerprint"]), (200, "[redacted]"))
+
+
 class TestRetriesAndGuards(unittest.TestCase):
     def test_401_is_terminal(self):
         transport = RecordingTransport([(401, b"{}", {})])
