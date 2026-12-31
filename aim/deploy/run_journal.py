@@ -12,7 +12,8 @@ The file holds JSON lines, schema aim.deploy.run_journal.v1:
   last line      event "stopped", stop_reason, partial, reads_ok, reads_failed, utc
 
 Each line is flushed and synced to disk before the next call is made. A missing read has a null category and an
-error code; it is never written as a rating. partial is true when a fault ended the run or left a planned read
+error code; it is never written as a rating. The error code LATE marks a reply that came after the time
+limit of the run: it was not used, and provenance has its sha256. partial is true when a fault ended the run or left a planned read
 missing. The journal never holds the key, the text or the prompt: only their digests identify the run. A judge reply
 is held as its sha256; its text is there only when the operator asked for raw replies (--save-raw-replies).
 settings is not part of run_key, because a resumed run may use others. A journal without it is still read.

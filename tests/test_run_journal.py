@@ -17,6 +17,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from time import monotonic
 from unittest import mock
 
 from aim.deploy import run_journal as RJ
@@ -451,17 +452,17 @@ class TestPartialRunsAndResume(unittest.TestCase):
         self.assertEqual(len(RJ.read_journal(path)["attempts"]), 1)
         self.assertFalse(self.journal.exists())
 
-    def test_rate_limit_wait_is_bounded_by_the_time_left(self):
-        asked = []
+    def test_each_call_gets_the_deadline_of_the_run(self):
+        asked, began = [], monotonic()
 
         def rate(**kwargs):
-            asked.append(kwargs.get("max_wait"))
+            asked.append(kwargs.get("deadline"))
             return {"identity": kwargs["identity"], "category": 5}
 
         with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=rate):
             self._live(None, "--reads", "1", "--max-seconds", "30")
             self._live(None, "--reads", "1")
-        self.assertTrue(29.0 < asked[0] <= 30.0, asked)
+        self.assertTrue(began + 30.0 <= asked[0] <= monotonic() + 30.0, asked)
         self.assertIsNone(asked[1])
 
     def test_help_documents_the_exit_codes_the_journal_and_resume(self):

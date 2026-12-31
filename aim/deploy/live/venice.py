@@ -8,11 +8,15 @@ logged, or written to output. Every error message strips the key string.
 A 429 or 503 reply is retried once after a wait: Retry-After when the provider sends it, else a short random
 backoff. The wait is at most MAX_WAIT_SECONDS per call. When max_wait does not cover it, there is no retry.
 
+A call may carry a deadline, a time.monotonic() value. No attempt, wait or retry starts after it, and an attempt gets
+no more than the time left. A reply that still arrives after it is the LiveError LATE: recorded, but not used.
+
 Each result has "provenance": the model asked for, the model the reply names (None when it names none), the host, the
 settings as sent, the provider's reply id and fingerprint, and the number of attempts. A LiveError has it too.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import random
 import re
@@ -23,6 +27,7 @@ import urllib.error
 import urllib.request
 from datetime import timezone
 from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import Callable, Optional
 from urllib.parse import urlsplit
 
@@ -38,6 +43,7 @@ RETRY_STATUSES = frozenset((429,))
 WAIT_STATUSES = frozenset((429, 503))
 BACKOFF_FIRST_SECONDS = 1.0
 MAX_WAIT_SECONDS = 20.0
+LATE = "LATE"  # the error code of a reply that arrived after the deadline of its call
 REDACTED = "[redacted]"
 SAMPLING_SETTINGS = ("temperature", "top_p", "max_tokens")
 MODEL_NOT_RETURNED = "model name not returned"
@@ -47,9 +53,13 @@ Transport = Callable[..., tuple]
 
 
 class LiveError(Exception):
-    """A live call that failed. code is a short token; message holds no key; provenance is that of the call, if any."""
+    """A live call that failed. code is a short token; message holds no key; provenance is that of the call, if any.
+
+    late_reply is what a call that failed as LATE would have returned.
+    """
 
     provenance = None
+    late_reply = None
 
     def __init__(self, code: str, message: str):
         self.code = code
@@ -96,20 +106,66 @@ def _raise(code: str, message: str, key: str) -> None:
     raise LiveError(code, redact_key(message, key))
 
 
-def urllib_transport(url: str, headers: dict, body: bytes, timeout: float) -> tuple:
-    """POST with urllib. Returns (status, response_bytes, response_headers_dict)."""
+class _TimedHTTPS(urllib.request.HTTPSHandler):
+    """HTTPS whose socket timeout shrinks to the time left, so that a reply sent in small parts cannot outlast it."""
+
+    def __init__(self, seconds: float, context):
+        super().__init__(context=context)
+        self.tls = context
+        self.end = time.monotonic() + seconds
+        self.sock = None
+
+    def limit(self) -> None:
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError()
+        self.sock.settimeout(left)
+
+    def https_open(self, req):
+        handler = self
+
+        class Connection(http.client.HTTPSConnection):
+            def connect(self):
+                super().connect()
+                handler.sock = self.sock
+                handler.limit()
+
+        return self.do_open(Connection, req, context=self.tls)
+
+    def read(self, resp) -> bytes:
+        parts = []
+        while not resp.isclosed():  # it closes itself at the end of the body
+            self.limit()
+            parts.append(resp.read1(65536))
+            if not parts[-1]:
+                break
+        if resp.length:
+            raise http.client.IncompleteRead(b"".join(parts), resp.length)
+        return b"".join(parts)
+
+
+def urllib_transport(url: str, headers: dict, body: bytes, timeout: float, total: bool = False) -> tuple:
+    """POST with urllib. Returns (status, response_bytes, response_headers_dict).
+
+    timeout bounds each socket operation. With total it bounds the reply as a whole.
+    """
     if not host_allowed(url):
         raise LiveError("HOST_REFUSED", "The live host is not allowed.")
     request = urllib.request.Request(url, data=body, method="POST")
     for name, value in headers.items():
         request.add_header(name, value)
     context = ssl.create_default_context()
+    timed = _TimedHTTPS(timeout, context) if total else None
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
+        if timed is None:
+            opened = urllib.request.urlopen(request, timeout=timeout, context=context)
+        else:
+            opened = urllib.request.build_opener(timed).open(request, timeout=timeout)
+        with opened as resp:
             final = resp.geturl()
             if not host_allowed(final):
                 raise LiveError("HOST_REFUSED", "The live host is not allowed.")
-            raw = resp.read()
+            raw = resp.read() if timed is None else timed.read(resp)
             status = getattr(resp, "status", None) or resp.getcode()
             hdrs = {k.lower(): v for k, v in resp.headers.items()}
             return int(status), raw, hdrs
@@ -118,7 +174,7 @@ def urllib_transport(url: str, headers: dict, body: bytes, timeout: float) -> tu
     except urllib.error.HTTPError as exc:
         raw = b""
         try:
-            raw = exc.read() or b""
+            raw = (exc.read() if timed is None else timed.read(exc.fp)) or b""
         except Exception:
             raw = b""
         hdrs = {}
@@ -212,11 +268,11 @@ _NO_REPLY = {"model_returned": None, "response_id": None, "system_fingerprint": 
 
 def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
           transport: Optional[Transport], parse_reply: Callable, sleep: Optional[Callable] = None,
-          max_wait: Optional[float] = None) -> dict:
+          max_wait: Optional[float] = None, deadline: Optional[float] = None) -> dict:
     facts = {"model_requested": requested_model, "host": urlsplit(url).hostname, "settings": _settings_sent(body),
              "attempts": 0, **_NO_REPLY}
     try:
-        got = _send(url, body, key, timeout, requested_model, transport, parse_reply, sleep, max_wait, facts)
+        got = _send(url, body, key, timeout, requested_model, transport, parse_reply, sleep, max_wait, facts, deadline)
     except LiveError as exc:
         exc.provenance = facts
         raise
@@ -224,7 +280,8 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
 
 
 def _send(url: str, body: dict, key: str, timeout: float, requested_model: str, transport: Optional[Transport],
-          parse_reply: Callable, sleep: Optional[Callable], max_wait: Optional[float], facts: dict) -> dict:
+          parse_reply: Callable, sleep: Optional[Callable], max_wait: Optional[float], facts: dict,
+          deadline: Optional[float]) -> dict:
     """The attempts of one call. facts is brought up to date before anything can fail."""
     if not key:
         _raise("NO_KEY", "No key was supplied.", key)
@@ -233,12 +290,19 @@ def _send(url: str, body: dict, key: str, timeout: float, requested_model: str, 
     payload = dumps_body(body)
     headers = _headers(key)
     send = urllib_transport if transport is None else transport
+    if transport is None and deadline is not None:
+        send = partial(urllib_transport, total=True)
     last_error = None
     waited = 0.0
     for attempt in range(MAX_ATTEMPTS):
+        left = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if deadline is not None and left <= 0:
+            if last_error is None:
+                last_error = LiveError("TIMEOUT", "No time was left for the live call.")
+            break
         facts.update(_NO_REPLY, attempts=attempt + 1)
         try:
-            status, raw, hdrs = send(url, headers, payload, timeout)
+            status, raw, hdrs = send(url, headers, payload, left)
         except LiveError as exc:
             message = redact_key(exc.message, key)
             if exc.code == "TIMEOUT" and attempt + 1 < MAX_ATTEMPTS:
@@ -257,7 +321,11 @@ def _send(url: str, body: dict, key: str, timeout: float, requested_model: str, 
         if _retryable_status(status):
             retry = attempt + 1 < MAX_ATTEMPTS
             if retry and status in WAIT_STATUSES:
-                delay = _wait_before_retry(hdrs, attempt, waited, max_wait)
+                room = max_wait
+                if deadline is not None:
+                    until = waited + deadline - time.monotonic()
+                    room = until if room is None else min(room, until)
+                delay = _wait_before_retry(hdrs, attempt, waited, room)
                 retry = delay is not None
                 if delay:
                     # A sleep that returns True was interrupted by the caller: do not send the request again.
@@ -279,6 +347,10 @@ def _send(url: str, body: dict, key: str, timeout: float, requested_model: str, 
                 last_error = LiveError(exc.code, redact_key(exc.message, key))
                 continue
             raise LiveError(exc.code, redact_key(exc.message, key)) from None
+        if deadline is not None and time.monotonic() > deadline:
+            late = LiveError(LATE, "The live reply arrived after the time limit and was not used.")
+            late.late_reply = parsed
+            raise late
         return parsed
     if last_error is not None:
         raise LiveError(last_error.code, redact_key(last_error.message, key))
@@ -323,14 +395,15 @@ def _chat_content(doc: dict) -> str:
 
 def chat_complete(model: str, sys_prompt: str, user_prompt: str, key: str, *,
                   transport: Optional[Transport] = None, timeout: float = CHAT_TIMEOUT,
-                  sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
+                  sleep: Optional[Callable] = None, max_wait: Optional[float] = None,
+                  deadline: Optional[float] = None) -> dict:
     """POST /api/v1/chat/completions. Returns "content", "model" (as returned, or None) and "provenance"."""
 
     def parse_reply(doc):
         return {"content": _chat_content(doc), "model": doc.get("model"), "raw": doc}
 
     return _post(CHAT_URL, chat_body(model, sys_prompt, user_prompt), key, timeout, model, transport, parse_reply,
-                 sleep=sleep, max_wait=max_wait)
+                 sleep=sleep, max_wait=max_wait, deadline=deadline)
 
 
 # Empty criteria strings: the operator supplies the rubric in the prompt file, not in this repository.
@@ -377,11 +450,12 @@ def _decision_choice(doc: dict) -> str:
 
 def decide(model: str, sys_prompt: str, user_prompt: str, key: str, *,
            transport: Optional[Transport] = None, timeout: float = DECISIONS_TIMEOUT,
-           sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
+           sleep: Optional[Callable] = None, max_wait: Optional[float] = None,
+           deadline: Optional[float] = None) -> dict:
     """POST /api/v1/decisions. Returns "choice", "model" (as returned, or None) and "provenance"."""
 
     def parse_reply(doc):
         return {"choice": _decision_choice(doc), "model": doc.get("model"), "raw": doc}
 
     return _post(DECISIONS_URL, decisions_body(model, sys_prompt, user_prompt), key, timeout, model,
-                 transport, parse_reply, sleep=sleep, max_wait=max_wait)
+                 transport, parse_reply, sleep=sleep, max_wait=max_wait, deadline=deadline)

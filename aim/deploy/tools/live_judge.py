@@ -43,6 +43,7 @@ from aim.deploy.live.call_limits import (
     MAX_FAILED_READS,
     OUT_OF_CREDIT_CODE,
     OUT_OF_CREDIT_NOTE,
+    OUT_OF_TIME_CODES,
     REASON_COST_UNKNOWN,
     REASON_DOLLAR_LIMIT,
     REASON_FAILED_READS,
@@ -52,6 +53,7 @@ from aim.deploy.live.call_limits import (
     REASON_READS_MISSING,
     REASON_TIME_LIMIT,
     CostTableError,
+    call_deadline,
     dollar_limit_would_exceed,
     load_cost_table,
     parse_limit_number,
@@ -362,6 +364,7 @@ def _help() -> str:
         "The table is not priced from Venice cost.usd or from token counts. A missing model stops a dollar-limited run because the cost is unknown.",
         "Retries are reserved at the Venice transport worst case before each call.",
         "--max-seconds SECONDS stops before the next judge call when monotonic elapsed time from the start of the run has reached SECONDS.",
+        "It also bounds the call in progress: no attempt, wait or retry starts after that time, and an attempt gets no more than the time left. A call cut short this way is a missing read, and its judge is not set aside. A reply that arrives after that time is recorded in the journal as LATE and is not used.",
         "A dollar or time stop stays not decided yet. It is not a certainty decision. Omit these flags to keep today's behavior.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
         "Each call is recorded in ORDER.json.journal.jsonl beside --out (or --journal JOURNAL) before the next call: judge, category or error code, time. It holds no key and no text.",
@@ -619,8 +622,11 @@ class JudgeRun:
         return sum(reserved_call_cost(cost_table or {}, model_id_for(row["identity"], routes)) or 0.0
                    for row in self.earlier)
 
-    def read(self, rater, item_index: int, identity: str, read_index: int, **call):
-        """Make one call and record it before returning. The category, or None for a missing read."""
+    def read(self, rater, item_index: int, identity: str, read_index: int, *, out_of_time=None, **call):
+        """Make one call and record it before returning. The category, or None for a missing read.
+
+        A judge whose call the time limit of the run cut short (out_of_time) did not fail: it is not set aside.
+        """
         category, code, message = None, "UNPARSEABLE", "The judge gave no usable category."
         if self.keep_replies:
             call["keep_reply"] = True
@@ -633,7 +639,8 @@ class JudgeRun:
             self._record(item_index, identity, read_index, None, "UNEXPECTED")
             raise
         if category is None:
-            self._retire(identity, code, message)
+            if not (code in OUT_OF_TIME_CODES and out_of_time is not None and out_of_time()):
+                self._retire(identity, code, message)
         else:
             self.reads[(item_index, identity, read_index)] = category
         self._record(item_index, identity, read_index, category, None if category is not None else code, facts)
@@ -677,11 +684,6 @@ class JudgeRun:
             self.journal.stopped(stop_reason, partial=partial)
         except JournalError:
             pass
-
-
-def _wait_limit(max_seconds, started, now) -> dict:
-    """Keyword for the rater: a rate-limit wait may not pass the time left of --max-seconds."""
-    return {} if max_seconds is None else {"max_wait": max(0.0, float(max_seconds) - (now - started))}
 
 
 def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_template, key, surfaces,
@@ -788,7 +790,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
             category = run.read(
                 rater, item_index, identity, read_index, model=model, text=text,
                 sys_prompt=sys_prompt, user_template=user_template, key=key, surfaces=surfaces,
-                transport=transport, **_wait_limit(max_seconds, started, clock()),
+                transport=transport, out_of_time=lambda: time_limit_reached(started, clock(), max_seconds),
+                **call_deadline(started, max_seconds),
             )
             calls_made += 1
             item_calls += 1
@@ -858,13 +861,21 @@ def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_temp
         category = run.read(
             rater, item_index, identity, read_index, model=model, text=texts[item_index], sys_prompt=sys_prompt,
             user_template=user_template, key=key, surfaces=surfaces, transport=transport,
-            **_wait_limit(max_seconds, started, clock()),
+            out_of_time=lambda: time_limit_reached(started, clock(), max_seconds),
+            **call_deadline(started, max_seconds),
         )
         calls_made += 1
         if reserved is not None:
             dollars_counted += reserved
         if category is not None:
             ratings.append(_rating(item_index, identity, read_index, category))
+        elif identity not in run.retired:  # the time limit cut the call short, so it stops the run here
+            stop, _reserved = _limit_stop(
+                mode=None, se_target=None, max_calls=None, calls_made=calls_made,
+                se_test=None, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                max_seconds=max_seconds, elapsed_seconds=None, model=model, cost_table=cost_table,
+                started=started, clock=clock,
+            )
     if stop is None and run.retired:
         run.missing_planned_read()
     if stop is None and (max_dollars is not None or max_seconds is not None):

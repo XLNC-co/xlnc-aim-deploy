@@ -282,13 +282,15 @@ def _add_reply(facts: dict, reply: str, key: str, keep_reply: bool) -> None:
 
 def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_template: str, key: str,
              surfaces: Mapping, transport=None, max_wait: Optional[float] = None, sleep=None,
-             keep_reply: bool = False) -> dict:
+             keep_reply: bool = False, deadline: Optional[float] = None) -> dict:
     """One live read. Returns {"identity", "category", "order", "surface", "provenance"} or raises LiveError.
 
     provenance has PROVENANCE_KEYS; a LiveError carries it too. keep_reply adds the reply text as "reply_text".
 
     max_wait is the longest rate-limit wait, in seconds, that the caller's own time limit allows.
     sleep makes that wait. When it returns True the wait was interrupted and the request is not sent again.
+    deadline is the time.monotonic() value after which no attempt starts. A later reply is the LiveError LATE; its
+    provenance has the sha256 of that reply.
     """
     user_prompt = fill_user(user_template, text)
     surface = surface_for(identity, surfaces, model)
@@ -296,7 +298,8 @@ def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_temp
     facts.update(model_requested=model, surface=surface, prompt_sha256=prompt_sha256(sys_prompt, user_template),
                  prompt_kind=prompt_kind(sys_prompt, user_template), warnings=[],
                  called_utc=utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z"))
-    waits = {name: value for name, value in (("max_wait", max_wait), ("sleep", sleep)) if value is not None}
+    waits = {name: value for name, value in (("max_wait", max_wait), ("sleep", sleep), ("deadline", deadline))
+             if value is not None}
     try:
         if surface == SURFACE_DECISIONS:
             got = decide(model, sys_prompt, user_prompt, key, transport=transport, **waits)
@@ -308,6 +311,9 @@ def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_temp
             category, order = parse_chat_category(reply), parse_stage_order(reply)
     except LiveError as exc:
         facts.update(exc.provenance or {})
+        if exc.late_reply is not None:
+            said = exc.late_reply["choice" if surface == SURFACE_DECISIONS else "content"]
+            _add_reply(facts, said, key, keep_reply)
         failed = LiveError(exc.code, redact_key(exc.message, key))
         failed.provenance = facts
         raise failed from None
