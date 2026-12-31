@@ -3,8 +3,14 @@
 AIM Deploy ships a thin stdio Model Context Protocol (MCP) server. It speaks JSON-RPC 2.0 and implements `initialize`, `notifications/initialized`, `tools/list`, and `tools/call`.
 
 ```
-python3 -B -m aim.deploy.mcp
+/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
+
+Replace `/absolute/path/to/xlnc-aim-deploy` with the full path of your clone, here and in every example below. Run `./start.sh` once first: it creates `.venv` and installs numpy, which `aim_score_order` needs. The launcher uses `.venv/bin/python3` when it is there.
+
+Give the client the absolute path of the launcher. A client can start the server from any folder, and `python3 -m` looks for code in that folder first. Another project's files could then run in place of AIM Deploy, with your environment and any key in it. The launcher finds its own clone and never imports code from the current folder.
+
+After a `pip` install there is no clone. Use the installed command `aim-deploy-mcp` in place of the launcher path. `command -v aim-deploy-mcp` prints its absolute path.
 
 The server reads and writes MCP messages on standard input and standard output. It makes no network call of its own except when `aim_live_judge` is called, and that tool is off unless the operator starts the server with `AIM_MCP_LIVE=1` and `VENICE_API_KEY` set. See [Limits on live calls](#limits-on-live-calls).
 
@@ -59,7 +65,7 @@ The command line tool `live_judge` also writes each rating to `<OUT>.journal.jso
 ## Claude Code
 
 ```
-claude mcp add aim-deploy -- python3 -B -m aim.deploy.mcp
+claude mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
 Or in Claude Code MCP settings:
@@ -68,8 +74,7 @@ Or in Claude Code MCP settings:
 {
   "mcpServers": {
     "aim-deploy": {
-      "command": "python3",
-      "args": ["-B", "-m", "aim.deploy.mcp"]
+      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
     }
   }
 }
@@ -80,7 +85,7 @@ Or in Claude Code MCP settings:
 Codex CLI:
 
 ```
-codex mcp add aim-deploy -- python3 -B -m aim.deploy.mcp
+codex mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
 ChatGPT desktop MCP config:
@@ -89,8 +94,7 @@ ChatGPT desktop MCP config:
 {
   "mcpServers": {
     "aim-deploy": {
-      "command": "python3",
-      "args": ["-B", "-m", "aim.deploy.mcp"]
+      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
     }
   }
 }
@@ -102,8 +106,7 @@ ChatGPT desktop MCP config:
 {
   "mcpServers": {
     "aim-deploy": {
-      "command": "python3",
-      "args": ["-B", "-m", "aim.deploy.mcp"]
+      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
     }
   }
 }
@@ -112,7 +115,7 @@ ChatGPT desktop MCP config:
 ## Google (Gemini CLI)
 
 ```
-gemini mcp add aim-deploy python3 -B -m aim.deploy.mcp
+gemini mcp add aim-deploy /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
 Or in Gemini CLI settings:
@@ -121,8 +124,7 @@ Or in Gemini CLI settings:
 {
   "mcpServers": {
     "aim-deploy": {
-      "command": "python3",
-      "args": ["-B", "-m", "aim.deploy.mcp"]
+      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
     }
   }
 }

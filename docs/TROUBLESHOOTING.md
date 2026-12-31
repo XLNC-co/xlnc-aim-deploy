@@ -4,6 +4,8 @@ Each item names the symptom, a likely cause, and a fix. Commands run from the cl
 
 To collect a sanitized local diagnostics block, run `python3 -m aim.deploy.tools.doctor` from the clone, or open **? Help** in the local UI and click **Copy diagnostics**. Both report judge provider keys as set or not set. Neither prints a key value.
 
+After `./start.sh`, run every `python3` command on this page with `.venv/bin/python3`, or activate `.venv` first with `source .venv/bin/activate`. numpy is installed there.
+
 ## Python, operating system, and numpy
 
 **Symptom.** `./start.sh` prints `This app runs on macOS and Linux only.` and exits 3.
@@ -17,6 +19,17 @@ To collect a sanitized local diagnostics block, run `python3 -m aim.deploy.tools
 **Cause.** No Python 3.12 or newer was found. The script looks at `AIM_PYTHON`, `.venv`, `python3.14`, `python3.13`, `python3.12`, `python3`, then `uv`.
 
 **Fix.** Install Python 3.12 or newer, or set `AIM_PYTHON` to that interpreter. Then run `./start.sh --check`. A passing check prints `OK: operating system and Python version are fine.` or `OK: operating system is fine and uv is available for Python 3.12 or newer.`
+
+**Symptom.** `./start.sh` or `./start.sh --check` prints `The .venv folder is incomplete. Delete it (rm -rf .venv) and run ./start.sh again.`
+
+**Cause.** An earlier run stopped while it was creating `.venv`, or the Python that `.venv` points to was removed or is older than 3.12. The folder is there, but it holds no Python that this app can use. Your installed Python may be fine.
+
+**Fix.** From the clone, delete the folder and start again. `.venv` holds only installed packages.
+
+```
+rm -rf .venv
+./start.sh
+```
 
 **Symptom.** The seat scorer exits 5 and prints `SCORER_UNAVAILABLE: the seat scorer needs a Python that has numpy. Nothing was scored.`
 
@@ -278,7 +291,7 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 **Symptom.** MCP `aim_score_order` or Harbor scoring refuses a pack or an order.
 
-**Cause.** The selected pack, the level, or the identity strings do not match. MCP starts with `python3 -B -m aim.deploy.mcp`. Harbor uses the add-on in `harbor/MODULE.md`.
+**Cause.** The selected pack, the level, or the identity strings do not match. MCP starts with `bin/aim-deploy-mcp` (see [MCP.md](MCP.md)). Harbor uses the add-on in `harbor/MODULE.md`.
 
 **Fix.** List seats for that level. Use a listed pack id. Keep the exact refusal text.
 

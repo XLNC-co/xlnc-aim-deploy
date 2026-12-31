@@ -16,9 +16,9 @@ The measurement is open. You can read every calibration file and its manifest, c
 
 Four ways in, all on your own machine:
 
-- **CLI.** Score ratings you already hold with `python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
+- **CLI.** Score ratings you already hold with `.venv/bin/python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `.venv/bin/python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
 - **Local UI wizard.** Run `ui/start.sh`, then follow the wizard to choose a provider, a key and a mode.
-- **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
+- **MCP.** From the clone, start the stdio server with `.venv/bin/python3 -B -m aim.deploy.mcp`. In an MCP client, use the absolute path of `bin/aim-deploy-mcp` instead. After a `pip` install, the command is `aim-deploy-mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
 Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
@@ -63,8 +63,8 @@ The **100-day calibration-age notice** applies to every pack, free or paid. A pa
 Live judge calls are opt-in. Without `--live` and without `--dry-run`, the command refuses and makes no network call:
 
 ```
-python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
-python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
 ```
 
 `--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--disable-judges a,b` leaves those identities out of `--judges` and never calls them. If every named judge is disabled, the command refuses. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
@@ -100,20 +100,22 @@ Clone the repository and run the example from the top of the clone. To score rat
 ```
 git clone https://github.com/XLNC-co/xlnc-aim-deploy.git
 cd xlnc-aim-deploy
+python3 -m venv .venv
+.venv/bin/python3 -m pip install -r requirements.txt
 ```
 
-The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). Use a Python environment that already has numpy.
+The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). The last two lines above install it in `.venv`, and `./start.sh` does the same. Run the commands on this page with `.venv/bin/python3`.
 
 Save the code block under "Score a real text" as `example.py` in the top folder. Then run it with the command below, which deletes `example.py` afterwards so the clone stays as it was. It scores three ratings from one judge. The severity in it is a placeholder, so replace it with your own estimate for that judge.
 
 ```
-python3 -B example.py && rm example.py
+.venv/bin/python3 -B example.py && rm example.py
 ```
 
 Run the tests:
 
 ```
-python3 -B -m unittest discover -s tests
+.venv/bin/python3 -B -m unittest discover -s tests
 ```
 
 
@@ -282,7 +284,7 @@ Release 2 of this repository adds a second way to score: with the published Cal-
 An order is a JSON file. It names one level from 8 to 12 and lists the ratings. Each rating names its judge by the exact identity string and gives a category, a whole number from 0 to 8. Five example orders are in `data/seat_orders/`, one for each level.
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
 It prints:
@@ -382,7 +384,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 Another program calls the seat scorer by running one command. It writes one order as JSON to standard input, or names an order file, and it reads one result as JSON from standard output:
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order -
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order -
 ```
 
 The command prints exactly one JSON document on standard output, for a result and for a refusal alike, and nothing else. In a result the key `scored` is true and `block_lines` holds the lines shown above. In a refusal `scored` is false and `refusal` holds the code, a plain message and a kind. The exit status is 0 for a result; 3, 4, 5 or 70 for a refusal, as listed under "Exit codes" above; and 64 when the arguments were refused, in which case nothing is printed on standard output.
@@ -395,7 +397,7 @@ The scorer scores ratings that the caller supplies. It makes no judge call, and 
 
 Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order. It is written to serve as the parameters of a function tool in OpenAI's function calling and in xAI's Grok function calling: your program gives the model that schema, runs the command when the model asks for the tool, and returns the result document as the tool's output. No adapter for these hosts ships in this repository.
 
-Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
+Model Context Protocol. This repository ships a stdio MCP server: `bin/aim-deploy-mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
 Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in this repository under aim_inspect/. A refusal maps to Inspect's unscored result.
 
@@ -444,7 +446,7 @@ Some release 1 files are kept byte for byte, so that their checksums still hold:
 The tests need Python and numpy (see `requirements.txt`). They run offline and need no keys.
 
 ```
-python3 -B -m unittest discover -s tests
+.venv/bin/python3 -B -m unittest discover -s tests
 ```
 
 ## Request a calibration

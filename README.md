@@ -34,9 +34,9 @@ The measurement is open. You can read every calibration file and its manifest, c
 
 Four ways in, all on your own machine:
 
-- **CLI.** Score ratings you already hold with `python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
+- **CLI.** Score ratings you already hold with `.venv/bin/python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `.venv/bin/python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
 - **Local UI wizard.** Run `ui/start.sh`, then follow the wizard to choose a provider, a key and a mode.
-- **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for Claude Code, OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
+- **MCP.** From the clone, start the stdio server with `.venv/bin/python3 -B -m aim.deploy.mcp`. In an MCP client, use the absolute path of `bin/aim-deploy-mcp` instead. Client setup for Claude Code, OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
 Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
@@ -81,8 +81,8 @@ The **100-day calibration-age notice** applies to every pack, free or paid. A pa
 Live judge calls are opt-in. Without `--live` and without `--dry-run`, the command refuses and makes no network call:
 
 ```
-python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
-python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
 ```
 
 `--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--disable-judges a,b` leaves those identities out of `--judges` and never calls them. If every named judge is disabled, the command refuses. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.

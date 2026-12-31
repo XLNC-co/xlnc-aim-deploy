@@ -15,7 +15,7 @@ python3 -B -m aim.deploy.tools.score_order --order ORDER.json
 
 A refusal is a valid result. It is never a 0, a pass, or a fail. Report the refusal as printed, and say the order was not scored.
 
-The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Scoring ratings you already hold needs no key and makes no network call.
+The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Scoring ratings you already hold needs no key and makes no network call. For a computer with no network, and for the conditions a rating must meet, see [OFFLINE_USE.md](OFFLINE_USE.md).
 
 ## Mapping rules that apply to every tool
 

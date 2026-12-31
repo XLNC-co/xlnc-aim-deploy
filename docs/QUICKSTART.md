@@ -4,6 +4,8 @@ This path takes about five minutes. It scores ratings you already hold. It needs
 
 Python 3.12 or newer is required. The start script runs on macOS and Linux.
 
+After `./start.sh`, run every `python3` command on this page with `.venv/bin/python3`, or activate `.venv` first with `source .venv/bin/activate`. numpy is installed there.
+
 ## 1. Clone and start
 
 ```
@@ -42,6 +44,14 @@ To keep a record that can be checked later, add `--record PATH`. See [VERIFY_A_R
 
 Read the location and the standard error on the named scale. The range is not a hard bound. A refusal is not a 0. Measurement and a later decision are separate. See [CONCEPTS.md](CONCEPTS.md).
 
+## Choose the level
+
+You name the level. An order names one level from 8 to 12, and its ratings are scored with the seats of that level. [CERTAINTY.md](CERTAINTY.md) states the limit: "A result holds only if the caller names the right level, and there is no rule for a text whose level is not known".
+
+The same ratings can give different locations at different levels. So name the level before you score, from what you already know about the task or the text, and write down why you chose it. Do not score at several levels and keep the result you prefer. If you do not know the level, a seat result cannot tell you which one is right.
+
+A result makes no level claim. It is a location and a range, never a pass or a fail.
+
 ## 3. Score the same ratings in the local UI
 
 1. Open the URL that `./start.sh` printed.
@@ -66,6 +76,7 @@ On the calibrated judge pool screen, turn a judge off if you do not want that en
 - Concepts: [CONCEPTS.md](CONCEPTS.md)
 - Setup or runtime errors: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
 - Where to ask, report a bug, or request pack updates: [SUPPORT.md](../SUPPORT.md)
+- Computers with no network, and the rating conditions the seat values assume: [OFFLINE_USE.md](OFFLINE_USE.md)
 - Run records and how to check one: [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md)
 - Limits of a seat result: [CERTAINTY.md](CERTAINTY.md)
 - Packs: [PACKS.md](PACKS.md) and [LOCAL_PACKS.md](LOCAL_PACKS.md)
