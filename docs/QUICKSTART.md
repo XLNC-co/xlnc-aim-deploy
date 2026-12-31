@@ -22,6 +22,10 @@ To check the operating system and Python first, without starting the app:
 
 For an offline demo of the local UI, run `./start.sh --mock`. The app then stays in demo mode until you stop it. `ui/start.sh` runs the same bootstrap.
 
+Demo mode makes up its ratings. Every mock export and every mock result view opens with `MADE-UP RATINGS. Demo only. Not a measurement.` Exports and run records also say where the ratings came from: `ratings_source` is `mock`, `live` or `supplied`.
+
+For a reproducible install use the hash-pinned lock: `.venv/bin/python3 -m pip install --require-hashes -r requirements.lock`
+
 ## 2. Score the example order from the CLI
 
 From the clone, with `.venv` Python:
@@ -31,6 +35,8 @@ From the clone, with `.venv` Python:
 ```
 
 The command prints a location, a standard error, and a range for the example ratings. A seat result is a location and a range. It is not a level claim. The bundled packs are COMMUNITY / UNSIGNED. They are not a credential.
+
+To keep a record that can be checked later, add `--record PATH`. See [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md).
 
 ## Read your result
 
@@ -60,6 +66,7 @@ On the calibrated judge pool screen, turn a judge off if you do not want that en
 - Concepts: [CONCEPTS.md](CONCEPTS.md)
 - Setup or runtime errors: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
 - Where to ask, report a bug, or request pack updates: [SUPPORT.md](../SUPPORT.md)
+- Run records and how to check one: [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md)
 - Limits of a seat result: [CERTAINTY.md](CERTAINTY.md)
 - Packs: [PACKS.md](PACKS.md) and [LOCAL_PACKS.md](LOCAL_PACKS.md)
 - MCP: [MCP.md](MCP.md)

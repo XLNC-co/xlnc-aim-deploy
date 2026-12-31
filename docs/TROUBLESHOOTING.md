@@ -112,6 +112,12 @@ Call judges only when you intend to, with `--live`.
 
 **Fix.** Check the listing, the routes, and `--run-end`. A judge whose "not pickable from" instant is at or before the run end is not seated. Seat from a pack that still has a reachable judge at that level.
 
+**Symptom.** A run in the local UI ends with the stop reason `JUDGES_UNAVAILABLE`, and the page shows a message that starts with `Partial result.` and gives the number of failed judge calls.
+
+**Cause.** Judge calls failed, for example with HTTP 503 during a provider outage, and no judge was left to call. This says nothing about the text. The location uses only the reads that came back, so its range is wider. A failed read is a missing read, never a 0. If no read came back, there is no location.
+
+**Fix.** Keep the partial result if its range is narrow enough for your use. Trying again later can narrow the range, because more reads usually give a smaller standard error. The exports carry the stop reason and the read counts, so a reader can see that the result is partial.
+
 **Symptom.** The seat scorer refuses with `IDENTITY_STRING_MISMATCH` or `IDENTITY_NOT_SEATABLE` or `SEAT_SE_MISSING`.
 
 **Cause.** The identity string must match the seat at that level. Some models have two identity strings. Three seats have no seat standard error: `llama-3.3-70b` at L9, L10, and L11.
@@ -258,7 +264,7 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 **Symptom.** A mock demo result does not match a live result.
 
-**Cause.** Mock mode uses a placeholder score and a mock provider. Live mode scores with the calibrated seats and calls the provider you chose.
+**Cause.** Mock mode uses a placeholder score and a mock provider. Live mode scores with the calibrated seats and calls the provider you chose. Every mock result opens with `MADE-UP RATINGS. Demo only. Not a measurement.` See [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md#where-the-ratings-came-from).
 
 **Fix.** Use mock mode only as a demo. Use live mode, or score ratings you already hold, when you need a measurement.
 
