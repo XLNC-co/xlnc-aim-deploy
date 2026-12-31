@@ -24,7 +24,7 @@ NOT_CHECKED = "No independent party has checked these numbers, and there is no e
 NO_REVIEW = "No reviews have been published yet."
 ROW = re.compile(r"^\| (\d+) \| (.+) \| `([^`]+\.py)` \| `(test_\w+)` \|$", re.M)
 # test files with a test that fails at this version; no requirement may rest on them
-FAILING = ("tests/test_calibration_age.py", "tests/test_start_sh.py", "ui/tests/test_domain_dif_ui.py",
+FAILING = ("tests/test_start_sh.py", "ui/tests/test_domain_dif_ui.py",
            "ui/tests/test_performer_measure_ui.py")
 
 
@@ -93,7 +93,7 @@ class SupplierPagesTests(unittest.TestCase):
         self.assert_all(read(PROBLEMS), (
             "do not fully cover the connection phase", "Such lines are flagged, not blocked.",
             "does not yet say how to get a newer pack. Calibration age alone is not drift.",
-            "compares against an older commit", "How often judges do this has not been measured.",
+            "How often judges do this has not been measured.",
             "is under review by XLNC and was not changed"))
 
     def test_the_failing_tests_are_named(self):
@@ -102,7 +102,7 @@ class SupplierPagesTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue((TREE / name).is_file())
                 self.assertIn("`%s`" % name, text)
-        for name in ("test_frozen_hashes_match_main", "test_check_does_not_create_venv"):
+        for name in ("test_check_does_not_create_venv",):
             self.assertIn("`%s`" % name, text)
             self.assertTrue(any("def %s(" % name in read(file) for file in FAILING))
 

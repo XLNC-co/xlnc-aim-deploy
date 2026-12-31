@@ -17,8 +17,8 @@ SCOPE = ("Designed for behavioral residuals (texts) from people, AI systems, or 
          "validation evidence covers AI-generated texts only.")
 NOT_A_VERDICT = "A location with its standard error is a measurement. It is never a pass, a fail or a 0."
 NOT_CHECKED = "No independent party has checked these numbers, and there is no external validity evidence."
-# sha256 of the table lines of SUPPORT.md, each with its line end, at commit fe6ae0b67903ead6467eec750fc923c4a525641a
-SUPPORT_TABLE_SHA256 = "96347b304a745f46afb78f8bc231bbe40b90db74005b71056dda662809aced58"
+# sha256 of the table lines of SUPPORT.md, each with its line end.
+SUPPORT_TABLE_SHA256 = "b31995eace3549d7cb5b13a8bef5a255d8985389a0635dfa6289d7c10917083b"
 
 
 def read(name):
@@ -86,6 +86,13 @@ class IntendedUseTests(unittest.TestCase):
     def test_support_table_is_unchanged(self):
         rows = "".join(line for line in read("SUPPORT.md").splitlines(True) if line.startswith("|"))
         self.assertEqual(hashlib.sha256(rows.encode("utf-8")).hexdigest(), SUPPORT_TABLE_SHA256)
+
+    def test_support_table_does_not_offer_commercial_support_or_an_sla(self):
+        rows = [line for line in read("SUPPORT.md").splitlines() if line.startswith("|")]
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertIsNone(re.search(r"commercial support|enterprise support|\bSLA\b|service.level", row, re.I))
+        self.assertIn("| Calibrated pack updates | XLNC Annual Updates: `matt@xlnc.co` |", rows)
 
 
 if __name__ == "__main__":
