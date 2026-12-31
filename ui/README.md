@@ -68,6 +68,8 @@ Mock demo mode offers only the three judges of the Oct 25 pack: mistral-small-3-
 
 On the calibrated judge pool screen, each staying judge has an Enabled/Disabled switch. A disabled judge stays off for this session, is left out of adaptive selection and failover, and is never called. Re-enable all judges restores the full pool. The page keeps this choice in memory only. A run is refused when every staying judge is disabled. With one active judge left, the screen warns that failover has no replacement and that a one-judge result is not a precision claim.
 
+Each report has an `evidence` block. It counts the reads attempted, usable and used in the score, gives a reason for each read that was left out, and names the judges that were turned off, each failover, and the seat used for each judge. When a judge has no seat at the scoring level, a multi-item score uses its seat from the nearest level, and the report says so, for example `seat from L11 used at L10`. The page and the text, Markdown and HTML exports show the same sentences.
+
 ## Severity sign
 
 Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.

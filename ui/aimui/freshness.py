@@ -9,6 +9,7 @@ import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from .evidence import evidence_lines
 from .labels import LABELS
 
 UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential"
@@ -325,7 +326,7 @@ def with_mock_banner(report, exports):
 def build_exports(report, audit=None):
     audit = audit if isinstance(audit, dict) else (report or {}).get("calibration_audit") or {}
     lines = stamp_lines(audit)
-    lines = ratings_source_lines(report) + run_lines(report) + list(lines) + domain_audit_lines(report or {})
+    lines = ratings_source_lines(report) + run_lines(report) + evidence_lines(report) + list(lines) + domain_audit_lines(report or {})
     text = "\n".join(lines)
     markdown = "\n".join("- " + line for line in lines)
     html = "<section class=\"calibration-audit\">" + "".join(

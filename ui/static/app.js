@@ -5100,6 +5100,19 @@
     return allLive && targetSource !== "mock" ? "live" : "mock";
   }
 
+  // The sentences come from the report, so the page and the exports say the same. The block opens by itself when a
+  // read was left out, a judge was off or failed, or a seat was borrowed from another level.
+  function renderEvidence(box, report) {
+    var ev = report && report.evidence;
+    if (!ev || !ev.block_lines) { return; }
+    var det = make("details", null, "audit-details evidence-details");
+    det.open = ev.excluded.length > 0 || ev.disabled_judges.length > 0 || ev.failover.length > 0
+      || ev.seats_used.some(function (row) { return row.substituted; });
+    det.appendChild(make("summary", "Evidence used in this score"));
+    ev.block_lines.forEach(function (t) { line(det, t); });
+    box.appendChild(det);
+  }
+
   function drawReport() {
     var root = empty(byId("report"));
     say("savedStandardMsg", "");
@@ -5255,6 +5268,7 @@
     if (!S.live && r.dollars_simulated) { line(rd, "Simulated dollar cost: " + String(r.dollars_counted) + "."); }
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
+    renderEvidence(root, r);
 
     var auditBox = root.querySelector("details.audit-details");
     if (auditBox) {
@@ -6341,6 +6355,7 @@
         var jpW = make("div", null, "trace-section");
         renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi, true, rep.pool_total);
         drawer.appendChild(jpW);
+        renderEvidence(drawer, rep);
         var freshW = make("div", null, "pack-freshness");
         renderPackFreshness(freshW, rep.calibration_audit || currentCalibrationAudit());
         drawer.appendChild(freshW);

@@ -10,6 +10,7 @@ from pathlib import Path
 from time import monotonic
 
 from .adapter import ProviderError, classify_unusable_reply, parse_category
+from .evidence import evidence_block
 from .labels import LABELS, LEVEL_HELD, REFUSALS
 from .scoring import calibrated_score, placeholder_score, refuse_other_pack
 
@@ -2130,6 +2131,7 @@ def build_report(job, seat_pipe=None):
             else:
                 scored_multi = multi_item_score(level, job.item_reads, job.pack_id, bank=job.item_bank)
             doc = scored_multi.get("document") if isinstance(scored_multi, dict) else None
+            seat_levels = scored_multi.get("seat_levels") or {}
             scored = {
                 "state": (
                     "PORTFOLIO" if int(getattr(job, "n_texts", 1) or 1) > 1 and isinstance(doc, dict) and doc.get("scored")
@@ -2152,6 +2154,7 @@ def build_report(job, seat_pipe=None):
                 },
             }
         else:
+            seat_levels = {ident: level for ident, _cat in ratings}
             scored = refuse_other_pack(
                 calibrated_score(level, ratings, seat_pipe, pack_id=job.pack_id), job.pack_id)
         report = {
@@ -2192,6 +2195,7 @@ def build_report(job, seat_pipe=None):
         _attach_score_stage(report, job)
         _attach_multi_item(report, job)
         _attach_portfolio(report, job)
+        report["evidence"] = evidence_block(job, report, seat_levels)
         traced = _attach_trace(report, job)
         return _extend_portfolio_exports(traced)
     score = placeholder_score(list(job.categories))
@@ -2233,7 +2237,7 @@ def build_report(job, seat_pipe=None):
     score["stage_ci"] = None
     _attach_stop(report, job)
     _attach_multi_item(report, job)
-    _attach_portfolio(report, job)
+    report["evidence"] = evidence_block(job, report, _attach_portfolio(report, job))
     traced = _attach_trace(report, job)
     return _extend_portfolio_exports(traced)
 
@@ -2358,6 +2362,8 @@ def _extend_portfolio_exports(report):
 
 
 def _attach_portfolio(report, job):
+    """Add the portfolio fields. Returns the seat level of each judge when the portfolio was scored here."""
+    seat_levels = None
     n_texts = int(getattr(job, "n_texts", 1) or 1)
     report["n_texts"] = n_texts
     report["sample_mode"] = "portfolio" if n_texts > 1 else "single"
@@ -2366,7 +2372,7 @@ def _attach_portfolio(report, job):
             "available": False,
             "reason": "Needs a business goal lower limit and at least 2 scored texts.",
         }
-        return
+        return seat_levels
     doc = None
     score = report.get("score")
     if isinstance(score, dict):
@@ -2381,6 +2387,7 @@ def _attach_portfolio(report, job):
             doc = scored.get("document") if isinstance(scored, dict) else None
             if isinstance(score, dict) and isinstance(doc, dict) and not job.live:
                 score["portfolio"] = doc
+                seat_levels = scored.get("seat_levels")
         except Exception:
             doc = None
     if isinstance(doc, dict):
@@ -2418,6 +2425,7 @@ def _attach_portfolio(report, job):
             "available": False,
             "reason": "Needs a business goal lower limit and at least 2 scored texts.",
         }
+    return seat_levels
 
 
 def _attach_stop(report, job):
