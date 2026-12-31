@@ -395,6 +395,241 @@ class TestOutOfCredit(unittest.TestCase):
         self.assertEqual(out["tone"], "warn")
 
 
+class OutageAfter:
+    """Good reads, then a provider error on every later call."""
+
+    def __init__(self, good, codes=("HTTP_503",), reply="4"):
+        self.good, self.codes, self.reply, self.calls = good, codes, reply, []
+
+    def complete(self, **kw):
+        self.calls.append(kw["judge"])
+        late = len(self.calls) - self.good
+        if late <= 0:
+            return self.reply
+        code = self.codes[(late - 1) % len(self.codes)]
+        if code == "TIMED_OUT":
+            raise TimeoutError("timed out")
+        raise ProviderError("The live call failed with status 503.", code=code)
+
+
+RUN_MODES = {
+    "adaptive": {}, "adaptive panel with a target": {"has_target": True},
+    "adaptive single judge with a target": {"has_target": True, "judges": [FIRST], "auto_pool": False},
+    "fixed panel": {"certainty": None},
+    "fixed single judge": {"certainty": None, "judges": [FIRST], "auto_pool": False},
+    "several samples": {"texts": [SAMPLE, SAMPLE + " Second."]},
+    "fixed several samples": {"certainty": None, "texts": [SAMPLE, SAMPLE + " Second."]},
+}
+
+
+class TestOneTerminalStatus(unittest.TestCase):
+    """The final status, note and report appear together and never change afterwards (RT-G-07)."""
+
+    def watch(self, manager, job):
+        """Run the job while a second thread polls it. Returns its one terminal snapshot."""
+        seen, over, runner = [], threading.Event(), threading.get_ident()
+
+        class YieldingLock:
+            """The runner waits a little after each release, so a poll always gets in between two of its steps."""
+            lock = threading.Lock()
+
+            def __enter__(self):
+                self.lock.acquire()
+
+            def __exit__(self, *_error):
+                self.lock.release()
+                if threading.get_ident() == runner:
+                    time.sleep(0.006)
+
+        job.lock = YieldingLock()
+
+        def poll():
+            while True:
+                last = over.is_set()
+                snap = job.snapshot()
+                if snap["status"] in ("done", "failed", "canceled"):
+                    text = json.dumps(snap, sort_keys=True, default=str)
+                    if not seen or seen[-1] != text:
+                        seen.append(text)
+                if last:
+                    return
+                time.sleep(0.001)
+
+        thread = threading.Thread(target=poll)
+        thread.start()
+        try:
+            manager._run(job, SAMPLE)
+        finally:
+            over.set()
+            thread.join(20)
+        self.assertEqual(len(seen), 1, [(json.loads(s)["status"], json.loads(s)["error"]) for s in seen])
+        return json.loads(seen[0])
+
+    def test_a_run_without_a_usable_read_is_never_published_as_done(self):
+        for name, extra in RUN_MODES.items():
+            for reply in (None, "I cannot help with that."):
+                with self.subTest(mode=name, reply=reply):
+                    provider = OutageAfter(0) if reply is None else OutageAfter(999, reply=reply)
+                    manager, job = make_job(provider, reads=4, **extra)
+                    snap = self.watch(manager, job)
+                    self.assertEqual((snap["status"], snap["reads_ok"]), ("failed", 0))
+                    self.assertRegex(snap["error"], "No available calibrated judge|no judge returned a usable read")
+
+    def test_every_other_ending_is_published_once(self):
+        def no_key(manager, job):
+            manager._keys = mock.Mock(get=lambda: None)
+
+        def cancel(manager, job):
+            real = manager._provider.complete
+
+            def complete(**kw):
+                job.cancel_event.set()
+                return real(**kw)
+            manager._provider.complete = complete
+
+        def refused(manager, job):
+            manager._provider = Scripted(fail=ProviderError("refused", code="HTTP_401"), always=True)
+
+        def outage(manager, job):
+            manager._provider = OutageAfter(4)
+
+        endings = {"no key": (no_key, "failed"), "canceled": (cancel, "canceled"), "refused": (refused, "failed"),
+                   "partial": (outage, "done")}
+        for mode in ("adaptive", "adaptive panel with a target", "fixed panel"):
+            for name, (prepare, status) in endings.items():
+                with self.subTest(mode=mode, ending=name):
+                    manager, job = make_job(Scripted(), reads=12, **RUN_MODES[mode])
+                    prepare(manager, job)
+                    self.assertEqual(self.watch(manager, job)["status"], status)
+
+    def test_a_report_that_cannot_be_built_is_never_published_as_done(self):
+        manager, job = make_job(Scripted())
+        with mock.patch("aimui.runner._attach_trace", side_effect=RuntimeError("broken")):
+            snap = self.watch(manager, job)
+        self.assertEqual((snap["status"], snap["report"]), ("failed", None))
+        self.assertIn("RuntimeError", snap["error"])
+
+
+class TestPartialResult(unittest.TestCase):
+    """After a provider outage the report says so on the page and in every export (RT-G-04)."""
+
+    def stop_shown(self, report):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        from test_live_wizard import _js_function
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        script = "\n".join(_js_function(js, name) for name in ("ciSpec", "fmtMoney", "fmtSeconds", "stopOutcome"))
+        script += "\nconsole.log(JSON.stringify(stopOutcome(JSON.parse(require('fs').readFileSync(0, 'utf8')), null)));"
+        done = subprocess.run([node, "-e", script], input=json.dumps(report), capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def run_job(self, provider, reads=30, **extra):
+        manager, job = make_job(provider, reads=reads, **extra)
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "done", job.error)
+        return job.snapshot()
+
+    def test_an_outage_after_four_reads_is_a_partial_result_in_every_mode(self):
+        for name, extra in RUN_MODES.items():
+            with self.subTest(mode=name):
+                snap = self.run_job(OutageAfter(4), **extra)
+                report, failed = snap["report"], snap["calls_failed"]
+                self.assertEqual((snap["reads_ok"], snap["calls_made"]), (4, failed + 4))
+                self.assertGreater(failed, 1)
+                note = ("Partial result. %d of %d judge calls failed (HTTP 503). This location uses 4 reads, so its "
+                        "range is wider. Try again when the provider is back." % (failed, failed + 4))
+                stop = report["adaptive_stop"]
+                self.assertEqual(stop["stop_reason"], "JUDGES_UNAVAILABLE")
+                self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+                self.assertEqual(stop["calls_made"], failed + 4)
+                self.assertEqual(stop["note"], note)
+                self.assertEqual(report["result_label"], "Partial result")
+                doc = report["score"]["document"]
+                self.assertTrue(doc["scored"], doc)
+                if name != "fixed several samples":  # there the scoring level is refreshed once more before the report
+                    last = [it for it in snap["iterations"] if it["ok"]][-1]
+                    self.assertAlmostEqual(doc["location"], last["theta"], places=9)
+                    self.assertAlmostEqual(doc["se"], last["se"], places=9)
+                saved = json.loads(report["exports"]["json"])
+                self.assertEqual(saved["adaptive_stop"]["note"], note)
+                self.assertEqual((saved["result_label"], saved["reads"]["ok"], saved["reads"]["calls_failed"]),
+                                 ("Partial result", 4, failed))
+                for kind in ("text", "markdown", "html"):
+                    for words in (note, "Stop reason: JUDGES_UNAVAILABLE", "Usable reads: 4",
+                                  "Failed judge calls: %d" % failed):
+                        self.assertIn(words, report["exports"][kind])
+                shown = self.stop_shown(report)
+                self.assertEqual(shown["headline"] + " " + shown["detail"], note)
+                self.assertEqual((shown["sentence"], shown["tone"]), (note, "warn"))
+                self.assertNotIn("Every distinct calibrated judge", json.dumps(report) + json.dumps(shown))
+
+    def test_failures_are_grouped_by_code(self):
+        snap = self.run_job(OutageAfter(4, codes=("HTTP_503", "HTTP_503", "TIMED_OUT")))
+        stop = snap["report"]["adaptive_stop"]
+        counts = stop["failures_by_code"]
+        self.assertEqual(sum(counts.values()), snap["calls_failed"])
+        self.assertGreater(counts["HTTP_503"], counts["TIMED_OUT"])
+        self.assertIn("failed (HTTP 503: %d, timed out: %d)." % (counts["HTTP_503"], counts["TIMED_OUT"]), stop["note"])
+
+    def test_the_attempt_limit_during_an_outage_is_a_partial_result(self):
+        for name in ("adaptive", "fixed single judge"):
+            with self.subTest(mode=name):
+                snap = self.run_job(OutageAfter(1), reads=2, **RUN_MODES[name])
+                self.assertEqual((snap["calls_made"], snap["reads_ok"]), (attempts_cap_for(2), 1))
+                stop = snap["report"]["adaptive_stop"]
+                self.assertEqual(stop["stop_reason"], "READ_CAP_REACHED")
+                self.assertEqual(stop["note"], "Partial result. 7 of 8 judge calls failed (HTTP 503). This location uses "
+                                               "1 read, so its range is wider. The run reached its limit of 8 attempts.")
+                shown = self.stop_shown(snap["report"])
+                self.assertEqual(shown["headline"] + " " + shown["detail"], stop["note"])
+                self.assertIn(stop["note"], snap["report"]["exports"]["text"])
+
+    def test_a_demo_run_without_a_location_says_so_in_words(self):
+        panel = [row["identity"] for row in resolve_calibrated_panel(10, PACK)][:4]
+        for good, words in ((0, "No result. "), (2, "The 2 usable reads gave no location.")):
+            with self.subTest(good=good):
+                snap = self.run_job(OutageAfter(good), live=False, certainty=None, judges=panel)
+                self.assertIsNone(snap["report"]["score"]["location"])
+                note = snap["report"]["adaptive_stop"]["note"]
+                self.assertIn(words, note)
+                self.assertNotIn("This location", note)
+                self.assertIn(note, snap["report"]["exports"]["text"])
+
+    def test_an_out_of_credit_run_is_labeled_partial_in_the_exports(self):
+        report = self.run_job(CreditRunsOut(4))["report"]
+        self.assertEqual(report["adaptive_stop"]["note"], NO_CREDIT)
+        for blob in report["exports"].values():
+            self.assertIn("Partial result", blob)
+            self.assertIn(NO_CREDIT, blob)
+
+    def test_a_clean_run_that_used_every_judge_keeps_its_wording(self):
+        panel = [row["identity"] for row in resolve_calibrated_panel(10, PACK)][:2]
+        with mock.patch.object(JobManager, "_mode_a_isolated", return_value=False), \
+                mock.patch("aim.deploy.multi_item_adaptive.floor_reached", return_value=False):
+            snap = self.run_job(Scripted(), reads=60, judges=panel, auto_pool=False)
+        report = snap["report"]
+        self.assertEqual((snap["calls_failed"], report["adaptive_stop"]["stop_reason"]), (0, "POOL_EXHAUSTED"))
+        shown = self.stop_shown(report)
+        self.assertEqual(shown["headline"], "Stopped by: Calibrated judges used")
+        self.assertIn("Every distinct calibrated judge was queried.", shown["detail"])
+        self.assertNotIn("result_label", report)
+        self.assertNotIn("Partial", report["exports"]["text"])
+        self.assertIn("Stop reason: POOL_EXHAUSTED", report["exports"]["text"])
+
+    def test_a_clean_fixed_run_is_not_partial(self):
+        report = self.run_job(Scripted(), reads=2, certainty=None, judges=[FIRST], auto_pool=False)["report"]
+        self.assertNotIn("adaptive_stop", report)
+        self.assertNotIn("Partial", report["exports"]["text"])
+        self.assertIn("Usable reads: 2", report["exports"]["text"])
+        self.assertEqual(self.stop_shown(report)["headline"], "Stopped after: All requested reads completed")
+
+    def test_the_report_view_uses_the_whole_sentence(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("var sentence2 = stop.sentence || stop.detail", js)
+
+
 class TestStopDuringARateLimitWait(unittest.TestCase):
     """Stop ends the wait at once, and the rate-limited request is not sent again (RT-G-05)."""
 

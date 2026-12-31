@@ -3015,7 +3015,14 @@
     var out = { headline: "Measurement finished", tone: "neutral", detail: "", pills: [] };
     var afterReads = calls !== null && calls !== undefined ? (" after " + calls + (calls === 1 ? " read" : " reads")) : "";
     var ruleCrossed = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
-    if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED") {
+    if (reason === "JUDGES_UNAVAILABLE" || st.headline) {
+      // Failed judge calls ended the run early. The note says how many, why, and what to do.
+      capHit = reason === "READ_CAP_REACHED";
+      out.headline = st.headline || "Partial result. Judge calls failed.";
+      out.sentence = st.note || out.headline;
+      out.detail = out.sentence.indexOf(out.headline) === 0 ? out.sentence.slice(out.headline.length).trim() : out.sentence;
+      out.tone = "warn";
+    } else if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED") {
       ruleCrossed = true;
       out.headline = "Stopped by: stopping rule crossed";
       out.detail = "Nominal " + certLevel + " boundary crossed" + afterReads + ". The rule is uncertified.";
@@ -4810,7 +4817,7 @@
         var takeaway = make("div", null, "plain-takeaway");
         var sentence1 = stageIntervalSentence(repStageCi, repCi.level);
         var stop = stopOutcome(r, null);
-        var sentence2 = stop.detail || stop.headline || "The measurement stopped after the selected reads.";
+        var sentence2 = stop.sentence || stop.detail || stop.headline || "The measurement stopped after the selected reads.";
         var sentence3 = "Display-only stage labels come from Oct 25 linked cuts on an unsigned open pack and are not an XLNC credential.";
         takeaway.appendChild(make("p", sentence1));
         takeaway.appendChild(make("p", sentence2));

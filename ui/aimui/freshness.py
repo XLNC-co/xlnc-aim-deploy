@@ -295,6 +295,23 @@ def ratings_source_lines(report):
     return ["Ratings source: %s" % source] if source else []
 
 
+def run_lines(report):
+    """How the run ended: a partial result, the stop reason and the read counts. Empty for a report without a run."""
+    reads = (report or {}).get("reads")
+    if not isinstance(reads, dict) or "ok" not in reads:
+        return []
+    stop = report.get("adaptive_stop") or {}
+    lines = []
+    if report.get("result_label"):
+        note = stop.get("note") or ""
+        label = report["result_label"] + "."
+        lines.append(note if note.startswith(label) else ("%s %s" % (label, note)).strip())
+    lines.append("Stop reason: %s" % (stop.get("stop_reason") or "fixed number of reads, no stopping rule"))
+    lines.append("Usable reads: %s" % reads["ok"])
+    lines.append("Failed judge calls: %s" % reads.get("calls_failed", reads.get("failed", 0)))
+    return lines
+
+
 def with_mock_banner(report, exports):
     """Put the banner before everything else in the text, Markdown and HTML of a report on made-up ratings."""
     if (report or {}).get("ratings_source") == "mock":
@@ -308,7 +325,7 @@ def with_mock_banner(report, exports):
 def build_exports(report, audit=None):
     audit = audit if isinstance(audit, dict) else (report or {}).get("calibration_audit") or {}
     lines = stamp_lines(audit)
-    lines = ratings_source_lines(report) + list(lines) + domain_audit_lines(report or {})
+    lines = ratings_source_lines(report) + run_lines(report) + list(lines) + domain_audit_lines(report or {})
     text = "\n".join(lines)
     markdown = "\n".join("- " + line for line in lines)
     html = "<section class=\"calibration-audit\">" + "".join(

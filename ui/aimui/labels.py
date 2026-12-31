@@ -39,6 +39,8 @@ LABELS = {
     "scoring_live": "Calibrated seat score from live ratings. Location and range only.",
     "prompt_help": "Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt. A prompt file or pasted prompt overrides that default.",
     "demo_toggle": "Mock demo mode",
+    "partial_result": "Partial result",
+    "no_result": "No result",
     "mock_banner": "MADE-UP RATINGS. Demo only. Not a measurement.",
     "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
     "seat_heading": "Seat scorer",
@@ -133,3 +135,50 @@ REFUSALS = {
     "PROVIDER_UNKNOWN": "That provider name is not one this app accepts.",
     "BASE_URL_INVALID": "The custom base URL must be HTTPS, with no embedded credentials and no spaces.",
 }
+
+# Plain words for the error codes of failed judge calls. An HTTP code is shown as its number.
+CODE_WORDS = {
+    "TIMED_OUT": "timed out",
+    "NETWORK": "connection lost",
+    "NO_KEY": "no key",
+    "NO_ROUTE": "no route to the judge",
+    "HOST_REFUSED": "host not allowed",
+    "MODEL_REMAP": "a different model answered",
+    "REFUSED": "the judge refused",
+    "EMPTY": "empty reply",
+    "TRUNCATED": "reply cut off",
+    "OFF_SCALE": "rating off the scale",
+    "UNPARSEABLE": "unreadable reply",
+    "SCORING_ERROR": "local scoring error",
+}
+
+
+def code_in_words(code):
+    if code.startswith("HTTP_"):
+        return code.replace("_", " ")
+    return CODE_WORDS.get(code) or code.lower().replace("_", " ")
+
+
+def codes_in_words(counts):
+    """HTTP 503, or HTTP 503: 15, timed out: 3 when the calls failed in more than one way."""
+    if len(counts) == 1:
+        return code_in_words(next(iter(counts)))
+    return ", ".join("%s: %d" % (code_in_words(code), n) for code, n in counts.items())
+
+
+def failed_calls_words(counts, failed, calls, usable, located, ending=None):
+    """The headline and the whole note of a run that failed judge calls ended early."""
+    headline = "%s. %d of %d judge calls failed (%s)." % (
+        LABELS["partial_result"] if usable else LABELS["no_result"], failed, calls, codes_in_words(counts))
+    reads = "%d %s" % (usable, "read" if usable == 1 else "reads")
+    if not usable:
+        body = "There is no usable read, so there is no location."
+    elif located:
+        body = "This location uses %s, so its range is wider." % reads
+    else:
+        body = "The %s gave no location." % reads.replace(" ", " usable ")
+    if ending is None:
+        outage = any(code.startswith("HTTP_5") or code in ("HTTP_429", "TIMED_OUT", "NETWORK") for code in counts)
+        ending = ("Try again when the provider is back." if outage
+                  else "Fix the cause of the failed calls, then run again.")
+    return headline, "%s %s %s" % (headline, body, ending)

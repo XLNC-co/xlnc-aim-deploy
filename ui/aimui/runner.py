@@ -34,6 +34,8 @@ POOL_EXHAUSTED_NOTE = (
     "under local dependence, so the run stopped at the single-sample floor."
 )
 PROVIDER_CREDIT_EXHAUSTED = "PROVIDER_CREDIT_EXHAUSTED"
+JUDGES_UNAVAILABLE = "JUDGES_UNAVAILABLE"
+ENDED = ("done", "failed", "canceled")
 SINGLE_SAMPLE_FLOOR = "SINGLE_SAMPLE_FLOOR"
 SINGLE_SAMPLE_FLOOR_NOTE = (
     "This run reached the single-sample floor: the precision limit of one work sample, "
@@ -711,10 +713,7 @@ class JobManager:
 
     def _one_read(self, job, identity, text, read_index, dollars_counted):
         if identity in self._disabled(job):
-            with job.lock:
-                job.status = "failed"
-                job.error = "A disabled judge was selected. The run stopped without calling it."
-            return "failed", dollars_counted, job.error
+            return "failed", dollars_counted, "A disabled judge was selected. The run stopped without calling it."
         job.failover_pending = False
         key = None
         routing_error = None
@@ -917,24 +916,38 @@ class JobManager:
                     row["state"] = "NOT_NEEDED"
                     row["last_outcome"] = NOT_NEEDED_NOTE
 
-    def _finish(self, job, stopped, limit_stop, started, dollars_counted):
+    def _publish(self, job, status, *, error=None, stop=None, target=None):
+        """The one place where a run ends. The status, the stop, the message and the report are settled before the
+        final status can be read, and a run that has ended is never changed (RT-G-07)."""
+        if job.status in ENDED:  # only the thread of the run gets here
+            return
         self._relabel_pending(job)
         with job.lock:
-            if stopped == "limited":
-                job.adaptive_stop = limit_stop
-                if job.adaptive_stop is not None:
-                    job.adaptive_stop["calls_made"] = job.calls_made
-                    job.adaptive_stop["dollars_counted"] = dollars_counted
-                    job.adaptive_stop["elapsed_seconds"] = monotonic() - started
-                job.status = "done"
-                job.report = build_report(job, self._seat_pipe)
-            elif stopped is None:
-                job.status = "done"
-                job.report = build_report(job, self._seat_pipe)
-            else:
-                job.status = stopped
-                if stopped == "failed" and job.error is None:
-                    job.error = REFUSALS["RUN_FAILED"]
+            report = None
+            if status == "done":
+                _explain_failed_calls(job, stop, job.reads_requested if target is None else target)
+                job.adaptive_stop = stop
+                report = build_report(job, self._seat_pipe)
+                if job.live and job.calls_failed and job.reads_ok == 0:
+                    status, error = "failed", _no_usable_read(job)
+            elif status == "failed" and error is None:
+                error = REFUSALS["RUN_FAILED"]
+            job.report = report
+            job.error = error
+            job.status = status
+
+    def _finish(self, job, stopped, stop, error, target, started, dollars_counted):
+        """End a run with a fixed number of reads."""
+        if stopped in ("failed", "canceled"):
+            self._publish(job, stopped, error=error)
+            return
+        if stop is not None:
+            stop["calls_made"] = job.calls_made
+            if stopped == "limited" or job.max_dollars is not None:
+                stop["dollars_counted"] = dollars_counted
+            if stopped == "limited" or job.max_seconds is not None:
+                stop["elapsed_seconds"] = monotonic() - started
+        self._publish(job, "done", stop=stop, target=target)
 
     def _run(self, job, text):
         try:
@@ -942,40 +955,20 @@ class JobManager:
         except Exception as exc:
             detail = self._diagnostic(exc)
             with job.lock:
-                for row in job.judge_progress:
-                    if row.get("state") == "RUNNING":
-                        row["state"] = "ERROR"
-                        row["error_code"] = "RUN_ERROR"
-                        row["last_outcome"] = "The run stopped because of a local error (%s)." % detail
-                job.status = "failed"
-                job.error = (
-                    "The run stopped because of a local error (%s) after %d attempt(s) and %d usable read(s)."
-                    % (detail, job.calls_made, job.reads_ok)
-                )
+                if job.status not in ENDED:
+                    for row in job.judge_progress:
+                        if row.get("state") == "RUNNING":
+                            row["state"] = "ERROR"
+                            row["error_code"] = "RUN_ERROR"
+                            row["last_outcome"] = "The run stopped because of a local error (%s)." % detail
+            self._publish(job, "failed", error=(
+                "The run stopped because of a local error (%s) after %d attempt(s) and %d usable read(s)."
+                % (detail, job.calls_made, job.reads_ok)
+            ))
             return
-        with job.lock:
-            if job.status in ("queued", "running"):
-                job.status = "failed"
-                job.error = "The run ended without a final result after %d attempt(s)." % job.calls_made
-            if job.live and job.status == "done" and job.calls_failed:
-                note = None
-                if job.reads_ok == 0:
-                    if job.calls_made >= job.attempts_cap:
-                        note = "The attempt limit was reached (%d attempts) and no judge returned a usable read." % job.calls_made
-                    else:
-                        note = "No available calibrated judge returned a usable read after %d attempt(s)." % job.calls_made
-                    job.status = "failed"
-                    job.error = note
-                elif isinstance(job.adaptive_stop, dict) and job.adaptive_stop.get("stop_reason") in (
-                    POOL_EXHAUSTED, "READ_CAP_REACHED",
-                ):
-                    if job.adaptive_stop.get("stop_reason") == POOL_EXHAUSTED:
-                        note = "Every available calibrated judge has been used or failed. Failed attempts were excluded from the usable reads."
-                    elif job.calls_made >= job.attempts_cap and job.reads_ok < job.reads_requested:
-                        note = "The attempt limit was reached (%d attempts). The report uses the %d usable read(s) collected." % (
-                            job.calls_made, job.reads_ok)
-                    if note:
-                        job.adaptive_stop["note"] = note
+        # Does nothing when the run has ended, as every path of _run_job should do.
+        self._publish(job, "failed",
+                      error="The run ended without a final result after %d attempt(s)." % job.calls_made)
 
     def _run_job(self, job, text):
         with job.lock:
@@ -991,7 +984,8 @@ class JobManager:
         usable_target = self._usable_target(job)
         started = monotonic()
         dollars_counted = 0.0
-        limit_stop = None
+        stop = None
+        error = None
         cursor = 0
         while job.reads_ok < usable_target and job.calls_made < job.attempts_cap:
             if self._portfolio_active(job) and self._ensure_item_bank(job):
@@ -1002,10 +996,13 @@ class JobManager:
             if identity is None:
                 if self._maybe_fallback(job):
                     continue
+                if job.retired:
+                    stop = _stop_record(job, JUDGES_UNAVAILABLE)
                 break
             limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
             if limit_stop is not None:
                 stopped = "limited"
+                stop = limit_stop
                 break
             if job.cancel_event.is_set():
                 stopped = "canceled"
@@ -1014,15 +1011,17 @@ class JobManager:
             cursor += 1
             if outcome == "failed":
                 stopped = "failed"
-                job.error = err
+                error = err
                 break
             if outcome == "no_credit":
                 stopped = "limited"
-                limit_stop = _no_credit_stop(job)
+                stop = _no_credit_stop(job)
                 break
             if job.reads_ok < usable_target:
                 self._maybe_fallback(job)
-        self._finish(job, stopped, limit_stop, started, dollars_counted)
+        if stopped is None and stop is None and job.calls_failed and job.reads_ok < usable_target:
+            stop = _stop_record(job, "READ_CAP_REACHED")  # the attempt limit ended the run
+        self._finish(job, stopped, stop, error, usable_target, started, dollars_counted)
 
     def _adaptive_cfg(self, job):
         from dataclasses import replace
@@ -1380,20 +1379,14 @@ class JobManager:
             except TypeError:
                 key = None
         if not key:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["NO_KEY"]
-            self._relabel_pending(job)
+            self._publish(job, "failed", error=REFUSALS["NO_KEY"])
             return
         if job.max_dollars is not None:
             try:
                 if not isinstance(job.cost_table, dict):
                     job.cost_table = load_cost_table(job.cost_table)
             except Exception:
-                with job.lock:
-                    job.status = "failed"
-                    job.error = REFUSALS["COST_TABLE"]
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=REFUSALS["COST_TABLE"])
                 return
         job.scoring_level = _level_number(job.level)
         job.scoring_levels_seen = {job.scoring_level}
@@ -1408,9 +1401,7 @@ class JobManager:
         stop = None
         while True:
             if job.cancel_event.is_set():
-                with job.lock:
-                    job.status = "canceled"
-                self._relabel_pending(job)
+                self._publish(job, "canceled")
                 return
             if job.reads_ok >= job.reads_requested or job.calls_made >= job.attempts_cap:
                 stop = {
@@ -1433,12 +1424,11 @@ class JobManager:
                 }
                 break
             if identity is None:
+                if job.retired and (job.live or self._ensure_item_bank(job) or set(job.judges) <= job.retired):
+                    stop = _stop_record(job, JUDGES_UNAVAILABLE)
+                    break
                 if job.live or self._ensure_item_bank(job):
-                    stop = {
-                        "mode": job.certainty, "stop_reason": POOL_EXHAUSTED,
-                        "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
-                        "calls_made": job.calls_made, "note": POOL_EXHAUSTED_NOTE,
-                    }
+                    stop = _stop_record(job, POOL_EXHAUSTED, note=POOL_EXHAUSTED_NOTE)
                     break
                 if not job.judges:
                     break
@@ -1459,16 +1449,10 @@ class JobManager:
             outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             queried.add(identity)
             if outcome != "failed" and job.calls_made == before_calls:
-                with job.lock:
-                    job.status = "failed"
-                    job.error = "The run stopped because a judge attempt was not recorded."
-                self._relabel_pending(job)
+                self._publish(job, "failed", error="The run stopped because a judge attempt was not recorded.")
                 return
             if outcome == "failed":
-                with job.lock:
-                    job.status = "failed"
-                    job.error = err
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=err)
                 return
             if outcome == "no_credit":
                 stop = _no_credit_stop(job)
@@ -1503,9 +1487,7 @@ class JobManager:
                 }
                 break
         if job.cancel_event.is_set():
-            with job.lock:
-                job.status = "canceled"
-            self._relabel_pending(job)
+            self._publish(job, "canceled")
             return
         if stop is None:
             stop = {
@@ -1522,11 +1504,7 @@ class JobManager:
         if job.max_seconds is not None:
             stop["max_seconds"] = job.max_seconds
             stop["elapsed_seconds"] = monotonic() - started
-        self._relabel_pending(job)
-        with job.lock:
-            job.adaptive_stop = stop
-            job.status = "done"
-            job.report = build_report(job, self._seat_pipe)
+        self._publish(job, "done", stop=stop)
 
     def _run_adaptive(self, job, text):
         if not job.has_target:
@@ -1548,20 +1526,14 @@ class JobManager:
             except TypeError:
                 key = None
         if not key:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["NO_KEY"]
-            self._relabel_pending(job)
+            self._publish(job, "failed", error=REFUSALS["NO_KEY"])
             return
         if job.max_dollars is not None:
             try:
                 if not isinstance(job.cost_table, dict):
                     job.cost_table = load_cost_table(job.cost_table)
             except Exception:
-                with job.lock:
-                    job.status = "failed"
-                    job.error = REFUSALS["COST_TABLE"]
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=REFUSALS["COST_TABLE"])
                 return
         pack_id = job.pack_id
         if not pack_id:
@@ -1573,10 +1545,7 @@ class JobManager:
         try:
             cfg = self._adaptive_cfg(job)
         except Exception:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["RUN_FAILED"]
-            self._relabel_pending(job)
+            self._publish(job, "failed", error=REFUSALS["RUN_FAILED"])
             return
         standard = 0.0
         if job.certainty:
@@ -1594,9 +1563,7 @@ class JobManager:
         identity = judges[0]
         while True:
             if job.cancel_event.is_set():
-                with job.lock:
-                    job.status = "canceled"
-                self._relabel_pending(job)
+                self._publish(job, "canceled")
                 return
             if len(billed) >= cfg.max_reads:
                 stop = {
@@ -1621,21 +1588,13 @@ class JobManager:
                     self._append_fallback(job)
                 replacement = self._next_judge(job, 0)
                 if replacement is None:
-                    stop = {
-                        "mode": job.certainty, "stop_reason": POOL_EXHAUSTED,
-                        "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
-                        "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
-                        "note": "Every available calibrated judge failed or was exhausted.",
-                    }
+                    stop = _stop_record(job, JUDGES_UNAVAILABLE, max_calls=None, se_test=None, se_target=None)
                     break
                 identity = replacement
             before_ok = job.reads_ok
             outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             if outcome == "failed":
-                with job.lock:
-                    job.status = "failed"
-                    job.error = err
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=err)
                 return
             if outcome == "no_credit":
                 stop = _no_credit_stop(job)
@@ -1663,9 +1622,7 @@ class JobManager:
                     }
                     break
         if job.cancel_event.is_set():
-            with job.lock:
-                job.status = "canceled"
-            self._relabel_pending(job)
+            self._publish(job, "canceled")
             return
         if stop is None:
             stop = {
@@ -1680,11 +1637,7 @@ class JobManager:
         if job.max_seconds is not None:
             stop["max_seconds"] = job.max_seconds
             stop["elapsed_seconds"] = monotonic() - started
-        self._relabel_pending(job)
-        with job.lock:
-            job.adaptive_stop = stop
-            job.status = "done"
-            job.report = build_report(job, self._seat_pipe)
+        self._publish(job, "done", stop=stop)
 
     def _run_adaptive_panel(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
@@ -1698,20 +1651,14 @@ class JobManager:
             except TypeError:
                 key = None
         if not key:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["NO_KEY"]
-            self._relabel_pending(job)
+            self._publish(job, "failed", error=REFUSALS["NO_KEY"])
             return
         if job.max_dollars is not None:
             try:
                 if not isinstance(job.cost_table, dict):
                     job.cost_table = load_cost_table(job.cost_table)
             except Exception:
-                with job.lock:
-                    job.status = "failed"
-                    job.error = REFUSALS["COST_TABLE"]
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=REFUSALS["COST_TABLE"])
                 return
         pack_id = job.pack_id
         if not pack_id:
@@ -1723,10 +1670,7 @@ class JobManager:
         try:
             cfg = self._adaptive_cfg(job)
         except Exception:
-            with job.lock:
-                job.status = "failed"
-                job.error = REFUSALS["RUN_FAILED"]
-            self._relabel_pending(job)
+            self._publish(job, "failed", error=REFUSALS["RUN_FAILED"])
             return
         standard = 0.0
         if job.live and job.certainty:
@@ -1744,9 +1688,7 @@ class JobManager:
         job.attempts_cap = attempts_cap_for(cfg.max_reads)
         while True:
             if job.cancel_event.is_set():
-                with job.lock:
-                    job.status = "canceled"
-                self._relabel_pending(job)
+                self._publish(job, "canceled")
                 return
             if len(billed) >= cfg.max_reads:
                 stop = {
@@ -1766,11 +1708,8 @@ class JobManager:
             if identity is None:
                 if self._maybe_fallback(job):
                     continue
-                stop = {
-                    "mode": job.certainty, "stop_reason": SQ.REASON_READ_CAP,
-                    "decision_status": SQ.NOT_DECIDED_YET, "outcome": SQ.NOT_DECIDED_YET,
-                    "calls_made": job.calls_made, "max_calls": None, "se_test": None, "se_target": None,
-                }
+                stop = _stop_record(job, JUDGES_UNAVAILABLE if job.retired else SQ.REASON_READ_CAP,
+                                    max_calls=None, se_test=None, se_target=None)
                 break
             limit_stop = _ui_limit_stop(job, identity, started, dollars_counted)
             if limit_stop is not None:
@@ -1780,10 +1719,7 @@ class JobManager:
             outcome, dollars_counted, err = self._one_read(job, identity, self._current_text(job, text), job.calls_made, dollars_counted)
             cursor += 1
             if outcome == "failed":
-                with job.lock:
-                    job.status = "failed"
-                    job.error = err
-                self._relabel_pending(job)
+                self._publish(job, "failed", error=err)
                 return
             if outcome == "no_credit":
                 stop = _no_credit_stop(job)
@@ -1813,9 +1749,7 @@ class JobManager:
                     }
                     break
         if job.cancel_event.is_set():
-            with job.lock:
-                job.status = "canceled"
-            self._relabel_pending(job)
+            self._publish(job, "canceled")
             return
         if stop is None:
             stop = {
@@ -1830,11 +1764,7 @@ class JobManager:
         if job.max_seconds is not None:
             stop["max_seconds"] = job.max_seconds
             stop["elapsed_seconds"] = monotonic() - started
-        self._relabel_pending(job)
-        with job.lock:
-            job.adaptive_stop = stop
-            job.status = "done"
-            job.report = build_report(job, self._seat_pipe)
+        self._publish(job, "done", stop=stop)
 
 
 def _ui_model(job, identity):
@@ -1862,6 +1792,51 @@ def _ui_reserved(job, identity):
         return None
     from aim.deploy.live.call_limits import reserved_call_cost
     return reserved_call_cost(_ui_table(job) or {}, _ui_model(job, identity))
+
+
+def _stop_record(job, reason, **more):
+    return {
+        "mode": job.certainty, "stop_reason": reason,
+        "decision_status": "NOT_DECIDED_YET", "outcome": "NOT_DECIDED_YET",
+        "calls_made": job.calls_made, **more,
+    }
+
+
+def _failures_by_code(job):
+    """The failed calls of a run by error code, the most frequent code first."""
+    from collections import Counter
+    counts = Counter(str(row.get("error_code") or "JUDGE_ERROR") for row in job.iterations if not row.get("ok"))
+    return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+
+def _explain_failed_calls(job, stop, target):
+    """Say in the stop record that failed judge calls ended the run early (RT-G-04). The headline and the note are
+    words only: no location, standard error or interval depends on them."""
+    if stop is None or not job.calls_failed:
+        return
+    reason = stop.get("stop_reason")
+    if reason == JUDGES_UNAVAILABLE:
+        ending = None
+    elif reason == "READ_CAP_REACHED" and job.calls_made >= job.attempts_cap and job.reads_ok < target:
+        ending = "The run reached its limit of %d attempts." % job.calls_made
+    else:
+        return
+    from .labels import failed_calls_words
+    codes = _failures_by_code(job)
+    located = bool(job.iterations) and job.iterations[-1].get("theta") is not None
+    stop["failures_by_code"] = codes
+    stop["headline"], stop["note"] = failed_calls_words(codes, job.calls_failed, job.calls_made, job.reads_ok,
+                                                        located, ending)
+
+
+def _no_usable_read(job):
+    from .labels import codes_in_words
+    codes = codes_in_words(_failures_by_code(job))
+    if job.calls_made >= job.attempts_cap:
+        return ("The attempt limit was reached (%d attempts) and no judge returned a usable read. Failed calls: %s."
+                % (job.calls_made, codes))
+    return ("No available calibrated judge returned a usable read after %d attempt(s). Failed calls: %s."
+            % (job.calls_made, codes))
 
 
 def _no_credit_stop(job):
@@ -2362,6 +2337,8 @@ def _attach_stop(report, job):
         return
     report["adaptive_stop"] = stop
     reason = stop.get("stop_reason")
+    if stop.get("headline") or reason == PROVIDER_CREDIT_EXHAUSTED:
+        report["result_label"] = LABELS["partial_result"] if job.reads_ok else LABELS["no_result"]
     status = stop.get("decision_status")
     report["labels"] = dict(report["labels"])
     report["labels"]["stop_status"] = (
