@@ -11,7 +11,7 @@ import json
 import threading
 from time import monotonic
 from typing import Mapping, Optional
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from aim.deploy.mhc_active_tasks import (
     export_prompts,
@@ -24,6 +24,7 @@ from aim.deploy.pack_select import load_seat_data
 
 from .adapter import MockProvider, ProviderError, classify_unusable_reply, parse_category
 from .freshness import UNSIGNED_STAMP, _escape, ratings_source_fields, ratings_source_lines, with_mock_banner
+from .keystore import TARGET_KEY_KEYS
 from .labels import LABELS, REFUSALS, codes_in_words
 from .report_origin import how_chosen, pack_lines
 from .run_facts import NOT_SENT, RecordedRun, active_record
@@ -33,7 +34,6 @@ from .text_check import LEVEL_SOURCE, flag_responses
 
 TARGET_URL_KEYS = ("AIM_ACTIVE_TARGET_URL", "AIM_ACTIVE_TARGET_BASE_URL")
 TARGET_MODEL_KEYS = ("AIM_ACTIVE_TARGET_MODEL",)
-TARGET_KEY_KEYS = ("AIM_ACTIVE_TARGET_KEY",)
 
 # A judge is left out of the rest of an active scoring at once for these codes, and after this many failures in a row.
 JUDGE_LOST_CODES = ("HTTP_401", "HTTP_403", "NO_ROUTE", "NO_KEY")
@@ -62,6 +62,18 @@ def _env_first(environ, keys):
     return None
 
 
+def _without_user_info(url):
+    """The URL with no user:password part, or None when what is left could still hold one."""
+    if "@" not in url:
+        return url
+    try:
+        parts = urlsplit(url)
+        shown = urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    except ValueError:
+        return None
+    return None if "@" in shown or not parts.hostname else shown
+
+
 def elicitation_config(environ=None, *, mock=True) -> dict:
     url = _env_first(environ, TARGET_URL_KEYS)
     model = _env_first(environ, TARGET_MODEL_KEYS)
@@ -70,7 +82,7 @@ def elicitation_config(environ=None, *, mock=True) -> dict:
         "enabled": enabled,
         "configured": bool(url),
         "mock": bool(mock),
-        "base_url": url if enabled else None,
+        "base_url": _without_user_info(url) if enabled else None,  # this answer goes to the browser
         "model": model,
         "network": False if (mock or not url) else True,
         "note": (
@@ -576,7 +588,7 @@ def elicit_active_responses(body, *, environ=None, mock=True, opener=None) -> di
             "reason": "Target elicitation is off. Paste or import performer responses instead.",
             "responses": {},
         }
-    url = cfg["base_url"]
+    url = _env_first(environ, TARGET_URL_KEYS)
     parts = urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.hostname:
         return {

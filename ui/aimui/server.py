@@ -51,6 +51,16 @@ STATIC_FILES = {
     "/access.js": ("access.js", "text/javascript; charset=utf-8"),
     "/help.js": ("help.js", "text/javascript; charset=utf-8"),
 }
+# The names the log may show. Any other path is logged as "unknown", because a client can put anything in it.
+LOGGED_ROUTES = frozenset(STATIC_FILES) | frozenset((
+    "/api/access/reach", "/api/access/status", "/api/active-pack", "/api/active/elicit", "/api/active/score",
+    "/api/cancel", "/api/config", "/api/cost-estimate", "/api/diagnostics", "/api/jobs", "/api/journal/report",
+    "/api/judges", "/api/key",
+    "/api/key/env", "/api/key/forget", "/api/keys", "/api/keys/env", "/api/keys/forget", "/api/mode", "/api/packs",
+    "/api/packs/install", "/api/packs/remove", "/api/packs/select", "/api/packs/verify", "/api/record", "/api/run", "/api/seats",
+    "/api/seats/check", "/api/seats/example", "/api/seats/limits", "/api/seats/score", "/api/seats/status",
+    "/api/status", "/api/text-check",
+))
 SEAT_DOCUMENT_TYPE = "application/json"
 # Read from this copy of the repository, so the page opens offline and matches the version in use.
 INTENDED_USE_FILE = STATIC_DIR.parent.parent / "docs" / "INTENDED_USE.md"
@@ -1395,7 +1405,9 @@ class Handler(BaseHTTPRequestHandler):
         pass  # replaced by our own redacted line in _finish
 
     def _finish(self, status):
-        self.server.app.log("%s %s -> %s" % (self.command, self.path.split("?")[0], status))
+        path = self.path.split("?")[0]
+        route = path if path in LOGGED_ROUTES else "unknown"
+        self.server.app.log("%s %s -> %s" % (self.command, route, status))
 
     def _send(self, status, payload, ctype, extra=None):
         self.send_response(status)
