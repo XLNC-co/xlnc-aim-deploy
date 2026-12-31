@@ -54,7 +54,7 @@ An unsigned local pack can send a judge to another model than the shipped packs 
 
 `prompt_file` and `cost_table` are read only from the folder named by `AIM_MCP_PROMPT_DIR`, which the operator sets. Any other path is refused with `PROMPT_PATH_NOT_ALLOWED`, and a missing file is refused before any call.
 
-The seats were calibrated with the built-in prompt. A result made with your own prompt is marked `custom prompt: not the calibrated prompt`.
+The seat values assume ratings made with the built-in prompt. This repository does not publish the exact prompt the calibration used (see [OFFLINE_USE.md](OFFLINE_USE.md)). A result made with your own prompt is marked `custom prompt: not the calibrated prompt`.
 
 ## When a live run stops early
 
