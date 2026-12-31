@@ -119,6 +119,7 @@ REFUSALS = {
     "JOB_NOT_FOUND": "That run wasn't found.",
     "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",
     "PROMPT_MISSING": "The prompt file could not be read. Leave the prompt blank to use the built-in MHC scale prompt.",
+    "PROVIDER_NO_CREDIT": "Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.",
     "RUN_FAILED": "The run stopped before it finished.",
     "COST_TABLE": "The local cost table could not be read.",
     "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number.",

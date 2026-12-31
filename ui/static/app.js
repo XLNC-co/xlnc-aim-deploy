@@ -3042,6 +3042,10 @@
       out.headline = "Stopped by: Calibrated judges used";
       out.detail = "Every distinct calibrated judge was queried. Repeating a judge on this sample would not tighten the standard error.";
       out.tone = "warn";
+    } else if (reason === "PROVIDER_CREDIT_EXHAUSTED") {
+      out.headline = "Stopped by: Provider account out of credit";
+      out.detail = st.note || "";
+      out.tone = "warn";
     } else if (reason === "SINGLE_SAMPLE_FLOOR") {
       out.headline = "Stopped by: Single-sample precision floor";
       var floorDoc = rep && rep.score && rep.score.document ? rep.score.document : null;

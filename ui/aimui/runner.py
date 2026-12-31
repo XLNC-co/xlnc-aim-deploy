@@ -33,6 +33,7 @@ POOL_EXHAUSTED_NOTE = (
     "Repeating a judge on the same sample adds less than 0.003 logits of standard-error reduction "
     "under local dependence, so the run stopped at the single-sample floor."
 )
+PROVIDER_CREDIT_EXHAUSTED = "PROVIDER_CREDIT_EXHAUSTED"
 SINGLE_SAMPLE_FLOOR = "SINGLE_SAMPLE_FLOOR"
 SINGLE_SAMPLE_FLOOR_NOTE = (
     "This run reached the single-sample floor: the precision limit of one work sample, "
@@ -825,6 +826,12 @@ class JobManager:
         self._record_failure(job, identity, note, latency_ms, code, state=state)
         job.failover_pending = True
 
+        if code == "HTTP_402":
+            # The account is out of credit, so every other judge would be refused too. The reads already
+            # collected are kept: the caller ends the run and builds the report from them.
+            if job.reads_ok:
+                return "no_credit", dollars_counted, None
+            return "failed", dollars_counted, REFUSALS["PROVIDER_NO_CREDIT"]
         if code in ("HTTP_401", "HTTP_403"):
             if identity not in job.auth_failed_judges:
                 job.auth_failed_judges.append(identity)
@@ -996,6 +1003,10 @@ class JobManager:
             if outcome == "failed":
                 stopped = "failed"
                 job.error = err
+                break
+            if outcome == "no_credit":
+                stopped = "limited"
+                limit_stop = _no_credit_stop(job)
                 break
             if job.reads_ok < usable_target:
                 self._maybe_fallback(job)
@@ -1446,6 +1457,9 @@ class JobManager:
                     job.error = err
                 self._relabel_pending(job)
                 return
+            if outcome == "no_credit":
+                stop = _no_credit_stop(job)
+                break
             if job.reads_ok > before_ok:
                 self._refresh_scoring_level(job)
             if job.reads_ok > before_ok and getattr(job, "item_bank", None) and job.item_reads:
@@ -1610,6 +1624,9 @@ class JobManager:
                     job.error = err
                 self._relabel_pending(job)
                 return
+            if outcome == "no_credit":
+                stop = _no_credit_stop(job)
+                break
             if job.reads_ok > before_ok:
                 cat = job.categories[-1]
                 billed.append(SQ.Read(judge_id=identity, category=cat))
@@ -1755,6 +1772,9 @@ class JobManager:
                     job.error = err
                 self._relabel_pending(job)
                 return
+            if outcome == "no_credit":
+                stop = _no_credit_stop(job)
+                break
             if job.reads_ok > before_ok:
                 cat = job.categories[-1]
                 billed.append(SQ.Read(judge_id=identity, category=cat))
@@ -1829,6 +1849,17 @@ def _ui_reserved(job, identity):
         return None
     from aim.deploy.live.call_limits import reserved_call_cost
     return reserved_call_cost(_ui_table(job) or {}, _ui_model(job, identity))
+
+
+def _no_credit_stop(job):
+    return {
+        "mode": job.certainty,
+        "stop_reason": PROVIDER_CREDIT_EXHAUSTED,
+        "decision_status": "NOT_DECIDED_YET",
+        "outcome": "NOT_DECIDED_YET",
+        "calls_made": job.calls_made,
+        "note": REFUSALS["PROVIDER_NO_CREDIT"],
+    }
 
 
 def _ui_limit_stop(job, identity, started, dollars_counted):

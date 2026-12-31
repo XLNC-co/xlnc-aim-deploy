@@ -277,6 +277,122 @@ class TestLiveFailoverHttp(unittest.TestCase):
                 self.assertNotIn(FAKE_KEY, json.dumps(snap))
 
 
+NO_CREDIT = ("Your provider account is out of credit or over its spending limit. "
+             "Add credit with the provider, then run again.")
+
+
+class CreditRunsOut:
+    """Good reads, then HTTP 402 on every later call."""
+
+    def __init__(self, good):
+        self.good = good
+        self.calls = []
+        self.refused = 0
+
+    def complete(self, **kw):
+        self.calls.append(kw["judge"])
+        if len(self.calls) <= self.good:
+            return "4"
+        self.refused += 1
+        raise ProviderError("The live call was refused with status 402.", code="HTTP_402")
+
+
+class TestOutOfCredit(unittest.TestCase):
+    """The first HTTP 402 is about the account, so no other judge is called (RT-G-11)."""
+
+    def run_http(self, good, **body):
+        statuses = []
+
+        def transport(url, headers, body, timeout):
+            if len(statuses) >= good:
+                statuses.append(402)
+                return 402, b"{}", {}
+            statuses.append(200)
+            model = json.loads(body.decode("utf-8"))["model"]
+            if url.endswith("/decisions"):
+                payload = {"model": model, "answers": {"q1": {"choice": "MHC order 10"}}}
+            else:
+                payload = {"model": model, "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        lv = test_stub.Live(App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={}))
+        self.addCleanup(lv.close)
+        request = {"level": "L10", "text": SAMPLE, "reads": 30, "certainty": "99%", "pack": PACK}
+        request.update(body)
+        st, run = lv.j("POST", "/api/run", request)
+        self.assertEqual(st, 200, run)
+        return lv.wait(run["job"], limit=20000), statuses
+
+    def assert_partial(self, snap, good):
+        self.assertEqual(snap["status"], "done", snap["error"])
+        self.assertEqual((snap["reads_ok"], snap["calls_failed"], snap["calls_made"]), (good, 1, good + 1))
+        stop = snap["report"]["adaptive_stop"]
+        self.assertEqual(stop["stop_reason"], "PROVIDER_CREDIT_EXHAUSTED")
+        self.assertEqual(stop["decision_status"], "NOT_DECIDED_YET")
+        self.assertEqual(stop["calls_made"], good + 1)
+        self.assertEqual(stop["note"], NO_CREDIT)
+        self.assertEqual(snap["report"]["reads"]["ok"], good)
+
+    def test_402_after_four_reads_makes_one_refused_call_and_keeps_the_reads(self):
+        for certainty in ("99%", None):
+            with self.subTest(certainty=certainty):
+                snap, statuses = self.run_http(4, certainty=certainty)
+                self.assertEqual(statuses, [200] * 4 + [402])
+                self.assert_partial(snap, 4)
+                doc = snap["report"]["score"]["document"]
+                self.assertTrue(doc["scored"], doc)
+                self.assertAlmostEqual(doc["location"], snap["iterations"][3]["theta"], places=9)
+                self.assertNotIn(FAKE_KEY, json.dumps(snap))
+
+    def test_402_on_the_first_call_ends_the_run_with_the_message(self):
+        for certainty in ("99%", None):
+            with self.subTest(certainty=certainty):
+                snap, statuses = self.run_http(0, certainty=certainty)
+                self.assertEqual(statuses, [402])
+                self.assertEqual(snap["status"], "failed")
+                self.assertEqual(snap["error"], NO_CREDIT)
+                self.assertIsNone(snap["report"])
+
+    def test_every_run_mode_stops_on_the_first_402(self):
+        modes = {
+            "adaptive": {}, "adaptive panel with a target": {"has_target": True},
+            "adaptive single judge with a target": {"has_target": True, "judges": [FIRST], "auto_pool": False},
+            "fixed panel": {"certainty": None},
+            "fixed single judge": {"certainty": None, "judges": [FIRST], "auto_pool": False},
+            "several samples": {"texts": [SAMPLE, SAMPLE + " Second."]},
+        }
+        for name, extra in modes.items():
+            for good in (0, 1):
+                with self.subTest(mode=name, good=good):
+                    provider = CreditRunsOut(good)
+                    manager, job = make_job(provider, reads=12, **extra)
+                    manager._run(job, SAMPLE)
+                    self.assertEqual((provider.refused, len(provider.calls)), (1, good + 1))
+                    if good:
+                        self.assert_partial(job.snapshot(), good)
+                    else:
+                        self.assertEqual((job.status, job.error), ("failed", NO_CREDIT))
+
+    def test_page_shows_the_message_on_the_report(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        from test_live_wizard import _js_function
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        report = {"adaptive_stop": {"stop_reason": "PROVIDER_CREDIT_EXHAUSTED", "calls_made": 5, "note": NO_CREDIT},
+                  "stopping_rules": {"certainty": "full"}}
+        script = "\n".join(_js_function(js, name) for name in ("ciSpec", "fmtMoney", "fmtSeconds", "stopOutcome"))
+        script += "\nconsole.log(JSON.stringify(stopOutcome(%s, null)));" % json.dumps(report)
+        done = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = json.loads(done.stdout)
+        self.assertEqual(out["headline"], "Stopped by: Provider account out of credit")
+        self.assertEqual(out["detail"], NO_CREDIT)
+        self.assertEqual(out["tone"], "warn")
+
+
 class SelectedPackPipe(SeatPipe):
     """A scorer that ignores the pack it was asked for and scores with the selected one."""
 
