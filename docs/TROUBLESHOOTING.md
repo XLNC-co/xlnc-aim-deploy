@@ -68,15 +68,15 @@ Call judges only when you intend to, with `--live`.
 
 **Fix.** Check the key and its permissions. Start a new run. Do not paste the key into a public issue.
 
-**Symptom.** Live judge CLI stops with `No judge was called.`
+**Symptom.** Live judge CLI stops with `No judge was called.`, or with `live_judge refused: a file cannot be written in the folder of --out` and `Exit 64; nothing was called.`
 
-**Cause.** With `--mode`, `--se-target`, or `--score`, and in every `--dry-run`, the command checks three things before the first paid call: that this Python has numpy, that the seats of the named judges can be scored at that level with that pack, and that it can write in the folder of `--out`. One of them failed, so nothing was sent and nothing was charged. The command exits 5 when numpy is missing, exits 4 or 3 when the pack or a named judge's seat cannot be scored, and exits 64 when it cannot write in the `--out` folder.
+**Cause.** With `--mode`, `--se-target`, or `--score`, and in every `--dry-run`, the command checks before the first paid call that this Python has numpy and that the seats of the named judges can be scored at that level with that pack. In every run with `--out` it also checks that it can write in that folder. One of these checks failed, so nothing was sent and nothing was charged. The command exits 5 when numpy is missing, exits 4 or 3 when the pack or a named judge's seat cannot be scored, and exits 64 when it cannot write in the `--out` folder.
 
 **Fix.** Read the refusal text. For numpy, use `.venv/bin/python3`. For a seat, leave out the judge the refusal names, or choose a level where that seat can be scored. For the folder, create it or name another path in `--out`. Run the same command with `--dry-run` to check again with no network call.
 
-**Symptom.** Live judge CLI says `stopped early, partial ratings saved` and exits 7.
+**Symptom.** Live judge CLI prints `live_judge ended with partial ratings` and exits 7 (stopped early, partial ratings saved).
 
-**Cause.** A judge call failed and the run could not continue. `live_judge` writes each rating to `<OUT>.journal.jsonl`, beside the `--out` file, as it arrives. The journal holds judge names, categories, error codes, times, and sha256 hashes, and never the key or the text. A failed read is recorded as a missing read, never a 0. The `--out` file holds a partial seat order with the ratings collected so far. Exit 2 still means the command refused and nothing was called.
+**Cause.** A judge call failed, and the run could not continue or a planned read is missing. `live_judge` writes each rating to `<OUT>.journal.jsonl`, beside the `--out` file, as it arrives. The journal holds judge names, categories, error codes, times, and sha256 hashes, and never the key or the text. A failed read is recorded as a missing read, never a 0. The `--out` file holds a partial seat order with the ratings collected so far; with no rating in hand, no order is written. Exit 2 still means the command refused and nothing was called.
 
 **Fix.** Keep the journal. Correct the cause the message names, then run the same command again with `--resume JOURNAL`, where `JOURNAL` is the path of that file. The run continues with the missing reads and does not repeat a paid call. Keep the text, prompt, pack, level, and judges the same. You can also score the partial seat order as it is. Fewer ratings usually give a larger standard error.
 

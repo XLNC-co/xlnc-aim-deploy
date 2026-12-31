@@ -62,6 +62,17 @@ class DocsBatch1Tests(unittest.TestCase):
             "--mode", "--se-target", "--score", "--dry-run", "numpy", "seat", "--out",
             "exits 5", "exits 4 or 3", "exits 64"))
 
+    def test_quoted_command_output_is_what_the_command_prints(self):
+        code = read("aim/deploy/tools/live_judge.py")
+        partial = self.entry("live_judge ended with partial ratings")
+        self.assertIn('"live_judge ended with partial ratings (', code)
+        self.assertIn("with no rating in hand, no order is written", partial)
+        preflight = self.entry("a file cannot be written in the folder of --out")
+        self.assertIn("Exit 64; nothing was called.", preflight)
+        self.assertIn('"a file cannot be written in the folder of %s (', code)
+        self.assertIn('". Exit 64; nothing was called.', code)
+        self.assertIn('NO_JUDGE_CALLED = "No judge was called."', code)
+
     def test_provider_credit_and_rate_limit_entries(self):
         self.assert_all(self.entry("HTTP 402"), (CREDIT_LINE, "no further judge is called"))
         self.assert_all(self.entry("HTTP 429"), (
