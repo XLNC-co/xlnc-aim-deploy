@@ -597,7 +597,7 @@ To watch results with no key, choose "Demo with recorded results". Scoring with 
   3. Choose a mode:
      - **Run with AIM Deploy only (no Harbor):** paste a text or choose a file. The performer can be a person, an AI or
        a robot. Fake judges hold ratings for the fixture work products that the list on that screen marks "ratings held"; any other text needs real
-       judges, which AIM Deploy refuses today (see "Your key"). **Judge severities** start on the published
+       judges, which the Harbor add-on refuses today (see "Your key"). **Judge severities** start on the published
        judge severities: choose L10 or L11 and the page shows the six rows of table r3 with the chosen level
        highlighted; the result shows "Severity: published table r3, L11 (...)" for each judge. Or choose **Enter my
        own severity**: a value from -3 to +3 (positive means a harsh judge; 0 means average), shown as "Severity: a
@@ -622,7 +622,8 @@ result carries the line "COMMUNITY / UNSIGNED. Signed, maintained calibration up
 **Why both numbers.** The pass rate is the share of scored tasks the performer passed on the first try. It is easy to
 read, but it depends on which tasks were in the set: an easier set gives a higher rate. The level on the MHC scale
 places the work on one ruler shared by people, AIs and robots, and it comes with a standard error, so results from
-different task sets can sit side by side. An errored trial is left out of both numbers; it is never counted as 0.
+different task sets can sit side by side. Designed for behavioral residuals (texts) from people, AI systems, or
+robots; the shipped calibration and validation evidence covers AI-generated texts only. An errored trial is left out of both numbers; it is never counted as 0.
 
 Errors are shown as errors, in red, with their type and message, never as 0 or a blank. A gate that AIM did not report
 is shown as NOT REPORTED, never as passed. The level comes from the release's own cut mapping
@@ -632,8 +633,9 @@ is shown as NOT REPORTED, never as passed. The level comes from the release's ow
 
 The key is sent once to the local app and held only in its memory. It is never written to a file, log, TOML, YAML,
 cookie, URL or browser storage, and never sent back to the page. It would go only to the judge provider you chose; today this app sends it to no judge service. The page
-loads nothing from the internet (Content-Security-Policy `connect-src 'self'`) and sends no telemetry. Today AIM Deploy
-refuses live judge calls, so a real key is refused before any call is made, and the result shows that refusal as an error.
+loads nothing from the internet (Content-Security-Policy `connect-src 'self'`) and sends no telemetry. The Harbor
+add-on refuses live judge calls today. For live calls use the local app, the CLI or the MCP server. In the add-on a
+real key is refused before any call is made, and the result shows that refusal as an error.
 
 ### Branding
 
