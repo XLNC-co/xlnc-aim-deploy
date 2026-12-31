@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
-"""Check a run record: is it unchanged, and does scoring its order again give the same result?
+"""Check a run record: does it match its own digest, and does scoring its order again give the same result?
 
 Usage (local files only; no network, no key):
   python3 -B -m aim.deploy.tools.verify_record RECORD.json
@@ -10,7 +10,7 @@ The command checks the record's sha256 values, checks that the calibration pack 
 record (same manifest sha256), scores the seat order in the record again, and compares the two results: numbers within
 1e-9, everything else exactly. It prints one of three answers:
 
-  MATCH         exit 0   the record is unchanged and scoring again gives the same result
+  MATCH         exit 0   the record matches its own digest and scoring again gives the same result
   MISMATCH      exit 1   the record or its result differs; the first differences are listed
   CANNOT CHECK  exit 2   the check could not be made; the reason is given
 
@@ -133,7 +133,7 @@ def _check(record) -> tuple:
         more = len(found) - MAX_DIFFERENCES
         return EXIT_MISMATCH, (["scoring the order again gives another result"] + found[:MAX_DIFFERENCES]
                                + (["and %d more" % more] if more > 0 else []) + notes)
-    return EXIT_MATCH, ["the record is unchanged, and scoring its order again gives the same result"] + notes
+    return EXIT_MATCH, ["the record matches its own digest, and scoring its order again gives the same result"] + notes
 
 
 def verify(path) -> tuple:

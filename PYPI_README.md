@@ -21,7 +21,7 @@ Four ways in, all on your own machine:
 - **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
-Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter.
+Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
 
 ## Calibration packs
 

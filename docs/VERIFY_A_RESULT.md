@@ -65,7 +65,7 @@ The command checks the sha256 values in the record, checks that the calibration 
 
 | Answer | Exit | What it means |
 |---|---|---|
-| `MATCH` | 0 | The record is unchanged, and scoring its order again gives the same result. |
+| `MATCH` | 0 | The record matches its own digest, and scoring its order again gives the same result. |
 | `MISMATCH` | 1 | The record was changed, or scoring its order again gives another result. The first differences are listed. |
 | `CANNOT CHECK` | 2 | The check could not be made, for example because the pack is not installed here or the run did not finish. The reason is given. |
 

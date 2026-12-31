@@ -2,7 +2,7 @@
 name: aim-deploy-score-seat-order
 description: Score LLM judge ratings of one text with AIM Deploy and get a location with a standard error, using judge severities from a calibration pack.
 license: Apache-2.0
-compatibility: Needs Python 3.12 or later, git, and numpy 2.x. Runs locally from a git checkout. Offline scoring makes no network calls. Live judge calls are optional and need the user's own provider key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter.
+compatibility: Needs Python 3.12 or later, git, and numpy 2.x. Runs locally from a git checkout. Offline scoring makes no network calls. Live judge calls are optional and need the user's own provider key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
 metadata:
   author: XLNC
   homepage: https://xlnc.co/aim-deploy

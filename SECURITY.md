@@ -8,7 +8,7 @@ Please include the affected file or command, the version or commit, and the step
 
 ## Scope
 
-AIM Deploy runs locally. Scoring ratings you already hold makes no network call. Live judge calls are optional. They send the text being scored and the rating prompt to the provider you choose, with your own key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter. The project adds no telemetry.
+AIM Deploy runs locally. Scoring ratings you already hold makes no network call. Live judge calls are optional. They send the text being scored and the rating prompt to the provider you choose, with your own key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter. The project adds no telemetry.
 
 ## Supported versions
 

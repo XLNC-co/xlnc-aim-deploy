@@ -17,7 +17,7 @@ CATEGORIES = "AIM Deploy scores ratings given as MHC categories 0 to 8 from a ca
 NOT_CONVERTED = "A pass flag or a 0 to 1 score is not converted."
 SCALE_READY = "AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box."
 CLI_AND_MCP = "The command line and MCP server use Venice.ai (VENICE_API_KEY)."
-LOCAL_APP = "The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter."
+LOCAL_APP = "The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter."
 LIVE_CALLS = ("Live judge calls are optional. They send the text being scored and the rating prompt to the provider you "
               "choose, with your own key. " + CLI_AND_MCP + " " + LOCAL_APP)
 SEPARATES = "separates judge severity from where the text sits on the scale"
@@ -69,13 +69,18 @@ class DocsWordingTests(unittest.TestCase):
         self.assertNotIn("need the user's own Venice.ai key", line)
 
     def test_named_destinations_are_the_ones_the_local_app_offers(self):
-        """A provider added to the local app must also be named on the security page."""
+        """The troubleshooting page names each provider of the app. The public pages point to the list in the app."""
         names = {"venice": "Venice.ai", "openrouter": "OpenRouter", "openai": "OpenAI", "xai": "xAI",
-                 "custom": "a custom HTTPS endpoint"}
+                 "custom": "Custom OpenAI-compatible"}
         self.assertEqual(sorted(names), sorted(keystore.PROVIDER_ORDER))
-        text = prose(read("SECURITY.md"))
+        text = prose(read("docs/TROUBLESHOOTING.md"))
         for shown in names.values():
             self.assertIn(shown, text)
+        marker = "The command line and MCP server use Venice.ai"
+        for name in ("README.md", "PYPI_README.md", "SECURITY.md", SKILL):
+            line = self.line_with(name, marker)
+            for provider in ("openrouter", "openai", "xai"):
+                self.assertNotIn(names[provider], line, name)
 
     def test_skill_claims_only_what_the_scorer_does(self):
         text = read(SKILL)

@@ -72,6 +72,22 @@ class VerifyRecordTests(RecordCase):
         self.assertEqual(status, 1)
         self.assertIn("result.location: record 2.5, scored again ", out)
 
+    def test_match_claims_no_more_than_the_digest_shows(self):
+        """A record edited outside its order and result and then given a new digest also matches."""
+        def moved(record):
+            record["started_utc"] = "2026-01-01T00:00:00Z"
+        path = self.fresh()
+        self.assertIn("started_utc", json.loads(path.read_text(encoding="utf-8")))
+        for target in (path, self.edited(path, moved, redigest=True)):
+            status, out = self.verify(target)
+            self.assertEqual(status, 0, out)
+            self.assertTrue(out.startswith("MATCH: the record matches its own digest, and scoring its order again gives "
+                                           "the same result."), out)
+        docs = (TREE / "docs" / "VERIFY_A_RESULT.md").read_text(encoding="utf-8")
+        self.assertIn("| The record matches its own digest, and scoring its order again gives the same result. |", docs)
+        for text in (docs, verify_record.__doc__):
+            self.assertNotIn("record is unchanged", text)
+
     def test_other_edits_are_mismatches(self):
         path = self.fresh()
 
