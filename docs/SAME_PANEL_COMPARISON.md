@@ -2,6 +2,8 @@
 
 `python3 -B -m aim.deploy.tools.compare_same_panel --comparison PATH [--format json|text]` compares two targets, A and B, that were scored by the same seats at the same level under the same calibration release. PATH is a `aim.deploy.same_panel_comparison_order.v1` document with the `seat_result.v1` results of A and of B, each one result or `{"texts": [...]}`.
 
+The Seat Scorer page of the local app copies and saves a result as `{"ratings_source": "supplied", "seat_result": {...}}`. The field `seat_result` holds the `seat_result.v1` document as the scorer gave it. You can put the saved object in the comparison as it is, or only the document in its `seat_result` field. When every text states its origin, the output gives it in `ratings_source`.
+
 ## What is computed
 
 The difference is delta = mean location of A minus mean location of B. Its standard error combines:

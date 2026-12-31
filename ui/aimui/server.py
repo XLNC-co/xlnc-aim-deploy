@@ -135,15 +135,14 @@ def _pack_judges(pack_id):
 
 
 def _rerouted_judges(pack_id, judges=None):
-    """The judges that an unsigned local pack sends to another model than the shipped routes do."""
-    from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
-    if pack_id in LP.shipped_pack_ids() or LP.reverify_installed(pack_id)["trust"] == LP.TRUST_SIGNED:
+    """The judges that an unsigned local pack sends to another model than the shipped packs do, as the command line and
+    the MCP server define them."""
+    from aim.deploy.live.rating import load_pack_manifest, load_routes, rerouted_judges
+    if pack_id in LP.shipped_pack_ids():
         return []
-    routes = load_routes(load_pack_manifest(pack_id)[1])
-    shipped = load_routes(load_pack_manifest(LP.shipped_index()["default"])[1])
-    rows = [{"judge": ident, "model": model_id_for(ident, routes), "shipped_model": model_id_for(ident, shipped)}
-            for ident in (_pack_judges(pack_id) if judges is None else judges)]
-    return [row for row in rows if row["model"] != row["shipped_model"]]
+    rows = rerouted_judges(_pack_judges(pack_id) if judges is None else judges,
+                           load_routes(load_pack_manifest(pack_id)[1]), pack_id)
+    return [{"judge": judge, "model": model, "shipped_model": shipped} for judge, model, shipped in rows]
 
 
 def _require_confirmed_routes(body, pack_id, judges):

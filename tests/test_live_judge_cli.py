@@ -241,6 +241,27 @@ class TestLiveJudgeCli(unittest.TestCase):
             self.assertEqual(len(doc.get("order", doc)["ratings"]), len(sent))
             self.assertEqual([p.name for p in folder.iterdir()], ["order.json.journal.jsonl"])
 
+    def test_the_order_is_printed_before_scoring_so_an_error_there_cannot_lose_it(self):
+        rated = {"identity": self.judge, "category": 5}
+        argv = ["--live", "--level", "10", "--judges", self.judge, "--text", self.text, "--prompt", self.prompt,
+                "--score"]
+        with mock.patch("aim.deploy.tools.live_judge.rate_one", return_value=rated) as called:
+            real = live_judge.score_with_pack
+
+            def score(order, pack_id):  # the check before the first call uses the scorer too, and passes
+                if called.called:
+                    raise RuntimeError("scoring")
+                return real(order, pack_id)
+            with mock.patch("aim.deploy.tools.live_judge.score_with_pack", side_effect=score):
+                status, out, err = self._run(argv, env={"VENICE_API_KEY": FAKE_KEY})
+            self.assertEqual((status, called.call_count), (70, 1), err)
+            self.assertEqual(json.loads(out)["ratings"], [rated])
+            status, out, err = self._run(argv, env={"VENICE_API_KEY": FAKE_KEY})
+        self.assertEqual(status, 0, err)
+        order, end = json.JSONDecoder().raw_decode(out)
+        self.assertEqual(order["ratings"], [rated])
+        self.assertTrue(json.loads(out[end:])["scored"])
+
     def test_key_is_redacted_on_failure(self):
         def boom(*a, **k):
             raise RuntimeError("bad " + FAKE_KEY)

@@ -543,6 +543,18 @@ class PacksApiTest(unittest.TestCase):
         self._install_rerouting(resolve_calibrated_panel(10, SHIPPED_ID)[0]["identity"], signed=True)
         self.assertEqual(self._json("GET", "/api/config?pack=" + LOCAL_ID)[1].get("rerouted_judges"), [])
 
+    def test_the_app_and_the_command_line_share_one_definition_of_a_rerouted_judge(self):
+        from aim.deploy.live import rating
+        judge = resolve_calibrated_panel(10, SHIPPED_ID)[0]["identity"]
+        self._install_rerouting(judge)
+        routes = rating.load_routes(rating.load_pack_manifest(LOCAL_ID)[1])
+        core = rating.rerouted_judges(SERVER._pack_judges(LOCAL_ID), routes, LOCAL_ID)
+        self.assertEqual([row[:2] for row in core], [(judge, "another-model")])
+        keys = ("judge", "model", "shipped_model")
+        self.assertEqual(SERVER._rerouted_judges(LOCAL_ID), [dict(zip(keys, row)) for row in core])
+        with mock.patch.object(rating, "rerouted_judges", return_value=[("a", "b", "c")]):
+            self.assertEqual(SERVER._rerouted_judges(LOCAL_ID, ["a"]), [dict(zip(keys, "abc"))])
+
     def test_the_intended_use_page_is_served_from_this_copy_and_linked_in_help(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         drawer = html[html.index('<div id="helpDrawer"'):]

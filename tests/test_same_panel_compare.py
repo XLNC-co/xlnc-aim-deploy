@@ -204,6 +204,27 @@ class RatingsAreTests(unittest.TestCase):
         unfinished = record(None)
         self.assertEqual(spc.compare_document(order(unfinished, result()))["refusal"]["code"], "RESULT_NOT_SCORED")
 
+    def test_a_result_saved_by_the_seat_scorer_page_is_read_as_the_result_in_it(self):
+        def saved(res, source="supplied"):
+            return {"ratings_source": source, "seat_result": res}
+        a, b = result(loc=0.5), result(loc=0.1)
+        bare = spc.compare_document(order(a, b))
+        self.assertIsNone(bare["ratings_source"])
+        both = spc.compare_document(order(saved(a), {"texts": [saved(b)]}))
+        self.assertTrue(both["compared"], both)
+        self.assertEqual(both, dict(bare, ratings_source="supplied"))
+        self.assertIsNone(spc.compare_document(order(saved(a), b))["ratings_source"])
+        self.assertEqual(spc.compare_document(order(saved(a, "mock"), b))["ratings_source"], "mock")
+        distinct = spc.compare_document(order(saved(a), saved(b), ratings_are={"a": "distinct_items"}))
+        self.assertEqual(distinct["ratings_are"]["a"], [{"value": "distinct_items", "source": "order"}])
+
+        refused = spc.compare_document(order(saved(dict(a, scored=False)), b))
+        self.assertEqual(refused["refusal"]["code"], "RESULT_NOT_SCORED")
+        for bad in ("measured", None, ["supplied"]):
+            d = spc.compare_document(order(saved(a, bad), b))
+            self.assertEqual((d["refusal"] or {}).get("code"), "ORDER_MALFORMED", repr(bad))
+            self.assertIn("seat_result", d["refusal"]["message"])
+
     def test_mock_record_keeps_its_label(self):
         d = spc.compare_document(order(record(result(), source="live"), record(result(), source="mock")))
         self.assertEqual(next(iter(d)), "banner")

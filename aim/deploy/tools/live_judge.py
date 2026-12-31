@@ -1210,7 +1210,8 @@ def _run(argv) -> int:
         return EXIT_PARTIAL
     blob = dumps_order(build_order(level, ratings))
     saved = "--out" not in got or _save_order(got["--out"], blob)
-    print_order = "--out" not in got or not saved
+    if stop is None and ("--out" not in got or not saved):
+        sys.stdout.write(blob)  # before scoring: an error there must not lose ratings already paid for
     doc = score_with_pack(blob, pack_id) if got.get("--score") and stop is None else None
     saved = _save_record(got, run, ratings=ratings, result=doc, **about) and saved
     from aim.deploy.calibration_age import attach, emit_notice
@@ -1221,8 +1222,6 @@ def _run(argv) -> int:
         if partial:
             return EXIT_PARTIAL
         return EXIT_OK if saved else EXIT_UNEXPECTED
-    if print_order:
-        sys.stdout.write(blob)
     status = EXIT_OK
     if doc is not None:
         from aim.deploy import seat_scoring

@@ -170,7 +170,8 @@ def _stated_ratings_are(order: Mapping) -> dict:
 
 
 def _open_text(text, side: str, stated: Optional[str]) -> tuple:
-    """(result, {"value", "source"} of its ratings_are, ratings_source or None) of one text: a result or a run record.
+    """(result, {"value", "source"} of its ratings_are, ratings_source or None) of one text: a result, a run record, or
+    the {"ratings_source", "seat_result"} object that the Seat Scorer page of the local app copies and saves.
 
     A record that did not declare ratings_are was scored as repeat calls, so its value counts as assumed."""
     value, source, ratings_source = None, None, None
@@ -182,6 +183,10 @@ def _open_text(text, side: str, stated: Optional[str]) -> tuple:
         if ratings_source not in rr.RATINGS_SOURCES:
             raise CompareRefused("ORDER_MALFORMED", "%s record ratings_source" % side)
         text = text.get("result")
+    elif isinstance(text, Mapping) and "seat_result" in text:
+        ratings_source, text = text.get("ratings_source"), text["seat_result"]
+        if ratings_source not in rr.RATINGS_SOURCES:
+            raise CompareRefused("ORDER_MALFORMED", "%s ratings_source beside seat_result" % side)
     elif isinstance(text, Mapping) and "ratings_are" in text:
         value, source = text["ratings_are"], "result"
     if value is not None and value not in (REPEAT_CALLS, DISTINCT_ITEMS):
