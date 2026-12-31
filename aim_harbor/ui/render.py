@@ -22,11 +22,13 @@ SCHEMA = "aim_harbor.summary.v1"
 RECORDED_LABEL = "RECORDED EXAMPLE"
 MHC_FULL = "Model of Hierarchical Complexity (MHC) scale"
 MHC_SHORT = "the MHC scale"
+EVIDENCE_SCOPE = ("Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration "
+                  "and validation evidence covers AI-generated texts only.")
 DEFAULT_WHY_BOTH = (
     "The pass rate (pass@1) is the share of scored tasks the performer passed on the first try. It is easy to read, but it "
     "depends on which tasks were in the set: an easier set gives a higher rate. The level on the MHC scale places the work "
-    "on one ruler shared by people, AIs and robots, and it comes with a standard error, so results from different task "
-    "sets can sit side by side. An errored trial is left out of both numbers; it is never counted as 0."
+    "on one ruler, and it comes with a standard error, so results from different task sets can sit side by side. "
+    + EVIDENCE_SCOPE + " An errored trial is left out of both numbers; it is never counted as 0."
 )
 GATE_WORDS = {"pass": "PASS", "fail": "FAIL", "not_reported": "NOT REPORTED"}
 # A block scored by the open-source release scorer (aim_harbor.release_score.calibration_version) shows its SE with
@@ -403,8 +405,10 @@ def render_summary(s: Any) -> str:
             "regrade": "Re-scored Harbor job"}.get(s.get("kind"), str(s.get("kind")))
     meta = f'<p class="muted">{esc(kind)}' + (f' · <span class="mono">{esc(s.get("job_dir"))}</span>' if s.get("job_dir") else "") + "</p>"
     why = s.get("why_both") or DEFAULT_WHY_BOTH
+    # a note that came with the summary (a recorded example, a scored block) does not say what the evidence covers
+    scope = f"<p>{esc(EVIDENCE_SCOPE)}</p>" if s.get("aim") and EVIDENCE_SCOPE not in why else ""
     main = ('<div class="result-grid"><div class="result-main">' + pass_block(s, recorded) + level_block(s, recorded) +
-            '</div><aside class="why" aria-label="Why both numbers"><h3>Why both numbers</h3><p>' + esc(why) + "</p>"
+            '</div><aside class="why" aria-label="Why both numbers"><h3>Why both numbers</h3><p>' + esc(why) + "</p>" + scope
             + (f'<p>{_rec_tag(True)}</p>' if recorded else "") + "</aside></div>")
     return ('<div class="result' + (" recorded" if recorded else "") + '">' + banner + meta + main +
             trials_html(s, recorded) + rasch_html(s, recorded) + "</div>")
