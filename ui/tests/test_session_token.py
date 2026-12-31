@@ -33,11 +33,11 @@ UNCHANGED = ("static/access.js", "aimui/redact.py")
 
 API_GETS = ("/api/active-pack", "/api/config", "/api/packs", "/api/judges", "/api/status?job=x", "/api/seats?level=9",
             "/api/seats/status", "/api/seats/example?level=9", "/api/seats/limits", "/api/access/status",
-            "/api/diagnostics")
+            "/api/diagnostics", "/api/jobs", "/api/record?run=x")
 API_POSTS = ("/api/key", "/api/key/env", "/api/key/forget", "/api/keys", "/api/keys/env", "/api/keys/forget",
              "/api/run", "/api/cancel", "/api/active/score", "/api/active/elicit", "/api/cost-estimate", "/api/mode",
              "/api/packs/verify", "/api/packs/install", "/api/packs/select", "/api/packs/remove", "/api/seats/score",
-             "/api/seats/check", "/api/access/reach")
+             "/api/seats/check", "/api/access/reach", "/api/journal/report", "/api/text-check")
 
 
 class TestSessionToken(test_stub.Base):

@@ -229,7 +229,7 @@ class TestJournal(Case):
     def test_active_scoring_writes_a_journal_too(self):
         lv = self.app(Fault(3, status=500))
         tasks = [t["task_id"] for t in lv.j("GET", "/api/active-pack")[1]["tasks"]][:2]
-        body = {"level": "L10", "responses": {t: "Private answer for " + t for t in tasks}}
+        body = {"level": "L10", "responses": {t: "Private answer for " + t + "\nSTAGE: 13" for t in tasks}}
         calls = lv.j("POST", "/api/active/score", body)[1]["confirm_calls"]
         st, run = lv.j("POST", "/api/active/score", dict(body, confirmed_calls=calls))
         snap = lv.wait(run["job"], limit=20000)
@@ -246,6 +246,9 @@ class TestJournal(Case):
         self.assertEqual((st, got.get("kind")), (200, "active"), got)
         self.assertEqual((got["report"]["theta_hat"], got["report"]["se"]),
                          (snap["report"]["theta_hat"], snap["report"]["se"]))
+        self.assertEqual(len(snap["report"]["text_flags"]), 2)
+        for key in ("run_id", "pack", "text_flags", "level_source"):
+            self.assertEqual(got["report"][key], snap["report"][key], key)
         self.assertEqual(got["report"]["live_run"]["stop_reason"], "RUN_INTERRUPTED")
         self.assertIn("The app stopped before", got["report"]["live_run"]["note"])
 
@@ -295,6 +298,8 @@ class TestResultFromAJournal(Case):
                     self.assertAlmostEqual(got["score"]["document"][key], job.report["score"]["document"][key],
                                            places=9)
                 self.assertEqual(got["order"], job.report["order"])
+                for key in ("run_id", "pack", "text_flags", "level_source", "evidence", "scoring_mode"):
+                    self.assertEqual(got[key], job.report[key], key)
 
                 def trace(report):
                     return [(r["judge"], r["item_id"], r["sample"], r["rating"], r["theta"], r["se"], r["error_code"])
@@ -365,7 +370,7 @@ const tick = () => new Promise(r => realSetTimeout(r, 50));
 
 class TestPage(PM.TestPerformerMeasureUi):
     def test_a_failed_request_answers_with_status_0(self):
-        self.node(PAGE + "add('pageMsg');\nlet broken = true;\n" + r"""
+        self.node(PAGE + "add('pageMsg');\nlet broken = true;\nconst sessionToken = null;\n" + r"""
 const fetch = () => broken ? Promise.reject(new Error('gone')) : Promise.resolve({
   status: 200, headers: { get: () => null }, text: () => Promise.resolve('{"a": 1}') });
 """ + self.extract("call") + r"""
@@ -385,7 +390,8 @@ const fetch = () => broken ? Promise.reject(new Error('gone')) : Promise.resolve
     def test_polling_asks_again_with_longer_waits_and_says_reconnecting(self):
         self.node(PAGE + r"""
 const S = { job: 'job-1', live: true, cfg: { refusals: {} } };
-['runMsg', 'runBtn', 'cancelBtn', 'progress', 'progressText', 'journalStatus'].forEach(id => add(id));
+['runMsg', 'runBtn', 'cancelBtn', 'progress', 'progressText', 'journalStatus', 'runStatus',
+ 'saveEndedRunRecord'].forEach(id => add(id));
 const said = [];
 const lost = { status: 0, data: null };
 const report = { partial: true };
@@ -396,7 +402,8 @@ function call(method, path) { asked.push(path); said.push(byId('runMsg').textCon
 function setRunStopState() {} function renderLiveTrace() {} function moveFocus() {} function hasAnyLiveKey() { return true; }
 function message() { return 'gave up'; }
 const went = []; function go(n) { went.push(n); }
-""" + self.extract("askAgain", "poll") + r"""
+const news = []; function measurementNews(rep) { news.push(rep); }
+""" + self.extract("sayChanged", "askAgain", "poll") + r"""
 (async () => {
   poll(); await tick(); await tick();
   assert.strictEqual(answers.length, 0);
@@ -406,6 +413,8 @@ const went = []; function go(n) { went.push(n); }
   assert.ok(Math.max(...waits) <= 5000);
   assert.strictEqual(S.report, report, 'the partial result of a failed run is shown');
   assert.deepStrictEqual(went, [4]);
+  assert.deepStrictEqual(news, [report], 'the partial result is announced once, and never as no location');
+  assert.strictEqual(byId('runStatus').textContent, '');
   assert.strictEqual(byId('runMsg').textContent, 'The key was refused.');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

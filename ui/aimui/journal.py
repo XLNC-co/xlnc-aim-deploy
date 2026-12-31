@@ -18,6 +18,7 @@ from aim.deploy.run_journal import SUFFIX, JournalError, RunJournal, make_header
 
 from .adapter import ProviderError
 from .labels import CODE_WORDS, REFUSALS
+from .text_check import flag_responses
 
 RUNS_ENV = "AIM_RUNS_DIR"
 TEXT_SUFFIX = ".text.json"
@@ -127,6 +128,7 @@ def open_run_journal(folder, job, keep_text=False):
             "auto_pool": job.auto_pool, "has_target": job.has_target, "scale_id": job.scale_id, "n_texts": job.n_texts,
             "lsl": job.lsl, "capability_target": job.capability_target, "reads_cap": job.reads_cap,
             "max_dollars": job.max_dollars, "max_seconds": job.max_seconds,
+            "run_id": job.run_id, "pack_how_chosen": job.pack_chosen, "text_flags": job.text_flags,
             "pack_manifest_sha256": manifest, "domain_audit": getattr(job, "domain_audit", None),
             "item_bank": {"bank_id": bank.get("bank_id"), "domain": bank.get("domain")} if bank else None,
         })
@@ -141,6 +143,8 @@ def open_active_journal(folder, job):
             "kind": "active", "mode": None, "se_target": None, "reads": job.calls_planned,
             "tasks": list(request["responses"]), "lsl": request["lsl"], "capability_target": request["target"],
             "max_dollars": job.max_dollars, "max_seconds": job.max_seconds,
+            "run_id": job.run_id, "pack_how_chosen": job.pack_chosen,
+            "text_flags": flag_responses(request["responses"]),
             "pack_manifest_sha256": request["data"].manifest_sha256, "task_pack_sha256": request["pack"].get("sha256"),
         })
 
@@ -255,6 +259,8 @@ def _run_report(found, settings, seat_pipe):
               reads_cap=settings["reads_cap"], texts=[""] * settings["n_texts"], lsl=settings["lsl"],
               capability_target=settings["capability_target"], disabled_judges=settings["disabled_judges"])
     job.item_bank = bank
+    # Facts of the run itself. The journal holds no text, so they cannot be found again.
+    job.run_id, job.pack_chosen, job.text_flags = (settings[k] for k in ("run_id", "pack_how_chosen", "text_flags"))
     if settings.get("domain_audit"):
         job.domain_audit = settings["domain_audit"]
     job.provider = _Recorded(rows)
@@ -295,6 +301,7 @@ def _active_report(found, settings, _seat_pipe):
     if request["pack"].get("sha256") != settings["task_pack_sha256"]:
         raise JournalUnusable("JOURNAL_PACK_CHANGED")
     request["responses"] = dict.fromkeys(settings["tasks"], "")  # the journal holds no text
+    request["pack_how_chosen"] = settings["pack_how_chosen"]
     job = ActiveJob(request, max_dollars=settings["max_dollars"], max_seconds=settings["max_seconds"])
     for row in found["attempts"]:
         place = {"task_id": row["provenance"]["item_id"], "judge": row["identity"]}
@@ -304,4 +311,6 @@ def _active_report(found, settings, _seat_pipe):
             job.ratings.append(dict(place, category=row["category"]))
         job.calls_made += row["error_code"] not in ("NO_ROUTE", "NO_KEY")  # these two are found before a call
     job.stop_reason = _stop_reason(found)
-    return active_report(request, job.ratings, "live", live_run=job.live_run())
+    report = active_report(request, job.ratings, "live", live_run=job.live_run(), run_id=settings["run_id"])
+    report["text_flags"] = settings["text_flags"]
+    return report

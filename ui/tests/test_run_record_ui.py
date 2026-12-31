@@ -199,6 +199,17 @@ class TestPassiveRecord(Base):
             self.assertEqual({row["provider"] for row in snap["report"]["panel"]}, {host})
             self.assertEqual({j["host"] for j in self.record(lv, snap["run_id"])["judges"]}, {host})
 
+    def test_the_report_and_the_record_say_the_same_about_how_the_pack_was_chosen(self):
+        lv = self.app(Host())
+        pack = lv.j("GET", "/api/config")[1]["pack_summary"]["pack_id"]
+        said = []
+        for named in ({}, {"pack": pack}, {"pack": pack, "pack_from_page": True}):
+            snap = self.passive(lv, **named)
+            chosen = snap["report"]["pack"]["how_chosen"]
+            self.assertEqual(self.record(lv, snap["run_id"])["pack"]["how_chosen"], chosen, named)
+            said.append(chosen)
+        self.assertEqual(said, [RR.CHOSEN_DEFAULT, RR.CHOSEN_NAMED, RR.CHOSEN_DEFAULT])
+
     def test_a_failed_run_still_has_a_record(self):
         lv = self.app(Host(fail=lambda n: 401))
         snap = self.passive(lv)
@@ -408,9 +419,10 @@ add('msg');
         self.node(KD.PAGE + r"""
 const S = { cmpRuns: [{ run: 'aaaa', label: 'One, sample 1' }, { run: 'bbbb', label: 'One, sample 2' }] };
 const got = [];
-function saveRunRecordFile(run, msg) { got.push([run, msg]); }
+function saveRunRecordFile(run, msg) { got.push([run, msg]); byId(msg).textContent = 'Not saved.'; return Promise.resolve(); }
+add('runStatus');
 const box = add('cmpRunRecords'); box.hidden = true;
-""" + self.extract("drawCompareRunRecords") + r"""
+""" + self.extract("sayChanged", "drawCompareRunRecords") + r"""
 drawCompareRunRecords('cmpRunRecords');
 assert.strictEqual(box.hidden, false);
 const buttons = box.querySelectorAll('button');
@@ -418,6 +430,7 @@ assert.deepStrictEqual(buttons.map(b => b.textContent), ['Save run record: One, 
 buttons[1].click();
 assert.strictEqual(got[0][0], 'bbbb');
 assert.ok(byId(got[0][1]));
+setTimeout(() => { assert.strictEqual(byId('runStatus').textContent, 'Not saved.', 'spoken in the one live region'); }, 5);
 S.cmpRuns = [];
 drawCompareRunRecords('cmpRunRecords');
 assert.strictEqual(box.hidden, true);

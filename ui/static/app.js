@@ -5320,6 +5320,7 @@
         S.activeScore = res.data.report;
         renderActiveScore(S.activeScore);
         say("activeScoreStatus", S.activeScore.live_run.note || "");
+        offerActiveRecord(S.activeScore.run_id);
         focusView(byId("activeScoreResult"));
         return;
       }
@@ -5614,12 +5615,13 @@
     var box = empty(byId(boxId));
     var msg = make("p", "");
     msg.id = boxId + "Msg";
-    msg.setAttribute("aria-live", "polite");
     var group = make("div", null, "button-group");
     S.cmpRuns.forEach(function (row) {
       var btn = make("button", "Save run record: " + row.label);
       btn.type = "button";
-      btn.addEventListener("click", function () { saveRunRecordFile(row.run, msg.id); });
+      btn.addEventListener("click", function () {
+        saveRunRecordFile(row.run, msg.id).then(function () { sayChanged("runStatus", msg.textContent); });
+      });
       group.appendChild(btn);
     });
     box.appendChild(group);
