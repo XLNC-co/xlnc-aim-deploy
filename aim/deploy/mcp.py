@@ -20,9 +20,10 @@ import os
 import sys
 from typing import Any, Callable, Optional
 
+from aim.deploy._build import VERSION as SERVER_VERSION
+
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "aim-deploy"
-SERVER_VERSION = "2.1.0"
 
 _LEVEL_DESCRIPTION = (
     "MHC level as an integer 8 to 12, or as the strings 8 to 12 or L8 to L12."

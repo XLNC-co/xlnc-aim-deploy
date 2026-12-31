@@ -16,11 +16,11 @@ from __future__ import annotations
 import json
 import os
 import platform
-import subprocess
 import sys
 from pathlib import Path
 
-from aim.deploy.local_packs import APP_VERSION, list_packs
+from aim.deploy._build import build_info
+from aim.deploy.local_packs import list_packs
 from aim.deploy.pack_index import PackChainError, read_index, read_manifest
 from aim.deploy.pack_signature import PackSignatureError, pack_status
 
@@ -59,20 +59,6 @@ def _redact_paths(text, environ=None) -> str:
     if home and home not in ("/", ""):
         out = out.replace(home, "~")
     return out
-
-
-def _commit(root: Path) -> str:
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
-            capture_output=True, timeout=5, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return "unknown"
-    text = (out.stdout or b"").decode("ascii", "replace").strip()
-    if out.returncode == 0 and len(text) == 40 and all(c in "0123456789abcdef" for c in text):
-        return text
-    return "unknown"
 
 
 def _numpy_version() -> str:
@@ -209,14 +195,16 @@ def collect(*, environ=None, repo_root=None) -> dict:
         files.append({"path": rel, "present": (root / rel).is_file()})
     scorer = env.get("AIM_UI_SCORER_PYTHON")
     packs = _shipped_packs(root) + _local_packs(root, env)
+    build = build_info(root)
     doc = {
         "schema": SCHEMA,
         "environment": {
             "os": "%s %s" % (platform.system() or "unknown", platform.release() or ""),
             "python": sys.version.split()[0],
             "numpy": _numpy_version(),
-            "aim_deploy_version": APP_VERSION,
-            "commit": _commit(root),
+            "aim_deploy_version": build["version"],
+            "commit": build["commit"],
+            "build_id": build["build_id"],
         },
         "packs": packs,
         "keys": [{"name": name, "status": _key_status(env, name)} for name in KEY_NAMES],
@@ -243,6 +231,7 @@ def format_text(doc: dict) -> str:
         "numpy: %s" % (env.get("numpy") or "unknown"),
         "AIM Deploy version: %s" % (env.get("aim_deploy_version") or "unknown"),
         "Commit: %s" % (env.get("commit") or "unknown"),
+        "Build: %s" % (env.get("build_id") or "unknown"),
         "AIM_UI_SCORER_PYTHON: %s" % (doc.get("scorer_python") or "not set"),
         "",
         "Packs",

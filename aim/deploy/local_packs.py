@@ -24,6 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Mapping, Optional
 
 from aim.deploy import pack_index as PI
+from aim.deploy._build import VERSION as APP_VERSION
 from aim.deploy.pack_signature import (
     STATUS_COMMUNITY,
     STATUS_SIGNED_CURRENT,
@@ -31,7 +32,6 @@ from aim.deploy.pack_signature import (
     verify_ed25519,
 )
 LEVELS = (8, 9, 10, 11, 12)
-APP_VERSION = "2.1.0"
 _APP_VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
 ITEM_BANK_IDS = ("mhc_passive_narrowband_v3", "mhc_canonical_items_v1")
 ITEM_BANK_FILES = {
