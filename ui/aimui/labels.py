@@ -39,6 +39,7 @@ LABELS = {
     "scoring_live": "Calibrated seat score from live ratings. Location and range only.",
     "prompt_help": "Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt. A prompt file or pasted prompt overrides that default.",
     "demo_toggle": "Mock demo mode",
+    "mock_banner": "MADE-UP RATINGS. Demo only. Not a measurement.",
     "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
     "seat_heading": "Seat scorer",
     "seat_no_key": "No key is needed on this panel, and nothing leaves this computer.",

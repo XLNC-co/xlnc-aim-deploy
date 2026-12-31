@@ -4703,6 +4703,31 @@
     if (text) { box.appendChild(make("p", text, cls)); }
   }
 
+  // Made-up ratings are named at the top of every result view, whatever mode the page is in now.
+  function renderMockBanner(box, source) {
+    if (source !== "mock") { return; }
+    var banner = make("p", S.cfg.labels.mock_banner, "mock-banner");
+    banner.setAttribute("role", "note");
+    box.appendChild(banner);
+  }
+
+  // The first fields of a downloaded report.
+  function ratingsSourceFields(source) {
+    return source === "mock"
+      ? { banner: S.cfg.labels.mock_banner, ratings_source: source }
+      : { ratings_source: source };
+  }
+
+  // A comparison is live only when every rating behind it is, the target standard included.
+  function comparisonRatingsSource(models, targetSource) {
+    var sources = [];
+    models.forEach(function (m) {
+      m.samples.forEach(function (s) { sources.push(s.report ? s.report.ratings_source : null); });
+    });
+    var allLive = sources.length > 0 && sources.every(function (s) { return s === "live"; });
+    return allLive && targetSource !== "mock" ? "live" : "mock";
+  }
+
   function drawReport() {
     var root = empty(byId("report"));
     say("savedStandardMsg", "");
@@ -4711,6 +4736,7 @@
     if (!r) { return; }
 
     var warn = make("div");
+    renderMockBanner(warn, r.ratings_source);
     if (!S.live) {
       line(warn, r.labels.scoring_placeholder, "warnline");
       line(warn, r.labels.example_severity, "warnline");
@@ -4896,7 +4922,7 @@
 
   byId("saveReport").addEventListener("click", function () {
     if (!S.report) { return; }
-    var exportObj = Object.assign({ standard_name: byId("standardName").value.trim() || null }, S.report);
+    var exportObj = Object.assign(ratingsSourceFields(S.report.ratings_source), { standard_name: byId("standardName").value.trim() || null }, S.report);
     if (S.report.calibration_audit) { exportObj.calibration_audit = S.report.calibration_audit; }
     if (S.report.exports) { exportObj.exports = S.report.exports; }
     var blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" });
@@ -4919,7 +4945,8 @@
     S.cmpAppliedStandard = {
       name: std.name,
       theta: std.theta,
-      se: typeof std.se === "number" && isFinite(std.se) ? std.se : null
+      se: typeof std.se === "number" && isFinite(std.se) ? std.se : null,
+      ratings_source: std.report ? std.report.ratings_source : null
     };
     updateContextRail();
   }
@@ -4934,6 +4961,14 @@
       return applied.se;
     }
     return 0;
+  }
+
+  // The source of the target location while it is still the applied saved standard. A typed number has none.
+  function targetRatingsSource() {
+    var applied = S.cmpAppliedStandard;
+    if (!applied || typeof applied.theta !== "number") { return null; }
+    var typed = Number(byId("cmpTargetTheta").value.trim());
+    return Math.abs(typed - Number(applied.theta.toFixed(4))) < 1e-9 ? (applied.ratings_source || null) : null;
   }
 
   function renderSavedStandardsDropdown() {
@@ -5367,6 +5402,7 @@
     var modelSummaries = [];
     var chain = Promise.resolve();
     var stdSe = useTarget ? standardSeUsed() : 0;
+    var stdSource = useTarget ? targetRatingsSource() : null;
 
     valid.forEach(function (model) {
       var sampleRuns = [];
@@ -5451,6 +5487,7 @@
         return (b.meanTheta || -999) - (a.meanTheta || -999);
       });
       S.cmpResults = {
+        ratings_source: comparisonRatingsSource(modelSummaries, stdSource),
         useTarget: useTarget,
         scale: getScaleDisplay().shortName,
         targetName: targetName,
@@ -5665,6 +5702,7 @@
     var single = models.length === 1;
     var oneSample = single && models[0].samples && models[0].samples.length === 1;
 
+    renderMockBanner(root, res.ratings_source);
     if (res.isPlaceholder) {
       var warn = make("div", null, "notice-inline");
       warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
@@ -5876,7 +5914,7 @@
 
   byId("cmpExportBtn").addEventListener("click", function () {
     if (!S.cmpResults) { return; }
-    var exportCmp = Object.assign({}, S.cmpResults, {
+    var exportCmp = Object.assign(ratingsSourceFields(S.cmpResults.ratings_source), S.cmpResults, {
       calibration_audit: currentCalibrationAudit(),
       unsigned_stamp: (currentCalibrationAudit() && currentCalibrationAudit().unsigned_stamp) || null
     });
@@ -6204,11 +6242,16 @@
   function renderActiveScore(report) {
     var box = empty(byId("activeScoreResult"));
     if (!box || !report) { return; }
+    renderMockBanner(box, report.ratings_source);
     box.appendChild(make("p", "Pooled location: " + fmtMaybe(report.theta_hat, 4)
       + " · SE " + fmtMaybe(report.se, 4)));
     box.appendChild(make("p", "80% CI " + (report.ci_80 ? (fmtMaybe(report.ci_80[0], 3) + " to " + fmtMaybe(report.ci_80[1], 3)) : "—")
       + " · 95% CI " + (report.ci_95 ? (fmtMaybe(report.ci_95[0], 3) + " to " + fmtMaybe(report.ci_95[1], 3)) : "—")
       + " · 99% CI " + (report.ci_99 ? (fmtMaybe(report.ci_99[0], 3) + " to " + fmtMaybe(report.ci_99[1], 3)) : "—")));
+    var age = report.calibration_age || {};
+    box.appendChild(make("p", "Ratings source: " + (report.ratings_source || "not available")
+      + " · Calibration pack: " + (report.calibration_pack_id || "not available")
+      + " · Calibration age (days): " + (typeof age.age_days === "number" ? age.age_days : "not available"), "help-copy"));
     renderBoundarySeR5(box, report);
     var cap = report.capability || {};
     box.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));

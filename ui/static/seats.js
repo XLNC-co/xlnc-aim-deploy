@@ -48,6 +48,11 @@
     });
   }
 
+  // What this page copies and saves: the scorer's document as it was given, beside where its ratings came from.
+  function suppliedResult(text) {
+    return "{\"ratings_source\": \"supplied\", \"seat_result\": " + text + "}";
+  }
+
   function saveResult() {
     var blob = new Blob([P.saved], { type: "application/json" });
     var a = make("a");
@@ -83,7 +88,7 @@
       line(root, errorText(res));
       return;
     }
-    P.saved = res.text;
+    P.saved = suppliedResult(res.text);
     if (note) { line(root, note); }
     if (doc.calibration_age && doc.calibration_age.notice) {
       var banner = make("p", doc.calibration_age.notice, "calibration-age-notice freshness-stale");

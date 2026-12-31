@@ -2033,7 +2033,14 @@ def _attach_score_stage(report, job):
     score["stage_range"] = score["stage_ci"]
 
 
+def _ratings_source(job):
+    """Live only when the run was live and its provider calls real judges. Canned replies are always mock."""
+    return "live" if job.live and not getattr(job.provider, "is_mock", False) else "mock"
+
+
 def build_report(job, seat_pipe=None):
+    from .freshness import ratings_source_fields
+    source = ratings_source_fields(_ratings_source(job))
     if job.live:
         from .panel import scored_seatable_identities
         level = int(getattr(job, "scoring_level", _level_number(job.level)) or _level_number(job.level))
@@ -2084,6 +2091,7 @@ def build_report(job, seat_pipe=None):
             scored = refuse_other_pack(
                 calibrated_score(level, ratings, seat_pipe, pack_id=job.pack_id), job.pack_id)
         report = {
+            **source,
             "labels": {
                 "trial": LABELS["trial"],
                 "l12_state": LABELS["l12_state"],
@@ -2124,6 +2132,7 @@ def build_report(job, seat_pipe=None):
         return _extend_portfolio_exports(traced)
     score = placeholder_score(list(job.categories))
     report = {
+        **source,
         "labels": {
             "trial": LABELS["trial"],
             "l12_state": LABELS["l12_state"],

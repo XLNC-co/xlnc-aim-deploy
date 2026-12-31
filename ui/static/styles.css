@@ -4952,6 +4952,20 @@ button.dif-link:hover:not(:disabled) {
   color: var(--accent);
 }
 
+/* Made-up ratings: the first line of every mock result view. Label color on the warning tint in both themes. */
+.mock-banner {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  background: var(--warning-tint);
+  color: var(--label);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+  max-width: none;
+}
+
 .diagnostics-block {
   margin: var(--space-3) 0 0;
   padding: var(--space-3);

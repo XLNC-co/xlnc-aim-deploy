@@ -21,7 +21,8 @@ from aim.deploy.portfolio_pooling import parse_active_import, ratings_from_respo
 from aim.deploy.pack_select import load_seat_data
 
 from .adapter import MockProvider, parse_category
-from .freshness import UNSIGNED_STAMP, _escape
+from .freshness import UNSIGNED_STAMP, _escape, ratings_source_fields, ratings_source_lines, with_mock_banner
+from .labels import LABELS
 
 
 TARGET_URL_KEYS = ("AIM_ACTIVE_TARGET_URL", "AIM_ACTIVE_TARGET_BASE_URL")
@@ -137,6 +138,29 @@ def _responses_from_body(body, pack):
     return responses, []
 
 
+def _brings_mock_ratings(body):
+    """True when the given ratings come from an export labeled made up. Bringing it back in keeps the label."""
+    imported = body.get("import_json")
+    if isinstance(imported, str):
+        try:
+            imported = json.loads(imported)
+        except ValueError:
+            imported = None
+    return any(
+        isinstance(doc, Mapping)
+        and (doc.get("ratings_source") == "mock" or doc.get("banner") == LABELS["mock_banner"])
+        for doc in (body, imported)
+    )
+
+
+def _calibration_age(pack_id):
+    try:
+        from aim.deploy.calibration_age import calibration_age
+        return calibration_age(pack_id)
+    except Exception:
+        return None
+
+
 def _mock_rate(responses, judges, provider=None):
     provider = provider if provider is not None else MockProvider()
     ratings = []
@@ -173,8 +197,12 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
     ratings = _normalize_ratings(body.get("ratings"), pack)
     ratings.extend(_normalize_ratings(imported_ratings, pack))
     judges, data = _default_judges(level_num, pack_id=pack_id, requested=body.get("judges"))
-    if not ratings:
+    if ratings:
+        source = "mock" if _brings_mock_ratings(body) else "supplied"
+    else:
+        source = "live"
         if mock or (provider is not None and getattr(provider, "is_mock", False)):
+            source = "mock"
             ratings = _mock_rate(responses, judges, provider=provider if getattr(provider, "is_mock", False) else MockProvider())
         elif provider is not None and responses:
             ratings = ratings_from_responses(pack, responses, judges, provider, key=body.get("key") or "live")
@@ -185,10 +213,15 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
         lsl=lsl, target=target, fallback_level=level_num,
     )
     report = {
+        **ratings_source_fields(source),
         "ok": True,
         "scale_mode": "active",
         "scale_id": pack["scale_id"],
         "pack_sha256": pack.get("sha256"),
+        "task_pack_sha256": pack.get("sha256"),
+        "calibration_pack_id": data.pack_id,
+        "calibration_manifest_sha256": data.manifest_sha256,
+        "calibration_age": _calibration_age(data.pack_id),
         "license": pack.get("license"),
         "level": level_num,
         "lsl": lsl,
@@ -219,10 +252,15 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
 
 def active_exports(report) -> dict:
     cap = report.get("capability") if isinstance(report.get("capability"), dict) else {}
+    age = report.get("calibration_age") if isinstance(report.get("calibration_age"), dict) else {}
     lines = [
         "Active MHC task pack",
+        *ratings_source_lines(report),
         "Scale: %s" % report.get("scale_id"),
-        "Pack SHA256: %s" % report.get("pack_sha256"),
+        "Task pack SHA256: %s" % report.get("task_pack_sha256"),
+        "Calibration pack: %s" % report.get("calibration_pack_id"),
+        "Calibration pack manifest SHA256: %s" % report.get("calibration_manifest_sha256"),
+        "Calibration age (days): %s" % ("not available" if age.get("age_days") is None else age.get("age_days")),
         UNSIGNED_STAMP,
         "Pooled location theta_hat: %s" % report.get("theta_hat"),
         "SE: %s" % report.get("se"),
@@ -269,12 +307,12 @@ def active_exports(report) -> dict:
     html = "<section class=\"active-export\">" + "".join("<p>%s</p>" % _escape(line) for line in lines) + "</section>"
     payload = dict(report)
     payload.pop("exports", None)
-    return {
+    return with_mock_banner(report, {
         "text": text,
         "markdown": markdown,
         "html": html,
         "json": json.dumps(payload, indent=2, ensure_ascii=False, default=str),
-    }
+    })
 
 
 def elicit_active_responses(body, *, environ=None, mock=True, opener=None) -> dict:

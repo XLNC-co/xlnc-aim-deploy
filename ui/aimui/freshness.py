@@ -9,6 +9,8 @@ import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from .labels import LABELS
+
 UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential"
 UPGRADE_LINE = "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co"
 AGING_DAYS = 100
@@ -281,10 +283,32 @@ def stamp_lines(audit):
     return lines
 
 
+def ratings_source_fields(source):
+    """The first fields of a report: the banner if the ratings are made up, then their source (mock, live, supplied)."""
+    fields = {"banner": LABELS["mock_banner"]} if source == "mock" else {}
+    fields["ratings_source"] = source
+    return fields
+
+
+def ratings_source_lines(report):
+    source = (report or {}).get("ratings_source")
+    return ["Ratings source: %s" % source] if source else []
+
+
+def with_mock_banner(report, exports):
+    """Put the banner before everything else in the text, Markdown and HTML of a report on made-up ratings."""
+    if (report or {}).get("ratings_source") == "mock":
+        banner = LABELS["mock_banner"]
+        exports["text"] = banner + "\n" + exports["text"]
+        exports["markdown"] = banner + "\n\n" + exports["markdown"]
+        exports["html"] = "<p class=\"mock-banner\"><strong>%s</strong></p>" % _escape(banner) + exports["html"]
+    return exports
+
+
 def build_exports(report, audit=None):
     audit = audit if isinstance(audit, dict) else (report or {}).get("calibration_audit") or {}
     lines = stamp_lines(audit)
-    lines = list(lines) + domain_audit_lines(report or {})
+    lines = ratings_source_lines(report) + list(lines) + domain_audit_lines(report or {})
     text = "\n".join(lines)
     markdown = "\n".join("- " + line for line in lines)
     html = "<section class=\"calibration-audit\">" + "".join(
@@ -292,12 +316,12 @@ def build_exports(report, audit=None):
     ) + "</section>"
     payload = dict(report or {})
     payload["calibration_audit"] = audit
-    return {
+    return with_mock_banner(report, {
         "json": json.dumps(payload, indent=2, ensure_ascii=False, default=str),
         "html": html,
         "markdown": markdown,
         "text": text,
-    }
+    })
 
 
 def domain_audit_lines(report):
