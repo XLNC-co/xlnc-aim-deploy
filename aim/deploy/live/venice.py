@@ -4,14 +4,22 @@
 
 The host allowlist is pinned to https://api.venice.ai. The key is an argument: it is never stored on disk,
 logged, or written to output. Every error message strips the key string.
+
+A 429 or 503 reply is retried once after a wait: Retry-After when the provider sends it, else a short random
+backoff. The wait is at most MAX_WAIT_SECONDS per call. When max_wait does not cover it, there is no retry.
 """
 from __future__ import annotations
 
 import json
+import random
+import re
 import socket
 import ssl
+import time
 import urllib.error
 import urllib.request
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from typing import Callable, Optional
 from urllib.parse import urlsplit
 
@@ -24,6 +32,9 @@ DECISIONS_TIMEOUT = 180
 MAX_ATTEMPTS = 2
 TERMINAL_STATUSES = frozenset((401, 402, 403))
 RETRY_STATUSES = frozenset((429,))
+WAIT_STATUSES = frozenset((429, 503))
+BACKOFF_FIRST_SECONDS = 1.0
+MAX_WAIT_SECONDS = 20.0
 REDACTED = "[redacted]"
 
 Transport = Callable[..., tuple]
@@ -137,8 +148,38 @@ def _retryable_status(status: int) -> bool:
     return status in RETRY_STATUSES or status >= 500
 
 
+def retry_after_seconds(headers, now: float) -> Optional[float]:
+    """Seconds asked for by a Retry-After header, a number or an HTTP date. None when absent or unreadable."""
+    value = ""
+    for name, content in (headers or {}).items():
+        if str(name).lower() == "retry-after":
+            value = str(content).strip()
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)?", value):
+        return float(value)
+    try:
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return max(0.0, when.timestamp() - now)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _wait_before_retry(headers, attempt: int, waited: float, max_wait: Optional[float]) -> Optional[float]:
+    """Seconds to wait before the next attempt, or None when the caller's time left does not cover the wait."""
+    delay = retry_after_seconds(headers, time.time())
+    if delay is None:
+        delay = BACKOFF_FIRST_SECONDS * 2 ** attempt
+        delay += random.uniform(0.0, delay)
+    delay = min(delay, MAX_WAIT_SECONDS - waited)
+    if max_wait is not None and waited + delay >= max_wait:
+        return None
+    return delay
+
+
 def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
-          transport: Optional[Transport], parse_reply: Callable) -> dict:
+          transport: Optional[Transport], parse_reply: Callable, sleep: Optional[Callable] = None,
+          max_wait: Optional[float] = None) -> dict:
     if not key:
         _raise("NO_KEY", "No key was supplied.", key)
     if transport is None and not host_allowed(url):
@@ -147,9 +188,10 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
     headers = _headers(key)
     send = urllib_transport if transport is None else transport
     last_error = None
+    waited = 0.0
     for attempt in range(MAX_ATTEMPTS):
         try:
-            status, raw, _hdrs = send(url, headers, payload, timeout)
+            status, raw, hdrs = send(url, headers, payload, timeout)
         except LiveError as exc:
             message = redact_key(exc.message, key)
             if exc.code == "TIMEOUT" and attempt + 1 < MAX_ATTEMPTS:
@@ -166,7 +208,14 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
         if status in TERMINAL_STATUSES:
             _raise("HTTP_%d" % status, "The live call was refused with status %d." % status, key)
         if _retryable_status(status):
-            if attempt + 1 < MAX_ATTEMPTS:
+            retry = attempt + 1 < MAX_ATTEMPTS
+            if retry and status in WAIT_STATUSES:
+                delay = _wait_before_retry(hdrs, attempt, waited, max_wait)
+                retry = delay is not None
+                if delay:
+                    (time.sleep if sleep is None else sleep)(delay)
+                    waited += delay
+            if retry:
                 last_error = LiveError("HTTP_%d" % status, "The live call failed with status %d." % status)
                 continue
             _raise("HTTP_%d" % status, "The live call failed with status %d." % status, key)
@@ -224,13 +273,15 @@ def _chat_content(doc: dict) -> str:
 
 
 def chat_complete(model: str, sys_prompt: str, user_prompt: str, key: str, *,
-                  transport: Optional[Transport] = None, timeout: float = CHAT_TIMEOUT) -> dict:
+                  transport: Optional[Transport] = None, timeout: float = CHAT_TIMEOUT,
+                  sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
     """POST /api/v1/chat/completions. Returns {"content": assistant text, "model": requested model}."""
 
     def parse_reply(doc):
         return {"content": _chat_content(doc), "model": doc.get("model", model), "raw": doc}
 
-    return _post(CHAT_URL, chat_body(model, sys_prompt, user_prompt), key, timeout, model, transport, parse_reply)
+    return _post(CHAT_URL, chat_body(model, sys_prompt, user_prompt), key, timeout, model, transport, parse_reply,
+                 sleep=sleep, max_wait=max_wait)
 
 
 # Empty criteria strings: the operator supplies the rubric in the prompt file, not in this repository.
@@ -276,11 +327,12 @@ def _decision_choice(doc: dict) -> str:
 
 
 def decide(model: str, sys_prompt: str, user_prompt: str, key: str, *,
-           transport: Optional[Transport] = None, timeout: float = DECISIONS_TIMEOUT) -> dict:
+           transport: Optional[Transport] = None, timeout: float = DECISIONS_TIMEOUT,
+           sleep: Optional[Callable] = None, max_wait: Optional[float] = None) -> dict:
     """POST /api/v1/decisions. Returns {"choice": selected label, "model": requested model}."""
 
     def parse_reply(doc):
         return {"choice": _decision_choice(doc), "model": doc.get("model", model), "raw": doc}
 
     return _post(DECISIONS_URL, decisions_body(model, sys_prompt, user_prompt), key, timeout, model,
-                 transport, parse_reply)
+                 transport, parse_reply, sleep=sleep, max_wait=max_wait)

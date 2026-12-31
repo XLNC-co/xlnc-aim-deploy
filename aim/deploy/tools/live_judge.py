@@ -5,6 +5,7 @@ Usage:
   python3 -B -m aim.deploy.tools.live_judge --live --level L --judges a,b --text FILE
       [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
       [--mode fast|full] [--se-target LOGITS] [--max-dollars USD] [--cost-table FILE] [--max-seconds SECONDS]
+      [--journal JOURNAL | --resume JOURNAL]
   python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
@@ -14,6 +15,8 @@ Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prom
 Without --mode and without --se-target, --reads is a fixed count (default 1).
 --mode fast|full and --se-target turn on adaptive early stopping through sequential_test and data/stop_config.
 --max-dollars and --max-seconds are optional extra stops. Omitting them keeps today's behavior.
+Each call is recorded in a journal (aim.deploy.run_journal) before the next call. A failed read never discards the
+ratings already collected: they are saved as a partial order (exit 7) and --resume continues the run.
 """
 from __future__ import annotations
 
@@ -29,8 +32,16 @@ from time import monotonic
 
 from aim.deploy.live.call_limits import (
     COST_UNKNOWN_NOTE,
+    MAX_FAILED_READS,
+    OUT_OF_CREDIT_CODE,
+    OUT_OF_CREDIT_NOTE,
     REASON_COST_UNKNOWN,
     REASON_DOLLAR_LIMIT,
+    REASON_FAILED_READS,
+    REASON_JOURNAL_FAILED,
+    REASON_NO_JUDGE_LEFT,
+    REASON_OUT_OF_CREDIT,
+    REASON_READS_MISSING,
     REASON_TIME_LIMIT,
     CostTableError,
     dollar_limit_would_exceed,
@@ -52,9 +63,12 @@ from aim.deploy.live.rating import (
     rate_one,
 )
 from aim.deploy.live.venice import LiveError, redact_key
+from aim.deploy.run_journal import SUFFIX as JOURNAL_SUFFIX
+from aim.deploy.run_journal import JournalError, RunJournal, keep_earlier, make_header, read_journal, read_run
 
 EXIT_OK = 0
-EXIT_REFUSED = 2
+EXIT_REFUSED = 2  # refused, nothing was called
+EXIT_PARTIAL = 7  # stopped early, partial ratings saved
 EXIT_ARGS = 64
 EXIT_UNEXPECTED = 70
 NO_JUDGE_CALLED = "No judge was called."
@@ -62,7 +76,7 @@ KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
     "--level", "--judges", "--disable-judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
     "--max-calls", "--surfaces", "--mode", "--se-target", "--max-dollars", "--cost-table",
-    "--max-seconds",
+    "--max-seconds", "--journal", "--resume",
 )
 SWITCHES = ("--live", "--dry-run", "--score", "--help")
 MODES = ("fast", "full")
@@ -106,19 +120,64 @@ def _write_beside(target: Path, text: str) -> Path:
     return temp
 
 
-def out_path_problem(path: str):
-    """One plain sentence when the order could not be written to path, else None. Leaves no file behind."""
+def out_path_problem(path: str, flag: str = "--out"):
+    """One plain sentence when a file could not be written to path, else None. Leaves no file behind."""
     try:
         target = _out_target(path)
         if target.is_dir():
-            return "--out names a folder, not a file"
+            return "%s names a folder, not a file" % flag
         if target.exists() and not os.access(target, os.W_OK):
-            return "the --out file is read-only"
+            return "the %s file is read-only" % flag
         if not _is_stream(target):
             _write_beside(target, "").unlink()
     except (OSError, ValueError) as exc:
-        return "a file cannot be written in the folder of --out (%s)" % _why(exc)
+        return "a file cannot be written in the folder of %s (%s)" % (flag, _why(exc))
     return None
+
+
+def journal_path(got):
+    """The journal file of this run: --resume, else --journal, else beside --out. None when there is no --out file."""
+    for flag in ("--resume", "--journal"):
+        if flag in got:
+            return got[flag]
+    if "--out" in got and not _is_stream(_out_target(got["--out"])):
+        return got["--out"] + JOURNAL_SUFFIX
+    return None
+
+
+def journal_problem(got):
+    """One plain sentence when the journal could not be kept, else None. Leaves no file behind."""
+    path = journal_path(got)
+    if path is None:
+        return None
+    flag = "--resume" if "--resume" in got else "--journal"
+    problem = out_path_problem(path, flag)
+    if problem:
+        return problem
+    if _is_stream(_out_target(path)):
+        return "%s must name a regular file" % flag
+    if "--out" in got and os.path.realpath(path) == os.path.realpath(got["--out"]):
+        return "--out and the journal name the same file"
+    if os.path.exists(path) and os.path.getsize(path):
+        try:
+            read_journal(path)
+        except JournalError as exc:
+            return "%s: %s" % (path, exc)
+    return None
+
+
+def _open_journal(got, header: dict):
+    """The journal of this run, open for writing, or None. An earlier journal at the same path is kept."""
+    path = journal_path(got)
+    if path is None:
+        return None
+    if "--resume" in got:
+        return RunJournal.resume(path, header)
+    kept = keep_earlier(path)
+    if kept is not None and kept[1]:
+        sys.stderr.write("live_judge: an earlier unfinished run is kept as %s. Use --resume with that file to "
+                         "continue it without repeating a paid call.\n" % kept[0])
+    return RunJournal.create(path, header)
 
 
 def _why(exc: Exception) -> str:
@@ -265,6 +324,15 @@ def _help() -> str:
         "--max-seconds SECONDS stops before the next judge call when monotonic elapsed time from the start of the run has reached SECONDS.",
         "A dollar or time stop stays not decided yet. It is not a certainty decision. Omit these flags to keep today's behavior.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
+        "Each call is recorded in ORDER.json.journal.jsonl beside --out (or --journal JOURNAL) before the next call: judge, category or error code, time. It holds no key and no text.",
+        "Without --out and without --journal there is no journal. An earlier journal at the same path is kept under a new name.",
+        "A failed read is recorded as missing, never as a rating, and that judge is set aside for the run. The other named judges carry on. No judge is added.",
+        "The run stops after %d failed reads, when no named judge is left, or at the first sign that the provider account is out of credit (HTTP 402)." % MAX_FAILED_READS,
+        "--resume JOURNAL continues a stopped run of the same text, prompt, pack, level and judges. Reads already recorded are used and never paid for again. Every named judge may be called again.",
+        "With --resume, --max-calls and --max-dollars count the calls made before the stop too. --max-seconds starts again.",
+        "Exit 0: the run finished. Exit 2: refused, nothing was called. Exit 64: refused arguments, nothing was called.",
+        "Exit 7: stopped early, partial ratings saved. A fault ended the run or left a planned read missing. The order holds the ratings in hand; with none in hand no order is written.",
+        "Exit 3, 4 or 5: the scorer refused. Exit 70: an unexpected error or a failed final write.",
         "Adaptive runs print JSON with the order and adaptive_stop metadata (stop reason, calls made, max calls, SE_test, decision status).",
         "--score prints the calibrated seat score of that order.",
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
@@ -277,6 +345,16 @@ def _help() -> str:
 
 def plan_calls(n_items: int, n_judges: int, reads: int) -> int:
     return n_items * n_judges * reads
+
+
+def planned_reads(n_items: int, judges: list, reads: int):
+    """Every (item index, judge, read index) of a fixed-read run, in call order."""
+    for item_index in range(n_items):
+        taken = dict.fromkeys(judges, 0)
+        for identity in judges:
+            for _ in range(reads):
+                yield item_index, identity, taken[identity]
+                taken[identity] += 1
 
 
 def adaptive_ceiling(n_items: int, max_reads: int, max_calls):
@@ -337,7 +415,6 @@ def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
 
     When the scorer refuses, the estimate is empty and "refusal" holds the scorer's refusal document.
     """
-    from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     from aim.deploy.sequential_test import SequentialTestError, se_test_judge_by_text
 
@@ -450,13 +527,116 @@ class AdaptiveCanceled(Exception):
     """The caller asked to stop before the next judge call."""
 
 
+class JudgeRun:
+    """The judge calls of one run: reads in hand, judges set aside, the journal, and why the run ended early.
+
+    A judge whose call fails is retired for the run, as in the canonical pool rule, and only judges the caller named
+    are ever called. A resumed run is a new start: it uses the recorded reads and may call every named judge.
+    """
+
+    def __init__(self, judges, journal=None):
+        self.judges = list(judges)
+        self.journal = journal
+        self.earlier = list(journal.attempts) if journal is not None else []
+        self.reads = {}  # (item index, judge, read index) -> category
+        for row in self.earlier:
+            if row["category"] is not None:
+                self.reads[(row["item_index"], row["identity"], row["read_index"])] = row["category"]
+        self.retired = {}  # judge -> error code
+        self.stop_reason = None
+        self.code = None
+        self.message = ""
+
+    def seated(self) -> list:
+        return [j for j in self.judges if j not in self.retired]
+
+    def recorded(self, item_index: int) -> list:
+        """(judge, category) of the reads of one item that are already in hand, in the order they were made."""
+        return [(who, category) for (item, who, _n), category in self.reads.items() if item == item_index]
+
+    def next_read_index(self, item_index: int, identity: str) -> int:
+        n = 0
+        while (item_index, identity, n) in self.reads:
+            n += 1
+        return n
+
+    def earlier_dollars(self, routes, cost_table) -> float:
+        """What the calls before a resume are counted at. A judge with no table price adds nothing here."""
+        return sum(reserved_call_cost(cost_table or {}, model_id_for(row["identity"], routes)) or 0.0
+                   for row in self.earlier)
+
+    def read(self, rater, item_index: int, identity: str, read_index: int, **call):
+        """Make one call and record it before returning. The category, or None for a missing read."""
+        category, code, message = None, "UNPARSEABLE", "The judge gave no usable category."
+        try:
+            category = rater(identity=identity, **call).get("category")
+        except LiveError as exc:
+            code, message = exc.code, exc.message
+        except Exception:
+            self._record(item_index, identity, read_index, None, "UNEXPECTED")
+            raise
+        if category is None:
+            self._retire(identity, code, message)
+        else:
+            self.reads[(item_index, identity, read_index)] = category
+        self._record(item_index, identity, read_index, category, None if category is not None else code)
+        return category
+
+    def _retire(self, identity: str, code: str, message: str) -> None:
+        self.retired[identity] = code
+        if code == OUT_OF_CREDIT_CODE:
+            self._stop(REASON_OUT_OF_CREDIT, code, OUT_OF_CREDIT_NOTE)
+        elif not self.seated():
+            self._stop(REASON_NO_JUDGE_LEFT, code, message)
+        elif len(self.retired) >= MAX_FAILED_READS:
+            self._stop(REASON_FAILED_READS, code, message)
+        else:
+            self.code, self.message = code, message
+
+    def _stop(self, reason: str, code: str, message: str) -> None:
+        if self.stop_reason is None:
+            self.stop_reason, self.code, self.message = reason, code, message
+
+    def missing_planned_read(self) -> None:
+        """A fixed plan ran to its end without the reads of a judge that was set aside."""
+        self._stop(REASON_READS_MISSING, self.code, self.message)
+
+    def _record(self, item_index, identity, read_index, category, error_code) -> None:
+        if self.journal is None:
+            return
+        try:
+            self.journal.attempt(identity=identity, item_index=item_index, read_index=read_index,
+                                 category=category, error_code=error_code)
+        except JournalError as exc:
+            self._stop(REASON_JOURNAL_FAILED, REASON_JOURNAL_FAILED, "%s." % (str(exc)[:1].upper() + str(exc)[1:]))
+
+    def close(self, stop_reason: str, *, partial: bool) -> None:
+        """Write the closing line of the journal. The ratings are already in hand, so a failure here is not fatal."""
+        if self.journal is None:
+            return
+        try:
+            self.journal.stopped(stop_reason, partial=partial)
+        except JournalError:
+            pass
+
+
+def _wait_limit(max_seconds, started, now) -> dict:
+    """Keyword for the rater: a rate-limit wait may not pass the time left of --max-seconds."""
+    return {} if max_seconds is None else {"max_wait": max(0.0, float(max_seconds) - (now - started))}
+
+
 def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_template, key, surfaces,
                              pack_id, mode, se_target, max_calls, transport=None, max_dollars=None,
                              max_seconds=None, cost_table=None, clock=None, rate_fn=None,
-                             should_stop=None):
-    """Read until any selected stop: certainty, SE target, read cap, call cap, dollars, or time."""
+                             should_stop=None, run=None):
+    """Read until any selected stop: certainty, SE target, read cap, call cap, dollars, or time.
+
+    A failed read is missing, not fatal. When run (a JudgeRun) says the run cannot go on, the ratings in hand are
+    returned and run.stop_reason names the fault. Reads run already holds are used before any new call.
+    """
     from aim.deploy import sequential_test as SQ
 
+    run = JudgeRun(judges) if run is None else run
     clock = monotonic if clock is None else clock
     started = clock()
     rater = rate_one if rate_fn is None else rate_fn
@@ -466,20 +646,53 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
         cfg = replace(cfg, se_backstop=SQ.BACKSTOP_SE_TEST, se_backstop_logit=float(se_target))
     standard = standard_logit_for(level) if mode else 0.0
     ratings = []
-    calls_made = 0
-    dollars_counted = 0.0
+    calls_made = len(run.earlier)
+    dollars_counted = run.earlier_dollars(routes, cost_table)
+
+    def stop_after_read(item_ratings, billed):
+        """The stop record when the reads in hand decide this item, else None."""
+        est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
+        reason, status = None, SQ.NOT_DECIDED_YET
+        if se_target is not None and est["se_test"] is not None and est["se_test"] <= se_target:
+            reason = SQ.REASON_SE_BACKSTOP
+        elif mode:
+            decision = SQ.decide_on_reads(
+                est["theta"], None, standard, billed, cfg, level=level,
+                finite_estimate=est["finite"], se_test=est["se_test"],
+            )
+            if decision.stopped:
+                reason, status = decision.reason, decision.outcome
+        elif len(billed) >= cfg.max_reads:
+            reason = SQ.REASON_READ_CAP
+        if reason is None:
+            return None
+        return _stop_record(
+            mode=mode, se_target=se_target, reason=reason, calls_made=calls_made, max_calls=max_calls,
+            se_test=est["se_test"], decision_status=status, outcome=status, max_dollars=max_dollars,
+            dollars_counted=dollars_counted, max_seconds=max_seconds, elapsed_seconds=clock() - started,
+        )
+
     last_stop = _stop_record(mode=mode, se_target=se_target, reason=None, calls_made=0, max_calls=max_calls,
                              se_test=None, decision_status=SQ.CONTINUE, outcome=SQ.CONTINUE,
                              max_dollars=max_dollars, dollars_counted=dollars_counted,
                              max_seconds=max_seconds, elapsed_seconds=0.0)
-    for text in texts:
-        item_ratings = []
-        billed = []
-        item_calls = 0
-        item_stop = None
-        while True:
+    for item_index, text in enumerate(texts):
+        item_ratings = [{"identity": who, "category": category} for who, category in run.recorded(item_index)]
+        billed = [SQ.Read(judge_id=row["identity"], category=row["category"]) for row in item_ratings]
+        item_calls = len(billed)
+        item_stop = stop_after_read(item_ratings, billed) if billed else None
+        while item_stop is None:
             if should_stop is not None and should_stop():
                 raise AdaptiveCanceled()
+            if run.stop_reason is not None:
+                est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
+                item_stop = _stop_record(
+                    mode=mode, se_target=se_target, reason=run.stop_reason, calls_made=calls_made,
+                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
+                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
+                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
+                )
+                break
             if max_calls is not None and calls_made >= max_calls:
                 est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
                 item_stop = _stop_record(
@@ -498,7 +711,8 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                     max_seconds=max_seconds, elapsed_seconds=clock() - started,
                 )
                 break
-            identity = judges[len(billed) % len(judges)]
+            seated = run.seated()
+            identity = seated[len(billed) % len(seated)]
             model = model_id_for(identity, routes)
             limit_stop, reserved = _limit_stop(
                 mode=mode, se_target=se_target, max_calls=max_calls, calls_made=calls_made,
@@ -511,56 +725,31 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 limit_stop["se_test"] = est["se_test"]
                 item_stop = limit_stop
                 break
-            got_one = rater(
-                identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=surfaces, transport=transport,
+            category = run.read(
+                rater, item_index, identity, run.next_read_index(item_index, identity), model=model, text=text,
+                sys_prompt=sys_prompt, user_template=user_template, key=key, surfaces=surfaces,
+                transport=transport, **_wait_limit(max_seconds, started, clock()),
             )
             calls_made += 1
             item_calls += 1
             if reserved is not None:
                 dollars_counted += reserved
-            if got_one.get("category") is None:
+            if category is None:
                 continue
-            row = {"identity": identity, "category": got_one["category"]}
-            item_ratings.append(row)
-            billed.append(SQ.Read(judge_id=identity, category=got_one["category"]))
-            est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
-            if se_target is not None and est["se_test"] is not None and est["se_test"] <= se_target:
-                item_stop = _stop_record(
-                    mode=mode, se_target=se_target, reason=SQ.REASON_SE_BACKSTOP, calls_made=calls_made,
-                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
-                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
-                )
-                break
-            if mode:
-                decision = SQ.decide_on_reads(
-                    est["theta"], None, standard, billed, cfg, level=level,
-                    finite_estimate=est["finite"], se_test=est["se_test"],
-                )
-                if decision.stopped:
-                    item_stop = _stop_record(
-                        mode=mode, se_target=se_target, reason=decision.reason, calls_made=calls_made,
-                        max_calls=max_calls, se_test=est["se_test"], decision_status=decision.outcome,
-                        outcome=decision.outcome, max_dollars=max_dollars, dollars_counted=dollars_counted,
-                        max_seconds=max_seconds, elapsed_seconds=clock() - started,
-                    )
-                    break
-            elif len(billed) >= cfg.max_reads or item_calls >= cfg.max_reads:
-                item_stop = _stop_record(
-                    mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
-                    max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
-                    outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
-                    max_seconds=max_seconds, elapsed_seconds=clock() - started,
-                )
-                break
+            item_ratings.append({"identity": identity, "category": category})
+            billed.append(SQ.Read(judge_id=identity, category=category))
+            item_stop = stop_after_read(item_ratings, billed)
         ratings.extend(item_ratings)
         last_stop = item_stop or last_stop
         last_stop["calls_made"] = calls_made
+        if run.stop_reason is not None:
+            break
         if max_calls is not None and calls_made >= max_calls:
             break
         if last_stop.get("stop_reason") in (REASON_DOLLAR_LIMIT, REASON_TIME_LIMIT, REASON_COST_UNKNOWN):
             break
+    for later in range(item_index + 1, len(texts)):  # reads a resumed run already holds for items not reached
+        ratings.extend({"identity": who, "category": category} for who, category in run.recorded(later))
     last_stop["calls_made"] = calls_made
     last_stop["max_calls"] = max_calls
     if max_dollars is not None:
@@ -574,45 +763,53 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
 
 def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_template, key, surfaces,
                           max_dollars=None, max_seconds=None, cost_table=None, clock=None,
-                          transport=None, rate_fn=None):
-    """Fixed reads, with optional dollar and time stops. Omitting those limits keeps the prior loop."""
+                          transport=None, rate_fn=None, run=None):
+    """Fixed reads, with optional dollar and time stops. The stop record is None when neither limit is set.
+
+    A failed read is missing, not fatal: that judge is set aside and the others carry on. When a planned read is
+    missing at the end, or the run cannot go on, run.stop_reason (a JudgeRun) names the fault.
+    """
     from aim.deploy import sequential_test as SQ
 
+    run = JudgeRun(judges) if run is None else run
     clock = monotonic if clock is None else clock
     started = clock()
     rater = rate_one if rate_fn is None else rate_fn
     ratings = []
-    calls_made = 0
-    dollars_counted = 0.0
+    calls_made = len(run.earlier)
+    dollars_counted = run.earlier_dollars(routes, cost_table)
     stop = None
-    for text in texts:
+    for item_index, identity, read_index in planned_reads(len(texts), judges, reads):
+        category = run.reads.get((item_index, identity, read_index))
+        if category is not None:
+            ratings.append({"identity": identity, "category": category})
+            continue
+        if stop is not None or run.stop_reason is not None or identity in run.retired:
+            continue
+        model = model_id_for(identity, routes)
+        stop, reserved = _limit_stop(
+            mode=None, se_target=None, max_calls=None, calls_made=calls_made,
+            se_test=None, max_dollars=max_dollars, dollars_counted=dollars_counted,
+            max_seconds=max_seconds, elapsed_seconds=None, model=model, cost_table=cost_table,
+            started=started, clock=clock,
+        )
         if stop is not None:
-            break
-        for identity in judges:
-            if stop is not None:
-                break
-            model = model_id_for(identity, routes)
-            for _ in range(reads):
-                limit_stop, reserved = _limit_stop(
-                    mode=None, se_target=None, max_calls=None, calls_made=calls_made,
-                    se_test=None, max_dollars=max_dollars, dollars_counted=dollars_counted,
-                    max_seconds=max_seconds, elapsed_seconds=None, model=model, cost_table=cost_table,
-                    started=started, clock=clock,
-                )
-                if limit_stop is not None:
-                    stop = limit_stop
-                    break
-                got_one = rater(
-                    identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                    user_template=user_template, key=key, surfaces=surfaces, transport=transport,
-                )
-                calls_made += 1
-                if reserved is not None:
-                    dollars_counted += reserved
-                ratings.append({"identity": identity, "category": got_one["category"]})
+            continue
+        category = run.read(
+            rater, item_index, identity, read_index, model=model, text=texts[item_index], sys_prompt=sys_prompt,
+            user_template=user_template, key=key, surfaces=surfaces, transport=transport,
+            **_wait_limit(max_seconds, started, clock()),
+        )
+        calls_made += 1
+        if reserved is not None:
+            dollars_counted += reserved
+        if category is not None:
+            ratings.append({"identity": identity, "category": category})
+    if stop is None and run.retired:
+        run.missing_planned_read()
     if stop is None and (max_dollars is not None or max_seconds is not None):
         stop = _stop_record(
-            mode=None, se_target=None, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
+            mode=None, se_target=None, reason=run.stop_reason or SQ.REASON_READ_CAP, calls_made=calls_made,
             max_calls=None, se_test=None, decision_status=SQ.NOT_DECIDED_YET,
             outcome=SQ.NOT_DECIDED_YET, max_dollars=max_dollars, dollars_counted=dollars_counted,
             max_seconds=max_seconds, elapsed_seconds=clock() - started,
@@ -639,6 +836,9 @@ def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
         problem = out_path_problem(got["--out"])
         if problem:
             return _args(problem)
+    problem = journal_problem(got)
+    if problem:
+        return _args(problem)
     if any(flag in got for flag in ("--dry-run", "--mode", "--se-target", "--score")):
         from aim.deploy import seat_scoring
         doc = scoring_refusal(level, judges, pack_id)
@@ -648,6 +848,45 @@ def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
                              % (doc["refusal"]["message"], NO_JUDGE_CALLED, doc["refusal"]["remedy"]))
             return seat_scoring.exit_status_of(doc)
     return None
+
+
+def _plural(n: int, word: str) -> str:
+    return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+
+def _end_run(run: JudgeRun, stop_reason: str, n_ratings: int, key: str) -> bool:
+    """Close the journal and say on standard error what is missing. True when the order is partial."""
+    partial = run.stop_reason is not None
+    run.close(run.stop_reason or stop_reason, partial=partial)
+    aside = ", ".join("%s (%s)" % row for row in run.retired.items())
+    note = " Set aside for this run after a failed read: %s." % aside if aside else ""
+    if partial:
+        note = "live_judge ended with partial ratings (%s): %s %s in hand, %s.%s" % (
+            run.stop_reason, run.message, _plural(n_ratings, "rating"),
+            _plural(len(run.retired), "failed read"), note)
+        if run.journal is not None:
+            note += " To continue without repeating a paid call, run again with --resume %s" % run.journal.path
+    elif note:
+        note = "live_judge:" + note
+    if note:
+        sys.stderr.write(redact_key(note + "\n", key))
+    return partial
+
+
+def _collect(collector, run: JudgeRun, **call):
+    """Run a collector. An unexpected error still ends the command, after saying where the ratings are."""
+    try:
+        return collector(run=run, judges=run.judges, **call)
+    except ScoringStopped:
+        raise
+    except Exception:
+        if run.journal is not None:
+            run.journal.close()
+            if run.reads:
+                sys.stderr.write("live_judge: an unexpected error ended the run. %s in the journal. To continue "
+                                 "without repeating a paid call, run again with --resume %s\n"
+                                 % (_plural(len(run.reads), "rating"), run.journal.path))
+        raise
 
 
 def _run(argv) -> int:
@@ -712,6 +951,8 @@ def _run(argv) -> int:
         max_seconds = parse_limit_number(got["--max-seconds"])
         if max_seconds is None:
             return _args("--max-seconds must be a positive finite float")
+    if "--resume" in got and "--journal" in got:
+        return _args("give --resume or --journal, not both")
     cost_table = None
     cost_table_path = got.get("--cost-table")
     if max_dollars is not None and not cost_table_path:
@@ -734,6 +975,14 @@ def _run(argv) -> int:
     missing = [j for j in judges if known and j not in known]
     if missing:
         return _refuse("a named judge is not a seat of this level")
+    header = make_header(texts=texts, sys_prompt=sys_prompt, user_template=user_template, pack_id=pack_id,
+                         level=level, judges=judges)
+    earlier = []
+    if "--resume" in got:
+        try:
+            earlier = read_run(got["--resume"], header)["attempts"]
+        except JournalError as exc:
+            return _refuse("%s. %s" % (exc, NO_JUDGE_CALLED))
     if adaptive:
         try:
             cfg = load_adaptive_config(mode or "full")
@@ -755,20 +1004,28 @@ def _run(argv) -> int:
         if not key:
             return _refuse("no key is set in VENICE_API_KEY")
         try:
-            ratings, stop, _calls = collect_adaptive_ratings(
-                texts=texts, judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
+            run = JudgeRun(judges, _open_journal(got, header))
+        except (JournalError, OSError) as exc:
+            return _args(str(exc) if isinstance(exc, JournalError) else "the journal could not be created")
+        partial = False
+        try:
+            ratings, stop, _calls = _collect(
+                collect_adaptive_ratings, run,
+                texts=texts, level=level, routes=routes, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
                 mode=mode, se_target=se_target, max_calls=max_calls, max_dollars=max_dollars,
                 max_seconds=max_seconds, cost_table=cost_table,
             )
-        except LiveError as exc:
-            return _refuse(exc.message, key)
         except ScoringStopped as exc:
             ratings, stop, score_doc = exc.ratings, None, exc.document
+            run.close(score_doc["refusal"]["code"], partial=True)
             sys.stderr.write("live_judge stopped after %d calls: %s %s\n"
                              % (exc.calls_made, score_doc["refusal"]["message"], score_doc["refusal"]["remedy"]))
         else:
             score_doc = None
+            partial = _end_run(run, stop["stop_reason"], len(ratings), key)
+            if partial and not ratings:
+                return EXIT_PARTIAL
         blob = dumps_order(build_order(level, ratings))
         saved = "--out" not in got or _save_order(got["--out"], blob)
         if got.get("--score") and score_doc is None:
@@ -782,10 +1039,16 @@ def _run(argv) -> int:
         if score_doc is not None:
             from aim.deploy import seat_scoring
             status = seat_scoring.exit_status_of(score_doc)
+        if partial:
+            return EXIT_PARTIAL
         return status if saved or status else EXIT_UNEXPECTED
     n_calls = plan_calls(len(texts), len(judges), reads)
-    if max_calls is not None and n_calls > max_calls:
-        return _refuse("planned calls %d exceed --max-calls %d" % (n_calls, max_calls))
+    if earlier:
+        have = {(row["item_index"], row["identity"], row["read_index"]) for row in earlier
+                if row["category"] is not None}
+        n_calls = sum(1 for read in planned_reads(len(texts), judges, reads) if read not in have)
+    if max_calls is not None and n_calls + len(earlier) > max_calls:
+        return _refuse("planned calls %d exceed --max-calls %d" % (n_calls + len(earlier), max_calls))
     blocked = _refuse_before_calls(got, level, judges, pack_id)
     if blocked is not None:
         return blocked
@@ -795,27 +1058,19 @@ def _run(argv) -> int:
     key = os.environ.get(KEY_NAME) or ""
     if not key:
         return _refuse("no key is set in VENICE_API_KEY")
-    ratings = []
-    stop = None
     try:
-        if max_dollars is not None or max_seconds is not None:
-            ratings, stop, _calls = collect_fixed_ratings(
-                texts=texts, judges=judges, reads=reads, routes=routes, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
-                max_seconds=max_seconds, cost_table=cost_table,
-            )
-        else:
-            for text in texts:
-                for identity in judges:
-                    model = model_id_for(identity, routes)
-                    for _ in range(reads):
-                        got_one = rate_one(
-                            identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                            user_template=user_template, key=key, surfaces=surfaces,
-                        )
-                        ratings.append({"identity": identity, "category": got_one["category"]})
-    except LiveError as exc:
-        return _refuse(exc.message, key)
+        run = JudgeRun(judges, _open_journal(got, header))
+    except (JournalError, OSError) as exc:
+        return _args(str(exc) if isinstance(exc, JournalError) else "the journal could not be created")
+    ratings, stop, _calls = _collect(
+        collect_fixed_ratings, run,
+        texts=texts, reads=reads, routes=routes, sys_prompt=sys_prompt,
+        user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
+        max_seconds=max_seconds, cost_table=cost_table,
+    )
+    partial = _end_run(run, stop["stop_reason"] if stop is not None else "COMPLETED", len(ratings), key)
+    if partial and not ratings:
+        return EXIT_PARTIAL
     blob = dumps_order(build_order(level, ratings))
     saved = "--out" not in got or _save_order(got["--out"], blob)
     from aim.deploy.calibration_age import attach, emit_notice
@@ -823,6 +1078,8 @@ def _run(argv) -> int:
         payload = attach(adaptive_result_document(level, ratings, stop), pack_id)
         emit_notice(payload["calibration_age"])
         sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
+        if partial:
+            return EXIT_PARTIAL
         return EXIT_OK if saved else EXIT_UNEXPECTED
     if "--out" not in got or not saved:
         sys.stdout.write(blob)
@@ -833,6 +1090,8 @@ def _run(argv) -> int:
         sys.stdout.write(seat_scoring.dumps_document(doc))
         status = seat_scoring.exit_status_of(doc)
     emit_notice(pack_id=pack_id)
+    if partial:
+        return EXIT_PARTIAL
     return status if saved or status else EXIT_UNEXPECTED
 
 

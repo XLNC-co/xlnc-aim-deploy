@@ -87,7 +87,8 @@ class TestLiveJudgeLimits(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def _fake_rate(self, category=5, clock=None, step=0.0):
-        def rate_one(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
+        def rate_one(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None,
+                     max_wait=None):
             self.calls.append(identity)
             if clock is not None and step:
                 clock.advance(step)

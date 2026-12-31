@@ -19,6 +19,15 @@ COST_TABLE_SCHEMA = "aim.deploy.venice_call_cost.v1"
 REASON_DOLLAR_LIMIT = "DOLLAR_LIMIT_REACHED"
 REASON_TIME_LIMIT = "ELAPSED_TIME_LIMIT_REACHED"
 REASON_COST_UNKNOWN = "COST_UNKNOWN"
+REASON_OUT_OF_CREDIT = "PROVIDER_OUT_OF_CREDIT"
+REASON_NO_JUDGE_LEFT = "NO_JUDGE_LEFT"
+REASON_FAILED_READS = "FAILED_READ_LIMIT_REACHED"
+REASON_READS_MISSING = "PLANNED_READS_MISSING"
+REASON_JOURNAL_FAILED = "JOURNAL_NOT_WRITTEN"
+MAX_FAILED_READS = 3
+OUT_OF_CREDIT_CODE = "HTTP_402"
+OUT_OF_CREDIT_NOTE = ("Your provider account is out of credit or over its spending limit. "
+                      "Add credit with the provider, then run again.")
 COST_UNKNOWN_NOTE = "The cost is unknown because the model is missing from the local cost table."
 
 

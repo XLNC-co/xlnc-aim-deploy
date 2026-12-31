@@ -173,7 +173,8 @@ class TestLiveJudgeCli(unittest.TestCase):
         self.assertEqual(status, 0, err)
         self.assertTrue(link.is_symlink())
         self.assertEqual(len(json.loads(real.read_text(encoding="utf-8"))["ratings"]), 1)
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["order.json", "real.json"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                         ["order.json", "order.json.journal.jsonl", "real.json"])
 
     def test_out_may_still_name_a_device(self):
         status, out, err, sent = self._live_out("/dev/null")
@@ -190,7 +191,7 @@ class TestLiveJudgeCli(unittest.TestCase):
             self.assertIn("No space left on device", err)
             doc = json.loads(out)
             self.assertEqual(len(doc.get("order", doc)["ratings"]), len(sent))
-            self.assertEqual(list(folder.iterdir()), [])
+            self.assertEqual([p.name for p in folder.iterdir()], ["order.json.journal.jsonl"])
 
     def test_key_is_redacted_on_failure(self):
         def boom(*a, **k):

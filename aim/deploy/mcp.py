@@ -153,6 +153,9 @@ TOOLS = (
             "Optional max_dollars, cost_table, and max_seconds add dollar and elapsed-time stops. "
             "A dollar or time stop stays not decided yet. Omit those fields to keep fixed or adaptive behavior unchanged. "
             "Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. "
+            "A failed read is recorded as missing and that judge is set aside for the run. When the run cannot "
+            "finish, the error result has partial true, a stop_reason, and order with the ratings already collected: "
+            "score that order with aim_score_order instead of calling the judges again. "
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
@@ -393,9 +396,9 @@ def _prompt_pair(prompt) -> tuple:
 def tool_live_judge(args: dict, transport=None) -> dict:
     from aim.deploy.live.rating import (
         build_order, dumps_order, list_level_identities, load_pack_manifest, load_routes,
-        load_surfaces, model_id_for, rate_one,
+        load_surfaces,
     )
-    from aim.deploy.live.venice import LiveError
+    from aim.deploy.live.venice import redact_key
     text = args.get("text")
     level = _level(args.get("level"))
     judges = args.get("judges")
@@ -447,7 +450,6 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         if max_seconds is None:
             return _text_result({"error": "max_seconds must be a positive finite float"}, True)
     adaptive = mode is not None or se_target is not None
-    limited = max_dollars is not None or max_seconds is not None
     key = os.environ.get("VENICE_API_KEY") or ""
     if not key:
         return _text_result({"error": "no key is set in VENICE_API_KEY"}, True)
@@ -466,7 +468,9 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
-    from aim.deploy.tools.live_judge import NO_JUDGE_CALLED, ScoringStopped, scoring_refusal
+    from aim.deploy.tools.live_judge import (
+        NO_JUDGE_CALLED, JudgeRun, ScoringStopped, collect_adaptive_ratings, collect_fixed_ratings, scoring_refusal,
+    )
     wants_score = bool(args.get("score", True))
     try:
         data = load_resolved_seat_data(pack_id=pack_id)
@@ -478,43 +482,33 @@ def tool_live_judge(args: dict, transport=None) -> dict:
             "error": refused["refusal"]["message"] + " " + NO_JUDGE_CALLED,
             "code": refused["refusal"]["code"], "pack_id": pack_id, "scored": False, "result": refused,
         }, True, pack_id=pack_id)
-    ratings = []
-    stop = None
+    run = JudgeRun(judges)
+    call = dict(texts=[text], judges=judges, routes=routes, sys_prompt=sys_prompt, user_template=user_template,
+                key=key, surfaces=surfaces, max_dollars=max_dollars, max_seconds=max_seconds,
+                cost_table=cost_table, transport=transport, run=run)
     try:
         if adaptive:
-            from aim.deploy.tools.live_judge import collect_adaptive_ratings
             ratings, stop, _calls = collect_adaptive_ratings(
-                texts=[text], judges=judges, level=level, routes=routes, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
-                mode=mode, se_target=se_target, max_calls=None, transport=transport,
-                max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
-            )
-        elif limited:
-            from aim.deploy.tools.live_judge import collect_fixed_ratings
-            ratings, stop, _calls = collect_fixed_ratings(
-                texts=[text], judges=judges, reads=reads, routes=routes, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=surfaces, max_dollars=max_dollars,
-                max_seconds=max_seconds, cost_table=cost_table, transport=transport,
-            )
+                level=level, pack_id=pack_id, mode=mode, se_target=se_target, max_calls=None, **call)
         else:
-            for identity in judges:
-                model = model_id_for(identity, routes)
-                for _ in range(reads):
-                    got = rate_one(
-                        identity=identity, model=model, text=text, sys_prompt=sys_prompt,
-                        user_template=user_template, key=key, surfaces=surfaces, transport=transport,
-                    )
-                    ratings.append({"identity": identity, "category": got["category"]})
-    except LiveError as exc:
-        return _text_result({"error": exc.message, "code": exc.code}, True)
+            ratings, stop, _calls = collect_fixed_ratings(reads=reads, **call)
     except ScoringStopped as exc:
         return _age_text_result({
             "error": "Stopped after %d calls. %s" % (exc.calls_made, exc.document["refusal"]["message"]),
-            "code": exc.document["refusal"]["code"], "order": build_order(level, exc.ratings),
+            "code": exc.document["refusal"]["code"], "partial": True,
+            "stop_reason": exc.document["refusal"]["code"], "order": build_order(level, exc.ratings),
             "pack_id": pack_id, "scored": False, "result": exc.document,
         }, True, pack_id=pack_id)
     order = build_order(level, ratings)
+    aside = [{"identity": who, "code": code} for who, code in run.retired.items()]
+    if run.stop_reason is not None:
+        return _age_text_result({
+            "error": redact_key(run.message, key), "code": run.code, "partial": True,
+            "stop_reason": run.stop_reason, "order": order, "judges_set_aside": aside, "pack_id": pack_id,
+        }, True, pack_id=pack_id)
     out = {"order": order, "pack_id": pack_id}
+    if aside:
+        out["judges_set_aside"] = aside
     if stop is not None:
         out["adaptive_stop"] = stop
     if wants_score:

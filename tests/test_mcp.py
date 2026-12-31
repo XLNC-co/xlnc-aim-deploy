@@ -315,6 +315,46 @@ class TestMcpPreflight(unittest.TestCase):
         doc = json.loads(reply["result"]["content"][0]["text"])
         self.assertEqual(len(doc["order"]["ratings"]), 2)
         self.assertIn("Stopped after 2 calls", doc["error"])
+        self.assertEqual((doc["partial"], doc["stop_reason"]), (True, "SCORER_UNAVAILABLE"))
+
+
+class TestMcpPartialRuns(unittest.TestCase):
+    """A failed call returns the ratings already collected, with a stop reason."""
+
+    def _call(self, fail_from, status, judges=1, **arguments):
+        self.sent = []
+
+        def transport(url, headers, body, timeout):
+            self.sent.append(1)
+            if len(self.sent) >= fail_from:
+                return status, b"{}", {}
+            return chat_transport(url, headers, body, timeout)
+
+        args = {"text": "sample", "level": 10, "judges": list_level_identities(10)[:judges]}
+        args.update(arguments)
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+            reply = mcp.handle_rpc({"jsonrpc": "2.0", "id": 41, "method": "tools/call",
+                                    "params": {"name": "aim_live_judge", "arguments": args}},
+                                   live_transport=transport)
+        self.assertNotIn(FAKE_KEY, json.dumps(reply))
+        return reply["result"]["isError"], json.loads(reply["result"]["content"][0]["text"])
+
+    def test_a_failure_returns_the_partial_order_and_a_stop_reason(self):
+        for extra in ({"reads": 10}, {"mode": "full"}, {"reads": 10, "max_seconds": 600}):
+            is_error, doc = self._call(8, 500, **extra)
+            self.assertTrue(is_error)
+            self.assertEqual((doc["code"], doc["partial"], doc["stop_reason"]), ("HTTP_500", True, "NO_JUDGE_LEFT"))
+            self.assertIn("status 500", doc["error"])
+            self.assertEqual(len(doc["order"]["ratings"]), 7)
+            scored = mcp.tool_score_order({"order": doc["order"]})
+            self.assertFalse(scored["isError"], scored)
+
+    def test_out_of_credit_stops_at_the_first_402(self):
+        is_error, doc = self._call(3, 402, judges=3, reads=1, score=False)
+        self.assertEqual((is_error, len(self.sent)), (True, 3))
+        self.assertEqual((doc["code"], doc["stop_reason"]), ("HTTP_402", "PROVIDER_OUT_OF_CREDIT"))
+        self.assertIn("out of credit", doc["error"])
+        self.assertEqual(len(doc["order"]["ratings"]), 2)
 
 
 def _stdio_env():
