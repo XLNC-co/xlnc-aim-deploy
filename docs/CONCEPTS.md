@@ -27,7 +27,7 @@ NIST AI 800-3 notes that intervals on a latent scale keep their meaning across c
 2. Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.
 3. Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale. Then weigh capability, cost, speed, and volume.
 
-Only MHC ships ready to run in AIM Deploy.
+Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. AIM Deploy scores ratings given as MHC categories 0 to 8 from a calibrated judge. A pass flag or a 0 to 1 score is not converted.
 
 ## Reading SE and uncertainty
 

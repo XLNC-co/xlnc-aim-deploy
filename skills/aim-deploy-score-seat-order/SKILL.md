@@ -1,8 +1,8 @@
 ---
 name: aim-deploy-score-seat-order
-description: Score LLM judge ratings of one text with AIM Deploy and get a location with a standard error, to tell a changed model from a changed judge.
+description: Score LLM judge ratings of one text with AIM Deploy and get a location with a standard error, using judge severities from a calibration pack.
 license: Apache-2.0
-compatibility: Needs Python 3.12 or later, git, and numpy 2.x. Runs locally from a git checkout. Offline scoring makes no network calls. Live judge calls are optional and need the user's own Venice.ai key in VENICE_API_KEY.
+compatibility: Needs Python 3.12 or later, git, and numpy 2.x. Runs locally from a git checkout. Offline scoring makes no network calls. Live judge calls are optional and need the user's own provider key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter.
 metadata:
   author: XLNC
   homepage: https://xlnc.co/aim-deploy
@@ -15,13 +15,15 @@ metadata:
 A judge's severity can change when the provider updates the endpoint. When an
 evaluation score moves after a release, a raw average of judge ratings cannot
 tell you whether the model changed or the judge did. AIM Deploy scores the
-ratings with a many-facet Rasch model, separates each judge's severity from the
-capability of the text, and returns a location in logits with a standard error.
+ratings with a many-facet Rasch model, separates judge severity from where the
+text sits on the scale, and returns a location in logits with a standard error.
 
 ## When to use this skill
 
 - You hold LLM judge ratings of a text and want a location with a standard error.
-- An evaluation score moved and you want to check whether judge severity moved.
+- An evaluation score moved and you want a score that takes each judge's
+  calibrated severity into account. This does not detect a new change in a judge;
+  that needs a new calibration.
 - You want to list which calibrated judge seats exist at one MHC level.
 
 Do not use this skill to produce a pass or fail, a grade, or a credential. AIM

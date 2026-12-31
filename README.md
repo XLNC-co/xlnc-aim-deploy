@@ -2,7 +2,7 @@
 
 Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser.
 
-XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
+XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. AIM Deploy scores ratings given as MHC categories 0 to 8 from a calibrated judge. A pass flag or a 0 to 1 score is not converted.
 
 ## Current offers and pricing
 
@@ -22,7 +22,7 @@ See [current XLNC pricing](https://xlnc.co/pricing) for details.
 
 ## Free working session on a scale you already measure
 
-If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
+If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
 Adaptive Intelligent Measurement Deployment System. Open-source release 2.
 
@@ -39,7 +39,7 @@ Four ways in, all on your own machine:
 - **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for Claude Code, OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
-Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in BYOK with `VENICE_API_KEY`.
+Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter.
 
 ## Calibration packs
 
