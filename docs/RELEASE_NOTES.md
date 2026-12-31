@@ -11,7 +11,8 @@ No calibration pack, item bank, cut, estimate, standard error formula or stop ru
 ### Changes that can affect how you use it
 
 - A judge reply counts as a rating only when it ends with one clear `STAGE:` line; any other reply is a missing read, never a 0.
-- A live run that stops early with ratings in hand now exits 7 and saves them.
+- A live run that a fault ends early, or that leaves a planned read missing, now saves the ratings it has and exits 7.
+- A live run that ends at a call, dollar or time limit still exits 0.
 - `live_judge` writes a journal and a run record beside its `--out` file.
 - The MCP tool `aim_live_judge` is off unless the person who runs the server sets `AIM_MCP_LIVE=1`.
 - The MCP server refuses arguments it does not know, and it reads prompt and price files only from a folder the operator names.
@@ -46,7 +47,7 @@ No calibration pack, item bank, cut, estimate, standard error formula or stop ru
 - A run ends with one final status, and an outage gives a partial result with the reason.
 - The reads of a stopped or failed run are kept in a local journal and can be turned into a partial report.
 - A comparison keeps the samples it scored when another sample fails or the run is stopped, and it can measure only the missing ones.
-- Each report lists its evidence: reads used, reads left out with the reason, disabled judges, failovers and the seat behind each judge.
+- Each report, except the active scoring report, lists its evidence: reads used, reads left out with the reason, disabled judges, failovers and the seat behind each judge.
 - Selecting or removing a pack is refused while a run is in progress.
 - A pack that fails its check is listed as `FAILED VERIFICATION`.
 - The calibration-age notice has the warning color on every screen.
@@ -77,4 +78,5 @@ No calibration pack, item bank, cut, estimate, standard error formula or stop ru
 - The measured pooled rho_e is given beside the fixed setting of the stop rule.
 - [SECURITY.md](../SECURITY.md) covers shared computers, texts that hold instructions, and where live calls go.
 - The Harbor pages say that only the Harbor add-on refuses live judge calls.
-- The package page matches README.md in the sections they share.
+- The package page matches README.md in six sections: "Free working session on a scale you already measure", "One scale of many", "Free annual snapshot and paid calibration updates", "Live judge calls", "MCP Registry & Glama" and "Trust & Rigor".
+- Other sections of the two pages still differ, among them "Get started" and "The stop rule".

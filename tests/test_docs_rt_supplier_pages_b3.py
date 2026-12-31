@@ -11,6 +11,7 @@ sys.path.insert(0, str(TREE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import seat_checks  # noqa: E402
+import test_docs_rt_pypi_sync_b3 as pypi_sync  # noqa: E402
 from aim.deploy import seat_scoring as ss  # noqa: E402
 from aim.deploy import sequential_test  # noqa: E402
 
@@ -113,6 +114,29 @@ class SupplierPagesTests(unittest.TestCase):
             if line.startswith("- "):
                 with self.subTest(line=line[:60]):
                     self.assertEqual(len(re.findall(r"[.!?](?= |$)", line)), 1)
+
+    def test_release_notes_do_not_claim_more_than_the_code_does(self):
+        notes = read(NOTES).splitlines()
+        # Exit 7 is for faults and missing reads. The limit runs are in tests/test_live_judge_limits.py.
+        self.assertEqual([line for line in notes if "exits 7" in line], [
+            "- A live run that a fault ends early, or that leaves a planned read missing, now saves the ratings it has "
+            "and exits 7."])
+        self.assertIn("- A live run that ends at a call, dollar or time limit still exits 0.", notes)
+        self.assertIn("`live_judge` exits 0 when a run ends at a call, dollar or time limit", read(PROBLEMS))
+        # The active scoring report has no evidence list.
+        self.assertNotIn("evidence", read("ui/aimui/active.py"))
+        self.assertEqual([line.split(":", 1)[0] for line in notes if "lists its evidence" in line],
+                         ["- Each report, except the active scoring report, lists its evidence"])
+
+    def test_release_notes_name_the_sections_the_package_page_shares(self):
+        line, = [row for row in read(NOTES).splitlines() if row.startswith("- The package page matches README.md")]
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', line)), pypi_sync.SHARED)
+        self.assertEqual(len(pypi_sync.SHARED), 6)
+        differ, = [row for row in read(NOTES).splitlines() if row.startswith("- Other sections of the two pages")]
+        for heading in re.findall(r'"([^"]+)"', differ):
+            with self.subTest(heading=heading):
+                self.assertNotEqual(pypi_sync.section(read("PYPI_README.md"), heading),
+                                    pypi_sync.section(read("README.md"), heading))
 
     def test_no_pack_is_called_certified_or_validated_and_no_held_topic(self):
         for page in PAGES:

@@ -569,6 +569,12 @@ const changes = {
 const realTimeout = setTimeout;
 setTimeout = (fn, ms) => realTimeout(fn, ms === 20 ? 20 : 1);
 const polls = () => posts.filter(p => p[0].startsWith('/api/status')).length;
+// Waits for the polls, up to 5 seconds on a busy computer, and then once more so that a poll too many is seen.
+const untilPolls = async n => {
+  const end = Date.now() + 5000;
+  while (polls() < n && Date.now() < end) { await tick(); }
+  await tick();
+};
 const running = { status: 200, data: { status: 'running', calls_made: 1, calls_planned: 3, reads_ok: 1 } };
 const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
 (async () => {
@@ -581,7 +587,7 @@ const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
   };
   answers = [failed, unread, running];
   S.activeJob = 'job-1'; activeBusy(true);
-  pollActiveScore('job-1'); await tick();
+  pollActiveScore('job-1'); await untilPolls(4);
   assert.strictEqual(polls(), 4);
   assert.strictEqual(S.activeJob, 'job-1');
   assert.strictEqual(byId('activeStopBtn').hidden, false);
@@ -595,7 +601,7 @@ const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
   posts.length = 0;
   answers = [failed, failed, failed, failed, failed, failed, failed];
   S.activeJob = 'job-2'; activeBusy(true);
-  pollActiveScore('job-2'); await tick();
+  pollActiveScore('job-2'); await untilPolls(8);
   assert.strictEqual(polls(), 8);
   assert.strictEqual(S.activeJob, 'job-2');
   assert.strictEqual(byId('activeStopBtn').hidden, false);
