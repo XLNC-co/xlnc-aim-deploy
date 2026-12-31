@@ -54,7 +54,7 @@ Call judges only when you intend to, with `--live`.
 
 **Cause.** Live mode is the default for `./start.sh`. No session key and no usable environment key were present.
 
-**Fix.** Paste a Venice.ai key, or set `VENICE_API_KEY` before you start the app. For an offline demo, start with `./start.sh --mock`. Mock mode does not send a text off the machine.
+**Fix.** Paste a Venice.ai key, or set `VENICE_API_KEY` before you start the app. For an offline demo, stop the app and start it with `./start.sh --mock`. That starts demo mode for the whole session: the app opens on the Simulation view, shows `Demo mode: nothing leaves this computer.`, and cannot be switched to live. Without `--mock` the app is in live mode, and a run sends the text you enter to the judge provider you choose, using your key.
 
 **Symptom.** The UI refuses a custom URL with `The custom base URL must be HTTPS, with no embedded credentials and no spaces.` A live call fails with `The live host is not allowed.`
 
@@ -67,6 +67,30 @@ Call judges only when you intend to, with `--live`.
 **Cause.** The provider rejected the key or the key lacks permission for that model.
 
 **Fix.** Check the key and its permissions. Start a new run. Do not paste the key into a public issue.
+
+**Symptom.** Live judge CLI stops with `No judge was called.`
+
+**Cause.** With `--mode`, `--se-target`, or `--score`, and in every `--dry-run`, the command checks three things before the first paid call: that this Python has numpy, that the seats of the named judges can be scored at that level with that pack, and that it can write in the folder of `--out`. One of them failed, so nothing was sent and nothing was charged. The command exits 5 when numpy is missing, exits 4 or 3 when the pack or a named judge's seat cannot be scored, and exits 64 when it cannot write in the `--out` folder.
+
+**Fix.** Read the refusal text. For numpy, use `.venv/bin/python3`. For a seat, leave out the judge the refusal names, or choose a level where that seat can be scored. For the folder, create it or name another path in `--out`. Run the same command with `--dry-run` to check again with no network call.
+
+**Symptom.** Live judge CLI says `stopped early, partial ratings saved` and exits 7.
+
+**Cause.** A judge call failed and the run could not continue. `live_judge` writes each rating to `<OUT>.journal.jsonl`, beside the `--out` file, as it arrives. The journal holds judge names, categories, error codes, times, and sha256 hashes, and never the key or the text. A failed read is recorded as a missing read, never a 0. The `--out` file holds a partial seat order with the ratings collected so far. Exit 2 still means the command refused and nothing was called.
+
+**Fix.** Keep the journal. Correct the cause the message names, then run the same command again with `--resume JOURNAL`, where `JOURNAL` is the path of that file. The run continues with the missing reads and does not repeat a paid call. Keep the text, prompt, pack, level, and judges the same. You can also score the partial seat order as it is. Fewer ratings usually give a larger standard error.
+
+**Symptom.** A live run stops with HTTP 402 and the message `Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.`
+
+**Cause.** The provider refused the call for payment. That applies to the whole account, so no further judge is called. Ratings already collected are kept.
+
+**Fix.** Add credit with the provider or raise its spending limit, then run again. From the CLI, add `--resume JOURNAL` to continue without repeating paid calls.
+
+**Symptom.** A live run is slow, or a judge is set aside, after HTTP 429.
+
+**Cause.** The provider limits how many calls you can make in a short time. The call waits, for the time the provider asks up to a limit, and retries once. If the second try also fails, only then is the judge set aside for the run. A judge that is set aside is not called again in that run.
+
+**Fix.** Wait a few minutes, then run again. From the CLI, add `--resume JOURNAL` to continue a run that stopped early. If this happens often, ask the provider about the rate limit of your account.
 
 **Symptom.** A live call prints `The live call timed out.` or `The live call could not be completed.`
 

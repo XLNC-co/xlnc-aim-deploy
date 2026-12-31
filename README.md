@@ -109,7 +109,7 @@ cd xlnc-aim-deploy
 ./start.sh
 ```
 
-`./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and prints a local URL. Open that URL yourself. The command does not open a browser. For an offline demo, run `./start.sh --mock`. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
+`./start.sh` creates a repo-root `.venv` if needed, installs `numpy>=2.5` from `requirements.txt`, sets `AIM_UI_SCORER_PYTHON` to that environment, and prints a local URL. Open that URL yourself. The command does not open a browser. For an offline demo, run `./start.sh --mock`. That starts demo mode for the whole session: the app opens on the Simulation view, shows `Demo mode: nothing leaves this computer.`, and cannot be switched to live. Without `--mock` the app is in live mode, and a run sends the text you enter to the judge provider you choose, using your key. `ui/start.sh` is the fallback and runs the same bootstrap. `./start.sh --check` checks the operating system and Python 3.12 or newer, or `uv`, without creating `.venv` or starting the server.
 
 ## Help and support
 

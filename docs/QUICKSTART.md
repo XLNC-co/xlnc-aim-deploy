@@ -20,7 +20,7 @@ To check the operating system and Python first, without starting the app:
 ./start.sh --check
 ```
 
-For an offline demo of the local UI, run `./start.sh --mock`. `ui/start.sh` runs the same bootstrap.
+For an offline demo of the local UI, run `./start.sh --mock`. The app then stays in demo mode until you stop it. `ui/start.sh` runs the same bootstrap.
 
 ## 2. Score the example order from the CLI
 
@@ -47,7 +47,7 @@ This panel needs no key. If the page says scoring is off, start the app again wi
 
 ## Measure your own task and compare performers
 
-This path uses the main UI. Live reads need a key. For an offline demo, start with `./start.sh --mock`.
+This path uses the main UI. Live reads need a key. For an offline demo, start with `./start.sh --mock`. That starts demo mode for the whole session: the app opens on the Simulation view, shows `Demo mode: nothing leaves this computer.`, and cannot be switched to live. Without `--mock` the app is in live mode, and a run sends the text you enter to the judge provider you choose, using your key.
 
 1. Measure what the task requires on MHC. Paste a representative sample of task statements, or a work sample, and run Measure a sample.
 2. Save that location as a target standard if you want a comparison point. Then open Evaluate Performer and measure candidate performers on the same ruler.
