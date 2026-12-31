@@ -702,6 +702,14 @@ assert.ok(byId('runMsg').textContent.startsWith('The pack in use failed verifica
             self.assertIn('if (!packReady("%s", "%s", "%sMsg")) { return; }' % (name, call, call[:-3]), handler)
         active = PM.js_function(self.js, "startActiveScore")
         self.assertIn('if (!packReady("active", "activeScoreBtn", "activeScoreStatus")) { return; }', active)
+        # Measuring the missing samples of a comparison is a start of its own.
+        rerun = PM.js_function(self.js, "rerunMissingSamples")
+        ask = 'if (!packReady("cmpRerun", "cmpRerunBtn", "cmpRerunMsg")) { return; }'
+        self.assertIn(ask, rerun)
+        self.assertLess(rerun.index(ask), rerun.index("runComparison(plan, limits);"))
+        partial = PM.js_function(self.js, "renderPartialComparison")
+        for name in ("cmpRerunBtn", "cmpRerunMsg", "cmpRerunRoutes"):
+            self.assertIn('.id = "%s";' % name, partial)
         self.assertEqual(self.js.count("if (S.live) { body.confirmed_routes = reroutedJudges(); }"), 3)
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         for name in ("run", "cmp", "active"):

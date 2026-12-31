@@ -113,7 +113,7 @@ assert.ok(region.textContent.startsWith('Demo run complete. MADE-UP RATINGS. Dem
 """)
 
     def test_a_run_without_a_location_says_so_and_speaks_no_number(self):
-        self.node(self.helpers("measurementNews", "comparisonNews", "comparisonLimitNote") + r"""
+        self.node(self.helpers("measurementNews", "comparisonNews") + r"""
 [live({ location: null, standard_error: null }), live({}), live({ location: NaN, standard_error: 0.2 }), {}].forEach(rep => {
   measurementNews(rep);
   assert.strictEqual(region.textContent, 'Measurement ended. No location was produced. Stopped by: Read cap reached.');
@@ -121,14 +121,14 @@ assert.ok(region.textContent.startsWith('Demo run complete. MADE-UP RATINGS. Dem
 });
 comparisonNews({ models: [{ name: 'A', meanTheta: 1.234, pooledSe: 0.351 }, { name: 'B', meanTheta: null, pooledSe: null }] });
 assert.strictEqual(region.textContent, 'Comparison complete. A: Location 1.23 logits, standard error 0.35. B: No location was produced.');
-comparisonNews({ models: [{ name: 'A', meanTheta: 1, pooledSe: 0.5 }], limit_stop: { reason: 'The cost limit was reached.', samples_measured: 1, samples_planned: 2, not_measured: ['B'] } });
-assert.strictEqual(region.textContent, 'Partial comparison. The cost limit was reached. 1 of 2 samples were measured. Not measured: B. A: Location 1.00 logits, standard error 0.50.');
+comparisonNews({ models: [{ name: 'A', meanTheta: 1, pooledSe: 0.5 }], partial: { statement: 'Partial comparison. The cost limit was reached. 1 scored of 2 requested. Not measured: B, sample 1.' } });
+assert.strictEqual(region.textContent, 'Partial comparison. The cost limit was reached. 1 scored of 2 requested. Not measured: B, sample 1. A: Location 1.00 logits, standard error 0.50.');
 comparisonNews({ ratings_source: 'mock', isPlaceholder: true, models: [{ name: 'A', meanTheta: 1, pooledSe: 0 }] });
 assert.strictEqual(region.textContent, 'Comparison complete. MADE-UP RATINGS. Demo only. Not a measurement. A: Location 1.00 (placeholder), standard error not available.');
 """)
 
     def test_every_start_and_every_end_is_spoken(self):
-        poll, run, compare = PM.js_function(self.js, "poll"), self.handler("runBtn"), self.handler("cmpRunBtn")
+        poll, run, compare = PM.js_function(self.js, "poll"), self.handler("runBtn"), PM.js_function(self.js, "runComparison")
         self.assertIn('startNews("Measurement started.', run)
         self.assertIn("progressNews(okCount, reqCap, failCount, ", poll)
         self.assertRegex(poll, r"go\(4\);\s*measurementNews\(d\.report\);")

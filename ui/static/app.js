@@ -44,6 +44,7 @@
     cmpActiveJob: null,
     spoken: { quarter: 0, failed: false },
     cmpResults: null,
+    cmpPlan: null,
     cmpExpandedModel: null,
     cmpExpandedSample: 0,
     cmpAppliedStandard: null,
@@ -125,17 +126,18 @@
   window.aimCall = call;
 
   // Asks again while the app gives no usable answer, because a run can go on, and cost money, without this page.
-  // The waits get longer, up to 5 seconds. say(text), when given, shows what is going on.
-  function askAgain(path, say, tries) {
+  // The waits get longer, up to 5 seconds. say(text), when given, shows what is going on. giveUp(n), when given, says
+  // after n more tries whether the last answer is final.
+  function askAgain(path, say, tries, giveUp) {
     var n = tries || 0;
     return call("GET", path).then(function (res) {
-      if (res.status !== 0 && res.status < 500 && !(res.status === 200 && !res.data)) {
+      if ((res.status !== 0 && res.status < 500 && !(res.status === 200 && !res.data)) || (giveUp && giveUp(n))) {
         if (n && say) { say(""); }
         return res;
       }
       if (say) { say("Reconnecting to the app. A run that was started goes on, and its calls are still made."); }
       return new Promise(function (resolve) {
-        setTimeout(function () { resolve(askAgain(path, say, n + 1)); }, Math.min(5000, 250 * Math.pow(2, Math.min(n, 5))));
+        setTimeout(function () { resolve(askAgain(path, say, n + 1, giveUp)); }, Math.min(5000, 250 * Math.pow(2, Math.min(n, 5))));
       });
     });
   }
@@ -4957,7 +4959,7 @@
   }
 
   function comparisonNews(res) {
-    endNews(res.limit_stop ? comparisonLimitNote(res.limit_stop) : "Comparison complete.", res.ratings_source,
+    endNews(res.partial ? res.partial.statement : "Comparison complete.", res.ratings_source,
       res.models.map(function (m) { return m.name + ": " + locationWords(m.meanTheta, m.pooledSe, res.isPlaceholder); }),
       currentCalibrationAudit());
   }
@@ -5293,7 +5295,10 @@
   function comparisonRatingsSource(models, targetSource) {
     var sources = [];
     models.forEach(function (m) {
-      m.samples.forEach(function (s) { sources.push(s.report ? s.report.ratings_source : null); });
+      m.samples.forEach(function (s) {
+        if (s.not_measured && !s.report) { return; }
+        sources.push(s.report ? s.report.ratings_source : null);
+      });
     });
     var allLive = sources.length > 0 && sources.every(function (s) { return s === "live"; });
     return allLive && targetSource !== "mock" ? "live" : "mock";
@@ -5886,6 +5891,13 @@
 
   function runSingleSamplePromise(text, certaintyVal, readsVal, limits) {
     return new Promise(function (resolve, reject) {
+      function fail(words, stopsComparison) {
+        var err = new Error(words);
+        err.stopsComparison = !!stopsComparison;
+        reject(err);
+      }
+      function broken(err) { fail(err && err.message ? err.message : "The sample could not be measured."); }
+      var NO_ANSWER = "This page cannot reach the app. It may have stopped.";
       ensureMockSeverityDefault();
       var body = {
         level: S.level || "L10",
@@ -5912,25 +5924,46 @@
       if (S.live) { body.confirmed_routes = reroutedJudges(); }
 
       call("POST", "/api/run", body).then(function (res) {
+        if (res.status === 0) { fail(NO_ANSWER, true); return; }
         if (res.status !== 200) {
-          reject(new Error(message(res)));
+          fail(message(res), accountWideFailure(res.status, null));
           return;
         }
         var jobId = res.data.job;
         S.cmpActiveJob = jobId;
         var now = S.cmpProgressCtx || {};
-        S.cmpRuns.push({ run: res.data.run_id, label: now.modelName + ", sample " + now.sampleIndex });
+        var label = now.modelName + ", sample " + now.sampleIndex;
+        var before = S.cmpRuns.filter(function (row) { return row.sample === label; }).length;
+        S.cmpRuns.push({ run: res.data.run_id, sample: label, label: label + (before ? ", run " + (before + 1) : "") });
+        var stopTries = 0;
+        // A short loss of the app is waited out, about 13 seconds. After that the comparison ends with what it has.
+        function askStatus() {
+          return askAgain("/api/status?job=" + encodeURIComponent(jobId), function (text) { say("cmpRunMsg", text); }, 0,
+            function (n) { return n >= (S.cmpCanceled ? 1 : 6); });
+        }
         function check() {
           if (S.cmpCanceled) {
             call("POST", "/api/cancel", { job: jobId }).then(function (stopped) {
-              if (stopped.status === 0) { setTimeout(check, 1000); return; }  // the run goes on until the app hears this
+              if (stopped.status === 0 && stopTries < 10) {  // the run goes on until the app hears this
+                stopTries += 1;
+                setTimeout(check, 1000);
+                return;
+              }
+              // A sample that finished just before the stop is kept.
+              return askStatus().then(function (last) {
+                if (last.data && last.data.status === "done" && last.data.report) { resolve(last.data.report); return; }
+                reject(new Error("Evaluation canceled."));
+              });
               reject(new Error("Evaluation canceled."));
-            });
+            }).catch(broken);
             return;
           }
-          askAgain("/api/status?job=" + encodeURIComponent(jobId), function (text) { say("cmpRunMsg", text); }).then(function (stRes) {
-            if (stRes.status !== 200) {
-              reject(new Error(message(stRes)));
+          askStatus().then(function (stRes) {
+            if (stRes.status === 0) { fail(NO_ANSWER, true); return; }
+            if (stRes.status !== 200 || !stRes.data) {
+              // Nobody reads this run any more, so it must not go on calling judges.
+              call("POST", "/api/cancel", { job: jobId });
+              fail(message(stRes), accountWideFailure(stRes.status, null));
               return;
             }
             var d = stRes.data;
@@ -5941,12 +5974,15 @@
             } else if (d.report && (d.status === "done" || (d.status === "failed" && d.report.partial))) {
               resolve(d.report);
             } else {
-              reject(new Error(d.error || "Sample run did not complete."));
+              fail(d.error || "Sample run did not complete.", accountWideFailure(200, d));
             }
+          }).catch(function (err) {
+            call("POST", "/api/cancel", { job: jobId });
+            broken(err);
           });
         }
         check();
-      });
+      }).catch(broken);
     });
   }
 
@@ -5954,15 +5990,25 @@
   function comparisonPacks(models) {
     var packs = {};
     models.forEach(function (m) {
-      m.samples.forEach(function (s) { packs[JSON.stringify(s.report.pack)] = s.report.pack; });
+      m.samples.forEach(function (s) { if (s.report) { packs[JSON.stringify(s.report.pack)] = s.report.pack; } });
     });
     return Object.keys(packs).map(function (key) { return packs[key]; });
+  }
+
+  // A refused key, a refused account or an empty account would fail every other sample too.
+  function accountWideFailure(httpStatus, snap) {
+    var calls = (snap && snap.iterations) || [];
+    var last = calls.length ? calls[calls.length - 1] : null;
+    return [401, 402, 403].indexOf(httpStatus) !== -1 ||
+      !!(last && !last.ok && ["HTTP_401", "HTTP_402", "HTTP_403"].indexOf(last.error_code) !== -1);
   }
 
   // Why a finished run means that no further sample of the comparison can be measured, or null.
   function comparisonLimitStop(rep) {
     var stop = (rep && rep.adaptive_stop) || {};
-    if (stop.stop_reason === "RUN_FAILED") { return stop.error || "The run failed before it finished."; }
+    if (stop.stop_reason === "RUN_FAILED") {  // its usable reads gave a location; only an account-wide cause ends the rest
+      return accountWideFailure(200, rep) ? stop.error || "The run failed before it finished." : null;
+    }
     return {
       DOLLAR_LIMIT_REACHED: "The cost limit was reached.",
       ELAPSED_TIME_LIMIT_REACHED: "The time limit was reached.",
@@ -5971,11 +6017,28 @@
     }[stop.stop_reason] || null;
   }
 
-  function comparisonLimitNote(stop) {
-    return "Partial comparison. " + stop.reason + " " + stop.samples_measured + " of " + stop.samples_planned +
-      " samples were measured." +
-      (stop.last_sample_cut_short ? " The last of these stopped early, so its range is wider." : "") +
-      (stop.not_measured.length ? " Not measured: " + stop.not_measured.join(", ") + "." : "");
+  function comparisonPartialNote(partial) {
+    var early = partial.samples_stopped_early;
+    return "Partial comparison. " + (partial.reason ? partial.reason + " " : "") + partial.samples_scored + " scored of " +
+      partial.samples_requested + " requested." +
+      (early ? " " + early + " of the scored samples stopped early, so the range is wider." : "") +
+      (partial.not_measured.length
+        ? " Not measured: " + partial.not_measured.map(function (n) { return n.model + ", sample " + n.sample; }).join("; ") + "."
+        : "");
+  }
+
+  // Candidates with a location, best first. A candidate without one has no rank and is not in the list.
+  function rankComparisonModels(models, useTarget) {
+    return models.filter(function (m) { return m.scoredCount > 0; }).sort(function (a, b) {
+      var share = useTarget ? b.northCount / b.scoredCount - a.northCount / a.scoredCount : 0;
+      return share || b.meanTheta - a.meanTheta;
+    });
+  }
+
+  // What every sample of one comparison must share: the mode, the pack, the judges and the topic setting.
+  function comparisonSetup() {
+    return JSON.stringify([S.live, S.activePackId || null, S.level, disabledJudgeList(),
+      S.live ? null : [S.picked, S.judge, severityNumber()], difConfigCompare() ? difState.selection : null]);
   }
 
   function comparisonCi(certaintyVal) {
@@ -6061,15 +6124,31 @@
     var limits = readLimits("cmp");
     if (!limits) { say("cmpRunMsg", "Correct the limits for the whole comparison first."); return; }
     if (!packReady("cmp", "cmpRunBtn", "cmpRunMsg")) { return; }
+    ensureMockSeverityDefault();
+    runComparison({
+      valid: valid, useTarget: useTarget, targetTheta: targetTheta, targetName: targetName, certVal: certVal, readsVal: readsVal,
+      stdSe: useTarget ? standardSeUsed() : 0,
+      stdSource: useTarget ? targetRatingsSource() : null,
+      setup: comparisonSetup(),
+      runs: valid.map(function () { return []; })
+    }, limits);
+  });
+
+  // Measures every sample of the plan that has no location yet. plan.runs keeps one record for each sample, so a
+  // sample that was scored is never lost or paid for twice.
+  function runComparison(plan, limits) {
+    var valid = plan.valid, useTarget = plan.useTarget, targetTheta = plan.targetTheta, certVal = plan.certVal;
+    var stdSe = plan.stdSe;
     // One budget for every sample: the app counts all of their calls against the same limits.
     S.cmpBudgetNo = (S.cmpBudgetNo || 0) + 1;
     limits = Object.assign({}, limits, { budget: "cmp-" + Date.now().toString(36) + "-" + S.cmpBudgetNo });
-    var limitStop = null;
-    var cutShort = false;
-    var notMeasured = [];
+    var stopWords = null;
     S.activeCertainty = certVal || null;
 
-    var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    var requested = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    var totalSamples = requested - plan.runs.reduce(function (acc, runs) {
+      return acc + runs.filter(function (sr) { return !sr.not_measured; }).length;
+    }, 0);
     S.cmpRunning = true;
     syncPackSwitch();
     S.cmpCanceled = false;
@@ -6089,7 +6168,7 @@
       moveFocus(["cmpRunBtn"], "cmpStopRunBtn");
     }
     say("cmpRunMsg", "");
-    S.cmpRuns = [];
+    S.cmpRuns = plan.records = plan.records || [];  // a second run of missing samples adds to the records of the first
     byId("cmpEndedRunRecords").hidden = true;
     startNews("Comparison started. " + totalSamples + (totalSamples === 1 ? " sample" : " samples") + " to measure.");
     updateCompareProgress(null, 0, totalSamples);
@@ -6097,15 +6176,24 @@
     var doneCount = 0;
     var modelSummaries = [];
     var chain = Promise.resolve();
-    var stdSe = useTarget ? standardSeUsed() : 0;
-    var stdSource = useTarget ? targetRatingsSource() : null;
 
-    valid.forEach(function (model) {
-      var sampleRuns = [];
+    valid.forEach(function (model, mIdx) {
+      var sampleRuns = plan.runs[mIdx];
       model.samples.forEach(function (sampleText, sIdx) {
+        // A sample that was not measured has a reason and no location.
+        function record(more) {
+          sampleRuns[sIdx] = Object.assign({
+            sampleIndex: sIdx + 1,
+            textPreview: sampleText.slice(0, 120),
+            theta: null,
+            se: null,
+            isPlaceholder: !S.live
+          }, more);
+        }
         chain = chain.then(function () {
-          if (S.cmpCanceled) { throw new Error("Evaluation canceled."); }
-          if (limitStop) { return; }
+          if (sampleRuns[sIdx] && !sampleRuns[sIdx].not_measured) { return; }
+          if (S.cmpCanceled && !stopWords) { stopWords = "You stopped the comparison."; }
+          if (stopWords) { record({ not_measured: "Not started. " + stopWords }); return; }
           clearCompareLiveTrace();
           S.cmpProgressCtx = {
             doneCount: doneCount,
@@ -6115,26 +6203,27 @@
             sampleCount: model.samples.length
           };
           sayChanged("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
-          return runSingleSamplePromise(sampleText, certVal, readsVal, limits).then(function (rep) {
+          return runSingleSamplePromise(sampleText, certVal, plan.readsVal, limits).then(function (rep) {
             var loc = extractReportLocation(rep);
-            limitStop = comparisonLimitStop(rep);
-            if (limitStop && loc.theta === null) { return; }
-            cutShort = !!limitStop;
+            var limitStop = comparisonLimitStop(rep);
+            if (limitStop) { stopWords = limitStop; }
+            if (typeof loc.theta === "number" && isFinite(loc.theta)) {
+              record({ theta: loc.theta, se: loc.se, isPlaceholder: loc.isPlaceholder, report: rep });
+              if (limitStop || (rep.adaptive_stop || {}).stop_reason === "RUN_FAILED") { sampleRuns[sIdx].stopped_early = true; }
+            } else {
+              record({ report: rep, not_measured: (limitStop ? limitStop + " " : "") + "No location was produced." });
+            }
+          }, function (err) {
+            if (S.cmpCanceled) { record({ not_measured: "Stopped before it finished." }); return; }
+            record({ not_measured: err.message });
+            if (err.stopsComparison) { stopWords = err.message; }
+          }).then(function () {
             doneCount += 1;
             byId("cmpProgress").value = doneCount;
-            sampleRuns.push({
-              sampleIndex: sIdx + 1,
-              textPreview: sampleText.slice(0, 120),
-              theta: loc.theta,
-              se: loc.se,
-              isPlaceholder: loc.isPlaceholder,
-              report: rep
-            });
           });
         });
       });
       chain = chain.then(function () {
-        if (limitStop && !sampleRuns.length) { notMeasured.push(model.name); return; }
         var scored = sampleRuns.filter(function (sr) { return typeof sr.theta === "number" && isFinite(sr.theta); });
         var meanTheta = scored.length
           ? scored.reduce(function (a, b) { return a + b.theta; }, 0) / scored.length
@@ -6153,7 +6242,7 @@
         }
         var summary = {
           name: model.name,
-          samples: sampleRuns,
+          samples: sampleRuns.slice(),
           scoredCount: scored.length,
           northCount: northCount,
           meanTheta: meanTheta,
@@ -6179,21 +6268,26 @@
     }
 
     chain.then(function () {
-      if (!modelSummaries.length) { throw new Error(limitStop + " No sample was measured."); }
-      modelSummaries.sort(function (a, b) {
-        if (useTarget) {
-          var rA = a.scoredCount ? (a.northCount / a.scoredCount) : -1;
-          var rB = b.scoredCount ? (b.northCount / b.scoredCount) : -1;
-          if (rB !== rA) { return rB - rA; }
-        }
-        return (b.meanTheta || -999) - (a.meanTheta || -999);
+      var missing = [];
+      var early = 0;
+      plan.runs.forEach(function (runs, mIdx) {
+        runs.forEach(function (sr) {
+          if (sr.not_measured) { missing.push({ model: valid[mIdx].name, sample: sr.sampleIndex, reason: sr.not_measured }); }
+          if (sr.stopped_early) { early += 1; }
+        });
       });
+      if (missing.length === requested) {
+        throw new Error(stopWords ? stopWords + " No sample was measured." : "No sample was measured. " +
+          missing.map(function (n) { return n.model + ", sample " + n.sample + ": " + n.reason; }).join(" "));
+      }
+      modelSummaries = rankComparisonModels(modelSummaries, useTarget);
+      S.cmpPlan = plan;
       S.cmpResults = {
-        ratings_source: comparisonRatingsSource(modelSummaries, stdSource),
+        ratings_source: comparisonRatingsSource(modelSummaries, plan.stdSource),
         packs: comparisonPacks(modelSummaries),
         useTarget: useTarget,
         scale: getScaleDisplay().shortName,
-        targetName: targetName,
+        targetName: plan.targetName,
         targetTheta: targetTheta,
         isPlaceholder: !S.live,
         timestamp: new Date().toISOString(),
@@ -6201,15 +6295,17 @@
         standard_se_used: useTarget ? stdSe : null,
         models: modelSummaries
       };
-      if (limitStop) {
-        S.cmpResults.limit_stop = {
-          reason: limitStop, samples_measured: doneCount, samples_planned: totalSamples,
-          last_sample_cut_short: cutShort, not_measured: notMeasured
+      if (missing.length || early) {
+        var partial = {
+          reason: stopWords, samples_scored: requested - missing.length, samples_requested: requested,
+          samples_stopped_early: early, not_measured: missing
         };
+        S.cmpResults.partial = Object.assign({ statement: comparisonPartialNote(partial) }, partial);
       }
       S.cmpRunning = false;
       stopCompareClock();
       syncPackSwitch();
+      resetCompareProgress();
       byId("cmpRunBtn").disabled = false;
       S.cmpStep = 2;
       drawCompareResults();
@@ -6228,7 +6324,28 @@
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
       drawCompareRunRecords("cmpEndedRunRecords");
     });
-  });
+  }
+
+  function rerunMissingSamples() {
+    var plan = S.cmpPlan;
+    if (S.cmpRunning || !plan) { return; }
+    var why = "";
+    var limits = null;
+    if (!S.keyOk) {
+      toggleKeyDrawer(true);
+      why = "Set a key in the key panel above first.";
+    } else if (plan.setup !== comparisonSetup()) {
+      why = "The mode, the pack, the judges or the topic setting changed after this comparison. Start a new comparison, so that every sample is measured in the same way.";
+    } else {
+      limits = readLimits("cmp");
+      if (!limits) { why = "Correct the limits for the whole comparison under Stopping rules first."; }
+    }
+    if (why) { say("cmpRerunMsg", why); sayChanged("runStatus", why); return; }
+    if (!packReady("cmpRerun", "cmpRerunBtn", "cmpRerunMsg")) { return; }
+    go(1);
+    runComparison(plan, limits);
+    byId("cmpStopRunBtn").focus();
+  }
 
   byId("cmpStopRunBtn").addEventListener("click", function () {
     var btn = byId("cmpStopRunBtn");
@@ -6403,6 +6520,45 @@
     parent.appendChild(cell);
   }
 
+  function sampleTabWords(smp) {
+    return "Sample " + smp.sampleIndex + (smp.not_measured ? " (not measured)" : " (θ " + fmtNum(smp.theta, 2) + ")");
+  }
+
+  function scoredCell(m, hasTarget) {
+    var missing = m.samples.filter(function (s) { return s.not_measured; }).length;
+    return (hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount)) +
+      (missing ? " (" + missing + " not measured)" : "");
+  }
+
+  // Says what is missing and why, and offers to measure only that.
+  function renderPartialComparison(root, partial) {
+    var box = make("div", null, "notice-inline");
+    box.appendChild(make("p", partial.statement));
+    root.appendChild(box);
+    var n = partial.not_measured.length;
+    if (!n) { return; }
+    var list = make("ul");
+    partial.not_measured.forEach(function (row) {
+      list.appendChild(make("li", row.model + ", sample " + row.sample + ": Not measured. " + row.reason));
+    });
+    box.appendChild(list);
+    box.appendChild(make("p", "Means, ranges and ranks use the scored samples only. Measuring the missing samples keeps the scored ones and makes new judge calls. The limits for the whole comparison start again."));
+    var again = make("button", n === 1 ? "Measure the missing sample" : "Measure the " + n + " missing samples");
+    again.type = "button";
+    again.id = "cmpRerunBtn";
+    again.addEventListener("click", rerunMissingSamples);
+    box.appendChild(again);
+    var msg = make("p");
+    msg.id = "cmpRerunMsg";
+    box.appendChild(msg);
+    var routes = make("div");  // packReady asks here about judges that the pack sends to another model
+    routes.id = "cmpRerunRoutes";
+    routes.setAttribute("role", "group");
+    routes.setAttribute("aria-labelledby", "cmpRerunRoutesText");
+    routes.hidden = true;
+    box.appendChild(routes);
+  }
+
   function drawCompareResults() {
     var root = empty(byId("cmpResultsRoot"));
     var res = S.cmpResults;
@@ -6420,7 +6576,7 @@
     var oneSample = single && models[0].samples && models[0].samples.length === 1;
 
     renderMockBanner(root, res.ratings_source);
-    if (res.limit_stop) { root.appendChild(make("p", comparisonLimitNote(res.limit_stop), "notice-inline")); }
+    if (res.partial) { renderPartialComparison(root, res.partial); }
     if (res.isPlaceholder) {
       var warn = make("div", null, "notice-inline");
       warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
@@ -6562,7 +6718,7 @@
       var tr = make("tr");
       tr.appendChild(make("td", "#" + (idx + 1), "num-col"));
       tr.appendChild(make("td", m.name));
-      tr.appendChild(make("td", hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount), "num-col"));
+      tr.appendChild(make("td", scoredCell(m, hasTarget), "num-col"));
       tr.appendChild(make("td", fmtNum(m.meanTheta, 3) + " ± " + fmtNum(m.pooledSe, 3), "num-col"));
       tr.appendChild(make("td", m.spread !== null ? m.spread.toFixed(3) : "—", "num-col"));
       if (hasTarget) {
@@ -6596,7 +6752,7 @@
       if (expModel.samples.length > 1) {
         var sTabs = make("div", null, "cmp-sample-tabs");
         expModel.samples.forEach(function (smp, sIdx) {
-          var sb = make("button", "Sample " + smp.sampleIndex + " (θ " + fmtNum(smp.theta, 2) + ")", "cmp-sample-tab");
+          var sb = make("button", sampleTabWords(smp), "cmp-sample-tab");
           sb.type = "button";
           sb.setAttribute("aria-pressed", String(S.cmpExpandedSample === sIdx));
           sb.addEventListener("click", function () {
@@ -6609,6 +6765,7 @@
       }
 
       var curSample = expModel.samples[S.cmpExpandedSample] || expModel.samples[0];
+      if (curSample && curSample.not_measured) { drawer.appendChild(make("p", "Not measured. " + curSample.not_measured, "help-copy")); }
       if (curSample && curSample.report) {
         var rep = curSample.report;
         var pMap = buildPanelLookup(rep.panel);

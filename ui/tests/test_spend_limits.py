@@ -405,6 +405,7 @@ function packReady() { return true; } function updateCompareProgress() {} functi
 function refresh() {} function panelDisableWarning() { return {}; } function cmpReadsDefault() { return 6; }
 function getScaleDisplay() { return { shortName: 'MHC' }; } function comparisonRatingsSource() { return 'live'; }
 function drawCompareResults() { drawn.push(S.cmpResults); }
+function comparisonSetup() { return ''; } function ensureMockSeverityDefault() {}
 function legacyVerdict() { return 'MEASURED'; } function currentCalibrationAudit() { return null; }
 const records = []; function drawCompareRunRecords(box) { records.push(box); }
 function extractReportLocation(rep) { return { theta: rep.theta, se: 0.1 }; }
@@ -412,8 +413,8 @@ function getValidCompareModels() { return [{ name: 'A', samples: ['1', '2'] }, {
 const runs = [];
 let reports = [];
 function runSingleSamplePromise(text, cert, reads, sent) { runs.push([text, sent]); return Promise.resolve(reports.shift()); }
-""" + self.extract("holdButton", "comparisonLimitStop", "comparisonLimitNote", "fmtNum", "sayChanged", "startNews",
-                       "locationWords", "endNews", "comparisonNews") + self.handler("cmpRunBtn") + r"""
+""" + self.extract("holdButton", "comparisonLimitStop", "comparisonPartialNote", "rankComparisonModels", "fmtNum", "sayChanged", "startNews",
+                       "locationWords", "endNews", "comparisonNews", "runComparison") + self.handler("cmpRunBtn") + r"""
 const tick = () => new Promise(r => setTimeout(r, 5));
 const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_LIMIT_REACHED' } });
 (async () => {
@@ -425,8 +426,8 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
   assert.strictEqual(new Set(runs.map(r => r[1].budget)).size, 1);
   const res = drawn[0];
   assert.deepStrictEqual(res.models.map(m => m.name), ['A']);
-  assert.deepStrictEqual(res.limit_stop.not_measured, ['B', 'C']);
-  assert.strictEqual(comparisonLimitNote(res.limit_stop), 'Partial comparison. The cost limit was reached. 2 of 4 samples were measured. Not measured: B, C.');
+  assert.deepStrictEqual(res.partial.not_measured.map(n => n.model), ['B', 'C']);
+  assert.strictEqual(res.partial.statement, 'Partial comparison. The cost limit was reached. 2 scored of 4 requested. Not measured: B, sample 1; C, sample 1.');
 
   assert.ok(byId('runStatus').textContent.startsWith('Partial comparison. The cost limit was reached.'));
 
@@ -444,7 +445,7 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
   runs.length = 0; reports = [{ theta: 1 }, { theta: 2 }, { theta: 3 }, { theta: 4 }];
   click(); await tick();
   assert.strictEqual(runs.length, 4);
-  assert.ok(!('limit_stop' in drawn[1]));
+  assert.ok(!('partial' in drawn[1]));
   assert.ok(byId('runStatus').textContent.startsWith('Comparison complete. C: Location 4.00 logits, standard error 0.10.'));
 
   runs.length = 0; limits = null;
@@ -454,7 +455,7 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
 })().catch(e => { console.error(e); process.exit(1); });
 """)
         self.assertIn("Object.assign(body, limits)", PM.js_function(self.js, "runSingleSamplePromise"))
-        self.assertIn("comparisonLimitNote(res.limit_stop)", PM.js_function(self.js, "drawCompareResults"))
+        self.assertIn("renderPartialComparison(root, res.partial)", PM.js_function(self.js, "drawCompareResults"))
 
     def test_active_scoring_asks_before_the_first_call(self):
         self.node(PAGE + r"""

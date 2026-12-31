@@ -146,7 +146,7 @@ class TestFocus(Page):
         compare, measure = go.split("return;", 1)
         self.assertIn("focusView(stepHeading());", compare)
         self.assertIn("focusView(stepHeading());", measure)
-        run = self.handler("cmpRunBtn")
+        run = PM.js_function(self.js, "runComparison")
         self.assertIn("focusView(stepHeading());", run[run.index("S.cmpStep = 2;"):run.index("}).catch(")])
         self.assertEqual(self.js.count("S.cmpStep = 2;"), 1)
         self.assertIn("focusView(stepHeading());", self.handler("jumpToCompareBtn"))
@@ -240,7 +240,7 @@ moveFocus(['stopRunBtn', 'cancelBtn'], 'runBtn');
 assert.strictEqual(at(), 'runBtn');
 """)
         self.assertIn('moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");', PM.js_function(self.js, "poll"))
-        run = self.handler("cmpRunBtn")
+        run = PM.js_function(self.js, "runComparison")
         self.assertIn('moveFocus(["cmpRunBtn"], "cmpStopRunBtn");', run)
         self.assertIn('moveFocus(["cmpStopRunBtn"], "cmpRunBtn");', run[run.index("}).catch("):])
 
