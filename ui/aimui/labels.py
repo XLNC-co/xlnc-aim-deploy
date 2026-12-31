@@ -124,6 +124,7 @@ REFUSALS = {
     "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.",
     "INTERNAL": "Something went wrong. Nothing was sent.",
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",
+    "PACK_MISMATCH": "The seat scorer used a different calibration pack than the one this run was started with. No location, standard error or interval is shown. Start a new run.",
     "ACCESS_REFUSED": "The reach command did not accept these rows or this time. Its own line is shown as given.",
     "ACCESS_NOT_STARTED": "The reach command could not be started or returned no document. Nothing was looked up.",
     "PROVIDER_UNKNOWN": "That provider name is not one this app accepts.",

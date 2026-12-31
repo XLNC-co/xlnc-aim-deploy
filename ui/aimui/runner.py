@@ -11,7 +11,7 @@ from time import monotonic
 
 from .adapter import ProviderError, classify_unusable_reply, parse_category
 from .labels import LABELS, LEVEL_HELD, REFUSALS
-from .scoring import calibrated_score, placeholder_score
+from .scoring import calibrated_score, placeholder_score, refuse_other_pack
 
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
@@ -404,7 +404,8 @@ class JobManager:
             level, ratings = self._scoring_ratings(job)
             if not ratings:
                 return None, None, None, None
-            scored = calibrated_score(level, ratings, self._seat_pipe)
+            scored = refuse_other_pack(
+                calibrated_score(level, ratings, self._seat_pipe, pack_id=job.pack_id), job.pack_id)
             doc = scored.get("document") if isinstance(scored, dict) else None
             if not isinstance(doc, dict) or not doc.get("scored"):
                 return None, None, None, None
@@ -2028,7 +2029,8 @@ def build_report(job, seat_pipe=None):
                 },
             }
         else:
-            scored = calibrated_score(level, ratings, seat_pipe)
+            scored = refuse_other_pack(
+                calibrated_score(level, ratings, seat_pipe, pack_id=job.pack_id), job.pack_id)
         report = {
             "labels": {
                 "trial": LABELS["trial"],

@@ -4756,6 +4756,7 @@
       } else {
         value = doc.scored ? String((doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : ""))) : "No calibrated score";
         line(box, "Calibrated seat score: " + value, "scorevalue");
+        if (sc.error && sc.error.message) { line(box, sc.error.message); }
       }
     } else {
       if (sc.location === null) {

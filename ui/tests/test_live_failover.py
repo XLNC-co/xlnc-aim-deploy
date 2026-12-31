@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -29,10 +30,13 @@ from aimui.adapter import ProviderError, VeniceProvider  # noqa: E402
 from aimui.keystore import KeyHolder  # noqa: E402
 from aimui.panel import pack_calibrated_summary, resolve_calibrated_panel  # noqa: E402
 from aimui.runner import Job, JobManager, attempts_cap_for  # noqa: E402
+from aimui.seats import SeatPipe  # noqa: E402
 from aimui.server import App  # noqa: E402
 
 FIRST = resolve_calibrated_panel(10, "cal_2027_01_b9offset_only_r5")[0]["identity"]
 PACK = "cal_2027_01_b9offset_only_r5"
+OTHER_PACK = "cal_2027_01_b9offset_only_r4"
+NO_RHO_PACK = "cal_2027_01_l8l12"
 FAKE_KEY = "".join(["ui-", "fake-", "key-", "2100"])
 SAMPLE = ("A work sample describing the decision and the reasons for it. " * 130)[:7584]
 
@@ -271,6 +275,160 @@ class TestLiveFailoverHttp(unittest.TestCase):
                 self.assertEqual(snap["reads_ok"], snap["calls_made"] - 1)
                 self.assertIsNotNone(snap["report"])
                 self.assertNotIn(FAKE_KEY, json.dumps(snap))
+
+
+class SelectedPackPipe(SeatPipe):
+    """A scorer that ignores the pack it was asked for and scores with the selected one."""
+
+    def run_child(self, program, args, stdin_bytes):
+        args = list(args)
+        if "--pack" in args:
+            at = args.index("--pack")
+            del args[at:at + 2]
+        return super().run_child(program, args, stdin_bytes)
+
+
+class TestFixedReadsPack(unittest.TestCase):
+    """A fixed-reads report is scored with the pack of its own run, whatever pack is selected."""
+
+    def setUp(self):
+        folder = tempfile.mkdtemp(prefix="aim-packs-pack-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        patch = mock.patch.dict(_os_packs.environ, {"AIM_PACKS_DIR": folder})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def select(self, pack_id):
+        from aim.deploy import local_packs
+        local_packs.select_pack("mhc", pack_id)
+
+    def version(self, pack_id):
+        from aim.deploy.pack_select import load_seat_data
+        return load_seat_data(pack_id=pack_id).calibration_version
+
+    def run_http(self, pack, on_call=None):
+        calls = []
+
+        def transport(url, headers, body, timeout):
+            model = json.loads(body.decode("utf-8"))["model"]
+            calls.append(model)
+            if on_call is not None:
+                on_call(len(calls))
+            if url.endswith("/decisions"):
+                payload = {"model": model, "answers": {"q1": {"choice": "MHC order 10"}}}
+            else:
+                payload = {"model": model, "choices": [{"message": {"content": "STAGE: 10"}}]}
+            return 200, json.dumps(payload).encode("utf-8"), {}
+
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        lv = test_stub.Live(App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={}))
+        self.addCleanup(lv.close)
+        st, run = lv.j("POST", "/api/run", {"level": "L10", "text": SAMPLE, "reads": 3, "pack": pack})
+        self.assertEqual(st, 200, run)
+        snap = lv.wait(run["job"], limit=20000)
+        self.assertEqual(snap["status"], "done", snap)
+        return snap, calls
+
+    def run_job(self, pack, judges=4, seat_pipe=None):
+        replies = iter(["4", "6", "5", "4", "5"] * 20)
+        provider = Scripted()
+        provider.complete = lambda **kw: next(replies)
+        panel = resolve_calibrated_panel(10, pack)[:judges]
+        names = [row["identity"] for row in panel]
+        manager = JobManager(provider, Keys(), str, seat_pipe=seat_pipe, call_timeout=20)
+        job = Job("test-job", "L10", names[0], len(SAMPLE), None, 3, False, judges=names, live=True, panel=panel,
+                  pack_id=pack, texts=[SAMPLE])
+        manager._run(job, SAMPLE)
+        self.assertEqual(job.status, "done", job.snapshot())
+        return job.snapshot()
+
+    def test_requested_pack_scores_while_another_is_selected(self):
+        self.select(PACK)
+        snap, _calls = self.run_http(OTHER_PACK)
+        report = snap["report"]
+        self.assertEqual(report["calibration_audit"]["pack_id"], OTHER_PACK)
+        doc = report["score"]["document"]
+        self.assertTrue(doc["scored"], doc)
+        self.assertEqual(doc["calibration_version"], self.version(OTHER_PACK))
+        self.assertNotEqual(self.version(OTHER_PACK), self.version(PACK))
+        self.assertAlmostEqual(snap["iterations"][-1]["theta"], doc["location"], places=9)
+
+    def test_selection_switched_during_a_run_keeps_the_job_pack(self):
+        self.select(PACK)
+        snap, calls = self.run_http(PACK, on_call=lambda n: self.select(OTHER_PACK) if n == 2 else None)
+        self.assertGreaterEqual(len(calls), 2)
+        report = snap["report"]
+        self.assertEqual(report["calibration_audit"]["pack_id"], PACK)
+        doc = report["score"]["document"]
+        self.assertTrue(doc["scored"], doc)
+        self.assertEqual(doc["calibration_version"], self.version(PACK))
+
+    def test_pack_without_rho_cal_refuses_instead_of_scoring_with_another_pack(self):
+        self.select(PACK)
+        snap = self.run_job(NO_RHO_PACK)
+        report = snap["report"]
+        doc = report["score"]["document"]
+        self.assertFalse(doc["scored"], doc)
+        self.assertEqual(doc["refusal"]["code"], "RHO_CAL_MISSING")
+        self.assertIsNone(doc.get("location"))
+        self.assertIsNone(doc.get("se"))
+        self.assertIsNone(report["stage"])
+
+    def test_scorer_that_used_another_pack_gives_pack_mismatch_and_no_number(self):
+        self.select(OTHER_PACK)
+        snap = self.run_job(PACK, seat_pipe=SelectedPackPipe())
+        report = snap["report"]
+        score = report["score"]
+        self.assertEqual(score["state"], "PACK_MISMATCH")
+        self.assertEqual(score["error"]["code"], "PACK_MISMATCH")
+        self.assertTrue(score["error"]["message"])
+        self.assertEqual(score["error"]["pack_id"], PACK)
+        self.assertEqual(score["error"]["scorer_calibration_version"], self.version(OTHER_PACK))
+        self.assertIsNone(score["document"])
+        for name in ("location", "standard_error", "se", "range_low", "range_high"):
+            self.assertIsNone(score.get(name), name)
+        self.assertIsNone(report["stage"])
+        self.assertIsNone(report["stage_ci"])
+        self.assertTrue(report["order"]["ratings"])
+        for row in snap["iterations"]:
+            for name in ("theta", "se", "range_low", "range_high"):
+                self.assertIsNone(row.get(name), name)
+
+    def test_named_pack_keeps_the_interpreter_rule(self):
+        from aimui.scoring import score_with_pack
+        from aimui.seats import NOT_STARTED
+        environment = {"schema": "s", "scored": False, "refusal": {"kind": "environment", "code": "X"}}
+        result = {"schema": "s", "scored": True, "refusal": None}
+        replies = {"first": environment, "second": result}
+        runs = []
+
+        class Pipe(SeatPipe):
+            def candidates(self):
+                return ["first", "second"]
+
+            def run_child(self, program, args, stdin_bytes):
+                runs.append((program, list(args), stdin_bytes))
+                doc = replies.get(program)
+                return None if doc is None else (0, json.dumps(doc).encode("utf-8"))
+
+        pipe = Pipe(environ={})
+        for _ in range(2):
+            status, body = score_with_pack(b"order", PACK, pipe)
+            self.assertEqual((status, json.loads(body.decode("utf-8"))), (200, result))
+        args = ["--order", "-", "--pack", PACK]
+        self.assertEqual(runs, [(name, args, b"order") for name in ("first", "second", "second")])
+        replies.pop("second")
+        status, body = score_with_pack(b"order", PACK, Pipe(environ={}))
+        self.assertEqual((status, json.loads(body.decode("utf-8"))), (200, environment))
+        replies.clear()
+        status, body = score_with_pack(b"order", PACK, Pipe(environ={}))
+        self.assertEqual(status, 503)
+        self.assertEqual(json.loads(body.decode("utf-8"))["error"]["code"], NOT_STARTED)
+
+    def test_page_shows_the_error_of_a_withheld_score(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('if (sc.error && sc.error.message) { line(box, sc.error.message); }', js)
 
 
 class RailParser(HTMLParser):
