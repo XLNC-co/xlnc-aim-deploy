@@ -6014,7 +6014,6 @@
                 if (last.data && last.data.status === "done" && last.data.report) { resolve(last.data.report); return; }
                 reject(new Error("Evaluation canceled."));
               });
-              reject(new Error("Evaluation canceled."));
             }).catch(broken);
             return;
           }

@@ -6,7 +6,7 @@ JSON-RPC 2.0 over stdio. Default framing is newline-delimited JSON;
 Content-Length framing is accepted and mirrored. Implements initialize,
 notifications/initialized, tools/list, and tools/call.
 
-  python3 -B -m aim.deploy.mcp
+  bin/aim-deploy-mcp   give an MCP client its absolute path (after a pip install: the command aim-deploy-mcp)
 
 Tools:
   aim_list_seats   list calibrated seats for a level (L8-L12)

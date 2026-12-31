@@ -75,7 +75,10 @@ class CommandDocsTests(unittest.TestCase):
             self.assertTrue(line.endswith(" " + LAUNCHER), line)
         self.assert_all(flat(text), (
             "never imports code from the current folder", "`aim-deploy-mcp`", "`pip`", "absolute path"))
-        self.assertNotIn("-m aim.deploy.mcp", read(TROUBLE))
+        for name in (TROUBLE, "aim/deploy/mcp.py", "skills/aim-deploy-score-seat-order/SKILL.md"):
+            with self.subTest(name=name):
+                self.assertNotIn("-m aim.deploy.mcp", read(name))
+                self.assertIn("bin/aim-deploy-mcp", read(name))
 
     def test_offline_page_states_the_rating_conditions_the_code_sends(self):
         text = flat(read(OFFLINE))

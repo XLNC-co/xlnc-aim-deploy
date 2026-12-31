@@ -55,7 +55,7 @@ There is no PyPI package yet. Run every command from the repository root.
 ## Step 1. List the seats for a level
 
 ```bash
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"skill","version":"0"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"aim_list_seats","arguments":{"level":10}}}' | python3 -B -m aim.deploy.mcp
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"skill","version":"0"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"aim_list_seats","arguments":{"level":10}}}' | bin/aim-deploy-mcp
 ```
 
 Or, if the AIM Deploy MCP server is already connected in your client, call the

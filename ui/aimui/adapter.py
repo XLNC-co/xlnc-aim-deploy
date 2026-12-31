@@ -248,21 +248,6 @@ def _openai_chat_body(model, sys_prompt, user_prompt):
     }
 
 
-def _read_until(resp, deadline):
-    """The body of a reply. The deadline is checked before each part, so a reply sent in small parts cannot outlast it."""
-    parts = []
-    while True:
-        if time.monotonic() >= deadline:
-            raise TimeoutError()
-        part = resp.read1(65536)
-        if not part:
-            break
-        parts.append(part)
-    if getattr(resp, "length", None):
-        raise ConnectionError()  # the connection ended before the whole reply was read
-    return b"".join(parts)
-
-
 # What a host adds to the name it was asked for when it names the dated version that answered: -2024-08-06, -20240806,
 # -0806 (month and day) or -2408 (year and month).
 _DATED_TAIL = re.compile(r"[-@](20[0-9]{2}-[0-9]{2}-[0-9]{2}|20[0-9]{6}|(0[1-9]|1[0-2])([0-2][0-9]|3[01])"
@@ -305,6 +290,7 @@ class OpenAICompatibleProvider(Provider):
         import ssl
         import urllib.error
         import urllib.request
+        from aim.deploy.live.venice import _TimedHTTPS
         left = deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError()
@@ -313,17 +299,17 @@ class OpenAICompatibleProvider(Provider):
         request = urllib.request.Request(url, data=body, method="POST")
         for name, value in headers.items():
             request.add_header(name, value)
-        context = ssl.create_default_context()
+        timed = _TimedHTTPS(left, ssl.create_default_context())  # each read may wait only for the time that is left
         host = self.allowed_host or urlsplit(url).hostname
         opener = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=context),
+            timed,
             make_refuse_cross_host_redirect(host),
         )
         try:
             with opener.open(request, timeout=left) as resp:
                 if not openai_host_allowed(resp.geturl(), host):
                     raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
-                return getattr(resp, "status", None) or resp.getcode(), _read_until(resp, deadline), {}
+                return getattr(resp, "status", None) or resp.getcode(), timed.read(resp), {}
         except urllib.error.HTTPError as exc:
             exc.close()
             return exc.code, b"", dict(exc.headers or {})

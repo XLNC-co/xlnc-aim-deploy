@@ -76,6 +76,14 @@ class TestHelpMarkup(unittest.TestCase):
         self.assertIn("session memory only", html)
         self.assertNotIn("pass/fail grade of the performer", html)
 
+    def test_privacy_help_names_the_mcp_launcher(self):
+        """The module command would import code from the folder that the MCP client starts in."""
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        self.assertNotIn("-m aim.deploy.mcp", html)
+        panel = html.split('id="helpPanelPrivacy"', 1)[1].split("</div>", 1)[0]
+        self.assertIn("the absolute path of <code>bin/aim-deploy-mcp</code>", panel)
+        self.assertTrue((ROOT.parent / "bin" / "aim-deploy-mcp").is_file())
+
     def test_help_script_and_styles_stay_offline(self):
         js = HELP_JS.read_text(encoding="utf-8")
         css = STYLES.read_text(encoding="utf-8")

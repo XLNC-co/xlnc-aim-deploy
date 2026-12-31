@@ -14,6 +14,7 @@ import io
 import json
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -675,6 +676,18 @@ class StubOpener:
     def __init__(self, *script):
         self.script = list(script)
         self.timeouts = []
+        self.reply = StubReply
+        self.handlers = ()
+
+    def build(self, *handlers):
+        self.handlers = handlers
+        return self
+
+    def connect(self, sock):
+        """What a real connection does: the handler that keeps the deadline gets the socket."""
+        for handler in self.handlers:
+            if hasattr(handler, "sock"):
+                handler.sock = sock
 
     def open(self, request, timeout=None):
         self.timeouts.append(timeout)
@@ -686,12 +699,14 @@ class StubOpener:
             for name, value in step[1].items():
                 headers[name] = value
             raise urllib.error.HTTPError(request.full_url, step[0], "no", headers, io.BytesIO(b"{}"))
-        return StubReply(request.full_url, step)
+        self.connect(mock.Mock())
+        return self.reply(request.full_url, step)
 
 
 class StubReply(io.BytesIO):
     status = 200
     headers = {}
+    length = None
 
     def __init__(self, url, doc):
         super().__init__(json.dumps(doc).encode("utf-8"))
@@ -699,6 +714,9 @@ class StubReply(io.BytesIO):
 
     def geturl(self):
         return self.url
+
+    def isclosed(self):
+        return False
 
 
 def chat_doc(content="STAGE: 10", **choice):
@@ -718,7 +736,7 @@ class TestCompatibleHostErrors(unittest.TestCase):
 
     def opener(self, *script):
         stub = StubOpener(*script)
-        patch = mock.patch("urllib.request.build_opener", return_value=stub)
+        patch = mock.patch("urllib.request.build_opener", side_effect=stub.build)
         patch.start()
         self.addCleanup(patch.stop)
         return stub
@@ -776,21 +794,47 @@ class TestCompatibleHostErrors(unittest.TestCase):
                 self.assertEqual(len(stub.timeouts), 1)
 
     def test_a_reply_sent_in_small_parts_ends_at_the_deadline(self):
+        sent = []
+
         class Dribble(StubReply):
             def read1(self, size=-1):
                 time.sleep(0.02)
-                return b" "
+                sent.append(1)
+                return b" " if len(sent) < 200 else b""  # it ends, so that a missing deadline check fails here
 
             read = None  # one read call could not be ended at the deadline
 
         stub = self.opener(chat_doc())
-        stub.open = lambda request, timeout=None: Dribble(request.full_url, {})
+        stub.reply = Dribble
+        self.assertEqual(self.read(deadline=time.monotonic() + 0.2), "TIMED_OUT")
+        self.assertLess(len(sent), 100)
+
+    def test_a_reply_that_stalls_late_in_its_body_ends_at_the_deadline(self):
+        """The host sends a part late and then nothing. The last read may wait only for the time that is left."""
+        near, far = socket.socketpair()
+        self.addCleanup(near.close)
+        self.addCleanup(far.close)
+        stub = self.opener(chat_doc())
+
+        def answer(request, timeout=None):
+            near.settimeout(timeout)
+            stub.connect(near)
+            far.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{")
+            late = threading.Timer(0.8, far.sendall, (b" ",))
+            late.start()
+            self.addCleanup(late.join)
+            resp = http.client.HTTPResponse(near)
+            resp.begin()
+            resp.url = request.full_url
+            return resp
+
+        stub.open = answer
         began = time.monotonic()
-        self.assertEqual(self.read(deadline=began + 0.2), "TIMED_OUT")
-        self.assertLess(time.monotonic() - began, 5.0)
+        self.assertEqual(self.read(deadline=began + 1.0), "TIMED_OUT")
+        self.assertLess(time.monotonic() - began, 1.6)  # 1.8 with the time that was left when the call began
 
     def test_the_body_of_a_real_reply_is_read_whole(self):
-        from aimui.adapter import _read_until
+        from aim.deploy.live.venice import _TimedHTTPS
 
         def body_of(head, sent):
             wire = ("HTTP/1.1 200 OK\r\n%s\r\n\r\n%s" % (head, sent)).encode("ascii")
@@ -798,14 +842,16 @@ class TestCompatibleHostErrors(unittest.TestCase):
             sock.makefile.return_value = io.BytesIO(wire)
             resp = http.client.HTTPResponse(sock)
             resp.begin()
-            return _read_until(resp, time.monotonic() + 30).decode("ascii")
+            timed = _TimedHTTPS(30, None)
+            timed.sock = sock
+            return timed.read(resp).decode("ascii")
 
         text = "0123456789" * 20000
         self.assertEqual(body_of("Content-Length: 200000", text), text)
         self.assertEqual(body_of("Connection: close", text), text)
         chunks = "".join("4e20\r\n%s\r\n" % text[i:i + 20000] for i in range(0, 200000, 20000)) + "0\r\n\r\n"
         self.assertEqual(body_of("Transfer-Encoding: chunked", chunks), text)
-        with self.assertRaises(ConnectionError):
+        with self.assertRaises(http.client.IncompleteRead):
             body_of("Content-Length: 200000", text[:500])
 
     def test_a_refused_key_stops_the_run_after_two_judges(self):
