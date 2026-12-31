@@ -131,6 +131,18 @@ Call judges only when you intend to, with `--live`.
 
 **Fix.** Keep the partial result if its range is narrow enough for your use. Trying again later can narrow the range, because more reads usually give a smaller standard error. The exports carry the stop reason and the read counts, so a reader can see that the result is partial.
 
+**Symptom.** A live run in the local UI was canceled or failed, and the page shows a result marked `PARTIAL`. Or the page shows `Reconnecting` during a run.
+
+**Cause.** The run ended early with usable reads, so the page shows the location and standard error of those reads, and the stop reason. A run with no usable read has no location. A missing read is never a 0. `Reconnecting` means that a status request failed. The page tries again by itself, and the run may still be going.
+
+A live run in the local UI also writes a local journal in the folder `~/.aim-deploy/runs/`, or in the folder that `AIM_RUNS_DIR` names. It holds judge names, categories, error codes, times and sha256 hashes. It never holds the key, and it holds the text only if you choose that. It stays on this computer, and a mock run writes none.
+
+**Fix.** Wait while the page reconnects, or reload it to return to a run that is still going. If the app stopped during a run, start it again and choose **Show partial result**. To delete the journals, first make sure that no run is in progress. You can then no longer show the partial results. If you set `AIM_RUNS_DIR`, delete that folder instead.
+
+```
+rm -rf ~/.aim-deploy/runs
+```
+
 **Symptom.** The seat scorer refuses with `IDENTITY_STRING_MISMATCH` or `IDENTITY_NOT_SEATABLE` or `SEAT_SE_MISSING`.
 
 **Cause.** The identity string must match the seat at that level. Some models have two identity strings. Three seats have no seat standard error: `llama-3.3-70b` at L9, L10, and L11.
@@ -186,6 +198,12 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 **Cause.** Pack age comes from the manifest `created` date. Age greater than 100 days is stale. A missing or invalid date is age unknown. Scoring still uses the pack.
 
 **Fix.** Read the notice. For a signed update, see [SUPPORT.md](../SUPPORT.md). `--strict` is for jobs that must fail on a stale or unknown pack.
+
+**Symptom.** The local UI refuses to select another pack with `PACK_SWITCH_BLOCKED`, and the pack buttons are off.
+
+**Cause.** A pack cannot be switched while a run is in progress.
+
+**Fix.** Wait until the run ends, or cancel it. Then select the pack and start a new run.
 
 ## Local UI port conflicts
 

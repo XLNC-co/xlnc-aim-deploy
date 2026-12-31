@@ -13,7 +13,7 @@ Writing a record and checking one add no network call and need no key.
 | `build` | The build id and commit of AIM Deploy, and whether tracked files were changed after that commit. An installed copy with no git data says `unknown`. |
 | `environment` | The Python, numpy and operating system versions. |
 | `inputs` | The `input_sha256` and the length in bytes of each input. The input text itself is not stored here. |
-| `pack`, `calibration` | The calibration pack id, its `manifest_sha256`, its signature status, and its age at run time. |
+| `pack`, `calibration` | The calibration pack id, how the pack was chosen, its `manifest_sha256`, its signature status, and its age at run time. |
 | `engine` | The hashes of the two pinned engine files. |
 | `judges` | For each read of a live run: the model asked for, the model name the provider returned, the settings sent, `prompt_sha256` and `reply_sha256`. When the reply names no model, the record says `model name not returned`. |
 | `ratings_source` | Where the ratings came from. See [Where the ratings came from](#where-the-ratings-came-from). |
@@ -70,6 +70,18 @@ The command checks the sha256 values in the record, checks that the calibration 
 | `CANNOT CHECK` | 2 | The check could not be made, for example because the pack is not installed here or the run did not finish. The reason is given. |
 
 `MATCH` says that these ratings give this result with this pack. It does not say that the ratings are right, and it is not a pass. A result is a location with its standard error. See [CERTAINTY.md](CERTAINTY.md) for its limits.
+
+## Multi-item exports
+
+In an adaptive or portfolio run of the local app, judges rate the text on single items. The order block of such an export has the schema `aim.deploy.multi_item_order.v1`. It names the level, the pack, the item bank, and the judge and item of each rating. It is scored with the multi-item calculation, so it is checked with `verify_record`, not `score_order`. Give the whole export, because the order block alone holds no result to compare:
+
+```
+python3 -B -m aim.deploy.tools.verify_record EXPORT.json
+```
+
+The three answers are the same as above. An export has no digest of its own, so the answer covers its order and its result, and no other part of the file. `score_order` refuses the order block with `ORDER_MALFORMED`.
+
+Every export says how the pack was chosen: named for the run, selected, or the default. The local app refuses to switch the pack while a run is in progress (`PACK_SWITCH_BLOCKED`).
 
 ## What the digest does not show
 

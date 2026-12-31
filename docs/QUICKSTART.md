@@ -71,6 +71,10 @@ This path uses the main UI. Live reads need a key. For an offline demo, start wi
 
 On the calibrated judge pool screen, turn a judge off if you do not want that endpoint called. From the live judge CLI, pass `--disable-judges` with the identities to leave out. A disabled judge is never called.
 
+Select the calibration pack before you start a run. It cannot be switched while a run is in progress (`PACK_SWITCH_BLOCKED`). Every export says how the pack was chosen: named for the run, selected, or the default.
+
+The order block of a multi-item export has the schema `aim.deploy.multi_item_order.v1`. Check it with `verify_record`, not `score_order`. See [Multi-item exports](VERIFY_A_RESULT.md#multi-item-exports).
+
 ## Next steps
 
 - Concepts: [CONCEPTS.md](CONCEPTS.md)
