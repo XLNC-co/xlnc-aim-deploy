@@ -200,7 +200,7 @@ If you show a result from this release to anyone, show this line beside it: `COM
 
 ## What is not in this repository
 
-- Sealed item banks and hold-out items. They stay sealed so that no model can learn them from public data.
+- The full MHC item bank with reference texts, hold-out items, and proprietary scales. The MHC item banks published in this repository are available under Apache-2.0, and each bank file has a sha256 fingerprint. The full MHC item bank with reference texts is never open-sourced. Hold-out items and proprietary item banks for other scales remain closed. The open-source release includes the AIM Deploy harness, the MHC scale only, a dated and lagged calibration snapshot, and the open pack format. The paid offering provides current signed calibration feeds, proprietary scales, and audit provenance.
 - Live calibration updates. The published table in `ui/severity_table/` carries the Cal-2027.01 calibration records as they stood on Dec 18, 2026; the seat scorer described below scores with the seatable ones that have a seat standard error, and nothing in this repository updates them (self-certified by one model family; not an external validity claim; not a credential; L12 exploratory; no L13 cell).
 - Person-level values. Bank items. Demo modules.
 

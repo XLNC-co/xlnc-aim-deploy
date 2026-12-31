@@ -36,7 +36,7 @@ CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
 GET_STARTED_HEADING = "## Get started"
 # sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
-GET_STARTED_ONWARD_SHA256 = "a5bfacf7e29747d6b354e823b1f24acd34d5d36c79295a5dee553de54a60b9eb"
+GET_STARTED_ONWARD_SHA256 = "208cd3bea50aec3e34daa8fb78129930e67e36742a79b1c39e11af9faef73f9c"
 LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
 SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
 RM_15 = "Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed."

@@ -64,7 +64,7 @@ class TestStopWording(unittest.TestCase):
         found = [(where, m.group(0)) for where, text in texts for m in BANNED.finditer(text)]
         self.assertEqual(found, [])
         self.assertIn("Stopped by: stopping rule crossed", self.js)
-        self.assertIn("The rule is uncertified.", self.js)
+        self.assertIn("This is not a verified accuracy claim.", self.js)
         self.assertIn("Pooling 10 to 20 separate samples narrows the interval.", self.html)
         self.assertIn("stops when the selected stopping rule is met.", self.html)
         self.assertIn(SE_LIMIT, runner.SINGLE_SAMPLE_FLOOR_NOTE)
@@ -76,17 +76,17 @@ class TestStopWording(unittest.TestCase):
                     out = self._shown_stop(reason, certainty)
                     self.assertEqual(out["headline"], "Stopped by: stopping rule crossed")
                     self.assertEqual(out["detail"], "Nominal %s boundary crossed after 7 reads. "
-                                                    "The rule is uncertified." % level)
+                                                    "This is not a verified accuracy claim." % level)
                     self.assertEqual((out["pills"][0]["value"], out["pills"][0]["triggered"]), ("Crossed", True))
         self.assertEqual(self._shown_stop("STAGE_ISOLATED", calls=None)["detail"],
-                         "Nominal 95% boundary crossed. The rule is uncertified.")
+                         "Nominal 95% boundary crossed. This is not a verified accuracy claim.")
         self.assertIn("after 1 read.", self._shown_stop("STAGE_ISOLATED", calls=1)["detail"])
 
     def test_the_precision_backstop_is_a_precision_stop(self):
         out = self._shown_stop("SE_TEST_BACKSTOP")
         self.assertEqual(out["headline"], "Stopped by: precision stop")
         self.assertEqual(out["detail"], "The precision limit was met after 7 reads, before the nominal 95% boundary "
-                                        "was crossed. The rule is uncertified.")
+                                        "was crossed. This is not a verified accuracy claim.")
         self.assertEqual((out["pills"][0]["value"], out["pills"][0]["triggered"]), ("Not crossed", False))
 
     def test_other_stops_name_the_nominal_boundary(self):
