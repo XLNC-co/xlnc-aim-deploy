@@ -306,7 +306,7 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         src = APP_JS.read_text(encoding="utf-8")
         self.assertIn("Single work sample", html)
         self.assertIn("Multi-sample portfolio", html)
-        self.assertIn("Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.", html)
+        self.assertIn("Pooling 10 to 20 separate samples narrows the interval.", html)
         self.assertIn("id=\"portfolioPaste\"", html)
         self.assertIn("function collectPortfolioTexts(", src)
         self.assertIn("function renderPortfolioSummary(", src)

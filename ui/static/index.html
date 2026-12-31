@@ -508,7 +508,7 @@
             <button type="button" id="tipMeasureSample" class="help-tip" aria-expanded="false" aria-controls="tipMeasureSamplePanel" aria-label="About measuring a sample">?</button>
           </h1>
           <div id="tipMeasureSamplePanel" class="help-tip-panel" role="tooltip" hidden>Measure what the task requires on MHC using a representative sample of task statements. The result is a location on that ruler, not a pass or fail grade.</div>
-          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when certainty is reached. Disable a judge on the pool screen if you do not want that endpoint called.</p>
+          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when the selected stopping rule is met. Disable a judge on the pool screen if you do not want that endpoint called.</p>
 
           <div class="form-section">
             <label for="standardName">Sample or standard name (optional)</label>
@@ -528,7 +528,7 @@
                   <span>Multi-sample portfolio</span>
                 </label>
               </div>
-              <p id="portfolioNote" class="help-copy" hidden>Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.</p>
+              <p id="portfolioNote" class="help-copy" hidden>Pooling 10 to 20 separate samples narrows the interval.</p>
               <p id="portfolioBoundarySeR5Note" class="help-copy" hidden>Multi-sample portfolio 99% CI reporting shows the Cal-2027.01 r5 matched-panel boundary SE beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail se_cut = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
             </fieldset>
             <div id="singleSampleBox">

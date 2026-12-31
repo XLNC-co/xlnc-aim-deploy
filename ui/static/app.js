@@ -3013,16 +3013,20 @@
     var usableOk = rep && rep.reads && rep.reads.ok !== undefined ? rep.reads.ok : null;
     var failedCalls = rep && rep.reads ? (rep.reads.calls_failed !== undefined ? rep.reads.calls_failed : rep.reads.failed) : 0;
     var out = { headline: "Measurement finished", tone: "neutral", detail: "", pills: [] };
-    var certMet = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
-    if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
-      certMet = true;
-      out.headline = "Stopped by: Sufficient certainty reached";
-      out.detail = certLevel + " " + getScaleDisplay().shortName + " certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
+    var afterReads = calls !== null && calls !== undefined ? (" after " + calls + (calls === 1 ? " read" : " reads")) : "";
+    var ruleCrossed = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
+    if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED") {
+      ruleCrossed = true;
+      out.headline = "Stopped by: stopping rule crossed";
+      out.detail = "Nominal " + certLevel + " boundary crossed" + afterReads + ". The rule is uncertified.";
       out.tone = "ok";
+    } else if (reason === "SE_TEST_BACKSTOP") {
+      out.headline = "Stopped by: precision stop";
+      out.detail = "The precision limit was met" + afterReads + ", before the nominal " + certLevel + " boundary was crossed. The rule is uncertified.";
     } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
       budgetHit = true;
       out.headline = "Stopped by: Budget limit reached";
-      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + " cap") : "Budget cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + " cap") : "Budget cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "COST_UNKNOWN") {
       budgetHit = true;
@@ -3032,7 +3036,7 @@
     } else if (reason === "ELAPSED_TIME_LIMIT_REACHED") {
       timeHit = true;
       out.headline = "Stopped by: Time limit reached";
-      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "POOL_EXHAUSTED") {
       out.headline = "Stopped by: Calibrated judges used";
@@ -3061,7 +3065,7 @@
     } else if (reason === "READ_CAP_REACHED") {
       capHit = true;
       out.headline = "Stopped by: Read cap reached";
-      out.detail = "Stopped at the read cap" + (calls !== null && calls !== undefined ? (" after " + calls + " calls") : "") + (certOn ? (" before " + certLevel + " certainty was reached.") : ".");
+      out.detail = "Stopped at the read cap" + (calls !== null && calls !== undefined ? (" after " + calls + " calls") : "") + (certOn ? (" before the nominal " + certLevel + " boundary was crossed.") : ".");
       out.tone = certOn ? "warn" : "neutral";
     } else if (reason === "CANCELED") {
       userStop = true;
@@ -3077,9 +3081,9 @@
     }
     out.pills.push({
       label: "Certainty" + (certOn ? (" (" + certLevel + ")") : ""),
-      value: certOn ? (certMet ? "Met" : "Not met") : "Off",
-      tone: certMet ? "ok" : (certOn ? "idle" : "off"),
-      triggered: certMet
+      value: certOn ? (ruleCrossed ? "Crossed" : "Not crossed") : "Off",
+      tone: ruleCrossed ? "ok" : (certOn ? "idle" : "off"),
+      triggered: ruleCrossed
     });
     out.pills.push({
       label: "Budget",
@@ -3150,6 +3154,18 @@
     var hi = "L" + stageCiObj.high_level + " " + (stageCiObj.high_label || "");
     if (stageCiObj.low_level === stageCiObj.high_level) { return lo; }
     return lo + " – " + hi;
+  }
+
+  /* Says where the displayed interval falls on the stage bands. It never places the sample in a level. */
+  function stageIntervalSentence(stageCiObj, level) {
+    var note = " (display only, not a level claim).";
+    if (!stageCiObj || stageCiObj.low_level === undefined || stageCiObj.high_level === undefined) {
+      return "No " + level + " interval is available to place on the stage bands" + note;
+    }
+    if (stageCiObj.low_level === stageCiObj.high_level) {
+      return "The displayed " + level + " interval falls within the L" + stageCiObj.low_level + " band of the Oct 25 cuts" + note;
+    }
+    return "The displayed " + level + " interval spans L" + stageCiObj.low_level + " to L" + stageCiObj.high_level + note;
   }
 
   function renderNonVeniceNotice(container, noteText) {
@@ -4762,15 +4778,7 @@
           readout.appendChild(make("p", stageScale.display_only_note, "stage-display-note"));
         }
         var takeaway = make("div", null, "plain-takeaway");
-        var ciLow = (loc.theta !== null && loc.se !== null) ? (loc.theta - repCi.z * loc.se) : null;
-        var ciHigh = (loc.theta !== null && loc.se !== null) ? (loc.theta + repCi.z * loc.se) : null;
-        var single = !!(repStageCi && repStageCi.low_level === repStageCi.high_level);
-        var sentence1 = single
-          ? ("This sample sits cleanly inside " + stagePrimary + ", with " + repCi.level + " confidence inside that stage"
-            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."))
-          : ("This sample most likely sits at " + stagePrimary + ", with " + repCi.level + " confidence spanning "
-            + (stageCiPrimary || "nearby stages")
-            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."));
+        var sentence1 = stageIntervalSentence(repStageCi, repCi.level);
         var stop = stopOutcome(r, null);
         var sentence2 = stop.detail || stop.headline || "The measurement stopped after the selected reads.";
         var sentence3 = "Display-only stage labels come from Oct 25 linked cuts on an unsigned open pack and are not an XLNC credential.";

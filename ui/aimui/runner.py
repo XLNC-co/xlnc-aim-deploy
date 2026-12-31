@@ -38,8 +38,8 @@ SINGLE_SAMPLE_FLOOR_NOTE = (
     "This run reached the single-sample floor: the precision limit of one work sample, "
     "before the selected certainty could place it within one MHC stage. Further reads of "
     "this sample would reduce the standard error by less than 0.003 logits. The reported "
-    "standard error and confidence interval still include all sources of uncertainty in "
-    "this measurement. For tighter certainty, average multiple independent work samples "
+    "standard error leaves out some sources of uncertainty, so the true uncertainty can be "
+    "larger. See docs/CERTAINTY.md, section Limits. For tighter certainty, average multiple independent work samples "
     "(2–4 samples) or use Active MHC evaluation. For single-sample triage, select 80% certainty."
 )
 CERTAINTY_99_NOTE = (
