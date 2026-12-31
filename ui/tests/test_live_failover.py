@@ -8,6 +8,9 @@ import atexit as _atexit_packs
 import shutil as _shutil_packs
 _atexit_packs.register(_shutil_packs.rmtree, _AIM_PACKS_EMPTY, True)
 _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
+import email.message
+import http.client
+import io
 import json
 import re
 import shutil
@@ -17,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
@@ -663,6 +667,243 @@ class TestStopDuringARateLimitWait(unittest.TestCase):
                     self.assertLess(time.monotonic() - began, 10.0)
                     self.assertEqual((snap["status"], len(sent), snap["calls_made"]), ("canceled", 1, 1))
                     self.assertEqual(snap["iterations"][-1]["error_code"], "HTTP_429")
+
+
+class StubOpener:
+    """Stands in for the urllib opener: each reply is a status with headers, an exception, or a model reply."""
+
+    def __init__(self, *script):
+        self.script = list(script)
+        self.timeouts = []
+
+    def open(self, request, timeout=None):
+        self.timeouts.append(timeout)
+        step = self.script.pop(0) if len(self.script) > 1 else self.script[0]
+        if isinstance(step, BaseException):
+            raise step
+        if isinstance(step, tuple):
+            headers = email.message.Message()
+            for name, value in step[1].items():
+                headers[name] = value
+            raise urllib.error.HTTPError(request.full_url, step[0], "no", headers, io.BytesIO(b"{}"))
+        return StubReply(request.full_url, step)
+
+
+class StubReply(io.BytesIO):
+    status = 200
+    headers = {}
+
+    def __init__(self, url, doc):
+        super().__init__(json.dumps(doc).encode("utf-8"))
+        self.url = url
+
+    def geturl(self):
+        return self.url
+
+
+def chat_doc(content="STAGE: 10", **choice):
+    return {"choices": [dict({"message": {"content": content}}, **choice)]}
+
+
+def openrouter():
+    from aimui.adapter import RoutingProvider
+    from aimui.keystore import KeyStore
+    store = KeyStore(environ={})
+    store.set_session_key("openrouter", FAKE_KEY)
+    return RoutingProvider(keystore=store)
+
+
+class TestCompatibleHostErrors(unittest.TestCase):
+    """The HTTP errors of a host other than the calibrated one, through the real opener branch (RT-G-08)."""
+
+    def opener(self, *script):
+        stub = StubOpener(*script)
+        patch = mock.patch("urllib.request.build_opener", return_value=stub)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return stub
+
+    def read(self, waits=None, interrupted=False, **more):
+        def sleep(seconds):
+            waits.append(seconds)
+            return interrupted
+        try:
+            return openrouter().complete(judge=FIRST, text=SAMPLE, key=FAKE_KEY, read_index=0,
+                                         prompt=("system", "{text}"), sleep=sleep if waits is not None else None, **more)
+        except ProviderError as exc:
+            self.assertNotIn(FAKE_KEY, str(exc))
+            return exc.code
+
+    def test_each_status_is_reported_with_its_own_code(self):
+        for status in (400, 401, 402, 403, 404, 500, 502):
+            with self.subTest(status=status):
+                stub = self.opener((status, {"Retry-After": "3"}))
+                waits = []
+                self.assertEqual(self.read(waits), "HTTP_%d" % status)
+                self.assertEqual((len(stub.timeouts), waits), (1, []))
+
+    def test_a_rate_limit_waits_for_retry_after_and_then_reads(self):
+        for status in (429, 503):
+            with self.subTest(status=status):
+                stub, waits = self.opener((status, {"Retry-After": "7"}), chat_doc()), []
+                self.assertEqual(self.read(waits), "5")
+                self.assertEqual((len(stub.timeouts), waits), (2, [7.0]))
+
+    def test_a_second_rate_limit_is_reported_with_its_code(self):
+        stub, waits = self.opener((429, {})), []
+        self.assertEqual(self.read(waits), "HTTP_429")
+        self.assertEqual((len(stub.timeouts), len(waits)), (2, 1))
+        self.assertTrue(1.0 <= waits[0] <= 2.0, waits)
+
+    def test_an_interrupted_or_too_long_wait_sends_nothing_again(self):
+        stub, waits = self.opener((429, {"Retry-After": "7"})), []
+        self.assertEqual(self.read(waits, interrupted=True), "HTTP_429")
+        self.assertEqual((len(stub.timeouts), waits), (1, [7.0]))
+        stub, waits = self.opener((429, {"Retry-After": "7"})), []
+        self.assertEqual(self.read(waits, deadline=time.monotonic() + 5), "HTTP_429")
+        self.assertEqual((len(stub.timeouts), waits), (1, []))
+
+    def test_a_reply_cut_off_at_the_token_limit_is_not_a_rating(self):
+        self.opener(chat_doc("STAGE: 10", finish_reason="length"))
+        self.assertEqual(self.read(), "TRUNCATED")
+
+    def test_a_timeout_and_a_lost_connection_are_told_apart(self):
+        for failure, code in ((TimeoutError(), "TIMED_OUT"), (urllib.error.URLError(TimeoutError()), "TIMED_OUT"),
+                              (urllib.error.URLError("refused"), "NETWORK"), (ConnectionResetError(), "NETWORK")):
+            with self.subTest(failure=repr(failure)):
+                stub = self.opener(failure)
+                self.assertEqual(self.read(), code)
+                self.assertEqual(len(stub.timeouts), 1)
+
+    def test_a_reply_sent_in_small_parts_ends_at_the_deadline(self):
+        class Dribble(StubReply):
+            def read1(self, size=-1):
+                time.sleep(0.02)
+                return b" "
+
+            read = None  # one read call could not be ended at the deadline
+
+        stub = self.opener(chat_doc())
+        stub.open = lambda request, timeout=None: Dribble(request.full_url, {})
+        began = time.monotonic()
+        self.assertEqual(self.read(deadline=began + 0.2), "TIMED_OUT")
+        self.assertLess(time.monotonic() - began, 5.0)
+
+    def test_the_body_of_a_real_reply_is_read_whole(self):
+        from aimui.adapter import _read_until
+
+        def body_of(head, sent):
+            wire = ("HTTP/1.1 200 OK\r\n%s\r\n\r\n%s" % (head, sent)).encode("ascii")
+            sock = mock.Mock()
+            sock.makefile.return_value = io.BytesIO(wire)
+            resp = http.client.HTTPResponse(sock)
+            resp.begin()
+            return _read_until(resp, time.monotonic() + 30).decode("ascii")
+
+        text = "0123456789" * 20000
+        self.assertEqual(body_of("Content-Length: 200000", text), text)
+        self.assertEqual(body_of("Connection: close", text), text)
+        chunks = "".join("4e20\r\n%s\r\n" % text[i:i + 20000] for i in range(0, 200000, 20000)) + "0\r\n\r\n"
+        self.assertEqual(body_of("Transfer-Encoding: chunked", chunks), text)
+        with self.assertRaises(ConnectionError):
+            body_of("Content-Length: 200000", text[:500])
+
+    def test_a_refused_key_stops_the_run_after_two_judges(self):
+        stub = self.opener((401, {}))
+        manager, job = make_job(openrouter())
+        manager._run(job, SAMPLE)
+        self.assertEqual((job.status, job.calls_made, len(stub.timeouts)), ("failed", 2, 2))
+        self.assertIn("The provider refused access (HTTP 401)", job.error)
+
+    def test_an_account_out_of_credit_stops_the_run_at_once(self):
+        stub = self.opener((402, {}))
+        manager, job = make_job(openrouter())
+        manager._run(job, SAMPLE)
+        self.assertEqual((job.status, job.calls_made, len(stub.timeouts)), ("failed", 1, 1))
+        self.assertIn("out of credit", job.error)
+
+
+class TestOneDeadlinePerCall(unittest.TestCase):
+    """A judge is TIMED_OUT only after its transport has given up, and nothing is sent after that (RT-G-09)."""
+
+    class Slow:
+        """The first judge's call runs past the deadline and then ends as end says. Other judges answer."""
+
+        def __init__(self, end):
+            self.end = end
+            self.first = None
+            self.sent, self.timeouts, self.finished = [], [], []
+
+        def __call__(self, url, headers, body, timeout):
+            model = json.loads(body.decode("utf-8"))["model"]
+            self.first = self.first or model
+            self.sent.append(model)
+            self.timeouts.append(timeout)
+            if model == self.first:
+                time.sleep(timeout + 0.15)
+                self.finished.append(time.monotonic())
+                if isinstance(self.end, BaseException):
+                    raise self.end
+            if url.endswith("/decisions"):
+                doc = {"model": model, "answers": {"q1": {"choice": "MHC order 10"}}}
+            else:
+                doc = dict(chat_doc(), model=model)
+            return 200, json.dumps(doc).encode("utf-8"), {}
+
+    def providers(self, send):
+        other = openrouter()
+        other.transport = send
+        return VeniceProvider(transport=send), other
+
+    def test_nothing_arrives_or_is_sent_after_a_judge_is_marked_timed_out(self):
+        for which in (0, 1):
+            for end in (TimeoutError(), None):
+                with self.subTest(provider=which, end=repr(end)):
+                    send = self.Slow(end)
+                    manager, job = make_job(self.providers(send)[which], timeout=0.3)
+                    marked, record = [], manager._record_failure
+
+                    def note(*args, record=record, marked=marked, **kw):
+                        marked.append(time.monotonic())
+                        return record(*args, **kw)
+
+                    manager._record_failure = note
+                    manager._run(job, SAMPLE)
+                    snap = job.snapshot()
+                    self.assertEqual(snap["status"], "done", snap)
+                    first = snap["iterations"][0]
+                    self.assertEqual((first["ok"], first["error_code"]), (False, "TIMED_OUT"))
+                    self.assertEqual(manager._progress(job, first["judge"])["state"], "TIMED_OUT")
+                    time.sleep(0.6)  # long enough for an abandoned worker to post again
+                    self.assertEqual((send.sent.count(send.first), len(send.finished)), (1, 1))
+                    self.assertLess(send.finished[0], marked[0])
+                    self.assertLessEqual(send.timeouts[0], 0.3)
+
+    def test_the_transport_gets_no_more_than_the_time_the_run_has_left(self):
+        for which in (0, 1):
+            with self.subTest(provider=which):
+                send = self.Slow(None)
+                send.first = "nobody"
+                manager, job = make_job(self.providers(send)[which], timeout=60.0, max_seconds=20)
+                manager._run(job, SAMPLE)
+                self.assertGreaterEqual(len(send.timeouts), 2)
+                self.assertLessEqual(max(send.timeouts), 20.0)
+                self.assertEqual(send.timeouts, sorted(send.timeouts, reverse=True))
+
+    def test_a_rate_limit_wait_past_the_deadline_is_not_followed_by_a_second_request(self):
+        for which in (0, 1):
+            with self.subTest(provider=which):
+                sent = []
+
+                def send(url, headers, body, timeout, sent=sent):
+                    sent.append(url)
+                    return 429, b"{}", {"retry-after": "9"}
+
+                with self.assertRaises(ProviderError) as caught:
+                    self.providers(send)[which].complete(
+                        judge=FIRST, text=SAMPLE, key=FAKE_KEY, read_index=0, prompt=("system", "{text}"),
+                        deadline=time.monotonic() + 5, sleep=lambda seconds: self.fail("waited"))
+                self.assertEqual((caught.exception.code, len(sent)), ("HTTP_429", 1))
 
 
 class SelectedPackPipe(SeatPipe):

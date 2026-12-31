@@ -53,6 +53,9 @@ CERTAINTY_99_NOTE = (
     "99% is an uncertified stopping and display setting on the unsigned open pack."
 )
 CALL_TIMEOUT_DEFAULT = 60.0
+# A live provider ends its own call at the deadline. Its sockets can need up to one more timeout to do so, and the worker
+# is waited for that long and this much more: the wait only guards against a transport that never returns.
+CALL_GRACE_SECONDS = 5.0
 USABLE_NOTE = (
     "Failed, truncated, timed-out, or unavailable reads are logged transparently "
     "and do not count toward the usable-reads cap."
@@ -727,12 +730,21 @@ class JobManager:
             kwargs["surfaces"] = job.surfaces
         provider = self._provider_of(job)
         started = monotonic()
+        wait = self._call_timeout
+        try:
+            takes = inspect.signature(provider.complete).parameters if job.live else ()
+        except (TypeError, ValueError):
+            takes = ()
+        if "sleep" in takes:
+            kwargs["sleep"] = job.cancel_event.wait  # Stop ends a rate-limit wait: nothing is sent again
+        if "deadline" in takes:
+            limit = getattr(job, "time_limit_at", None)
+            kwargs["deadline"] = started + wait if limit is None else min(started + wait, limit)
+            wait = 2 * wait + CALL_GRACE_SECONDS
 
         def invoke():
             complete = provider.complete
             try:
-                if job.live and "sleep" in inspect.signature(complete).parameters:
-                    kwargs["sleep"] = job.cancel_event.wait  # Stop ends a rate-limit wait: nothing is sent again
                 inspect.signature(complete).bind(**kwargs)
             except TypeError:
                 # Legacy provider: it does not accept the live keyword arguments.
@@ -742,7 +754,7 @@ class JobManager:
             # A TypeError raised inside the provider is a judge error, not a reason to call twice.
             return complete(**kwargs)
 
-        status, reply = self._call_with_timeout(invoke, self._call_timeout)
+        status, reply = self._call_with_timeout(invoke, wait)
         latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
         if status == "timeout":
             raise TimeoutError("TIMED_OUT")
@@ -871,7 +883,8 @@ class JobManager:
         except TimeoutError:
             failure = ("The judge call timed out.", "TIMED_OUT", "TIMED_OUT")
         except ProviderError as exc:
-            failure = (self._safe_error(exc, key), getattr(exc, "code", None) or "UNPARSEABLE", None)
+            code = getattr(exc, "code", None) or "UNPARSEABLE"
+            failure = (self._safe_error(exc, key), code, "TIMED_OUT" if code == "TIMED_OUT" else None)
         except json.JSONDecodeError:
             failure = ("The judge reply could not be parsed.", "UNPARSEABLE", None)
         except ConnectionError:
@@ -2018,6 +2031,7 @@ def _limit_stop(job, identity, started, dollars_counted):
     )
     now = monotonic()
     elapsed = now - started
+    job.time_limit_at = None if job.max_seconds is None else started + float(job.max_seconds)
     if time_limit_reached(started, now, job.max_seconds):
         return {
             "mode": job.certainty,
