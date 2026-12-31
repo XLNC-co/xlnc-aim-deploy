@@ -35,9 +35,18 @@ Every result names the calibration it was scored with in `calibration_version`. 
 `aim-deploy-seats-1:<step file>@<sha16>+<table file>@<sha16>`, so every Release 2 result stays valid. Packs added
 later use `aim-deploy-seats-2:<pack id>@<first 16 hex digits of the manifest sha256>`.
 
+## Free annual snapshot and paid calibration updates
+
+- **Free open source:** Open-source AIM Deploy receives a **free baseline calibration snapshot once a year**. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
+- **Paid updates:** The separate paid subscription, **Annual Public LLM Judge Calibration Updates**, is billed annually per organization; see [current offers and pricing](../README.md#current-offers-and-pricing) for its price. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.
+
+The **100-day calibration-age notice** applies to every pack, free or paid. A pack is stale when its manifest `created` date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and `--strict` still prints the full result and then exits 6.
+
 ## Choosing a pack
 
 The age of a pack is counted from the `created` date in that pack's `MANIFEST.json`, in UTC calendar days. A signature `issued_at` is not used, so re-signing an old pack does not make it look fresher. A pack is stale when its age is greater than 100 days. Exactly 100 days is not stale. A missing or invalid `created` date is age unknown. Scoring still uses the pack. The location, standard error, and COMMUNITY / UNSIGNED labels stay as they are. A stale or unknown pack prints a notice on standard error. `--strict` still prints the full result, then exits 6. Existing refusal exit codes take precedence. Continuous integration can pass `--strict` to fail a job that scores with a stale pack.
+
+The same 100-day notice applies to the free annual baseline snapshot and to signed paid packs. A free annual snapshot normally becomes stale on day 101 and remains stale until you switch to a newer pack, such as the next annual free snapshot or a newer signed paid update. See [Free annual snapshot and paid calibration updates](#free-annual-snapshot-and-paid-calibration-updates).
 
 The scorer uses the selected pack unless you name one. With no local pack selected, that is the shipped default pack. An explicit shipped `--pack` id always reads the repository tree. An explicit installed local id loads that pack.
 

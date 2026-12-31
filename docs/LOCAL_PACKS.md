@@ -9,6 +9,17 @@ AIM Deploy can install a calibration pack from a local file. Nothing in this pat
 
 Installing a pack never selects it. Scoring keeps the shipped default until you select a local pack.
 
+## Free annual snapshot and paid calibration updates
+
+Shipped packs come from the open-source AIM Deploy repository.
+
+- **Free open source:** Open-source AIM Deploy receives a **free baseline calibration snapshot once a year**. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
+- **Paid updates:** The separate paid subscription, **Annual Public LLM Judge Calibration Updates**, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.
+
+The **100-day calibration-age notice** applies to every pack, free or paid. A pack is stale when its manifest `created` date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and `--strict` still prints the full result and then exits 6.
+
+Install and select a newer paid pack to switch to its calibration. A signature's `valid_until_utc` status is separate from the 100-day calibration-age notice, which counts from the pack manifest's `created` date. Re-signing a pack does not reset that age.
+
 ## Verify and install
 
 A customer pack is a `.aimpack` zip, an unpacked folder, or a folder dropped in `<store>/inbox/`.
