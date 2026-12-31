@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -205,6 +206,115 @@ class TestMcpTools(unittest.TestCase):
         blob = json.dumps(seen)
         self.assertIn("OVERRIDE-SYS", blob)
         self.assertNotIn("Model of Hierarchical Complexity (MHC) scale", blob)
+
+
+class TestMcpPreflight(unittest.TestCase):
+    """Nothing is sent when the scorer or the pack would refuse the ratings, and the server stays up."""
+
+    def setUp(self):
+        self.judge = list_level_identities(10)[0]
+        self.sent = []
+
+    def _transport(self, *args):
+        self.sent.append(1)
+        return chat_transport(*args)
+
+    def _message(self, **arguments):
+        args = {"text": "sample", "level": 10, "judges": [self.judge]}
+        args.update(arguments)
+        return {"jsonrpc": "2.0", "id": 21, "method": "tools/call",
+                "params": {"name": "aim_live_judge", "arguments": args}}
+
+    def _refused(self, code, **arguments):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+            reply = mcp.handle_rpc(self._message(**arguments), live_transport=self._transport)
+        self.assertEqual(self.sent, [], arguments)
+        self.assertTrue(reply["result"]["isError"], reply)
+        doc = json.loads(reply["result"]["content"][0]["text"])
+        self.assertIn("No judge was called.", doc["error"])
+        self.assertEqual(doc["result"]["refusal"]["code"], code)
+
+    def test_python_without_numpy_makes_no_call(self):
+        with mock.patch.dict(sys.modules, {"numpy": None}):
+            self._refused("SCORER_UNAVAILABLE")
+            self._refused("SCORER_UNAVAILABLE", mode="fast", score=False)
+            self._refused("SCORER_UNAVAILABLE", se_target=0.6)
+
+    def test_judge_with_no_seat_standard_error_makes_no_call(self):
+        self._refused("SEAT_SE_MISSING", judges=["llama-3.3-70b"])
+        self._refused("SEAT_SE_MISSING", judges=[self.judge, "llama-3.3-70b"], mode="full")
+
+    def test_pack_the_loader_refuses_makes_no_call_and_the_server_answers_the_next_request(self):
+        sys.path.insert(0, str(TREE / "tests"))
+        self.addCleanup(sys.path.remove, str(TREE / "tests"))
+        import hashlib
+        import io
+        from aim.deploy import local_packs as LP
+        from pack_fixtures import build_tree
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root, store = Path(tmp.name) / "src", Path(tmp.name) / "store"
+        store.mkdir()
+        pack_id = "test_refused_r1"
+        build_tree(root, pack_id, "recal", signed=False)
+        # One seat marked REFUSED while it keeps its standard error: install accepts it, the canonical loader does not.
+        pdir = root / "packs" / pack_id
+        manifest = json.loads((pdir / "MANIFEST.json").read_text(encoding="utf-8"))
+        table = root / manifest["files"]["table"]["path"]
+        doc = json.loads(table.read_text(encoding="utf-8"))
+        rows = next(r["rows"] for r in doc["calibrations"]["releases"] if r["release_no"] == manifest["release_no"])
+        next(r for r in rows if r["seatable"] and r["seat_scoring"] == "SCORED")["seat_scoring"] = "REFUSED"
+        table.write_text(json.dumps(doc), encoding="utf-8")
+        for entry in manifest["files"].values():
+            entry["sha256"] = hashlib.sha256((root / entry["path"]).read_bytes()).hexdigest()
+        (pdir / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (pdir / "SHA256SUMS").write_bytes(LP.canonical_signed_sums(root, pack_id))
+        with mock.patch.dict(os.environ, {"AIM_PACKS_DIR": str(store), "VENICE_API_KEY": FAKE_KEY}):
+            self.assertTrue(LP.install_bundle(root, allow_unsigned=True, store=store)["ok"])
+            for score in (True, False):
+                self._refused("SEAT_DATA_INVALID", pack=pack_id, score=score)
+            lines = (json.dumps(self._message(pack=pack_id)) + "\n"
+                     + json.dumps({"jsonrpc": "2.0", "id": 22, "method": "ping"}) + "\n").encode("utf-8")
+            stdout = io.BytesIO()
+            self.assertEqual(mcp.serve(io.BytesIO(lines), stdout, live_transport=self._transport), 0)
+        replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in replies], [21, 22])
+        self.assertEqual(self.sent, [])
+
+    def test_unexpected_tool_error_is_a_json_rpc_error_and_the_server_keeps_running(self):
+        import io
+
+        def boom(args):
+            raise RuntimeError("bad " + FAKE_KEY)
+
+        call = {"jsonrpc": "2.0", "id": 31, "method": "tools/call", "params": {"name": "aim_list_seats"}}
+        odd = {"jsonrpc": "2.0", "id": 32, "method": "tools/call", "params": {"name": ["x"]}}
+        ping = {"jsonrpc": "2.0", "id": 33, "method": "ping"}
+        stdin = io.BytesIO("".join(json.dumps(m) + "\n" for m in (call, odd, ping)).encode("utf-8"))
+        stdout = io.BytesIO()
+        with mock.patch.dict(mcp.HANDLERS, {"aim_list_seats": boom}):
+            self.assertEqual(mcp.serve(stdin, stdout), 0)
+        replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
+        self.assertEqual([r["id"] for r in replies], [31, 32, 33])
+        self.assertEqual(replies[0]["error"]["code"], -32603)
+        self.assertIn("RuntimeError", replies[0]["error"]["message"])
+        self.assertNotIn(FAKE_KEY, stdout.getvalue().decode("utf-8"))
+        self.assertEqual(replies[1]["error"]["code"], -32601)
+        self.assertEqual(replies[2]["result"], {})
+
+    def test_scorer_lost_during_an_adaptive_run_returns_the_ratings(self):
+        from aim.deploy import seat_scoring
+        real = seat_scoring.score_order_document
+        lost = seat_scoring.refusal_document("SCORER_UNAVAILABLE")
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}), \
+                mock.patch("aim.deploy.seat_scoring.score_order_document",
+                           side_effect=lambda o, data=None: lost if len(self.sent) >= 2 else real(o, data=data)):
+            reply = mcp.handle_rpc(self._message(mode="full"), live_transport=self._transport)
+        self.assertEqual(len(self.sent), 2)
+        self.assertTrue(reply["result"]["isError"])
+        doc = json.loads(reply["result"]["content"][0]["text"])
+        self.assertEqual(len(doc["order"]["ratings"]), 2)
+        self.assertIn("Stopped after 2 calls", doc["error"])
 
 
 def _stdio_env():

@@ -20,7 +20,9 @@ from __future__ import annotations
 import json
 import math
 import os
+import shutil
 import sys
+import uuid
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
@@ -55,6 +57,7 @@ EXIT_OK = 0
 EXIT_REFUSED = 2
 EXIT_ARGS = 64
 EXIT_UNEXPECTED = 70
+NO_JUDGE_CALLED = "No judge was called."
 KEY_NAME = "VENICE_API_KEY"
 VALUE_FLAGS = (
     "--level", "--judges", "--disable-judges", "--text", "--items", "--prompt", "--reads", "--out", "--pack",
@@ -73,6 +76,75 @@ def _refuse(msg: str, key: str = "") -> int:
 def _args(msg: str) -> int:
     sys.stderr.write("live_judge refused: " + msg + ". Exit 64; nothing was called.\n")
     return EXIT_ARGS
+
+
+def _out_target(path: str) -> Path:
+    """The file --out names, with symbolic links followed so a rename lands on the real file."""
+    if os.path.abspath(path).startswith("/dev/"):
+        return Path(path)
+    return Path(os.path.realpath(path))
+
+
+def _is_stream(target: Path) -> bool:
+    """A device or pipe such as /dev/stdout: written directly, because a rename would replace it."""
+    if os.path.abspath(target).startswith("/dev/"):
+        return True
+    return target.exists() and not target.is_file() and not target.is_dir()
+
+
+def _write_beside(target: Path, text: str) -> Path:
+    """Write text to a new file in the folder of target. Nothing is left behind when that fails."""
+    temp = target.with_name(".live_judge-" + uuid.uuid4().hex + ".tmp")
+    try:
+        with open(temp, "x", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except OSError:
+        temp.unlink(missing_ok=True)
+        raise
+    return temp
+
+
+def out_path_problem(path: str):
+    """One plain sentence when the order could not be written to path, else None. Leaves no file behind."""
+    try:
+        target = _out_target(path)
+        if target.is_dir():
+            return "--out names a folder, not a file"
+        if target.exists() and not os.access(target, os.W_OK):
+            return "the --out file is read-only"
+        if not _is_stream(target):
+            _write_beside(target, "").unlink()
+    except (OSError, ValueError) as exc:
+        return "a file cannot be written in the folder of --out (%s)" % _why(exc)
+    return None
+
+
+def _why(exc: Exception) -> str:
+    return getattr(exc, "strerror", None) or type(exc).__name__
+
+
+def _save_order(path, blob: str) -> bool:
+    """Write the order by temporary file plus rename. False, with the reason on standard error, when that fails."""
+    try:
+        target = _out_target(path)
+        if _is_stream(target):
+            target.write_text(blob, encoding="utf-8")
+            return True
+        temp = _write_beside(target, blob)
+        try:
+            if target.exists():
+                shutil.copymode(target, temp)
+            os.replace(temp, target)
+        except OSError:
+            temp.unlink(missing_ok=True)
+            raise
+    except (OSError, ValueError) as exc:
+        sys.stderr.write("live_judge: the order could not be written to --out (%s), so it is printed on standard "
+                         "output instead.\n" % _why(exc))
+        return False
+    return True
 
 
 def parse(argv):
@@ -173,6 +245,8 @@ def _help() -> str:
         "Opt-in live judge calls. Without --live and without --dry-run this command refuses and makes no network call.",
         "python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json",
         "--dry-run validates the inputs, pack and surfaces, builds the requests, and prints the exact call count with zero network calls.",
+        "--dry-run also checks that --out can be written and that the scorer can score the named judges at the level.",
+        "The same checks run before the first live call (the scorer check with --mode, --se-target or --score). A failed check stops the command and no judge is called.",
         "Without --mode and without --se-target, --reads N is a fixed count of reads per judge (default 1).",
         "--mode fast|full turns on adaptive early stopping with the canonical sequential_test engine and data/stop_config.",
         "--mode fast stops early at a nominal one-sided 80% boundary. --mode full stops early at a nominal one-sided 95% boundary.",
@@ -223,8 +297,46 @@ def standard_logit_for(level: int) -> float:
     return float(cuts.lower_cuts[int(level)])
 
 
+class ScoringStopped(Exception):
+    """The scorer refused for its environment or its data after some calls. Holds the ratings already collected."""
+
+    def __init__(self, document: dict, ratings: list, calls_made: int):
+        self.document = document
+        self.ratings = ratings
+        self.calls_made = calls_made
+        super().__init__(document["refusal"]["code"])
+
+
+def score_with_pack(order, pack_id: str) -> dict:
+    """The canonical result document of an order. A refused data file gives its refusal document."""
+    from aim.deploy import seat_data as sd
+    from aim.deploy import seat_scoring
+    from aim.deploy.pack_select import load_seat_data
+    try:
+        data = load_seat_data(pack_id=pack_id)
+    except sd.SeatDataRefused as exc:
+        return seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+    return seat_scoring.score_order_document(order, data=data)
+
+
+def scoring_refusal(level: int, judges: list, pack_id: str):
+    """The refusal document that ratings from these judges at this level would meet, or None. Makes no call.
+
+    The canonical scorer reads a probe order with one rating per named judge. The probe location is thrown away.
+    A no_estimate refusal is about the categories in an order, not about the judges, so it does not count here.
+    """
+    probe = build_order(level, [{"identity": j, "category": int(level) - 5} for j in dict.fromkeys(judges)])
+    doc = score_with_pack(probe, pack_id)
+    if doc.get("scored") or doc["refusal"]["kind"] == "no_estimate":
+        return None
+    return doc
+
+
 def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
-    """Score the ratings in hand and compute canonical SE_test. Never uses the scorer's plain SE as SE_test."""
+    """Score the ratings in hand and compute canonical SE_test. Never uses the scorer's plain SE as SE_test.
+
+    When the scorer refuses, the estimate is empty and "refusal" holds the scorer's refusal document.
+    """
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
     from aim.deploy.sequential_test import SequentialTestError, se_test_judge_by_text
@@ -237,7 +349,7 @@ def canonical_estimate(level: int, ratings: list, pack_id: str, cfg) -> dict:
     order = build_order(level, ratings)
     doc = seat_scoring.score_order_document(order, data=data)
     if not doc.get("scored"):
-        return empty
+        return {**empty, "refusal": doc}
     judges = doc.get("judges") or []
     by_judge = {}
     for row in judges:
@@ -320,6 +432,20 @@ def _limit_stop(*, mode, se_target, max_calls, calls_made, se_test, max_dollars,
     return None, reserved
 
 
+def _estimate_or_stop(level, item_ratings, pack_id, cfg, collected, calls_made) -> dict:
+    """canonical_estimate, but an environment or data refusal ends the run: no later read could change it."""
+    from aim.deploy import seat_data as sd
+    from aim.deploy import seat_scoring
+    try:
+        est = canonical_estimate(level, item_ratings, pack_id, cfg)
+        doc = est.get("refusal")
+    except sd.SeatDataRefused as exc:
+        est, doc = None, seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+    if doc is not None and doc["refusal"]["kind"] in ("environment", "data"):
+        raise ScoringStopped(doc, collected + item_ratings, calls_made)
+    return est
+
+
 class AdaptiveCanceled(Exception):
     """The caller asked to stop before the next judge call."""
 
@@ -355,7 +481,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
             if should_stop is not None and should_stop():
                 raise AdaptiveCanceled()
             if max_calls is not None and calls_made >= max_calls:
-                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_COST_STOP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
@@ -364,7 +490,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 )
                 break
             if len(billed) >= cfg.max_reads or item_calls >= cfg.max_reads:
-                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_READ_CAP, calls_made=calls_made,
                     max_calls=max_calls, se_test=est["se_test"], decision_status=SQ.NOT_DECIDED_YET,
@@ -381,7 +507,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
                 started=started, clock=clock,
             )
             if limit_stop is not None:
-                est = canonical_estimate(level, item_ratings, pack_id, cfg)
+                est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
                 limit_stop["se_test"] = est["se_test"]
                 item_stop = limit_stop
                 break
@@ -398,7 +524,7 @@ def collect_adaptive_ratings(*, texts, judges, level, routes, sys_prompt, user_t
             row = {"identity": identity, "category": got_one["category"]}
             item_ratings.append(row)
             billed.append(SQ.Read(judge_id=identity, category=got_one["category"]))
-            est = canonical_estimate(level, item_ratings, pack_id, cfg)
+            est = _estimate_or_stop(level, item_ratings, pack_id, cfg, ratings, calls_made)
             if se_target is not None and est["se_test"] is not None and est["se_test"] <= se_target:
                 item_stop = _stop_record(
                     mode=mode, se_target=se_target, reason=SQ.REASON_SE_BACKSTOP, calls_made=calls_made,
@@ -507,6 +633,23 @@ def adaptive_result_document(level, ratings, stop, *, score_doc=None):
     return out
 
 
+def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
+    """Exit status when --out or the scorer would fail after the calls, else None. Runs before any call."""
+    if "--out" in got:
+        problem = out_path_problem(got["--out"])
+        if problem:
+            return _args(problem)
+    if any(flag in got for flag in ("--dry-run", "--mode", "--se-target", "--score")):
+        from aim.deploy import seat_scoring
+        doc = scoring_refusal(level, judges, pack_id)
+        if doc is not None:
+            sys.stdout.write(seat_scoring.dumps_document(doc))
+            sys.stderr.write("live_judge refused: %s %s %s\n"
+                             % (doc["refusal"]["message"], NO_JUDGE_CALLED, doc["refusal"]["remedy"]))
+            return seat_scoring.exit_status_of(doc)
+    return None
+
+
 def _run(argv) -> int:
     got, err = parse(argv)
     if err:
@@ -534,8 +677,8 @@ def _run(argv) -> int:
         disabled = [j for j in got["--disable-judges"].split(",") if j]
         if not disabled:
             return _args("--disable-judges needs at least one identity")
-        blocked = set(disabled)
-        judges = [j for j in judges if j not in blocked]
+        left_out = set(disabled)
+        judges = [j for j in judges if j not in left_out]
         if not judges:
             return _refuse("every named judge is disabled. Re-enable at least one judge.")
     mode = None
@@ -599,6 +742,9 @@ def _run(argv) -> int:
         except Exception:
             return _refuse("the stop config or level cut could not be loaded")
         n_calls = adaptive_ceiling(len(texts), cfg.max_reads, max_calls)
+        blocked = _refuse_before_calls(got, level, judges, pack_id)
+        if blocked is not None:
+            return blocked
         if dry:
             sys.stdout.write(
                 "dry-run: adaptive, ceiling %d calls, 0 network calls, pack %s, level %d\n"
@@ -617,34 +763,32 @@ def _run(argv) -> int:
             )
         except LiveError as exc:
             return _refuse(exc.message, key)
-        order = build_order(level, ratings)
-        blob = dumps_order(order)
-        if "--out" in got:
-            Path(got["--out"]).write_text(blob, encoding="utf-8")
-        score_doc = None
-        if got.get("--score"):
-            from aim.deploy import seat_data as sd
-            from aim.deploy import seat_scoring
-            from aim.deploy.pack_select import load_seat_data
-            try:
-                data = load_seat_data(pack_id=pack_id)
-            except sd.SeatDataRefused as exc:
-                doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-                sys.stdout.write(seat_scoring.dumps_document(doc))
-                return seat_scoring.exit_status_of(doc)
-            score_doc = seat_scoring.score_order_document(blob, data=data)
+        except ScoringStopped as exc:
+            ratings, stop, score_doc = exc.ratings, None, exc.document
+            sys.stderr.write("live_judge stopped after %d calls: %s %s\n"
+                             % (exc.calls_made, score_doc["refusal"]["message"], score_doc["refusal"]["remedy"]))
+        else:
+            score_doc = None
+        blob = dumps_order(build_order(level, ratings))
+        saved = "--out" not in got or _save_order(got["--out"], blob)
+        if got.get("--score") and score_doc is None:
+            score_doc = score_with_pack(blob, pack_id)
         payload = adaptive_result_document(level, ratings, stop, score_doc=score_doc)
         from aim.deploy.calibration_age import attach, emit_notice
         payload = attach(payload, pack_id)
         emit_notice(payload["calibration_age"])
         sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
+        status = EXIT_OK
         if score_doc is not None:
             from aim.deploy import seat_scoring
-            return seat_scoring.exit_status_of(score_doc)
-        return EXIT_OK
+            status = seat_scoring.exit_status_of(score_doc)
+        return status if saved or status else EXIT_UNEXPECTED
     n_calls = plan_calls(len(texts), len(judges), reads)
     if max_calls is not None and n_calls > max_calls:
         return _refuse("planned calls %d exceed --max-calls %d" % (n_calls, max_calls))
+    blocked = _refuse_before_calls(got, level, judges, pack_id)
+    if blocked is not None:
+        return blocked
     if dry:
         sys.stdout.write("dry-run: %d calls, 0 network calls, pack %s, level %d\n" % (n_calls, pack_id, level))
         return EXIT_OK
@@ -672,39 +816,24 @@ def _run(argv) -> int:
                         ratings.append({"identity": identity, "category": got_one["category"]})
     except LiveError as exc:
         return _refuse(exc.message, key)
-    order = build_order(level, ratings)
-    blob = dumps_order(order)
+    blob = dumps_order(build_order(level, ratings))
+    saved = "--out" not in got or _save_order(got["--out"], blob)
+    from aim.deploy.calibration_age import attach, emit_notice
     if stop is not None:
-        if "--out" in got:
-            Path(got["--out"]).write_text(blob, encoding="utf-8")
-        payload = adaptive_result_document(level, ratings, stop)
-        from aim.deploy.calibration_age import attach, emit_notice
-        payload = attach(payload, pack_id)
+        payload = attach(adaptive_result_document(level, ratings, stop), pack_id)
         emit_notice(payload["calibration_age"])
         sys.stdout.write(json.dumps(payload, indent=1, ensure_ascii=True) + "\n")
-        return EXIT_OK
-    if "--out" in got:
-        Path(got["--out"]).write_text(blob, encoding="utf-8")
-    else:
+        return EXIT_OK if saved else EXIT_UNEXPECTED
+    if "--out" not in got or not saved:
         sys.stdout.write(blob)
+    status = EXIT_OK
     if got.get("--score"):
-        from aim.deploy import seat_data as sd
         from aim.deploy import seat_scoring
-        from aim.deploy.pack_select import load_seat_data
-        try:
-            data = load_seat_data(pack_id=pack_id)
-        except sd.SeatDataRefused as exc:
-            doc = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
-            sys.stdout.write(seat_scoring.dumps_document(doc))
-            return seat_scoring.exit_status_of(doc)
-        doc = seat_scoring.score_order_document(blob, data=data)
+        doc = score_with_pack(blob, pack_id)
         sys.stdout.write(seat_scoring.dumps_document(doc))
-        from aim.deploy.calibration_age import emit_notice
-        emit_notice(pack_id=pack_id)
-        return seat_scoring.exit_status_of(doc)
-    from aim.deploy.calibration_age import emit_notice
+        status = seat_scoring.exit_status_of(doc)
     emit_notice(pack_id=pack_id)
-    return EXIT_OK
+    return status if saved or status else EXIT_UNEXPECTED
 
 
 def main(argv=None) -> int:

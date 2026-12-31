@@ -121,6 +121,77 @@ class TestLiveJudgeCli(unittest.TestCase):
         self.assertTrue(scored.get("scored") in (True, False))
         self.assertIn("schema", scored)
 
+    def _live_out(self, out_path, extra=(), start="--live"):
+        sent = []
+
+        def fake_rate(**kwargs):
+            sent.append(kwargs["identity"])
+            return {"identity": kwargs["identity"], "category": 5}
+
+        with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=fake_rate):
+            status, out, err = self._run([start, "--level", "10", "--judges", self.judge, "--text", self.text,
+                                          "--prompt", self.prompt, "--out", str(out_path)] + list(extra),
+                                         env={"VENICE_API_KEY": FAKE_KEY})
+        return status, out, err, sent
+
+    def test_unwritable_out_refuses_before_any_call_and_in_dry_run(self):
+        locked = Path(self.folder) / "locked"
+        locked.mkdir()
+        locked.chmod(0o500)
+        self.addCleanup(locked.chmod, 0o700)
+        read_only = Path(self.folder) / "read_only.json"
+        read_only.write_text("kept", encoding="utf-8")
+        read_only.chmod(0o400)
+        targets = [Path(self.folder) / "missing" / "order.json", Path(self.folder)]
+        if os.geteuid() != 0:
+            targets += [locked / "order.json", read_only]
+        for target in targets:
+            for start in ("--live", "--dry-run"):
+                for extra in ([], ["--mode", "fast"]):
+                    status, out, err, sent = self._live_out(target, extra, start)
+                    self.assertEqual((status, sent, out), (64, [], ""), (target, start, extra, err))
+                    self.assertIn("--out", err)
+                    self.assertIn("nothing was called", err)
+                    self.assertEqual(err.count("\n"), 1)
+        self.assertEqual(read_only.read_text(encoding="utf-8"), "kept")
+
+    def test_dry_run_leaves_no_file_in_the_out_folder(self):
+        folder = Path(self.folder) / "results"
+        folder.mkdir()
+        status, _out, err, sent = self._live_out(folder / "order.json", start="--dry-run")
+        self.assertEqual((status, sent), (0, []), err)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_out_replaces_an_existing_file_and_leaves_no_temporary_file(self):
+        folder = Path(self.folder) / "results"
+        folder.mkdir()
+        real = folder / "real.json"
+        real.write_text("old", encoding="utf-8")
+        link = folder / "order.json"
+        link.symlink_to(real)
+        status, _out, err, _sent = self._live_out(link)
+        self.assertEqual(status, 0, err)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(len(json.loads(real.read_text(encoding="utf-8"))["ratings"]), 1)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["order.json", "real.json"])
+
+    def test_out_may_still_name_a_device(self):
+        status, out, err, sent = self._live_out("/dev/null")
+        self.assertEqual((status, out, len(sent)), (0, "", 1), err)
+
+    def test_failed_final_write_prints_the_order_and_says_why(self):
+        for extra in ([], ["--mode", "fast"]):
+            folder = Path(self.folder) / ("full%d" % len(extra))
+            folder.mkdir()
+            with mock.patch("os.replace", side_effect=OSError(28, "No space left on device")):
+                status, out, err, sent = self._live_out(folder / "order.json", extra)
+            self.assertEqual(status, 70)
+            self.assertTrue(sent)
+            self.assertIn("No space left on device", err)
+            doc = json.loads(out)
+            self.assertEqual(len(doc.get("order", doc)["ratings"]), len(sent))
+            self.assertEqual(list(folder.iterdir()), [])
+
     def test_key_is_redacted_on_failure(self):
         def boom(*a, **k):
             raise RuntimeError("bad " + FAKE_KEY)

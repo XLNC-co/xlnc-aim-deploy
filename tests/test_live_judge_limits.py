@@ -222,6 +222,14 @@ class TestLiveJudgeLimits(unittest.TestCase):
         self.assertEqual(doc["adaptive_stop"]["stop_reason"], live_judge.REASON_DOLLAR_LIMIT)
         self.assertEqual(doc["adaptive_stop"]["decision_status"], SQ.NOT_DECIDED_YET)
 
+    def test_unscorable_judge_with_a_dollar_limit_refuses_before_any_call(self):
+        self.judge = "llama-3.3-70b"
+        status, out, err = self._live(["--mode", "full", "--max-dollars", "10", "--cost-table", self.table])
+        self.assertEqual(status, 3, err)
+        self.assertEqual(self.calls, [])
+        self.assertIn("No judge was called.", err)
+        self.assertEqual(json.loads(out)["refusal"]["code"], "SEAT_SE_MISSING")
+
     def test_help_names_dollar_and_elapsed_limits(self):
         status, out, err = self._run(["--help"])
         self.assertEqual(status, 0)

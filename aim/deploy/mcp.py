@@ -462,6 +462,22 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     missing = [j for j in judges if known and j not in known]
     if missing:
         return _text_result({"error": "a named judge is not a seat of this level"}, True)
+    # Everything that could refuse the ratings is checked here, before the first paid call.
+    from aim.deploy import seat_data as sd
+    from aim.deploy import seat_scoring
+    from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
+    from aim.deploy.tools.live_judge import NO_JUDGE_CALLED, ScoringStopped, scoring_refusal
+    wants_score = bool(args.get("score", True))
+    try:
+        data = load_resolved_seat_data(pack_id=pack_id)
+        refused = scoring_refusal(level, judges, pack_id) if adaptive or wants_score else None
+    except sd.SeatDataRefused as exc:
+        refused = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
+    if refused is not None:
+        return _age_text_result({
+            "error": refused["refusal"]["message"] + " " + NO_JUDGE_CALLED,
+            "code": refused["refusal"]["code"], "pack_id": pack_id, "scored": False, "result": refused,
+        }, True, pack_id=pack_id)
     ratings = []
     stop = None
     try:
@@ -491,15 +507,17 @@ def tool_live_judge(args: dict, transport=None) -> dict:
                     ratings.append({"identity": identity, "category": got["category"]})
     except LiveError as exc:
         return _text_result({"error": exc.message, "code": exc.code}, True)
+    except ScoringStopped as exc:
+        return _age_text_result({
+            "error": "Stopped after %d calls. %s" % (exc.calls_made, exc.document["refusal"]["message"]),
+            "code": exc.document["refusal"]["code"], "order": build_order(level, exc.ratings),
+            "pack_id": pack_id, "scored": False, "result": exc.document,
+        }, True, pack_id=pack_id)
     order = build_order(level, ratings)
     out = {"order": order, "pack_id": pack_id}
     if stop is not None:
         out["adaptive_stop"] = stop
-    if args.get("score", True):
-        from aim.deploy import seat_data as sd
-        from aim.deploy import seat_scoring
-        from aim.deploy.pack_select import load_seat_data as load_resolved_seat_data
-        data = load_resolved_seat_data(pack_id=pack_id)
+    if wants_score:
         doc = seat_scoring.score_order_document(dumps_order(order), data=data)
         out["score"] = doc.get("location")
         out["se"] = doc.get("se")
@@ -547,13 +565,17 @@ def handle_rpc(message: dict, live_transport=None) -> Optional[dict]:
     if method == "tools/call":
         name = params.get("name")
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
-        handler = HANDLERS.get(name)
+        handler = HANDLERS.get(name) if isinstance(name, str) else None
         if handler is None:
             return err(-32601, "Unknown tool")
-        if name == "aim_live_judge":
-            result = tool_live_judge(arguments, transport=live_transport)
-        else:
-            result = handler(arguments)
+        try:
+            if name == "aim_live_judge":
+                result = tool_live_judge(arguments, transport=live_transport)
+            else:
+                result = handler(arguments)
+        except Exception as exc:
+            # The type name only: an exception message could carry request text or a key.
+            return err(-32603, "The tool %s stopped on an unexpected error (%s)." % (name, type(exc).__name__))
         return ok(result)
     if method == "ping":
         return ok({})
