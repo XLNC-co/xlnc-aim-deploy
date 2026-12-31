@@ -10,6 +10,7 @@ TREE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TREE))
 
 from aim.deploy import rho_cal_se as rc           # noqa: E402
+from aim.deploy import run_record as RR           # noqa: E402
 from aim.deploy import same_panel_compare as spc  # noqa: E402
 
 RHO3 = {8: 0.204, 9: 0.458, 10: 0.538, 11: 0.685, 12: 0.385}
@@ -137,6 +138,106 @@ class SamePanelCompareTests(unittest.TestCase):
             d = spc.compare_document(o)
             self.assertFalse(d["compared"], code)
             self.assertEqual(d["refusal"]["code"], code)
+
+
+def record(res, ratings_are="distinct_items", declared=True, source="supplied"):
+    doc = {"schema": RR.SCHEMA, "status": "COMPLETE", "ratings_source": source, "ratings_are": ratings_are,
+           "ratings_are_declared": declared, "result": res}
+    doc[RR.DIGEST_KEY] = RR.record_digest(doc)
+    return doc
+
+
+class RatingsAreTests(unittest.TestCase):
+    def var(self, rho_w):
+        return corrected_engine_var(10, judges(), rho_w)
+
+    def test_no_value_keeps_repeat_calls_and_says_so(self):
+        d = spc.compare_document(order(result(loc=0.5), result(loc=0.1)))
+        self.assertAlmostEqual(d["se_delta"], math.sqrt(2 * self.var(0.974)), places=12)
+        self.assertEqual(d["ratings_are"], {s: [{"value": "repeat_calls", "source": "assumed"}] for s in "ab"})
+        self.assertIn("A: assumed repeat calls. B: assumed repeat calls.", d["ratings_are_note"])
+        self.assertIn(d["ratings_are_note"], spc.text_lines(d))
+
+    def test_order_states_ratings_are_per_side(self):
+        d = spc.compare_document(order(result(loc=0.5), result(loc=0.1), ratings_are={"a": "distinct_items"}))
+        self.assertAlmostEqual(d["se_engine_mean_a"], math.sqrt(self.var(0.0)), places=12)
+        self.assertAlmostEqual(d["se_engine_mean_b"], math.sqrt(self.var(0.974)), places=12)
+        self.assertEqual(d["ratings_are"]["a"], [{"value": "distinct_items", "source": "order"}])
+        self.assertIn("A: distinct items (order). B: assumed repeat calls.", d["ratings_are_note"])
+        two = spc.compare_document(order({"texts": [result(), result()]}, result(),
+                                         ratings_are={"a": "distinct_items", "b": "repeat_calls"}))
+        self.assertAlmostEqual(two["se_engine_mean_a"], math.sqrt(2 * self.var(0.0)) / 2, places=12)
+        self.assertIn("A: distinct items (order). B: repeat calls (order).", two["ratings_are_note"])
+
+    def test_bad_ratings_are_is_refused(self):
+        for bad in ("distinct_items", {"a": "distinct"}, {"c": "repeat_calls"}, {"a": None}, {"a": ["x"]}, []):
+            d = spc.compare_document(order(result(), result(), ratings_are=bad))
+            self.assertEqual((d["refusal"] or {}).get("code"), "ORDER_MALFORMED", repr(bad))
+            self.assertIn("ratings_are", d["refusal"]["message"])
+
+    def test_run_records_carry_their_own_ratings_are(self):
+        bare = spc.compare_document(order(result(loc=0.5), result(loc=0.1),
+                                          ratings_are={"a": "distinct_items", "b": "repeat_calls"}))
+        d = spc.compare_document(order(record(result(loc=0.5)), {"texts": [record(result(loc=0.1), "repeat_calls")]}))
+        self.assertTrue(d["compared"], d)
+        for key in ("delta", "se_delta", "se_engine_mean_a", "se_engine_mean_b"):
+            self.assertEqual(d[key], bare[key])
+        self.assertEqual(d["ratings_are"]["a"], [{"value": "distinct_items", "source": "record"}])
+        self.assertEqual(d["ratings_source"], "supplied")
+        self.assertNotIn("banner", d)
+        undeclared = spc.compare_document(order(record(result(), "repeat_calls", declared=False), result()))
+        self.assertEqual(undeclared["ratings_are"]["a"], [{"value": "repeat_calls", "source": "assumed"}])
+        self.assertIsNone(undeclared["ratings_source"])
+
+    def test_record_and_order_that_disagree_are_refused(self):
+        for declared in (True, False):
+            d = spc.compare_document(order(record(result(), "repeat_calls", declared), result(),
+                                           ratings_are={"a": "distinct_items"}))
+            self.assertEqual((d["refusal"] or {}).get("code"), "RATINGS_ARE_MISMATCH")
+        ok = spc.compare_document(order(record(result()), result(), ratings_are={"a": "distinct_items"}))
+        self.assertTrue(ok["compared"], ok)
+
+    def test_changed_or_unfinished_record_is_refused(self):
+        changed = record(result())
+        changed["result"]["location"] = 2.5
+        self.assertEqual(spc.compare_document(order(changed, result()))["refusal"]["code"], "RECORD_CHANGED")
+        unfinished = record(None)
+        self.assertEqual(spc.compare_document(order(unfinished, result()))["refusal"]["code"], "RESULT_NOT_SCORED")
+
+    def test_mock_record_keeps_its_label(self):
+        d = spc.compare_document(order(record(result(), source="live"), record(result(), source="mock")))
+        self.assertEqual(next(iter(d)), "banner")
+        self.assertEqual(d["banner"], "MADE-UP RATINGS. Demo only. Not a measurement.")
+        self.assertEqual(d["ratings_source"], "mock")
+        self.assertEqual(spc.text_lines(d)[0], d["banner"])
+
+
+class PackResolverTests(unittest.TestCase):
+    def compare(self, found, **kw):
+        o = order(result(loc=0.5), result(js=judges(weights=(0.5, 0.25, 0.25))))
+        del o["rho_cal"]
+        o.update(kw)
+        return spc.compare_document(o, resolve_pack=lambda version: found if version == "v2" else None)
+
+    def test_pack_table_is_used_and_named(self):
+        d = self.compare({"pack_id": "p1", "rho_cal": {"by_level": RHO3}})
+        self.assertEqual((d["pack_id"], d["rho_cal_used"], d["rho_cal_source"]), ("p1", RHO3[10], "pack"))
+        self.assertIn("rho_cal: 0.538, rho_cal_source: pack.", "\n".join(spc.text_lines(d)))
+
+    def test_typed_table_overrides_the_pack(self):
+        d = self.compare({"pack_id": "p1", "rho_cal": {"by_level": RHO3}}, rho_cal={"by_level": {"10": 0.2}})
+        self.assertEqual((d["pack_id"], d["rho_cal_used"], d["rho_cal_source"]), ("p1", 0.2, "caller"))
+        absent = self.compare(None, rho_cal={"by_level": {"10": 0.2}})
+        self.assertEqual((absent["pack_id"], absent["rho_cal_source"]), (None, "caller"))
+
+    def test_absent_pack_and_pack_without_the_table_are_refused(self):
+        self.assertEqual(self.compare(None)["refusal"]["code"], "PACK_NOT_AVAILABLE")
+        self.assertEqual(self.compare({"pack_id": "p1", "rho_cal": None})["refusal"]["code"], "RHO_CAL_MISSING")
+
+    def test_source_is_null_when_no_rho_cal_was_used(self):
+        d = spc.compare_document(order(result(), result()))
+        self.assertIsNone(d["rho_cal_source"])
+        self.assertIn("rho_cal: not needed.", "\n".join(spc.text_lines(d)))
 
 
 class RhoCalManifestTests(unittest.TestCase):
