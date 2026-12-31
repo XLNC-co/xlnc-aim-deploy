@@ -207,6 +207,7 @@ class Job:
         self.routed_via_non_venice = False
         self.non_venice_host_note = None
         self.cancel_event = threading.Event()
+        self.provider = None  # set by JobManager.start
         self.thread = None
         self.lock = threading.Lock()
         self._init_progress()
@@ -275,7 +276,13 @@ class JobManager:
         self._lock = threading.Lock()
 
     def set_provider(self, provider):
+        """The provider of the runs started from now on. A run in progress keeps the one it started with."""
         self._provider = provider
+
+    def _provider_of(self, job):
+        """The provider the run started with, so that a mode switch never moves a demo run to a live provider or
+        mixes made-up ratings into a live run."""
+        return self._provider if job.provider is None else job.provider
 
     def set_call_timeout(self, timeout):
         self._call_timeout = float(timeout)
@@ -299,6 +306,7 @@ class JobManager:
                       has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap,
                       texts=samples, lsl=lsl, capability_target=capability_target,
                       disabled_judges=disabled_judges)
+            job.provider = self._provider
             if item_bank is not None:
                 job.item_bank = item_bank
             if domain_audit is not None:
@@ -568,14 +576,15 @@ class JobManager:
 
     def _mock_only(self, job):
         """True for a mock run on the mock provider. It needs no key, so it is not handed one."""
-        return not job.live and bool(getattr(self._provider, "is_mock", False))
+        return not job.live and bool(getattr(self._provider_of(job), "is_mock", False))
 
     def _route_key(self, job, identity):
         if self._mock_only(job):
             return None, MOCK_KEY
         keys = self._keys
-        if hasattr(self._provider, "route_for"):
-            route = self._provider.route_for(identity)
+        provider = self._provider_of(job)
+        if hasattr(provider, "route_for"):
+            route = provider.route_for(identity)
             if route is None:
                 return None, None
             if route.get("skip"):
@@ -605,11 +614,14 @@ class JobManager:
                         break
             kwargs["model"] = job.models.get(identity, identity)
             kwargs["surfaces"] = job.surfaces
+        provider = self._provider_of(job)
         started = monotonic()
 
         def invoke():
-            complete = self._provider.complete
+            complete = provider.complete
             try:
+                if job.live and "sleep" in inspect.signature(complete).parameters:
+                    kwargs["sleep"] = job.cancel_event.wait  # Stop ends a rate-limit wait: nothing is sent again
                 inspect.signature(complete).bind(**kwargs)
             except TypeError:
                 # Legacy provider: it does not accept the live keyword arguments.
@@ -623,7 +635,7 @@ class JobManager:
         latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
         if status == "timeout":
             raise TimeoutError("TIMED_OUT")
-        route = getattr(self._provider, "last_route", None)
+        route = getattr(provider, "last_route", None)
         if isinstance(route, dict) and route.get("non_venice"):
             job.routed_via_non_venice = True
             job.non_venice_host_note = NON_VENICE_NOTE
@@ -1024,8 +1036,9 @@ class JobManager:
         return replace(cfg, **updates)
 
     def _routable(self, job, identity):
-        if hasattr(self._provider, "route_for"):
-            route = self._provider.route_for(identity)
+        provider = self._provider_of(job)
+        if hasattr(provider, "route_for"):
+            route = provider.route_for(identity)
             if not isinstance(route, dict) or route.get("skip"):
                 return False
             return True

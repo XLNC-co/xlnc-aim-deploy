@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -391,6 +393,41 @@ class TestOutOfCredit(unittest.TestCase):
         self.assertEqual(out["headline"], "Stopped by: Provider account out of credit")
         self.assertEqual(out["detail"], NO_CREDIT)
         self.assertEqual(out["tone"], "warn")
+
+
+class TestStopDuringARateLimitWait(unittest.TestCase):
+    """Stop ends the wait at once, and the rate-limited request is not sent again (RT-G-05)."""
+
+    def test_stop_interrupts_the_wait_through_each_live_provider(self):
+        from aimui.adapter import RoutingProvider
+
+        for make in (lambda send, keys: VeniceProvider(transport=send),
+                     lambda send, keys: RoutingProvider(keystore=keys, transport=send)):
+            for certainty in ("99%", None):
+                sent, asked = [], threading.Event()
+
+                def send(url, headers, body, timeout):
+                    sent.append(url)
+                    asked.set()
+                    return 429, b"{}", {"retry-after": "20"}
+
+                app = App(environ={"VENICE_API_KEY": FAKE_KEY})
+                app.set_mode({"demo": False})
+                app.provider = make(send, app.keys)
+                app.jobs.set_provider(app.provider)
+                lv = test_stub.Live(app)
+                self.addCleanup(lv.close)
+                with self.subTest(provider=type(app.provider).__name__, certainty=certainty):
+                    st, run = lv.j("POST", "/api/run", {"level": "L10", "text": SAMPLE, "reads": 6, "pack": PACK,
+                                                        "certainty": certainty})
+                    self.assertEqual(st, 200, run)
+                    self.assertTrue(asked.wait(20))
+                    began = time.monotonic()
+                    self.assertEqual(lv.j("POST", "/api/cancel", {"job": run["job"]})[0], 200)
+                    snap = lv.wait(run["job"], limit=20000)
+                    self.assertLess(time.monotonic() - began, 10.0)
+                    self.assertEqual((snap["status"], len(sent), snap["calls_made"]), ("canceled", 1, 1))
+                    self.assertEqual(snap["iterations"][-1]["error_code"], "HTTP_429")
 
 
 class SelectedPackPipe(SeatPipe):

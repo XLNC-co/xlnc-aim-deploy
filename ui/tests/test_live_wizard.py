@@ -21,6 +21,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 TREE = ROOT.parent
@@ -408,6 +409,52 @@ class TestMockLock(unittest.TestCase):
                 self.assertFalse(cfg["live"])
                 self.assertFalse(cfg["key"]["key_present"])
                 self.assertEqual(cfg["connected_count"], 0)
+
+    def test_a_mode_switch_never_changes_the_provider_of_a_run_in_progress(self):
+        sent, gate, started = [], threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+
+        def hold(*_args):
+            started.set()
+            gate.wait(20)
+
+        def transport(url, headers, body, timeout):
+            sent.append(url)
+            hold()
+            answer = decisions_transport if url.endswith("/decisions") else chat_transport
+            return answer(url, headers, body, timeout)
+
+        from aimui.adapter import RoutingProvider
+        from aimui.judges import OPEN_JUDGES
+        with mock.patch("aim.deploy.live.venice.urllib_transport", side_effect=transport):
+            # A demo run stays on the mock provider after the switch to live, so its text is never sent.
+            lv = self.live(App(provider=MockProvider(after_read=hold), environ={"VENICE_API_KEY": FAKE_KEY}))
+            st, run = lv.j("POST", "/api/run", {"level": "L10", "judge": OPEN_JUDGES[0], "severity": 0.5,
+                                                "text": "A demo text.", "reads": 4})
+            self.assertEqual(st, 200, run)
+            self.assertTrue(started.wait(20))
+            self.assertEqual(lv.j("POST", "/api/mode", {"demo": False})[0], 200)
+            gate.set()
+            snap = lv.wait(run["job"], limit=20000)
+            self.assertEqual((snap["status"], snap["reads_ok"], sent), ("done", 4, []), snap["error"])
+
+            # A live run never takes made-up ratings from the mock provider after the switch to demo.
+            gate.clear()
+            started.clear()
+            app = App(environ={"VENICE_API_KEY": FAKE_KEY})
+            app.set_mode({"demo": False})
+            self.assertIsInstance(app.provider, RoutingProvider)
+            lv = self.live(app)
+            st, run = lv.j("POST", "/api/run", {"level": "L10", "text": "A work sample. " * 40, "reads": 2,
+                                                "reads_mode": "fixed"})
+            self.assertEqual(st, 200, run)
+            self.assertTrue(started.wait(20))
+            self.assertEqual(lv.j("POST", "/api/mode", {"demo": True})[0], 200)
+            gate.set()
+            snap = lv.wait(run["job"], limit=20000)
+            self.assertEqual(snap["status"], "done", snap["error"])
+            self.assertEqual((len(sent), snap["calls_failed"]), (snap["calls_made"], 0))
+            self.assertGreater(len(sent), 1)
 
     def test_made_up_state_ends_with_a_real_key_forget_or_live_mode(self):
         made_up = _made_up_key()

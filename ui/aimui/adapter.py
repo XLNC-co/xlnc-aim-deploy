@@ -129,7 +129,7 @@ class VeniceProvider(Provider):
                     seen.append(ident)
         return seen
 
-    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None):
         from aim.deploy.live.rating import load_surfaces, rate_one
         from aim.deploy.live.venice import LiveError, redact_key
         if not key:
@@ -145,6 +145,7 @@ class VeniceProvider(Provider):
             got = rate_one(
                 identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=use_surfaces, transport=self.transport,
+                sleep=sleep,
             )
         except LiveError as exc:
             raise ProviderError(redact_key(exc.message, key), code=exc.code) from None
@@ -354,7 +355,7 @@ class RoutingProvider(Provider):
         return {"provider": chosen, "model": model, "host": host, "non_venice": True,
                 "url": url, "key": store.get(chosen)}
 
-    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None):
         route = self.route_for(judge)
         self.last_route = route
         if route is None:
@@ -364,7 +365,8 @@ class RoutingProvider(Provider):
         use_key = route.get("key") or key
         if route["provider"] == "venice":
             return self.venice.complete(judge=judge, text=text, key=use_key, read_index=read_index,
-                                        prompt=prompt, model=model or route["model"], surfaces=surfaces)
+                                        prompt=prompt, model=model or route["model"], surfaces=surfaces,
+                                        sleep=sleep)
         host = route.get("host")
         other = OpenAICompatibleProvider(
             route["provider"], chat_url=route.get("url") or "", allowed_host=host,
