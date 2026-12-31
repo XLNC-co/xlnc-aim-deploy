@@ -73,6 +73,16 @@ The stage-order caveat applies here too. The stage-order check reached a correla
 - **Active local dependence.** The active bank's largest within-stage residual correlation is 0.5743, against the mean of 0.0656 given above.
 - **Figures without a standard error.** These bank summary figures on this page are published without a standard error: 87.5 percent, 81.2 percent, 0.268 logits, 0.3297 logits and the kappa of 0.9173. Every measured location carries its standard error and its calibration date.
 
+## Known limits
+
+- **Dimensionality.** In XLNC's confirmatory calibration study, five of six pre-registered gates passed and the unidimensionality gate failed: the ratings may reflect more than one dimension. A check against outside human experts is not complete. The gate result is for the study's own [public dataset](https://doi.org/10.5281/zenodo.25736936). It is not a test of the packs or banks in this repository.
+
+## Reading the variance share in docs/CERTAINTY.md
+
+Variance share is 1 - (engine SE / reported SE)^2, the part of the reported variance added by the seat standard error and the local-dependence correction together. For judges with a small seat standard error, nearly all of it is the local-dependence correction.
+
+For the example order `data/seat_orders/order_l10.json`, the engine SE is 0.424, the seat SE is 0.055 and the reported SE is 0.841. The variance share is 0.746, and the seat SE alone is 0.004 of the reported variance. A smaller seat SE would therefore narrow that result very little. [REDUCING_UNCERTAINTY.md](REDUCING_UNCERTAINTY.md) shows what narrows a range.
+
 ## Admission rule and Dual MCpk
 
 An item is rejected when its infit or outfit mean square is above 1.50. A mean square below 0.50 is acceptable. An item is also rejected for multidimensionality or a same-boundary residual correlation above 0.25, for differential item functioning, and for a negative point-measure correlation.

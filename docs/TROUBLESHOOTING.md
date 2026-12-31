@@ -214,6 +214,12 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 **Fix.** Read `adaptive_stop` in the JSON: stop reason, calls made, max calls, `SE_test`, and decision status. Raise `--max-calls` only when you intend more calls. Pass `--cost-table` with `--max-dollars`. Leave dollar and time limits off to keep the default stop behavior.
 
+**Symptom.** One page or a run output calls the stop rule's rho_e 0.5 a placeholder or says it was not measured, and another page gives a measured rho_e of 0.643.
+
+**Cause.** The stop rule uses rho_e 0.5, a fixed setting. The default pack reports a measured pooled rho_e of 0.643 (95% CI 0.502 to 0.752, Dec 22, 2026), which is higher. The stop rule stays UNCERTIFIED. See [SAME_PANEL_COMPARISON.md](SAME_PANEL_COMPARISON.md#disclosures).
+
+**Fix.** Do not change the setting. Read a stopped result as a location with its reported standard error, not as a verified percentage claim.
+
 ## Seat order refusals
 
 **Symptom.** The seat scorer exits 3 and prints a code such as `NO_RATINGS`, `ORDER_MALFORMED`, `CATEGORY_INVALID`, or `LEVEL_OUT_OF_RANGE`. A refusal ends with a line that starts with `What to do:`.
