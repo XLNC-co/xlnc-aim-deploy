@@ -65,6 +65,8 @@ python3 -B -m aim.deploy.tools.local_packs store
 
 An installed pack is checked again each time it is listed. A pack that fails that check is listed as `FAILED VERIFICATION` with its problems, whatever label it had when it was installed.
 
+An unsigned pack can send a judge to another model than the shipped packs do. Before a live run, `live_judge` lists each such judge with both models and calls no judge unless you add `--accept-rerouted-judges`. The local UI lists them and asks you to confirm. The MCP tool needs `accept_rerouted_judges`.
+
 Add `--json` to `list`, `verify`, and `install` for machine-readable output.
 
 ## Scoring and listing

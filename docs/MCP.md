@@ -30,6 +30,8 @@ The person who runs the server sets these limits in its environment. An agent th
 
 An argument name that a tool does not know is refused with `UNKNOWN_ARGUMENT`, so a misspelled limit is never dropped in silence. A judge named twice is refused with `DUPLICATE_JUDGE`; use `reads` for more reads by the same judge. A text over the length limit is refused with `TEXT_TOO_LONG`.
 
+An unsigned local pack can send a judge to another model than the shipped packs do. Such a call is refused with `JUDGES_REROUTED`, and the refusal names each judge and both models. Set `accept_rerouted_judges` to true only after a person has agreed to those models.
+
 ## Prompts and local files
 
 `prompt` is inline text or a JSON object. It is never a path and is never opened as a file, even when it looks like one.

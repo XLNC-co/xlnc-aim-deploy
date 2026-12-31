@@ -414,33 +414,20 @@ class PacksApiTest(unittest.TestCase):
         self.assertEqual(st, 404, missing)
 
     def _install_and_tamper(self, active=False):
-        """A signed pack that no longer verifies, listed the way list_packs reports it."""
+        """A signed pack that no longer verifies, listed by the real list_packs."""
         signed = self._fixture().zip_bytes()
         self.assertEqual(self._octet("POST", "/api/packs/install", signed)[0], 201)
         if active:
             self.assertEqual(self._json("POST", "/api/packs/select", {"scale_id": "mhc", "pack_id": LOCAL_ID})[0], 200)
         table = next(p for p in self.store.rglob("PUBLISHED_SEVERITY_TABLE.json") if LOCAL_ID in str(p))
         table.write_bytes(table.read_bytes() + b"\n")
-        real, damaged = LP.list_packs, [True]
-
-        def listed(*args, **kwargs):
-            doc = real(*args, **kwargs)
-            for row in doc["packs"]:
-                if damaged[0] and row["pack_id"] == LOCAL_ID:
-                    row.update(trust="UNVERIFIED", status_label="FAILED VERIFICATION", ok=False,
-                               problems=["PACK_SIGNATURE_INVALID"])
-            return doc
-
-        patch = mock.patch.object(LP, "list_packs", listed)
-        patch.start()
-        self.addCleanup(patch.stop)
-        return signed, damaged
+        return signed
 
     def _local_row(self):
         return [p for p in self._json("GET", "/api/packs")[1]["packs"] if p["pack_id"] == LOCAL_ID][0]
 
     def test_a_pack_that_failed_verification_is_listed_as_failed_and_can_be_replaced(self):
-        signed, damaged = self._install_and_tamper()
+        signed = self._install_and_tamper()
         row = self._local_row()
         self.assertEqual(
             (row["trust"], row["status_label"], row.get("ok"), row.get("problems"), row["removable"]),
@@ -452,7 +439,6 @@ class PacksApiTest(unittest.TestCase):
         self.assertEqual((st, again["ok"], again["code"]), (422, False, "PACK_VERIFY_FAILED"))
         self.assertIn("Remove it first", again["message"])
         self.assertEqual(self._json("POST", "/api/packs/remove", {"pack_id": LOCAL_ID})[0], 200)
-        damaged[0] = False
         self.assertEqual(self._octet("POST", "/api/packs/install", signed)[0], 201)
         self.assertEqual(self._local_row()["status_label"], "SIGNED / CURRENT")
 

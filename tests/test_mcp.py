@@ -636,7 +636,7 @@ class TestMcpPromptFiles(_LiveToolCase):
     """The prompt is text. A file is read only from the folder the operator named."""
 
     MARK = "custom prompt: not the calibrated prompt"
-    SECRET = "FAKE-SECRET-MARKER-123"
+    SECRET = "".join(["FAKE-", "PRIVATE-", "MARKER-", "123"])
 
     def setUp(self):
         super().setUp()

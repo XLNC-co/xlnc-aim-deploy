@@ -60,6 +60,15 @@ class PacksMcpDocsTests(unittest.TestCase):
         self.assert_all(section(PACKS, "How the files are checked"), (
             "`XLNC_PACK_PUBLIC_KEY`", "`--public-key`", "`SIGNED BY A NON-XLNC KEY`", "never `SIGNED / CURRENT`",
             "Signed packs ship only as `.aimpack` files"))
+        self.assertNotIn("signature fields in `MANIFEST.json`", read(PACKS))
+
+    def test_ingest_sums_cover_the_manifest(self):
+        self.assertIn("a `SHA256SUMS` that lists `MANIFEST.json` and every file the manifest names",
+                      section(PACKS, "The packs command"))
+
+    def test_rerouted_judges(self):
+        self.assert_all(section(MCP, "Limits on live calls"), ("`JUDGES_REROUTED`", "`accept_rerouted_judges`"))
+        self.assertIn("`--accept-rerouted-judges`", section(LOCAL, "Select a scale and roll back"))
 
     def test_local_install_rules(self):
         self.assertIn("Installing a pack never selects it.", section(LOCAL, "Two layers"))

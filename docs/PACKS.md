@@ -42,7 +42,7 @@ authorship.
 A manifest is never edited after its pack is added. Whether a pack is active, superseded or withdrawn is kept in the
 index, so a change of status changes no byte of the pack.
 
-Bundled packs are COMMUNITY / UNSIGNED unless a `SIGNATURE.json` (or signature fields in `MANIFEST.json`) is present. `packs verify` and `packs ingest` check an Ed25519 signature when one is present, against the built-in XLNC public key named by the signature's `key_id`. If you supply another key with `XLNC_PACK_PUBLIC_KEY` or `--public-key`, a signature that matches that key is labeled `SIGNED BY A NON-XLNC KEY`, never `SIGNED / CURRENT`. With an XLNC key, a valid signature inside its freshness window is `SIGNED / CURRENT`. A valid XLNC signature past `valid_until_utc` is `SIGNED / UPDATE AVAILABLE`. An unsigned pack is `COMMUNITY / UNSIGNED`. An invalid signature is refused. Signed packs ship only as `.aimpack` files, which you install as [local packs](LOCAL_PACKS.md). A pack is not a credential.
+Bundled packs are COMMUNITY / UNSIGNED unless a `SIGNATURE.json` is present. `packs verify` and `packs ingest` check an Ed25519 signature when one is present, against the built-in XLNC public key named by the signature's `key_id`. If you supply another key with `XLNC_PACK_PUBLIC_KEY` or `--public-key`, a signature that matches that key is labeled `SIGNED BY A NON-XLNC KEY`, never `SIGNED / CURRENT`. With an XLNC key, a valid signature inside its freshness window is `SIGNED / CURRENT`. A valid XLNC signature past `valid_until_utc` is `SIGNED / UPDATE AVAILABLE`. An unsigned pack is `COMMUNITY / UNSIGNED`. An invalid signature is refused. Signed packs ship only as `.aimpack` files, which you install as [local packs](LOCAL_PACKS.md). A pack is not a credential.
 
 ## Calibration versions
 
@@ -101,7 +101,8 @@ The command reads and writes local files only. It makes no network call and read
 - `replay` scores each stored order of a pack's replay file again with that pack and compares the result.
 - `update` writes a candidate folder `packs/NEW_ID/`: a new release of the table, the pack file and the routes
   file to match, and a draft manifest. It changes nothing else.
-- `ingest` fills in the sha256 values, writes `MANIFEST.json` and `SHA256SUMS`, adds the pack to the index and
+- `ingest` fills in the sha256 values, writes `MANIFEST.json` and a `SHA256SUMS` that lists `MANIFEST.json` and
+  every file the manifest names, adds the pack to the index and
   its section to `packs/CHANGELOG.md`, records `tests/replay/NEW_ID.json` from the parent's orders, and runs
   `verify` and `replay` on every pack. With `--make-default` the new pack becomes the default and the old
   default is marked superseded. If any check fails, every file it wrote is put back.
