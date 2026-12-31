@@ -2,9 +2,11 @@
 # Copyright 2026 XLNC LLC
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
 import functools
+import hmac
 import json
 import os
 import re
+import secrets
 import sys
 import tempfile
 import threading
@@ -57,13 +59,19 @@ LOGGED_ROUTES = frozenset(STATIC_FILES) | frozenset((
     "/api/cancel", "/api/config", "/api/cost-estimate", "/api/diagnostics", "/api/jobs", "/api/journal/report",
     "/api/judges", "/api/key",
     "/api/key/env", "/api/key/forget", "/api/keys", "/api/keys/env", "/api/keys/forget", "/api/mode", "/api/packs",
-    "/api/packs/install", "/api/packs/remove", "/api/packs/select", "/api/packs/verify", "/api/record", "/api/run", "/api/seats",
+    "/api/packs/install", "/api/packs/remove", "/api/packs/select", "/api/packs/verify", "/api/record", "/api/run",
+    "/api/seats",
     "/api/seats/check", "/api/seats/example", "/api/seats/limits", "/api/seats/score", "/api/seats/status",
-    "/api/status", "/api/text-check",
+    "/api/status", "/api/text-check", "/docs/INTENDED_USE.md",
 ))
 SEAT_DOCUMENT_TYPE = "application/json"
 # Read from this copy of the repository, so the page opens offline and matches the version in use.
 INTENDED_USE_FILE = STATIC_DIR.parent.parent / "docs" / "INTENDED_USE.md"
+# Every /api route needs this header with the token the app printed when it started, so a program or account on this
+# computer that was not given the address cannot use the app.
+SESSION_HEADER = "X-AIM-Session"
+# Request fields that once named a file for the app to read. A request that has one is refused.
+FILE_PATH_FIELDS = frozenset(("prompt_path", "surfaces_path"))
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 200000
@@ -594,12 +602,18 @@ def _one_at_a_time(method):
     return held
 
 
+def new_session_token():
+    return secrets.token_urlsafe(32)
+
+
 class App:
     """Holds the key, the provider and the jobs. A live run writes one local journal (journal.py). It never holds the
     key, and the text is kept beside it only when the user asks for that."""
 
     def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
-                 mock_delay=None, call_timeout=None, mock_locked=False):
+                 mock_delay=None, call_timeout=None, mock_locked=False, session_token=None):
+        # The entry point always sets one. None, for an app built directly in a test, skips the check.
+        self.session_token = session_token
         if keyholder is None:
             self.keys = KeyStore(environ=environ)
         else:
@@ -907,16 +921,9 @@ class App:
 
     def _prompt_pair(self, body):
         prompt = body.get("prompt")
-        path = body.get("prompt_path")
         if isinstance(prompt, str) and prompt.strip():
             from aim.deploy.live.rating import parse_prompt_document
             return parse_prompt_document(prompt)
-        if isinstance(path, str) and path.strip():
-            from aim.deploy.live.rating import load_prompt
-            try:
-                return load_prompt(path)
-            except (OSError, UnicodeDecodeError, ValueError):
-                raise ApiError(400, "PROMPT_MISSING")
         from aim.deploy.live.rating import load_prompt
         return load_prompt(None)
 
@@ -1030,7 +1037,7 @@ class App:
         try:
             pack_id, manifest, _index = load_pack_manifest(requested_pack)
             routes = load_routes(manifest)
-            surfaces = load_surfaces(body.get("surfaces_path"), manifest)
+            surfaces = load_surfaces(None, manifest)
         except Exception:
             raise ApiError(400, "BAD_REQUEST")
         auto_pool = body.get("judges") is None and not (isinstance(body.get("judge"), str) and body.get("judge"))
@@ -1440,6 +1447,12 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return origin in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port)
 
+    def _token_ok(self):
+        token = self.server.app.session_token
+        if token is None or not self.path.startswith("/api/"):
+            return True
+        return hmac.compare_digest(self.headers.get(SESSION_HEADER, "").encode("utf-8"), token.encode("utf-8"))
+
     def _body(self):
         ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if ctype != "application/json":
@@ -1455,7 +1468,7 @@ class Handler(BaseHTTPRequestHandler):
             obj = json.loads(raw.decode("utf-8"), parse_constant=_no_constants)
         except (ValueError, UnicodeDecodeError):
             raise ApiError(400, "BAD_REQUEST")
-        if not isinstance(obj, dict):
+        if not isinstance(obj, dict) or FILE_PATH_FIELDS & set(obj):
             raise ApiError(400, "BAD_REQUEST")
         return obj
 
@@ -1516,6 +1529,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self._host_ok():
                 return self._error(403, "FORBIDDEN")
+            if not self._token_ok():
+                return self._error(401, "SESSION_TOKEN_REQUIRED")
             path, _, query = self.path.partition("?")
             app = self.server.app
             if path in STATIC_FILES:
@@ -1587,6 +1602,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self._host_ok() or not self._origin_ok():
                 return self._error(403, "FORBIDDEN")
+            if not self._token_ok():
+                return self._error(401, "SESSION_TOKEN_REQUIRED")
             app = self.server.app
             path = self.path.split("?")[0]
             routes = {

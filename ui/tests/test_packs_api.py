@@ -277,10 +277,11 @@ class PacksApiTest(unittest.TestCase):
             req = (
                 "POST /api/packs/verify HTTP/1.1\r\n"
                 "Host: 127.0.0.1:%d\r\n"
+                "X-AIM-Session: %s\r\n"
                 "Content-Type: application/octet-stream\r\n"
                 "Content-Length: %d\r\n"
                 "\r\n"
-            ) % (self.lv.port, MAX_PACK_BODY + 1)
+            ) % (self.lv.port, self.lv.app.session_token, MAX_PACK_BODY + 1)
             sock.sendall(req.encode("ascii"))
             raw = b""
             while b"\r\n\r\n" not in raw:

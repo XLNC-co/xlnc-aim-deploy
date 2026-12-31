@@ -36,6 +36,19 @@ TESTTMP = ROOT / "scratch" / "testtmp"
 # The live runs of the tests write their journals here, never in the home folder.
 os.environ["AIM_RUNS_DIR"] = tempfile.mkdtemp(prefix="aim_ui_runs_")
 atexit.register(shutil.rmtree, os.environ["AIM_RUNS_DIR"], ignore_errors=True)
+SESSION_HEADER = "X-AIM-Session"
+# The made-up token of the apps this client starts. An app started by its entry point makes its own.
+TEST_TOKEN = "made_up_session_token_for_tests"
+
+
+def split_token(text):
+    """(the start output with the word TOKEN in place of the session token, the token). Compare the first part only,
+    so that no failure message prints the token of a started app."""
+    head, mark, rest = text.partition("#token=")
+    if not mark:
+        return text, None
+    token = rest.split()[0]
+    return head + mark + "TOKEN" + rest[len(token):], token
 
 # ---- write watcher (key never reaches disk)
 WRITES = []
@@ -78,6 +91,8 @@ class Live:
         self.app = app if app is not None else App(log_sink=self.log)
         if self.app.log_sink is None:
             self.app.log_sink = self.log
+        if not getattr(self.app, "session_token", None):
+            self.app.session_token = TEST_TOKEN
         self.server = make_server(app=self.app)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -85,7 +100,9 @@ class Live:
 
     def req(self, method, path, body=None, headers=None, raw=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        h = dict(headers or {})
+        h = {SESSION_HEADER: self.app.session_token}
+        h.update(headers or {})
+        h = {name: value for name, value in h.items() if value is not None}
         data = raw
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -518,13 +535,15 @@ class TestProviderAndHeaders(Base):
             self.assertEqual(lv.req("GET", good)[0], 200)
 
     def test_env_name_rules(self):
-        h = KeyHolder(environ={"MY_VENICE_KEY": SENTINEL_ENV})
+        h = KeyHolder(environ={"MY_VENICE_KEY": SENTINEL_ENV, "AIM_VENICE_API_KEY": SENTINEL_ENV})
         from aimui.keystore import KeyError_
         with self.assertRaises(KeyError_):
             h.set_env_name("lower_key")
         with self.assertRaises(KeyError_):
             h.set_env_name("DATABASE_URL")
-        h.set_env_name("MY_VENICE_KEY")
+        with self.assertRaises(KeyError_):
+            h.set_env_name("MY_VENICE_KEY")
+        h.set_env_name("AIM_VENICE_API_KEY")
         self.assertEqual(h.status()["source"], "env")
 
     def test_page_script_uses_no_storage(self):

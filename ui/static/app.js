@@ -63,6 +63,19 @@
     activeScore: null
   };
 
+  // The session token comes in the address the app printed, after the # sign. It is held in this page only.
+  var SESSION_HEADER = "X-AIM-Session";
+  function tokenInAddress() {
+    var found = /^#token=([\w-]+)$/.exec(window.location.hash);
+    return found ? found[1] : null;
+  }
+  var sessionToken = tokenInAddress();
+  // A new address opened in the same tab changes only the part after the #, so the browser does not load the page again.
+  window.addEventListener("hashchange", function () {
+    var next = tokenInAddress();
+    if (next && next !== sessionToken) { window.location.reload(); }
+  });
+
   function byId(id) { return document.getElementById(id); }
   function make(tag, text, cls) {
     var node = document.createElement(tag);
@@ -95,6 +108,7 @@
   function call(method, path, body) {
     var extraHeaders = arguments[3];
     var opts = { method: method, cache: "no-store", headers: {} };
+    if (sessionToken) { opts.headers[SESSION_HEADER] = sessionToken; }
     if (extraHeaders) {
       Object.keys(extraHeaders).forEach(function (k) { opts.headers[k] = extraHeaders[k]; });
     }
@@ -116,10 +130,14 @@
         res.presence = resp.headers.get("X-AIM-Presence");
         var gone = byId("pageMsg");
         if (gone && gone.textContent) { gone.textContent = ""; }
+        if (res.status === 401 && res.data && res.data.error && res.data.error.code === "SESSION_TOKEN_REQUIRED") {
+          byId("pageMsg").textContent = res.data.error.message;
+          return { status: 401, data: null, text: "" };  // an answer without data, so that no caller waits for ever
+        }
         return res;
       });
     }).then(null, function () {
-      byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then reload this page.";
+      byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then open the address it prints.";
       return { status: 0, data: null, text: "" };
     });
   }

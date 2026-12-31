@@ -127,7 +127,7 @@ class TestLoggedRoute(unittest.TestCase):
     def test_every_route_in_the_server_has_a_log_name(self):
         source = Path(server.__file__).read_text(encoding="utf-8")
         handler = source[source.index("def do_GET(self):"):]
-        served = set(re.findall(r'"(/api/[a-z/_-]+)"', handler))
+        served = set(re.findall(r'"(/(?:api|docs)/[A-Za-z/_.-]+)"', handler))
         self.assertGreater(len(served), 20)
         self.assertEqual(served | set(server.STATIC_FILES), set(server.LOGGED_ROUTES))
 

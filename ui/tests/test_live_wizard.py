@@ -155,7 +155,9 @@ def _config_from_child(args):
         if b"XLNC AIM Deploy local app." not in got:
             raise AssertionError("the app did not start")
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % port})
+        token = test_stub.split_token(got.decode("utf-8"))[1]
+        conn.request("GET", "/api/config",
+                     headers={"Host": "127.0.0.1:%d" % port, test_stub.SESSION_HEADER: token or ""})
         resp = conn.getresponse()
         raw = resp.read()
         conn.close()

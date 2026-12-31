@@ -15,6 +15,7 @@ import test_performer_measure_ui as PM  # noqa: E402
 
 # app: what the stand-in answers for each text. A number is a finished run with that location.
 APP = PM.DOM + r"""
+const sessionToken = null, SESSION_HEADER = 'X-AIM-Session';
 const BANNER = 'MADE-UP RATINGS. Demo only. Not a measurement.';
 const S = { live: true, keyOk: true, picked: ['a'], level: 'L10', cmpStep: 1, measureMode: 'compare', activePackId: 'p1',
             packsApiAvailable: true, disabledJudges: {}, cfg: { labels: { mock_banner: BANNER } } };

@@ -8,14 +8,15 @@ import errno
 import sys
 
 from .adapter import MockProvider, RoutingProvider
-from .server import App, make_server
+from .server import App, make_server, new_session_token
 
 DEFAULT_PORT = 8765
 LAST_PORT = 8785
 DESCRIPTION = "XLNC AIM Deploy local app (early preview)"
-START_LINE_MOCK = "XLNC AIM Deploy local app. Open http://127.0.0.1:%d/ Demo mode: nothing leaves this computer."
-START_LINE_LIVE = ("XLNC AIM Deploy local app. Open http://127.0.0.1:%d/ Live mode: when you start a run, the text you "
-                   "enter is sent to the judge provider you choose, using your key.")
+# The session token goes only after the # of this address. A browser never sends that part to a server.
+START_LINE_MOCK = "XLNC AIM Deploy local app. Open http://127.0.0.1:%d/#token=%s Demo mode: nothing leaves this computer."
+START_LINE_LIVE = ("XLNC AIM Deploy local app. Open http://127.0.0.1:%d/#token=%s Live mode: when you start a run, "
+                   "the text you enter is sent to the judge provider you choose, using your key.")
 PORT_MOVED = "Port %d is in use, so this app started on port %d. Open the address shown on the next line."
 PORT_TAKEN = "Port %d is in use. Start the app again with another port, for example --port %d."
 
@@ -55,6 +56,7 @@ def main(argv=None):
         app.jobs.set_provider(app.provider)
     else:
         app = App(provider=MockProvider(delay=args.mock_delay), mock_delay=args.mock_delay, mock_locked=True)
+    app.session_token = new_session_token()
     if args.port is not None:
         server = _bind(args.port, app)
         if server is None:
@@ -72,7 +74,8 @@ def main(argv=None):
             return 1
         if server.server_address[1] != DEFAULT_PORT:
             sys.stdout.write(PORT_MOVED % (DEFAULT_PORT, server.server_address[1]) + "\n")
-    sys.stdout.write((START_LINE_LIVE if use_live else START_LINE_MOCK) % server.server_address[1] + "\n")
+    sys.stdout.write((START_LINE_LIVE if use_live else START_LINE_MOCK) % (server.server_address[1], app.session_token)
+                     + "\n")
     sys.stdout.flush()
     try:
         server.serve_forever()

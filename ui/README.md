@@ -18,7 +18,7 @@ This folder holds the local app for XLNC AIM Deploy. It runs on your own compute
 
     ./start.sh
 
-Then open the address it prints. The command does not open a browser. `./start.sh --check` only checks the operating system and the Python version.
+Then open the full address it prints, with the part after the # sign. That part is a random token for this session: the app refuses every request that does not have it, so a program or account that was not given the address cannot use the app. It changes each time the app starts. The command does not open a browser. `./start.sh --check` only checks the operating system and the Python version.
 
 You can also start it from the top of the clone with `ui/start.sh`. It needs Python 3.12 or newer as `python3`; `ui/start.sh --check` tells you whether yours qualifies. If your `python3` is older than 3.12 and you have a newer one, start the app with it by name from the `ui` folder, for example `python3.12 -B -m aimui`.
 

@@ -48,10 +48,10 @@ MOVED_RANGE = ("import sys; from aimui import __main__ as m; m.DEFAULT_PORT = in
 
 PLANNED = {
     "port_moved": "Port 8765 is in use, so this app started on port 8766. Open the address shown on the next line.",
-    "app_gone": "This page cannot reach the app. It may have stopped. Start it again, then reload this page.",
+    "app_gone": "This page cannot reach the app. It may have stopped. Start it again, then open the address it prints.",
     "port_taken": "Port 9000 is in use. Start the app again with another port, for example --port 9001.",
-    "start_line": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/ Live mode: when you start a run, the text you enter is sent to the judge provider you choose, using your key.",
-    "start_line_mock": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/ Demo mode: nothing leaves this computer.",
+    "start_line": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/#token=TOKEN Live mode: when you start a run, the text you enter is sent to the judge provider you choose, using your key.",
+    "start_line_mock": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/#token=TOKEN Demo mode: nothing leaves this computer.",
     "description": "XLNC AIM Deploy local app (early preview)",
     "key_heading": "Mock wizard: the key is not used",
     "key_note": "This wizard uses made-up replies. It asks for a key only to show where one would go. You do not need a real key here: any text of 8 to 512 printable characters with no spaces is accepted. Only its length and characters are checked. It is not tested with any service and it does not leave this computer. What you enter is held in memory only, is never saved to disk, and is never shown again.",
@@ -258,7 +258,8 @@ class TestWizardText(unittest.TestCase):
         got = b""
         try:
             got = _first_two_lines(proc)
-            lines = got.decode("utf-8").split("\n")[:2]
+            shown, token = test_stub.split_token(got.decode("utf-8"))
+            lines = shown.split("\n")[:2]
             self.assertEqual(got.count(b"\n"), 2, lines)
             found = lines[1].partition("http://127.0.0.1:")[2].split("/", 1)[0]
             self.assertTrue(found.isdigit(), lines)
@@ -267,7 +268,8 @@ class TestWizardText(unittest.TestCase):
             self.assertEqual(lines[0], _fill("port_moved", (str(start.DEFAULT_PORT), str(used))))
             self.assertEqual(lines[1], _fill("start_line", (str(used),)))
             conn = http.client.HTTPConnection("127.0.0.1", used, timeout=10)
-            conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % used})
+            conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % used,
+                                                   test_stub.SESSION_HEADER: token or ""})
             resp = conn.getresponse()
             resp.read()
             conn.close()
@@ -294,7 +296,8 @@ class TestWizardText(unittest.TestCase):
         got = b""
         try:
             got = _first_two_lines(proc)
-            lines = got.decode("utf-8").split("\n")[:2]
+            shown, token = test_stub.split_token(got.decode("utf-8"))
+            lines = shown.split("\n")[:2]
             self.assertEqual(lines, [_fill("port_moved", (str(first), str(last))),
                                      _fill("start_line", (str(last),))])
         finally:
@@ -307,7 +310,7 @@ class TestWizardText(unittest.TestCase):
         got = b""
         try:
             got = _first_two_lines(proc, 1)
-            self.assertEqual(got.decode("utf-8"), _fill("start_line", (str(first),)) + "\n")
+            self.assertEqual(test_stub.split_token(got.decode("utf-8"))[0], _fill("start_line", (str(first),)) + "\n")
         finally:
             proc.terminate()
             rest_out, rest_err = proc.communicate(timeout=30)
@@ -537,8 +540,8 @@ class TestWizardText(unittest.TestCase):
     def test_wizard_sentences_equal_the_planned_text(self):
         self.assertEqual(start.PORT_MOVED % (start.DEFAULT_PORT, 8770), _fill("port_moved", ("8765", "8770")))
         self.assertEqual(start.PORT_TAKEN % (9100, 9101), _fill("port_taken", ("9100", "9101")))
-        self.assertEqual(start.START_LINE_LIVE % 8780, _fill("start_line", ("8780",)))
-        self.assertEqual(start.START_LINE_MOCK % 8780, _fill("start_line_mock", ("8780",)))
+        self.assertEqual(start.START_LINE_LIVE % (8780, "TOKEN"), _fill("start_line", ("8780",)))
+        self.assertEqual(start.START_LINE_MOCK % (8780, "TOKEN"), _fill("start_line_mock", ("8780",)))
         self.assertEqual(start.DESCRIPTION, PLANNED["description"])
         self.assertEqual(start.build_parser().description, PLANNED["description"])
         self.assertEqual(labels.LABELS["key_screen_note"], PLANNED["key_note"])
@@ -619,7 +622,9 @@ class TestWizardText(unittest.TestCase):
             self.assertIn(b"XLNC AIM Deploy local app.", got)
             self.assertNotIn(b"Traceback", got)
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % port})
+            token = test_stub.split_token(got.decode("utf-8"))[1]
+            conn.request("GET", "/api/config", headers={"Host": "127.0.0.1:%d" % port,
+                                                        test_stub.SESSION_HEADER: token or ""})
             resp = conn.getresponse()
             body = json.loads(resp.read().decode("utf-8"))
             conn.close()

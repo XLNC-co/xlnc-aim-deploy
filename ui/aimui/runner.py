@@ -4,6 +4,7 @@
 certainty, dollar, and elapsed-time limits use the live-judge loop."""
 import inspect
 import json
+import secrets
 import sys
 import threading
 from pathlib import Path
@@ -325,6 +326,11 @@ class Job(RecordedRun):
             }
 
 
+def new_job_id():
+    """A random id, so no one can find a run by counting."""
+    return "job-" + secrets.token_hex(16)
+
+
 class JobManager:
     def __init__(self, provider, keyholder, redactor, seat_pipe=None, call_timeout=CALL_TIMEOUT_DEFAULT,
                  runs_dir=None):
@@ -337,7 +343,6 @@ class JobManager:
         self._jobs = {}
         self._by_run_id = {}
         self._budgets = {}
-        self._counter = 0
         self._lock = threading.Lock()
 
     def set_provider(self, provider):
@@ -362,8 +367,7 @@ class JobManager:
         if not samples:
             samples = [text]
         with self._lock:
-            self._counter += 1
-            job_id = "job-%d" % self._counter
+            job_id = new_job_id()
             shared = None
             if budget is not None:
                 # The limits come from the first run with this name, so a later run cannot raise them.
@@ -404,8 +408,7 @@ class JobManager:
     def start_active(self, job):
         """Run one live active scoring (active.ActiveJob) with the status and Stop of every other run."""
         with self._lock:
-            self._counter += 1
-            job.id = "job-%d" % self._counter
+            job.id = new_job_id()
             job.provider = self._provider
             self._jobs[job.id] = job
             self._by_run_id[job.run_id] = job
