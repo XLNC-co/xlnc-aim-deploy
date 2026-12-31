@@ -32,6 +32,7 @@ from .runner import (
 )
 from .report_origin import how_chosen
 from .stages import stage_scale
+from .text_check import flag_responses, flag_texts, lines_found
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number, reserved_call_cost
 from aim.deploy import _build
 from aim.deploy import local_packs as LP
@@ -951,6 +952,11 @@ class App:
         return {"judges": len(costs), "missing": len(costs) - len(known),
                 "highest_per_read": max(known) if known else None, "one_read_each": sum(known)}
 
+    def text_check(self, body):
+        """The flagged lines of the texts of a run, for the review step. No judge is called and nothing is kept."""
+        flags = flag_texts(_parse_portfolio_texts(body))
+        return {"text_flags": flags, "found": lines_found(flags)}
+
     def _live_run(self, body):
         self.require_key()
         level = body.get("level")
@@ -1160,10 +1166,12 @@ class App:
         limits = _parse_run_limits(body)
         confirmed = body.get("confirmed_calls")
         if isinstance(confirmed, bool) or confirmed != calls:
+            flags = flag_responses(request["responses"])
             return {"confirm_calls": calls, "tasks": tasks, "judges": judges, "judge_ids": list(request["judges"]),
                     "calls_note": "%d %s x %d %s = %d %s will be made with your key." % (
                         tasks, "task" if tasks == 1 else "tasks", judges, "judge" if judges == 1 else "judges",
-                        calls, "call" if calls == 1 else "calls")}
+                        calls, "call" if calls == 1 else "calls"),
+                    "text_flags": flags, "found": lines_found(flags)}
         from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
         try:
             _pack_id, manifest, _index = load_pack_manifest(request["data"].pack_id)
@@ -1580,6 +1588,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/journal/report": app.journal_report,
                 "/api/active/score": app.active_score,
                 "/api/cost-estimate": app.cost_estimate,
+                "/api/text-check": app.text_check,
                 "/api/mode": app.set_mode,
             }
             if path == "/api/key/forget":

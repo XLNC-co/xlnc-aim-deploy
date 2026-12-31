@@ -123,6 +123,7 @@
     <div class="form-section">
       <h2 id="poolRegionHeading">MHC region</h2>
       <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
+      <p class="help-copy">From the limits: “A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location is not a level claim.”</p>
     </div>
     <div class="form-section">
       <div class="panel-header-row">
@@ -192,6 +193,7 @@
         <option value="12">L12</option>
       </select>
       <p id="seatChoose" data-label="seat_choose_level"></p>
+      <p class="help-copy">From the limits: “A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location is not a level claim.”</p>
     </div>
     <div id="seatListMsg" aria-live="polite"></div>
     <div class="table-wrap">
@@ -655,6 +657,7 @@
         <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
           <h1 id="h3">Stopping rules</h1>
           <dl id="reviewSummary"></dl>
+          <p id="textCheck" class="notice-inline" role="status" hidden></p>
           <fieldset id="stoppingRules" class="stopping-rules">
             <legend>When should AIM stop measuring?</legend>
             <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are safety stops. The time limit is on until you turn it off.</p>
@@ -855,6 +858,7 @@
         <section class="compare-screen" data-cmp-step="1" aria-labelledby="cmpH1" hidden>
           <h1 id="cmpH1">Stopping rules for LLM evaluation</h1>
           <dl id="cmpReviewSummary" class="review-dl"></dl>
+          <p id="cmpTextCheck" class="notice-inline" role="status" hidden></p>
           <fieldset class="stopping-rules">
             <legend>Per-sample stopping rules</legend>
             <p class="help-copy">AIM measures each candidate sample with the same adaptive item-by-judge measurement as Measure a sample, and applies these stopping rules per sample.</p>

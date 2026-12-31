@@ -28,6 +28,7 @@ from .labels import LABELS, REFUSALS, codes_in_words
 from .report_origin import how_chosen, pack_lines
 from .run_facts import NOT_SENT, RecordedRun, active_record
 from .runner import JUDGES_UNAVAILABLE, PROVIDER_CREDIT_EXHAUSTED, _ui_limit_stop, _ui_reserved
+from .text_check import LEVEL_SOURCE, flag_responses
 
 
 TARGET_URL_KEYS = ("AIM_ACTIVE_TARGET_URL", "AIM_ACTIVE_TARGET_BASE_URL")
@@ -467,7 +468,9 @@ def active_report(request, ratings, source, live_run=None, run_id=None) -> dict:
         "calibration_age": _calibration_age(data.pack_id),
         "license": pack.get("license"),
         "level": level_num,
+        "level_source": LEVEL_SOURCE,
         "lsl": lsl,
+        "text_flags": flag_responses(responses),
         "n_responses": len(responses),
         "n_ratings": len(ratings),
         "responses": responses,

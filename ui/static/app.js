@@ -3108,6 +3108,46 @@
     });
   }
 
+  // Before a live run the review step names the lines of a text that read like rating instructions. The app on this
+  // computer counts them once per text. The text itself is never changed.
+  var textChecks = new Map();
+
+  function textCheckWords(found, texts) {
+    return S.cfg.labels[texts > 1 ? "text_check_many" : "text_check_one"].replace("{count}", String(found));
+  }
+
+  // The number of flagged lines, or null when the check could not be made. It is then tried again at the next look.
+  function countTextFlags(text) {
+    if (!textChecks.has(text)) {
+      textChecks.set(text, call("POST", "/api/text-check", { text: text }).then(function (res) {
+        if (res.status === 200 && res.data) { return res.data.found; }
+        textChecks.delete(text);
+        return null;
+      }));
+    }
+    return textChecks.get(text);
+  }
+
+  function showTextCheck() {
+    var compare = S.measureMode === "compare";
+    var box = byId(compare ? "cmpTextCheck" : "textCheck");
+    var texts = [];
+    if (S.live && compare && S.cmpStep === 1) {
+      getValidCompareModels().forEach(function (m) { texts = texts.concat(m.samples); });
+    } else if (S.live && !compare && S.screen === 3) {
+      texts = isPortfolioMode() ? collectPortfolioTexts() : [byId("ratedText").value];
+    }
+    var look = S.textCheckLook = {};
+    if (!texts.length) { box.hidden = true; return; }
+    Promise.all(texts.map(countTextFlags)).then(function (counts) {
+      if (S.textCheckLook !== look) { return; }
+      var found = counts.reduce(function (sum, n) { return sum + (n || 0); }, 0);
+      var failed = counts.indexOf(null) !== -1;
+      box.hidden = !found && !failed;
+      box.textContent = found ? textCheckWords(found, texts.length) : (failed ? S.cfg.labels.text_check_failed : "");
+    });
+  }
+
   function drawReview() {
     var dl = empty(byId("reviewSummary"));
     var stdName = byId("standardName") ? byId("standardName").value.trim() : "";
@@ -6903,6 +6943,7 @@
     byId("next").disabled = !ready();
     byId("nextWhy").textContent = byId("next").disabled && !byId("next").hidden ? notReadyWords() : "";
     updateContextRail();
+    showTextCheck();
   }
 
   function go(n) {
@@ -7271,7 +7312,8 @@
         activeBusy(false);
         S.activeConfirmed = { key: key, calls: data.confirm_calls };
         say("activeConfirmText", (countedAgain ? "The page changed after the calls were counted, so they were counted again. " : "") +
-          data.calls_note + " A failed call can be sent once more. Your provider bills them.");
+          data.calls_note + " A failed call can be sent once more. Your provider bills them." +
+          (data.found ? " " + textCheckWords(data.found, data.tasks) : ""));
         byId("activeConfirm").hidden = false;
         focusView(byId("activeConfirmText"));
       } else if (data.job) {

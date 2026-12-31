@@ -15,6 +15,7 @@ from .labels import LABELS, LEVEL_HELD, REFUSALS
 from .report_origin import how_chosen, items_asked, multi_item_fields, multi_item_order
 from .run_facts import NOT_SENT, RecordedRun, passive_record
 from .scoring import calibrated_score, placeholder_score, refuse_other_pack
+from .text_check import LEVEL_SOURCE, flag_texts
 
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
@@ -248,6 +249,7 @@ class Job(RecordedRun):
         samples = [t for t in (texts or []) if isinstance(t, str)]
         self.texts = samples if samples else [""]
         self.n_texts = max(1, len(self.texts))
+        self.text_flags = flag_texts(self.texts)  # before any call; the texts stay as they are
         self.lsl = lsl
         self.capability_target = capability_target
         self.item_bank = None
@@ -315,6 +317,7 @@ class Job(RecordedRun):
                 "has_target": bool(self.has_target),
                 "disabled_judges": sorted(self.disabled_judges),
                 "n_texts": int(getattr(self, "n_texts", 1) or 1),
+                "text_flags": [dict(row) for row in self.text_flags],
                 "routed_via_non_venice": bool(self.routed_via_non_venice),
                 "non_venice_host_note": self.non_venice_host_note,
                 "journal": self.journal.status() if self.journal else None,
@@ -2206,6 +2209,8 @@ def _attach_trace(report, job):
                 report["item_count"], judges, int(getattr(job, "n_texts", 1) or 1)
             )
     report["n_texts"] = int(getattr(job, "n_texts", 1) or 1)
+    report["level_source"] = LEVEL_SOURCE
+    report["text_flags"] = [dict(row) for row in job.text_flags]
     if report.get("n_texts", 1) > 1:
         items = report.get("item_count") or 1
         judges = report.get("distinct_judge_count") or job.pool_total or 0
