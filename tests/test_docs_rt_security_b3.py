@@ -64,7 +64,7 @@ class SecurityDocsTests(unittest.TestCase):
             "in their plain, percent-encoded, JSON-escaped and base64 forms",))
 
     def test_provider_destinations_stay(self):
-        self.assertIn("The local app can also use OpenRouter, OpenAI, xAI or a custom HTTPS endpoint you enter.",
+        self.assertIn("The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.",
                       section(SECURITY, "Scope"))
 
     def test_partial_run_and_journal(self):

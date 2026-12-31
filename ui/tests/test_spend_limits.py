@@ -497,7 +497,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
         self.assertIn('byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });', self.js)
 
     ACTIVE = ("holdButton", "activeBusy", "offerActiveRecord", "activeRequest", "activeRequestKey", "startActiveScore", "confirmActiveScore",
-              "postActiveScore", "pollActiveScore", "askAgain")
+              "postActiveScore", "pollActiveScore", "askAgain", "sayChanged")
     ACTIVE_PAGE = r"""
 ['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn',
  'activeSaveRawReplies','activeSaveRecordBtn','activeRecordMsg']
