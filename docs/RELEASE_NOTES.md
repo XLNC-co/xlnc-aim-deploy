@@ -1,0 +1,80 @@
+# Release notes
+
+These notes list what changed in the software and its pages. Calibration packs have their own changelog, [packs/CHANGELOG.md](../packs/CHANGELOG.md). Open problems are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md), and the requirements with their tests are in [REQUIREMENTS.md](REQUIREMENTS.md).
+
+## Unreleased (after 2.1.0)
+
+This entry covers the changes made after commit `fe6ae0b6`. Changes between the 2.1.0 tag and that commit are in the git history and are not listed here. The version number is still 2.1.0.
+
+No calibration pack, item bank, cut, estimate, standard error formula or stop rule changed. The same seat order and pack give the same result document as before.
+
+### Changes that can affect how you use it
+
+- A judge reply counts as a rating only when it ends with one clear `STAGE:` line; any other reply is a missing read, never a 0.
+- A live run that stops early with ratings in hand now exits 7 and saves them.
+- `live_judge` writes a journal and a run record beside its `--out` file.
+- The MCP tool `aim_live_judge` is off unless the person who runs the server sets `AIM_MCP_LIVE=1`.
+- The MCP server refuses arguments it does not know, and it reads prompt and price files only from a folder the operator names.
+- Every `/api` request to the local app needs the session token in the address that the app prints at start, so open the whole address.
+- The local app's HTTP API refuses `prompt_path` and `surfaces_path`.
+- The file that the Seat Scorer page saves now holds `ratings_source` and `seat_result`, and the same-panel comparison reads both the old and the new form.
+- Same-panel comparison refuses when the pack of the results is not installed and no rho_cal table is given.
+- Installing another build of an installed pack id needs `--replace`, and an unsigned build never replaces a signed one.
+- A signature must be in `SIGNATURE.json` and must cover the whole pack.
+- `packs verify` exits 4 in a tree where packs were added or changed, because the index is then not the released one.
+- A live run asks for consent before an unsigned pack sends a judge to another model than the shipped packs do.
+
+### Live judge calls
+
+- The scorer, the seat data and the output path are checked before the first judge call, so a run that could not be scored or saved calls no judge.
+- Paid ratings are kept when a live run fails, and `--resume` makes only the missing calls.
+- A run stops at the first reply that says the provider account is out of credit.
+- A rate-limit reply is followed by a wait and one more try, and Stop ends that wait in the local app.
+- Each judge call has one deadline, which `--max-seconds` also bounds; [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md) gives the part it does not cover.
+- The local app reports the HTTP error a compatible host returned instead of a general network error.
+- The local app sends the routed model id of the pack on every live call.
+- Lines of a text that look like rating instructions are named before a live run and recorded, and the text is sent unchanged.
+- The help and the pages call the stop settings nominal and the stop rule UNCERTIFIED.
+
+### Local app
+
+- An app started with `--mock` stays in demo mode for the whole session, and the start line says which mode is on.
+- A fixed-reads report is scored with the pack of its own run, also when another pack is selected meanwhile.
+- The app shows the true number of calls, refuses a limit it cannot read, and has limits on by default.
+- Active scoring shows the number of calls and asks before the first one.
+- The samples of one comparison share one spending limit.
+- A run ends with one final status, and an outage gives a partial result with the reason.
+- The reads of a stopped or failed run are kept in a local journal and can be turned into a partial report.
+- A comparison keeps the samples it scored when another sample fails or the run is stopped, and it can measure only the missing ones.
+- Each report lists its evidence: reads used, reads left out with the reason, disabled judges, failovers and the seat behind each judge.
+- Selecting or removing a pack is refused while a run is in progress.
+- A pack that fails its check is listed as `FAILED VERIFICATION`.
+- The calibration-age notice has the warning color on every screen.
+- Dialogs are modal, the workflow can be used by keyboard, and run status is announced in one quiet live region.
+- The log hides encoded forms of a key and does not show raw paths.
+- The page states who the scale is designed for and that the shipped evidence covers AI-generated texts only.
+
+### Records and checks
+
+- `score_order --record`, `live_judge`, the MCP tools and the local app can give a run record with the build, the pack, the hashes and the facts of every call.
+- `verify_record` checks a record or a multi-item export by scoring its order again.
+- Made-up ratings are labeled on every report, export and result view.
+- `packs verify` and `doctor` compare the pack index with a release anchor held in the code.
+- A pack with unusable numbers, or with a label that an unsigned pack may not carry, is refused.
+- Each change of the selected pack adds one line to a local history file.
+- Same-panel comparison honors distinct items and reads rho_cal from the pack of the results.
+
+### Install and start
+
+- `requirements.lock` pins numpy by hash.
+- `bin/aim-deploy-mcp` starts the MCP server from a clone and never imports from the current folder.
+- `start.sh` says when a `.venv` folder is incomplete instead of asking for another Python.
+
+### Pages
+
+- New pages: [INTENDED_USE.md](INTENDED_USE.md), [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md), [OFFLINE_USE.md](OFFLINE_USE.md), [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md), [REQUIREMENTS.md](REQUIREMENTS.md) and this page.
+- [TRUST_AND_RIGOR.md](TRUST_AND_RIGOR.md) states which boundary standard errors the 99 percent half-widths use, the known weaknesses of the item banks, and the study gate that failed.
+- The measured pooled rho_e is given beside the fixed setting of the stop rule.
+- [SECURITY.md](../SECURITY.md) covers shared computers, texts that hold instructions, and where live calls go.
+- The Harbor pages say that only the Harbor add-on refuses live judge calls.
+- The package page matches README.md in the sections they share.

@@ -46,3 +46,9 @@ The evidence shipped with AIM Deploy does not support these uses. If you do that
 [CERTAINTY.md](CERTAINTY.md) says of the Cal-2027.01 seat calibration: "No independent party has checked these numbers, and there is no external validity evidence."
 
 That page gives the limits of a seat result in full. [TRUST_AND_RIGOR.md](TRUST_AND_RIGOR.md) gives the figures and known weaknesses of the published item banks.
+
+## Pages for your own records
+
+- [REQUIREMENTS.md](REQUIREMENTS.md) lists what the software is required to do, with the test for each requirement.
+- [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md) lists the limits and the problems that are still open.
+- [RELEASE_NOTES.md](RELEASE_NOTES.md) lists what changed.
