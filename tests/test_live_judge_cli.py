@@ -134,6 +134,54 @@ class TestLiveJudgeCli(unittest.TestCase):
                                          env={"VENICE_API_KEY": FAKE_KEY})
         return status, out, err, sent
 
+    def _install_rerouted(self, *, signed):
+        """An installed local pack that sends self.judge to another model. Returns its id."""
+        import sys
+        sys.path.insert(0, str(TREE / "tests"))
+        self.addCleanup(sys.path.remove, str(TREE / "tests"))
+        import pack_fixtures as fx
+        from aim.deploy import local_packs as LP
+        pack_id = "test_reroute_" + ("signed" if signed else "unsigned")
+        seed, public = fx.new_seed()
+        for patch in (mock.patch.dict(os.environ, {"AIM_PACKS_DIR": str(Path(self.folder) / "store")}),
+                      mock.patch.dict(LP.XLNC_TRUSTED_PUBLIC_KEYS, {fx.KEY_ID: public})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        root = fx.build_tree(Path(self.folder) / pack_id, pack_id, "add", signed=False)
+        routes = root / "packs" / pack_id / "ROUTES_HOSTED.json"
+        doc = json.loads(routes.read_text(encoding="utf-8"))
+        doc["routes"][self.judge]["model_id"] = "some-other-\x1bmodel"
+        routes.write_text(json.dumps(doc), encoding="utf-8")
+        LP.install_bundle(fx.seal(root, pack_id, seed=seed if signed else None), allow_unsigned=not signed)
+        return pack_id
+
+    def test_rerouted_judges_of_an_unsigned_pack_need_consent(self):
+        pack_id = self._install_rerouted(signed=False)
+        out_path = Path(self.folder) / "order.json"
+        status, out, err, sent = self._live_out(out_path, ["--pack", pack_id])
+        self.assertEqual((status, out, sent, out_path.exists()), (2, "", [], False), err)
+        for part in (json.dumps(self.judge), '"some-other-\\u001bmodel"', "--accept-rerouted-judges",
+                     "No judge was called."):
+            self.assertIn(part, err)
+        self.assertNotIn("\x1b", err)
+        status, out, err, sent = self._live_out(out_path, ["--pack", pack_id], start="--dry-run")
+        self.assertEqual((status, sent), (0, []), err)
+        self.assertIn("some-other", err)
+        status, _out, err, sent = self._live_out(out_path, ["--pack", pack_id, "--accept-rerouted-judges"])
+        self.assertEqual((status, sent), (0, [self.judge]), err)
+        self.assertIn("some-other", err)
+
+    def test_judges_that_are_not_rerouted_need_no_consent(self):
+        pack_id = self._install_rerouted(signed=False)
+        self.judge = "test-new-public-judge"  # a judge the shipped packs do not have, sent to the model of its name
+        _status, _out, err, sent = self._live_out(Path(self.folder) / "order.json", ["--pack", pack_id])
+        self.assertEqual(sent, [self.judge], err)
+
+    def test_a_signed_pack_may_route_a_judge_without_consent(self):
+        pack_id = self._install_rerouted(signed=True)
+        status, _out, err, sent = self._live_out(Path(self.folder) / "order.json", ["--pack", pack_id])
+        self.assertEqual((status, sent), (0, [self.judge]), err)
+
     def test_unwritable_out_refuses_before_any_call_and_in_dry_run(self):
         locked = Path(self.folder) / "locked"
         locked.mkdir()

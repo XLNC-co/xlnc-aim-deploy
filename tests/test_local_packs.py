@@ -94,7 +94,7 @@ class PackFixture:
             "supersedes": [SHIPPED_ID],
             "levels": levels,
             "engine": "seat_v1",
-            "publisher": "XLNC",
+            "publisher": "XLNC" if signed else "Test publisher",
             "min_app_version": "2.0.0",
         }
         _write_json(pack_dir / "SCALE.json", scale)
@@ -385,6 +385,208 @@ class LocalPackStoreTest(unittest.TestCase):
         with mock.patch("sys.stderr", err):
             code = cli.main(["not-a-command"])
         self.assertEqual(code, 64)
+
+
+class PackInstallCheckTest(unittest.TestCase):
+    """Number sanity, same-id replacement, labels of unsigned packs, and rows that fail re-verification."""
+
+    ID = "local_checks_r1"
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(TREE / "tests"))
+        self.addCleanup(sys.path.remove, str(TREE / "tests"))
+        import pack_fixtures
+        self.fx = pack_fixtures
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.store = self.tmp / "store"
+        self.seed, public = pack_fixtures.new_seed()
+        for patch in (mock.patch.dict(os.environ, {"HOME": str(self.tmp), "AIM_PACKS_DIR": str(self.store)}),
+                      mock.patch.dict(LP.XLNC_TRUSTED_PUBLIC_KEYS, {pack_fixtures.KEY_ID: public})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def _pack(self, edit=None, *, signed=False, mode="recal", pack_id=ID):
+        """The folder of a pack with coherent hashes. edit(pack folder, tree) may change files before they are hashed."""
+        root = self.tmp / os.urandom(4).hex()
+        self.fx.build_tree(root, pack_id, mode, signed=False)
+        if edit:
+            edit(root / "packs" / pack_id, root)
+        return self.fx.seal(root, pack_id, seed=self.seed if signed else None)
+
+    def _refused(self, code, call, *args, **kwargs):
+        before = LP.read_registry(self.store)
+        with self.assertRaises(LP.LocalPackError) as raised:
+            call(*args, **kwargs)
+        self.assertEqual(raised.exception.code, code, raised.exception.message)
+        self.assertEqual(LP.read_registry(self.store), before)
+        return raised.exception.message
+
+    def _install(self, root, **kwargs):
+        return LP.install_bundle(root, allow_unsigned=True, **kwargs)
+
+    def _row(self, pack_id=ID):
+        return next(row for row in LP.list_packs()["packs"] if row["pack_id"] == pack_id)
+
+    def _cli(self, *argv):
+        from aim.deploy.tools import local_packs as cli
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            status = cli.main(list(argv))
+        return status, out.getvalue()
+
+    @staticmethod
+    def _table_edit(key, value):
+        def edit(pack_dir, _root):
+            path = pack_dir / "PUBLISHED_SEVERITY_TABLE.json"
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            release_no = json.loads((pack_dir / "MANIFEST.json").read_text(encoding="utf-8"))["release_no"]
+            row = next(r for rel in doc["calibrations"]["releases"] if rel["release_no"] == release_no
+                       for r in rel["rows"] if r["seatable"] and r["seat_scoring"] == "SCORED")
+            row[key] = value
+            path.write_text(json.dumps(doc).replace('"BIG"', "1e999"), encoding="utf-8")
+        return edit
+
+    @staticmethod
+    def _field_edit(name, field, value):
+        def edit(pack_dir, _root):
+            path = pack_dir / name
+            _write_json(path, dict(json.loads(path.read_text(encoding="utf-8")), **{field: value}))
+        return edit
+
+    def test_unusable_numbers_are_refused_at_verify_and_install(self):
+        nan, inf = float("nan"), float("inf")
+        cases = [("severity_se_logit", v) for v in (nan, inf, -5.0, 0.0, 0, "BIG", 10 ** 400, True, "0.2")]
+        cases += [("severity_logit", nan), ("severity_logit", None), ("mcpk", None), ("mcpk_se", -1.0)]
+        for key, value in cases:
+            with self.subTest(key=key, value=str(value)[:20]):
+                root = self._pack(self._table_edit(key, value))
+                self._refused("PACK_VALUES_INVALID", self._install, root)
+                self._refused("PACK_VALUES_INVALID", LP.verify_bundle, root, allow_unsigned=True)
+        root = self._pack(self._table_edit("severity_se_logit", nan), signed=True)
+        self._refused("PACK_VALUES_INVALID", LP.install_bundle, root)
+
+    def test_non_finite_numbers_anywhere_in_the_pack_json_are_refused(self):
+        def steps(_pack_dir, root):
+            path = next((root / "data").iterdir())
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            next(iter(doc["identities"].values()))["steps"][2] = float("nan")
+            path.write_text(json.dumps(doc), encoding="utf-8")
+
+        for name, edit in (("manifest", self._field_edit("MANIFEST.json", "bayes_update", {"x": float("nan")})),
+                           ("pack", self._field_edit("PACK.json", "extra", float("-inf"))), ("steps", steps)):
+            with self.subTest(name):
+                self._refused("PACK_VALUES_INVALID", self._install, self._pack(edit))
+
+    def test_a_pack_the_canonical_loader_refuses_is_not_installed(self):
+        message = self._refused("PACK_VALUES_INVALID", self._install,
+                                self._pack(self._table_edit("seat_scoring", "REFUSED")))
+        self.assertIn("SEAT_DATA_INVALID", message)
+
+    def test_same_id_with_other_content_needs_replace(self):
+        first = self._install(self._pack())
+        LP.select_pack("mhc", self.ID)
+        again = self._install(self._pack())
+        self.assertEqual((again["manifest_sha256"], again["active"]), (first["manifest_sha256"], True))
+        other = self._pack(self._table_edit("severity_se_logit", 0.25))
+        self._refused("PACK_ID_IN_USE", self._install, other)
+        self.assertEqual(pack_select.resolve()[1], self.ID)
+
+        status, out = self._cli("install", str(other), "--allow-unsigned", "--replace", "--json")
+        doc = json.loads(out)
+        self.assertEqual((status, doc["active"], doc["deselected_scales"]), (0, False, ["mhc"]))
+        self.assertEqual(doc["replaced_manifest_sha256"], first["manifest_sha256"])
+        self.assertIn("selection was cleared", doc["message"])
+        self.assertEqual(LP.read_registry()["active_by_scale"], {})
+        self.assertEqual(pack_select.resolve()[1], SHIPPED_ID)
+        self.assertEqual(self._row()["manifest_sha256"], doc["manifest_sha256"])
+        self.assertEqual([p.name for p in (self.store / self.ID).iterdir()], [doc["manifest_sha256"][:16]])
+        self.assertEqual(len(list((self.store / ".trash").iterdir())), 1)
+
+    def test_replacing_a_pack_that_is_not_selected_keeps_the_selection(self):
+        self._install(self._pack())
+        self._install(self._pack(pack_id="local_other_r1"))
+        LP.select_pack("mhc", "local_other_r1")
+        got = self._install(self._pack(mode="both"), replace=True)
+        self.assertEqual((got["active"], got["deselected_scales"]), (False, []))
+        self.assertEqual(LP.read_registry()["active_by_scale"], {"mhc": "local_other_r1"})
+
+    def test_an_unsigned_build_never_replaces_a_signed_one(self):
+        LP.install_bundle(self._pack(signed=True))
+        LP.select_pack("mhc", self.ID)
+        for replace in (False, True):
+            self._refused("UNSIGNED_REPLACES_SIGNED", self._install, self._pack(mode="both"), replace=replace)
+        # The manifest does not cover the signature, so the same pack without it has the manifest of the signed one.
+        stripped = self._pack()
+        self.assertEqual(LP.verify_bundle(stripped, allow_unsigned=True)["manifest_sha256"],
+                         self._row()["manifest_sha256"])
+        self._refused("UNSIGNED_REPLACES_SIGNED", self._install, stripped, replace=True)
+        self.assertEqual((self._row()["trust"], self._row()["active"]), ("SIGNED", True))
+        LP.remove_pack(self.ID)
+        self.assertTrue(self._install(stripped)["ok"])
+
+    def test_a_build_that_differs_only_in_its_scale_file_needs_replace(self):
+        other_scale = self._field_edit("SCALE.json", "scale_id", "other")
+        self._install(self._pack())
+        LP.select_pack("mhc", self.ID)
+        self._refused("PACK_ID_IN_USE", self._install, self._pack(other_scale))
+        self.assertEqual(self._install(self._pack(other_scale), replace=True)["deselected_scales"], ["mhc"])
+        self.assertEqual(self._row()["scale_id"], "other")
+
+    def test_a_pack_that_fails_reverification_is_listed_as_failed(self):
+        LP.install_bundle(self._pack(signed=True))
+        LP.select_pack("mhc", self.ID)
+        self.assertEqual((self._row()["ok"], self._row()["problems"], self._row()["status_label"]),
+                         (True, [], "SIGNED / CURRENT"))
+        root = Path(LP.read_registry()["installed"][0]["root"])
+        table = root / "packs" / self.ID / "PUBLISHED_SEVERITY_TABLE.json"
+        table.write_bytes(table.read_bytes() + b"\n")
+
+        def failed(problem):
+            row = self._row()
+            self.assertEqual((row["trust"], row["status_label"], row["ok"], row["problems"]),
+                             ("UNVERIFIED", "FAILED VERIFICATION", False, [problem]))
+            self.assertEqual((row["key_id"], row["valid_until_utc"]), (None, None))
+            status, out = self._cli("list")
+            self.assertEqual(status, 0)
+            line = next(line for line in out.splitlines() if line.startswith(self.ID))
+            self.assertIn("FAILED VERIFICATION", line)
+            self.assertNotIn("SIGNED /", line)
+            self.assertIn(problem, out)
+
+        failed("PACK_SIGNATURE_INVALID")
+        shutil.rmtree(root)
+        failed("PACK_UNREADABLE")
+
+    def test_labels_of_an_unsigned_pack(self):
+        bad = [("MANIFEST.json", "release_label", text) for text in (
+            "CERTIFIED by XLNC", "a validated scale", "Credentialed judges", "accredited", "Certificate r1",
+            "\uff23ertified", "red \x1b[31m", "zero\u200bwidth", "x" * 121)]
+        bad += [("SCALE.json", "scale_name", "Validated MHC"), ("SCALE.json", "calibration_label", "certified"),
+                ("SCALE.json", "publisher", "XLNC"), ("SCALE.json", "publisher", " xlnc llc "),
+                ("SCALE.json", "publisher", "a credential body")]
+        for case in bad:
+            with self.subTest(case):
+                self._refused("PACK_LABEL_NOT_ALLOWED", self._install, self._pack(self._field_edit(*case)))
+        self._refused("PACK_LABEL_NOT_ALLOWED", self._install, self._pack(pack_id="certified_by_xlnc"))
+        self.assertTrue(self._install(self._pack(self._field_edit("MANIFEST.json", "release_label", "Draft r1")))["ok"])
+        # The rule is for unsigned packs only.
+        self.assertTrue(LP.verify_bundle(self._pack(self._field_edit("MANIFEST.json", "release_label", "x" * 121),
+                                                    signed=True))["ok"])
+
+    def test_verify_shows_pack_supplied_text_after_pack_says(self):
+        root = str(self._pack())
+        for command in ("verify", "install"):
+            status, out = self._cli(command, root, "--allow-unsigned")
+            doc = json.loads(out)
+            self.assertEqual((status, doc["status_label"]), (0, "COMMUNITY / UNSIGNED"))
+            self.assertEqual(doc["release_label"], "pack says: TEST ONLY " + self.ID)
+            self.assertEqual(doc["publisher"], "pack says: Test publisher")
+            self.assertTrue(doc["scale_name"].startswith("pack says: "))
+        raw = json.loads(self._cli("verify", root, "--allow-unsigned", "--json")[1])
+        self.assertEqual(raw["publisher"], "Test publisher")
 
 
 if __name__ == "__main__":

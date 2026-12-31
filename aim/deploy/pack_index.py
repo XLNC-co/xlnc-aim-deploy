@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path, PurePosixPath
 from typing import Mapping, Optional
@@ -70,11 +71,59 @@ def _read(root: Path, rel: str) -> bytes:
         raise PackChainError("SEAT_DATA_INVALID", rel) from None
 
 
-def _json(raw: bytes, rel: str):
+def _no_constant(name: str):
+    raise ValueError("%s is not a JSON number" % name)
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):  # such as 1e999, which reads as infinity
+        raise ValueError("a number is out of range")
+    return value
+
+
+def strict_json(raw: bytes, rel: str):
+    """The JSON document of raw. NaN, Infinity and numbers that read as infinity are refused."""
     try:
-        return json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8"), parse_constant=_no_constant, parse_float=_finite_float)
     except (UnicodeDecodeError, ValueError, RecursionError):
         raise PackChainError("SEAT_DATA_INVALID", rel) from None
+
+
+def _finite(x) -> bool:
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return False
+    try:
+        return math.isfinite(x)
+    except OverflowError:  # an integer too large for a float
+        return False
+
+
+def seat_values_problem(step_doc, table, release_no: int) -> Optional[str]:
+    """One plain sentence when a severity, step value or standard error of a seat pack cannot be used, else None.
+
+    A standard error may be null: the loader then marks that seat REFUSED. A given one must be finite and above 0.
+    release_no is the release of the table that the manifest names; the loader reads no other."""
+    try:
+        for identity, row in step_doc["identities"].items():
+            if not row["steps"] or not all(_finite(step) for step in row["steps"]):
+                return "A step value of %.80r is not a finite number." % identity
+        for release in table["calibrations"]["releases"]:
+            if release.get("release_no") != release_no:
+                continue
+            for row in release["rows"]:
+                seat = "%.80r at level %.20r" % (row["identity"], row["order"])
+                if not _finite(row["severity_logit"]):
+                    return "The severity of %s is not a finite number." % seat
+                if row["seatable"] and not _finite(row["mcpk"]):
+                    return "The MCpk of %s is not a finite number." % seat
+                for key in ("severity_se_logit", "mcpk_se"):
+                    se = row[key]
+                    if se is not None and not (_finite(se) and se > 0):
+                        return "The %s of %s is not a finite number above 0." % (key, seat)
+    except (KeyError, TypeError, AttributeError):
+        return "The step values or the severity table do not have the expected form."
+    return None
 
 
 def check_index(doc) -> None:
@@ -107,7 +156,7 @@ def check_index(doc) -> None:
 
 
 def read_index(root) -> dict:
-    doc = _json(_read(root, INDEX_FILE), INDEX_FILE)
+    doc = strict_json(_read(root, INDEX_FILE), INDEX_FILE)
     check_index(doc)
     return doc
 
@@ -172,7 +221,7 @@ def read_manifest(root, entry: Mapping) -> tuple:
     got = sha256_bytes(raw)
     if got != entry["manifest_sha256"]:
         raise PackChainError("SEAT_DATA_PIN_MISMATCH", rel)
-    m = _json(raw, rel)
+    m = strict_json(raw, rel)
     check_manifest(m, entry)
     return m, got
 
@@ -222,6 +271,7 @@ def default_pack_id(root) -> str:
 
 __all__ = ["INDEX_FILE", "INDEX_SCHEMA", "MANIFEST_SCHEMA", "MANIFEST_NAME", "PACK_KINDS", "PACK_STATUSES",
            "SEAT_STATUSES", "UPDATE_METHODS", "VERSION_FORMATS", "SEAT_FILE_KEYS", "EXPECTED_KEYS",
-           "INDEX_ENTRY_KEYS", "PACK_ID", "PackChainError", "sha256_bytes", "safe_rel", "check_index", "read_index",
+           "INDEX_ENTRY_KEYS", "PACK_ID", "PackChainError", "sha256_bytes", "safe_rel", "strict_json",
+           "seat_values_problem", "check_index", "read_index",
            "index_entry", "check_manifest", "read_manifest", "load_chain", "read_pack_file", "verify_all_files",
            "default_pack_id"]

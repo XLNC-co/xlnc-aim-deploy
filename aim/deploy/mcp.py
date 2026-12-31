@@ -304,6 +304,13 @@ TOOLS = (
                         "Not priced from Venice cost.usd or token counts."
                     ),
                 },
+                "accept_rerouted_judges": {
+                    "type": "boolean",
+                    "description": (
+                        "Set to true only after the user has seen and accepted the list of judges that an unsigned "
+                        "local pack sends to other models than the shipped packs do. Without it such a run is refused."
+                    ),
+                },
                 "max_seconds": {
                     "type": "number",
                     "exclusiveMinimum": 0,
@@ -329,7 +336,7 @@ def _level(value) -> Optional[int]:
 
 
 def _text_result(payload: Any, is_error: bool = False) -> dict:
-    text = payload if isinstance(payload, str) else json.dumps(payload, indent=1, ensure_ascii=True)
+    text = payload if isinstance(payload, str) else json.dumps(payload, indent=1, ensure_ascii=True, allow_nan=False)
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
@@ -344,7 +351,7 @@ def _with_calibration_age(payload: dict, pack_id=None) -> dict:
 
 def _age_text_result(payload: dict, is_error: bool = False, pack_id=None) -> dict:
     decorated = _with_calibration_age(payload, pack_id)
-    text = json.dumps(decorated, indent=1, ensure_ascii=True)
+    text = json.dumps(decorated, indent=1, ensure_ascii=True, allow_nan=False)
     content = [{"type": "text", "text": text}]
     notice = (decorated.get("calibration_age") or {}).get("notice")
     if notice:
@@ -550,7 +557,7 @@ def _live_judge(args: dict, transport=None) -> dict:
                                         "starting it with %s=1." % LIVE_ENV)
     from aim.deploy.live.rating import (
         CUSTOM_PROMPT, build_order, dumps_order, list_level_identities, load_pack_manifest, load_routes,
-        load_surfaces, prompt_kind,
+        load_surfaces, prompt_kind, rerouted_judges, rerouted_text,
     )
     from aim.deploy.calibration_age import utc_now
     from aim.deploy.live.venice import redact_key
@@ -626,11 +633,15 @@ def _live_judge(args: dict, transport=None) -> dict:
         routes = load_routes(manifest)
         surfaces = load_surfaces(None, manifest)
         known = set(list_level_identities(level, pack_id))
+        rerouted = rerouted_judges(judges, routes, pack_id)
     except Exception as exc:
         return _text_result({"error": str(exc)}, True)
     missing = [j for j in judges if known and j not in known]
     if missing:
         return _text_result({"error": "a named judge is not a seat of this level"}, True)
+    if rerouted and args.get("accept_rerouted_judges") is not True:
+        raise _Refused("JUDGES_REROUTED", rerouted_text(rerouted) + " Set accept_rerouted_judges to call them.",
+                       rerouted_judges=[dict(zip(("identity", "model_id", "shipped_model_id"), row)) for row in rerouted])
     # Everything that could refuse the ratings is checked here, before the first paid call.
     from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring

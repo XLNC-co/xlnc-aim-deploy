@@ -272,7 +272,7 @@ class TestMcpPreflight(unittest.TestCase):
         store.mkdir()
         pack_id = "test_refused_r1"
         build_tree(root, pack_id, "recal", signed=False)
-        # One seat marked REFUSED while it keeps its standard error: install accepts it, the canonical loader does not.
+        # One seat marked REFUSED while it keeps its standard error: the canonical loader refuses that.
         pdir = root / "packs" / pack_id
         manifest = json.loads((pdir / "MANIFEST.json").read_text(encoding="utf-8"))
         table = root / manifest["files"]["table"]["path"]
@@ -285,6 +285,13 @@ class TestMcpPreflight(unittest.TestCase):
         (pdir / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
         (pdir / "SHA256SUMS").write_bytes(LP.canonical_signed_sums(root, pack_id))
         with mock.patch.dict(os.environ, {"AIM_PACKS_DIR": str(store), "VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
+            with self.assertRaises(LP.LocalPackError) as raised:
+                LP.install_bundle(root, allow_unsigned=True, store=store)
+            self.assertEqual(raised.exception.code, "PACK_VALUES_INVALID")
+            # The checks at the tool are a second line: they hold even when the store lets the pack through.
+            no_check = mock.patch.object(LP, "_check_values")
+            no_check.start()
+            self.addCleanup(no_check.stop)
             self.assertTrue(LP.install_bundle(root, allow_unsigned=True, store=store)["ok"])
             self._refused("SEAT_DATA_INVALID", pack=pack_id)
             self._refused("SEAT_DATA_INVALID", pack=pack_id, score=False, mode="fast")
@@ -301,6 +308,41 @@ class TestMcpPreflight(unittest.TestCase):
         replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
         self.assertEqual([r["id"] for r in replies], [21, 22])
         self.assertEqual(self.sent, [])
+
+    def test_a_number_that_is_not_json_becomes_an_error(self):
+        for reply in (lambda _args: mcp._text_result({"se": float("nan")}),
+                      lambda _args: mcp._age_text_result({"se": float("inf")})):
+            with mock.patch.dict(mcp.HANDLERS, {"aim_list_seats": reply}):
+                got = mcp.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "aim_list_seats"}})
+            self.assertEqual(got.get("error", {}).get("code"), -32603, got)
+
+    def test_rerouted_judges_of_an_unsigned_pack_need_consent(self):
+        sys.path.insert(0, str(TREE / "tests"))
+        self.addCleanup(sys.path.remove, str(TREE / "tests"))
+        from aim.deploy import local_packs as LP
+        from pack_fixtures import build_tree, seal
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        pack_id = "test_reroute_r1"
+        root = build_tree(Path(tmp.name) / "src", pack_id, "recal", signed=False)
+        routes = root / "packs" / pack_id / "ROUTES_HOSTED.json"
+        doc = json.loads(routes.read_text(encoding="utf-8"))
+        doc["routes"][self.judge]["model_id"] = "some-other-model"
+        routes.write_text(json.dumps(doc), encoding="utf-8")
+        seal(root, pack_id)
+        with mock.patch.dict(os.environ, {"AIM_PACKS_DIR": str(Path(tmp.name) / "store"), "VENICE_API_KEY": FAKE_KEY,
+                                          "AIM_MCP_LIVE": "1"}):
+            LP.install_bundle(root, allow_unsigned=True)
+            reply = mcp.handle_rpc(self._message(pack=pack_id), live_transport=self._transport)
+            said = json.loads(reply["result"]["content"][0]["text"])
+            self.assertEqual((said.get("code"), self.sent), ("JUDGES_REROUTED", []))
+            self.assertEqual(said["rerouted_judges"], [
+                {"identity": self.judge, "model_id": "some-other-model", "shipped_model_id": self.judge}])
+            reply = mcp.handle_rpc(self._message(pack=pack_id, accept_rerouted_judges=True),
+                                   live_transport=self._transport)
+        self.assertFalse(reply["result"]["isError"], reply)
+        self.assertEqual(self.sent, [1])
 
     def test_unexpected_tool_error_is_a_json_rpc_error_and_the_server_keeps_running(self):
         import io

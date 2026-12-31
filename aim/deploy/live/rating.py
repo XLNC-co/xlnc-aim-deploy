@@ -354,6 +354,31 @@ def model_id_for(identity: str, routes: Mapping) -> str:
     return base_identity(identity)
 
 
+def rerouted_judges(judges, routes: Mapping, pack_id: str) -> list:
+    """[(judge, model the pack calls, model the shipped packs call)] where the two differ. Unsigned local packs only."""
+    from aim.deploy import local_packs as LP
+    from aim.deploy import pack_index as pi
+    repo = LP.shipped_repo_root()
+    index = pi.read_index(repo)
+    if pack_id in {entry["pack_id"] for entry in index["packs"]}:
+        return []
+    if LP.reverify_installed(pack_id)["trust"] != LP.TRUST_UNSIGNED:
+        return []
+    shipped = {}
+    for entry in sorted(index["packs"], key=lambda e: e["pack_id"] == index["default"]):  # the default pack wins
+        if entry["kind"] == "seat":
+            manifest, _sha = pi.read_manifest(repo, entry)
+            shipped.update(json.loads(pi.read_pack_file(repo, manifest, "routes").decode("utf-8"))["routes"])
+    pairs = ((judge, model_id_for(judge, routes), model_id_for(judge, shipped)) for judge in dict.fromkeys(judges))
+    return [row for row in pairs if row[1] != row[2]]
+
+
+def rerouted_text(rows) -> str:
+    """One plain sentence naming each judge an unsigned pack sends to another model."""
+    return "This unsigned pack sends these judges to other models than the shipped packs do: %s." % "; ".join(
+        "%s to %s (shipped: %s)" % tuple(json.dumps(name) for name in row) for row in rows)
+
+
 def list_level_identities(level: int, pack_id: Optional[str] = None) -> list:
     """Seatable identities of one level from the pack table, without importing numpy."""
     from aim.deploy import pack_index as pi

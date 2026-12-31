@@ -17,6 +17,8 @@ import re
 import secrets
 import shutil
 import stat
+import tempfile
+import unicodedata
 import zipfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -98,7 +100,13 @@ MAX_COMPRESSION_RATIO = 100
 
 TRUST_SIGNED = "SIGNED"
 TRUST_UNSIGNED = "UNSIGNED"
+TRUST_UNVERIFIED = "UNVERIFIED"
 STATUS_UNSIGNED = STATUS_COMMUNITY
+STATUS_FAILED = "FAILED VERIFICATION"
+
+# What the text of an unsigned pack may not say about itself. The word stems cover certificate and accreditation too.
+MAX_LABEL_CHARS = 120
+BARRED_LABEL_WORDS = ("certified", "certificat", "validated", "credential", "accredit")
 
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 _SCALE_ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}\Z")
@@ -538,6 +546,34 @@ def check_scale(doc: Mapping, pack_id: str, manifest: Mapping) -> dict:
     return dict(doc)
 
 
+def label_problem(field: str, text) -> Optional[str]:
+    """One plain sentence when an unsigned pack may not use this text as a label, else None."""
+    text = str(text)
+    if len(text) > MAX_LABEL_CHARS:
+        return "%s is longer than %d characters." % (field, MAX_LABEL_CHARS)
+    if any(unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") for ch in text):
+        return "%s has a control or invisible character." % field
+    plain = unicodedata.normalize("NFKC", text).casefold()
+    if any(word in plain for word in BARRED_LABEL_WORDS):
+        return "%s of an unsigned pack may not use the words certified, validated, credential or accredited." % field
+    if field == "publisher" and "xlnc" in plain:
+        return "The publisher of an unsigned pack may not be XLNC."
+    return None
+
+
+def _check_unsigned_labels(scale: Mapping, manifest: Mapping) -> None:
+    """Every text of an unsigned pack that a result, a list or a verify output shows."""
+    fields = [("release_label", manifest["release_label"])]
+    fields += [(key, scale[key]) for key in (
+        "pack_id", "scale_id", "scale_name", "calibration_label", "calibration_revision", "publisher")]
+    fields += [("The name of the %s file" % key, Path(manifest["files"][key]["path"]).name)
+               for key in PI.SEAT_FILE_KEYS]  # shown in calibration_version
+    for field, text in fields:
+        problem = label_problem(field, text)
+        if problem:
+            raise LocalPackError("PACK_LABEL_NOT_ALLOWED", problem)
+
+
 def _one_entry_index(pack_id: str, manifest_sha256: str, kind: str = "seat") -> dict:
     return {
         "schema": PI.INDEX_SCHEMA,
@@ -653,6 +689,35 @@ def _signature_status(pack_dir: Path, signed_sums: bytes, trusted: Mapping[str, 
     }
 
 
+def _check_values(root: Path, pack_id: str, manifest: Mapping, manifest_raw: bytes) -> None:
+    """Refuse a pack whose numbers cannot be used, or that the canonical loader refuses. Writes nothing under root."""
+    from aim.deploy import seat_data as sd
+    step_file, table_file = (manifest["files"][key]["path"] for key in PI.SEAT_FILE_KEYS)
+    docs = {}
+    for path in _iter_files(root):
+        rel = _rel(root, path)
+        if path.suffix.lower() == ".json" or rel in (step_file, table_file):
+            try:
+                docs[rel] = PI.strict_json(path.read_bytes(), rel)
+            except PI.PackChainError:
+                raise LocalPackError("PACK_VALUES_INVALID", "%s is not valid JSON with finite numbers." % path.name
+                                     ) from None
+    problem = PI.seat_values_problem(docs[step_file], docs[table_file], manifest["release_no"])
+    if problem:
+        raise LocalPackError("PACK_VALUES_INVALID", problem)
+    # The loader needs an index, which a bundle does not carry. The signature was checked before this.
+    with tempfile.TemporaryDirectory(prefix="aim-pack-check-") as tmp:
+        shaped = Path(tmp)
+        _write_local_index(shaped, pack_id, _sha256_bytes(manifest_raw), "seat")
+        (shaped / "packs" / pack_id).mkdir()
+        (shaped / "packs" / pack_id / MANIFEST_NAME).write_bytes(manifest_raw)
+        try:
+            sd.load_seat_data(shaped, step_path=root / step_file, table_path=root / table_file, pack_id=pack_id)
+        except Exception as exc:
+            raise LocalPackError("PACK_VALUES_INVALID", "The seat loader refuses this pack (%s)."
+                                 % getattr(exc, "code", type(exc).__name__)) from None
+
+
 def verify_tree(root: Path, *, allow_unsigned: bool = False, trusted_keys: Optional[Mapping[str, str]] = None,
                 repo_root: Optional[Path] = None, require_scale: bool = True,
                 now: Optional[datetime] = None, check_reserved: bool = True) -> dict:
@@ -737,6 +802,10 @@ def verify_tree(root: Path, *, allow_unsigned: bool = False, trusted_keys: Optio
     except LocalPackError:
         raise
     requires_opt_in = sig["trust"] == TRUST_UNSIGNED
+    if requires_opt_in:
+        _check_unsigned_labels(scale, manifest)
+    if not problems:
+        _check_values(root, pack_id, manifest, manifest_raw)
     if requires_opt_in and not allow_unsigned:
         problems.append("PACK_UNSIGNED_OPT_IN_REQUIRED")
     ok = not problems
@@ -748,6 +817,7 @@ def verify_tree(root: Path, *, allow_unsigned: bool = False, trusted_keys: Optio
         "scale_id": scale["scale_id"],
         "scale_name": scale["scale_name"],
         "release_label": manifest.get("release_label"),
+        "publisher": scale["publisher"],
         "calibration_version": _calibration_version(manifest, manifest_sha),
         "levels": list(scale["levels"]),
         "trust": sig["trust"],
@@ -881,6 +951,41 @@ def _stage_source(source: Path, staging: Path) -> Path:
     raise LocalPackError("PACK_UNREADABLE", "The pack path is not a file or directory.")
 
 
+def _to_trash(store: Path, src: Path, pack_id: str) -> Path:
+    trash_root = Path(store) / ".trash"
+    trash_root.mkdir(parents=True, exist_ok=True)
+    dest = trash_root / ("%s-%s" % (_utc_now().strftime("%Y%m%dT%H%M%SZ"), pack_id))
+    if dest.exists():
+        dest = dest.with_name("%s-%s" % (dest.name, secrets.token_hex(4)))
+    if src.exists():
+        os.rename(str(src), str(dest))
+    return dest
+
+
+def _same_build(entry: Mapping, result: Mapping) -> bool:
+    """True when the installed pack has the same signed files. Records made before signed_sha256 was kept name only
+    the manifest."""
+    return (entry.get("manifest_sha256") == result["manifest_sha256"]
+            and entry.get("scale_id") == result["scale_id"]
+            and entry.get("signed_sha256") in (None, result["signed_sha256"]))
+
+
+def _check_same_id(entry: Optional[Mapping], result: Mapping, replace: bool) -> bool:
+    """True when this install replaces another build of an installed pack id. Raises LocalPackError if it may not."""
+    if entry is None:
+        return False
+    if entry.get("trust") != TRUST_UNSIGNED and result["trust"] == TRUST_UNSIGNED:
+        raise LocalPackError("UNSIGNED_REPLACES_SIGNED",
+                             "An unsigned pack cannot replace the signed pack installed with this id. "
+                             "Remove the signed pack first.")
+    if _same_build(entry, result):
+        return False
+    if not replace:
+        raise LocalPackError("PACK_ID_IN_USE",
+                             "A different build with this pack id is installed. Use --replace to replace it.")
+    return True
+
+
 def verify_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Optional[Mapping[str, str]] = None,
                   store: Optional[Path] = None, repo_root: Optional[Path] = None,
                   now: Optional[datetime] = None) -> dict:
@@ -900,7 +1005,8 @@ def verify_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Optiona
 
 def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Optional[Mapping[str, str]] = None,
                    store: Optional[Path] = None, repo_root: Optional[Path] = None,
-                   now: Optional[datetime] = None) -> dict:
+                   now: Optional[datetime] = None, replace: bool = False) -> dict:
+    """Install a pack. It is never selected by this: a build that replaces another one is not active afterwards."""
     store_path = store_dir(store)
     source = Path(source)
     with _store_lock(store_path):
@@ -920,6 +1026,13 @@ def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Option
                                      "; ".join(result["problems"]) or "Pack verification failed.")
             pack_id = result["pack_id"]
             manifest_sha = result["manifest_sha256"]
+            earlier = _entry_for(registry_before, pack_id)
+            replaced = _check_same_id(earlier, result, replace)
+            active_by_scale = dict(registry_before.get("active_by_scale") or {})
+            deselected = sorted(k for k, v in active_by_scale.items() if v == pack_id) if replaced else []
+            for scale_id in deselected:
+                del active_by_scale[scale_id]
+            active = active_by_scale.get(result["scale_id"]) == pack_id
             dest = _install_root(store_path, pack_id, manifest_sha)
             _write_local_index(tree, pack_id, manifest_sha, "seat")
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -942,6 +1055,7 @@ def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Option
                 "supersedes": result["supersedes"],
                 "installed_at_utc": installed_at,
                 "active": False,
+                "signed_sha256": result["signed_sha256"],
                 "key_id": result["key_id"],
                 "valid_until_utc": result["valid_until_utc"],
                 "calibrated_identities_total": result["calibrated_identities_total"],
@@ -952,13 +1066,25 @@ def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Option
             new_reg = {
                 "schema": REGISTRY_SCHEMA,
                 "installed": installed,
-                "active_by_scale": dict(registry_before.get("active_by_scale") or {}),
+                "active_by_scale": active_by_scale,
                 "removed": list(registry_before.get("removed") or []),
             }
             _atomic_write_registry(store_path, new_reg)
             out = dict(result)
             out["installed_at_utc"] = installed_at
-            out["active"] = False
+            out["active"] = active
+            if replaced:
+                out["replaced_manifest_sha256"] = earlier.get("manifest_sha256")
+                out["deselected_scales"] = deselected
+                out["message"] = "The earlier build with this pack id was replaced and is no longer listed." + (
+                    " It was the selected pack for %s, so that selection was cleared and the shipped default is used. "
+                    "Run select to use the new build." % ", ".join(deselected) if deselected else "")
+                old_root = Path(str(earlier.get("root") or ""))
+                if old_root != dest and _is_within(old_root, store_path / pack_id):
+                    try:
+                        _to_trash(store_path, old_root, pack_id)
+                    except OSError:
+                        pass  # the new build is installed; the unlisted old folder is harmless
             out["source"] = "local"
             out["ok"] = True
             return out
@@ -1037,39 +1163,47 @@ def list_packs(*, store: Optional[Path] = None, repo_root: Optional[Path] = None
         pack_id = item.get("pack_id")
         try:
             verified = reverify_installed(pack_id, store=store_path, trusted_keys=trusted_keys, repo_root=repo)
-        except LocalPackError as exc:
+        except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
+            # Fail closed: nothing the registry says about trust or freshness is repeated for this pack.
+            release_label, scale_name = item.get("release_label"), item.get("scale_name")
+            if label_problem("release_label", release_label):
+                release_label = None
+            if label_problem("scale_name", scale_name):
+                scale_name = item.get("scale_id")
             verified = {
                 "pack_id": pack_id,
                 "source": "local",
                 "scale_id": item.get("scale_id"),
-                "scale_name": item.get("scale_name"),
-                "release_label": item.get("release_label"),
+                "scale_name": scale_name,
+                "release_label": release_label,
                 "calibration_version": item.get("calibration_version"),
                 "levels": item.get("levels"),
-                "trust": item.get("trust"),
-                "status_label": item.get("status_label"),
+                "trust": TRUST_UNVERIFIED,
+                "status_label": STATUS_FAILED,
                 "manifest_sha256": item.get("manifest_sha256"),
                 "supersedes": item.get("supersedes") or [],
-                "key_id": item.get("key_id"),
-                "valid_until_utc": item.get("valid_until_utc"),
+                "key_id": None,
+                "valid_until_utc": None,
                 "calibrated_identities_total": item.get("calibrated_identities_total"),
-                "problems": [exc.code],
+                "problems": [getattr(exc, "code", None) or "PACK_UNREADABLE"],
                 "ok": False,
             }
-        scale_id = verified.get("scale_id") or item.get("scale_id")
+        scale_id = verified.get("scale_id")
         active_id = (registry.get("active_by_scale") or {}).get(scale_id)
         packs.append({
             "pack_id": pack_id,
             "source": "local",
             "scale_id": scale_id,
-            "scale_name": verified.get("scale_name") or item.get("scale_name"),
-            "release_label": verified.get("release_label") or item.get("release_label"),
-            "calibration_version": verified.get("calibration_version") or item.get("calibration_version"),
-            "levels": verified.get("levels") or item.get("levels"),
-            "trust": verified.get("trust") or item.get("trust"),
-            "status_label": verified.get("status_label") or item.get("status_label"),
-            "manifest_sha256": verified.get("manifest_sha256") or item.get("manifest_sha256"),
-            "supersedes": verified.get("supersedes") or item.get("supersedes") or [],
+            "scale_name": verified.get("scale_name"),
+            "release_label": verified.get("release_label"),
+            "calibration_version": verified.get("calibration_version"),
+            "levels": verified.get("levels"),
+            "ok": verified["ok"],
+            "problems": verified["problems"],
+            "trust": verified["trust"],
+            "status_label": verified["status_label"],
+            "manifest_sha256": verified.get("manifest_sha256"),
+            "supersedes": verified.get("supersedes") or [],
             "installed_at_utc": item.get("installed_at_utc"),
             "active": active_id == pack_id,
             "removable": True,
@@ -1132,13 +1266,7 @@ def remove_pack(pack_id: str, *, store: Optional[Path] = None, repo_root: Option
         entry = _entry_for(registry, pack_id)
         if entry is None:
             raise LocalPackError("PACK_UNKNOWN", "The local store has no installed pack with that id.")
-        src = Path(entry["root"])
-        trash_root = store_path / ".trash"
-        trash_root.mkdir(parents=True, exist_ok=True)
-        stamp = _utc_now().strftime("%Y%m%dT%H%M%SZ")
-        dest = trash_root / ("%s-%s" % (stamp, pack_id))
-        if src.exists():
-            os.rename(str(src), str(dest))
+        dest = _to_trash(store_path, Path(entry["root"]), pack_id)
         active = dict(registry.get("active_by_scale") or {})
         fell_back = False
         for scale_id, active_id in list(active.items()):

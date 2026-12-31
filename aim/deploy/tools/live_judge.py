@@ -6,6 +6,7 @@ Usage:
       [--prompt FILE] [--reads N] [--out ORDER.json] [--pack PACK_ID] [--score] [--max-calls N] [--surfaces FILE]
       [--mode fast|full] [--se-target LOGITS] [--max-dollars USD] [--cost-table FILE] [--max-seconds SECONDS]
       [--journal JOURNAL | --resume JOURNAL] [--record PATH] [--save-raw-replies]
+      [--accept-rerouted-judges]
   python3 -B -m aim.deploy.tools.live_judge --dry-run --level L --judges a,b --text FILE [--prompt FILE] [...]
   python3 -B -m aim.deploy.tools.live_judge --help
 
@@ -68,6 +69,8 @@ from aim.deploy.live.rating import (
     load_surfaces,
     model_id_for,
     rate_one,
+    rerouted_judges,
+    rerouted_text,
 )
 from aim.deploy.live.venice import LiveError, redact_key
 from aim.deploy.run_journal import SUFFIX as JOURNAL_SUFFIX
@@ -85,7 +88,7 @@ VALUE_FLAGS = (
     "--max-calls", "--surfaces", "--mode", "--se-target", "--max-dollars", "--cost-table",
     "--max-seconds", "--journal", "--resume", "--record",
 )
-SWITCHES = ("--live", "--dry-run", "--score", "--save-raw-replies", "--help")
+SWITCHES = ("--live", "--dry-run", "--score", "--save-raw-replies", "--accept-rerouted-judges", "--help")
 RECORD_SUFFIX = ".record.json"
 COMPLETED = "COMPLETED"
 MODES = ("fast", "full")
@@ -377,6 +380,7 @@ def _help() -> str:
         "The key is read from VENICE_API_KEY. Live calls are opt-in BYOK. Default offline scoring remains $0.",
         "Without --prompt, the built-in Model of Hierarchical Complexity (MHC) scale prompt is used.",
         "--prompt FILE overrides the default. JSON may use system/user or system_prompt/user_template.",
+        "--accept-rerouted-judges is needed for a live run on an unsigned local pack that sends a named judge to another model than the shipped packs do. Each such judge is listed first. Without the flag the command refuses and no judge is called.",
         "--disable-judges a,b leaves those identities out of --judges. Disabled judges are never called.",
         "If every named judge is disabled, the command refuses and makes no network call.",
     )) + "\n"
@@ -1080,6 +1084,7 @@ def _run(argv) -> int:
         routes = load_routes(manifest)
         surfaces = load_surfaces(got.get("--surfaces"), manifest)
         known = set(list_level_identities(level, pack_id))
+        rerouted = rerouted_judges(judges, routes, pack_id)
         if cost_table_path:
             cost_table = load_cost_table(cost_table_path)
     except LiveError as exc:
@@ -1091,6 +1096,11 @@ def _run(argv) -> int:
     missing = [j for j in judges if known and j not in known]
     if missing:
         return _refuse("a named judge is not a seat of this level")
+    if rerouted:
+        if not dry and "--accept-rerouted-judges" not in got:
+            return _refuse("%s Pass --accept-rerouted-judges to call them. %s" % (rerouted_text(rerouted),
+                                                                                  NO_JUDGE_CALLED))
+        sys.stderr.write("live_judge warning: %s\n" % rerouted_text(rerouted))
     header = make_header(texts=texts, sys_prompt=sys_prompt, user_template=user_template, pack_id=pack_id,
                          level=level, judges=judges,
                          settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads})
