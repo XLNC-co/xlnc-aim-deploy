@@ -191,7 +191,7 @@ class TestLiveRunRecord(unittest.TestCase):
             record = self._record()
             self.assertEqual(record["inputs"], [
                 {"text_index": i, "kind": "text", "input_sha256": sha(text), "bytes": len(text.encode("utf-8")),
-                 "file_sha256": sha(json.dumps(texts))} for i, text in enumerate(texts)])
+                 "text_flags": [], "file_sha256": sha(json.dumps(texts))} for i, text in enumerate(texts)])
             self.assertEqual({r["text_index"] for r in record["judges"]}, {0, 1})
             self.assertEqual(sorted(r["rating_index"] for r in record["judges"]),
                              list(range(len(record["order"]["ratings"]))))

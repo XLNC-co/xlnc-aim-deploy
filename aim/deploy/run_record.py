@@ -16,6 +16,10 @@ hash of a text file with `shasum -a 256 FILE`. A seat order is stored only when 
 refused file that is something else is identified by its hash alone. The scorer's refusal message, kept unchanged in
 the result, can quote the start of a refused value.
 
+In a run that called judges, each text has text_flags: its lines that read like a rating answer or like instructions
+to the judge, as [{"code", "line"}] (aim/deploy/live/text_precheck.py), empty when none was found. A flag is a note
+for the reader: the text was sent unchanged, and no rating or location depends on it.
+
 A live run has one entry in "judges" per judge call, in call order, failed calls included: the judge, text_index (which
 input), read_index, rating_index (which rating of the order, or null), category, error_code and the facts of the call
 (aim.deploy.live.rating.PROVENANCE_KEYS). A judge reply can quote the text, so it is stored as its sha256 only;
@@ -77,6 +81,12 @@ def input_entry(raw, kind: str = KIND_TEXT) -> dict:
     """The identity of one input: its kind, sha256 and length in bytes. Never the input itself."""
     data = raw.encode("utf-8", "surrogatepass") if isinstance(raw, str) else bytes(raw)
     return {"kind": kind, "input_sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+
+
+def text_entry(text: str) -> dict:
+    """The entry of a text that judges will rate: its identity and the flags of the text pre-check."""
+    from aim.deploy.live import text_precheck
+    return {**input_entry(text), "text_flags": text_precheck.flag_text(text)}
 
 
 # ---------------------------------------------------------------- what the record says about the run

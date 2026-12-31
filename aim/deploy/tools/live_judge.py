@@ -91,6 +91,7 @@ VALUE_FLAGS = (
 SWITCHES = ("--live", "--dry-run", "--score", "--save-raw-replies", "--accept-rerouted-judges", "--help")
 RECORD_SUFFIX = ".record.json"
 COMPLETED = "COMPLETED"
+MAX_FLAG_LINES = 10  # flagged lines named on standard error; the run record holds them all
 MODES = ("fast", "full")
 
 
@@ -344,6 +345,7 @@ def _help() -> str:
         "--dry-run also checks that --out can be written and that the scorer can score the named judges at the level.",
         "The same checks run before the first live call (the scorer check with --mode, --se-target or --score). A failed check stops the command and no judge is called.",
         "In a dry run without --mode, --se-target and --score, a failed scorer check is only a warning: collecting those reads needs no scorer.",
+        "Before the first call, and in a dry run, each text is checked for lines that read like a rating answer or like instructions to the judge. They are named on standard error and in the run record (text_flags). The text is sent unchanged.",
         "Without --mode and without --se-target, --reads N is a fixed count of reads per judge (default 1).",
         "--mode fast|full turns on adaptive early stopping with the canonical sequential_test engine and data/stop_config.",
         "--mode fast stops early at a nominal one-sided 80% boundary. --mode full stops early at a nominal one-sided 95% boundary.",
@@ -969,6 +971,22 @@ def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
     return None
 
 
+def warn_text_flags(inputs) -> None:
+    """Name on standard error the flagged lines of the texts to be sent. Changes nothing and refuses nothing."""
+    lines = {}
+    for text_index, entry in enumerate(inputs):
+        for flag in entry["text_flags"]:
+            lines.setdefault((text_index, flag["line"]), []).append(flag["code"])
+    if not lines:
+        return
+    sys.stderr.write("Warning: the text holds lines that look like rating instructions (%d found). The text is sent "
+                     "unchanged. See SECURITY.md.\n" % len(lines))
+    for (text_index, line), codes in list(lines.items())[:MAX_FLAG_LINES]:
+        sys.stderr.write("  text_index %d, line %d: %s\n" % (text_index, line, ", ".join(codes)))
+    if len(lines) > MAX_FLAG_LINES:
+        sys.stderr.write("  and %d more\n" % (len(lines) - MAX_FLAG_LINES))
+
+
 def _plural(n: int, word: str) -> str:
     return "%d %s%s" % (n, word, "" if n == 1 else "s")
 
@@ -1105,7 +1123,7 @@ def _run(argv) -> int:
                          level=level, judges=judges,
                          settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads})
     about = dict(level=level, started=started, pack_id=pack_id, run_settings=header["settings"],
-                 inputs=[{**RR.input_entry(text), "file_sha256": file_sha256} for text in texts])
+                 inputs=[{**RR.text_entry(text), "file_sha256": file_sha256} for text in texts])
     keep_replies = "--save-raw-replies" in got
     earlier = []
     if "--resume" in got:
@@ -1129,6 +1147,7 @@ def _run(argv) -> int:
         blocked = _refuse_before_calls(got, level, judges, pack_id)
         if blocked is not None:
             return blocked
+        warn_text_flags(about["inputs"])
         if dry:
             sys.stdout.write(
                 "dry-run: adaptive, ceiling %d calls, 0 network calls, pack %s, level %d\n"
@@ -1186,6 +1205,7 @@ def _run(argv) -> int:
     blocked = _refuse_before_calls(got, level, judges, pack_id)
     if blocked is not None:
         return blocked
+    warn_text_flags(about["inputs"])
     if dry:
         sys.stdout.write("dry-run: %d calls, 0 network calls, pack %s, level %d\n" % (n_calls, pack_id, level))
         return EXIT_OK

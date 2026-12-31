@@ -452,7 +452,7 @@ class TestMcpRunRecord(unittest.TestCase):
         self.assertEqual(record["record_sha256"], RR.record_digest(record))
         self.assertEqual((record["order"], record["result"]), (doc["order"], doc["result"]))
         self.assertEqual(set(doc["result"]), set(RESULT_KEYS))
-        self.assertEqual(record["inputs"], [{"text_index": 0, **RR.input_entry("sample")}])
+        self.assertEqual(record["inputs"], [{"text_index": 0, **RR.input_entry("sample"), "text_flags": []}])
         self.assertEqual([r["rating_index"] for r in record["judges"]], [0, 1])
         for read in record["judges"]:
             self.assertEqual((read["prompt_kind"], read["reply_sha256"]),
