@@ -11,6 +11,7 @@ _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import os
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -51,6 +52,17 @@ class TestLiveJudgeCli(unittest.TestCase):
             with redirect_stdout(out), redirect_stderr(err):
                 status = live_judge.main(argv)
         return status, out.getvalue(), err.getvalue()
+
+    def test_help_calls_stop_percentages_nominal_and_the_rule_uncertified(self):
+        with mock.patch("aim.deploy.live.venice.urllib_transport") as send:
+            status, out, _err = self._run(["--help"])
+        self.assertEqual(status, 0)
+        self.assertFalse(send.called)
+        stated = list(re.finditer(r"\b(80|95|99) ?(%|percent)", out))
+        self.assertEqual({hit.group(1) for hit in stated}, {"80", "95"})
+        for hit in stated:
+            self.assertRegex(out[:hit.start()], r"nominal (one-sided )?\Z")
+        self.assertIn("uncertified", out.lower())
 
     def test_without_live_refuses_and_makes_no_call(self):
         with mock.patch("aim.deploy.live.venice.urllib_transport") as send:
