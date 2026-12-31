@@ -11,7 +11,13 @@ notifications/initialized, tools/list, and tools/call.
 Tools:
   aim_list_seats   list calibrated seats for a level (L8-L12)
   aim_score_order  score a seat order and return score, standard error, pack status
-  aim_live_judge   BYOK live judge scoring with VENICE_API_KEY
+  aim_live_judge   BYOK live judge scoring with VENICE_API_KEY, off unless the operator sets AIM_MCP_LIVE=1
+
+Limits on aim_live_judge that the operator sets in the environment of the server and no tool argument can raise:
+  AIM_MCP_LIVE=1           turns the tool on
+  AIM_MCP_MAX_CALLS        most judge calls one tool call may plan (default 40)
+  AIM_MCP_MAX_TOTAL_CALLS  most judge calls of one server process (default 200)
+  AIM_MCP_PROMPT_DIR       the only folder prompt_file and cost_table are read from (no default)
 
 Both scoring tools also return run_record (aim.deploy.run_record.v1) beside the unchanged result. It holds the sha256 of
 the text and of each judge reply, not their words. Only the operator can add the reply texts, by starting the server
@@ -22,13 +28,24 @@ from __future__ import annotations
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 from aim.deploy._build import VERSION as SERVER_VERSION
 
-PROTOCOL_VERSION = "2024-11-05"
+PROTOCOL_VERSION = "2025-06-18"  # tool annotations came after 2024-11-05
+OLDER_PROTOCOL_VERSION = "2024-11-05"  # answered to a client that asks for anything before PROTOCOL_VERSION
 SERVER_NAME = "aim-deploy"
 RAW_REPLIES_ENV = "AIM_MCP_SAVE_RAW_REPLIES"
+LIVE_ENV = "AIM_MCP_LIVE"
+MAX_CALLS_ENV, DEFAULT_MAX_CALLS = "AIM_MCP_MAX_CALLS", 40
+MAX_TOTAL_CALLS_ENV, DEFAULT_MAX_TOTAL_CALLS = "AIM_MCP_MAX_TOTAL_CALLS", 200
+PROMPT_DIR_ENV = "AIM_MCP_PROMPT_DIR"
+MAX_TEXT_CHARS = 20000  # the same limit as the local app
+MAX_FILE_BYTES = 100000
+NOT_CALIBRATED_PROMPT = ": not the calibrated prompt"
+
+_calls_made = 0  # judge calls of this process, failed ones included
 
 _LEVEL_DESCRIPTION = (
     "MHC level as an integer 8 to 12, or as the strings 8 to 12 or L8 to L12."
@@ -56,6 +73,7 @@ _RATING_ITEM_SCHEMA = {
 _REFUSAL_RESULT = (
     "A refusal is a valid result and is never a 0 or a pass/fail flag."
 )
+_OFFLINE_TOOL = {"readOnlyHint": True, "openWorldHint": False}
 
 TOOLS = (
     {
@@ -68,6 +86,7 @@ TOOLS = (
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
+        "annotations": _OFFLINE_TOOL,
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -93,6 +112,7 @@ TOOLS = (
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
+        "annotations": _OFFLINE_TOOL,
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -151,9 +171,13 @@ TOOLS = (
         "description": (
             "Run opt-in BYOK live judge scoring on one text using VENICE_API_KEY from the environment. "
             "This tool makes live calls to Venice.ai with that key, which can cost money. "
+            "It is off unless the person who runs the server set AIM_MCP_LIVE=1. That person also limits the judge "
+            "calls of one tool call (40 unless changed) and of the server process (200 unless changed). A plan above a "
+            "limit is refused before any call, and planned_calls in the result is the planned number of judge calls. "
             "Use this only when you intend to call live judges; for ratings you already hold, use aim_score_order. "
-            "Required inputs are text, level, and judges. Optional prompt overrides the built-in "
-            "Model of Hierarchical Complexity (MHC) scale prompt. Optional reads is the fixed read count when "
+            "Required inputs are text, level, and judges. Optional prompt or prompt_file overrides the built-in "
+            "Model of Hierarchical Complexity (MHC) scale prompt; prompt_kind in the result says which was used. "
+            "Optional max_calls limits the judge calls of this run. Optional reads is the fixed read count when "
             "mode and se_target are omitted. Optional pack selects a pack id. Optional score defaults to true "
             "and, when true, also scores the collected order. Optional mode (fast or full) and se_target turn on "
             "adaptive early stopping; the stop rule is marked UNCERTIFIED. "
@@ -167,6 +191,8 @@ TOOLS = (
             "Bundled packs are COMMUNITY / UNSIGNED and are not a credential. "
             + _REFUSAL_RESULT
         ),
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False,
+                        "openWorldHint": True},
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -174,12 +200,13 @@ TOOLS = (
             "properties": {
                 "text": {
                     "type": "string",
-                    "description": "The writing sample or other text the named judges will rate.",
+                    "description": "The writing sample or other text the named judges will rate. At most 20000 characters.",
                 },
                 "level": {"type": ["integer", "string"], "description": _LEVEL_DESCRIPTION},
                 "judges": {
                     "type": "array",
-                    "description": "Non-empty list of seat identity strings for this level.",
+                    "description": "Non-empty list of seat identity strings for this level, each named once.",
+                    "uniqueItems": True,
                     "items": {
                         "type": "string",
                         "description": "One seat identity string from the chosen level.",
@@ -188,8 +215,9 @@ TOOLS = (
                 "prompt": {
                     "type": ["string", "object"],
                     "description": (
-                        "Optional prompt override: a file path, a JSON object, or prompt text. "
-                        "When omitted, the built-in MHC scale prompt is used."
+                        "Optional prompt override: prompt text or a JSON object. It is never opened as a file. "
+                        "When omitted, the built-in MHC scale prompt is used. A result made with another prompt "
+                        "is marked as not made with the calibrated prompt."
                     ),
                     "properties": {
                         "system_prompt": {
@@ -213,6 +241,22 @@ TOOLS = (
                             "description": "Prompt text when the JSON object uses a single prompt field.",
                         },
                     },
+                },
+                "prompt_file": {
+                    "type": "string",
+                    "description": (
+                        "Optional prompt override read from a file, in place of prompt. The file must be in the folder "
+                        "the person who runs the server named in AIM_MCP_PROMPT_DIR."
+                    ),
+                },
+                "max_calls": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Optional limit on the judge calls of this run. A fixed-reads plan above it is refused before "
+                        "any call; with mode or se_target the run stops there. It cannot raise the server limits. "
+                        "One judge call may be sent twice when the provider fails to answer."
+                    ),
                 },
                 "reads": {
                     "type": "integer",
@@ -255,8 +299,9 @@ TOOLS = (
                 "cost_table": {
                     "type": "string",
                     "description": (
-                        "Local path of the operator cost table: one fixed dollar amount per judge call "
-                        "for each Venice model. Not priced from Venice cost.usd or token counts."
+                        "File name of the cost table in the folder the person who runs the server named in "
+                        "AIM_MCP_PROMPT_DIR: one fixed dollar amount per judge call for each Venice model. "
+                        "Not priced from Venice cost.usd or token counts."
                     ),
                 },
                 "max_seconds": {
@@ -305,6 +350,70 @@ def _age_text_result(payload: dict, is_error: bool = False, pack_id=None) -> dic
     if notice:
         content.append({"type": "text", "text": str(notice)})
     return {"content": content, "isError": is_error}
+
+
+class _Refused(Exception):
+    """A live request that is refused before any judge call."""
+
+    def __init__(self, code: str, message: str, **facts):
+        super().__init__(message)
+        self.document = {"error": message + " No judge was called.", "code": code, **facts}
+
+
+def _unknown_argument(tool: str, args: dict) -> Optional[dict]:
+    """The refusal of an argument the tool does not have, so a misspelled limit is never dropped. None when all fit."""
+    known = next(t for t in TOOLS if t["name"] == tool)["inputSchema"]["properties"]
+    unknown = [str(name)[:80] for name in args if name not in known]
+    if not unknown:
+        return None
+    exc = _Refused("UNKNOWN_ARGUMENT", "%s has no argument named %s. Its arguments are %s."
+                   % (tool, ", ".join(unknown[:10]), ", ".join(known)))
+    if tool != "aim_live_judge":
+        exc.document["error"] = str(exc)
+    return _text_result(exc.document, True)
+
+
+def _operator_limit(name: str, default: int) -> int:
+    """A limit from the environment. A value that is not a whole number allows no call."""
+    raw = (os.environ.get(name) or "").strip() or str(default)
+    return int(raw) if raw.isascii() and raw.isdigit() else 0
+
+
+def _check_planned_calls(planned: int, max_calls: Optional[int]) -> None:
+    for name, limit, made in (
+            ("max_calls", max_calls, 0),
+            (MAX_CALLS_ENV, _operator_limit(MAX_CALLS_ENV, DEFAULT_MAX_CALLS), 0),
+            (MAX_TOTAL_CALLS_ENV, _operator_limit(MAX_TOTAL_CALLS_ENV, DEFAULT_MAX_TOTAL_CALLS), _calls_made)):
+        if limit is not None and made + planned > limit:
+            before = " after the %d this server already made" % made if made else ""
+            raise _Refused(
+                "CALLS_OVER_LIMIT",
+                "The run plans %d judge calls%s, over the limit of %d set by %s. Name fewer judges or reads, or give a "
+                "lower max_calls with mode or se_target." % (planned, before, limit, name),
+                planned_calls=planned, limit=limit, limit_set_by=name, calls_already_made=_calls_made)
+
+
+def _operator_file(value, name: str) -> Path:
+    """The file of a path argument, which must be inside the folder of PROMPT_DIR_ENV after links are followed."""
+    folder = os.environ.get(PROMPT_DIR_ENV)
+    path = None
+    if folder and isinstance(value, str) and value:
+        try:
+            folder = Path(os.path.realpath(folder))
+            path = Path(os.path.realpath(folder / value))
+        except ValueError:  # a NUL character in the name
+            pass
+    if path is None or not path.is_relative_to(folder):
+        raise _Refused("PROMPT_PATH_NOT_ALLOWED",
+                       "%s must name a file in the folder the operator set in %s." % (name, PROMPT_DIR_ENV))
+    try:
+        if not path.is_file():
+            raise _Refused("FILE_NOT_FOUND", "%s names no file in the folder of %s." % (name, PROMPT_DIR_ENV))
+        if path.stat().st_size > MAX_FILE_BYTES:
+            raise _Refused("FILE_TOO_LARGE", "The file of %s is over %d bytes." % (name, MAX_FILE_BYTES))
+    except OSError as exc:
+        raise _Refused("FILE_NOT_FOUND", "The file of %s cannot be opened." % name) from exc
+    return path
 
 
 def _run_record(build: Callable, **fields) -> dict:
@@ -399,27 +508,49 @@ def tool_score_order(args: dict) -> dict:
     return _age_text_result(out, not bool(doc.get("scored")), pack_id=pack_id)
 
 
-def _prompt_pair(prompt) -> tuple:
-    from aim.deploy.live.rating import load_prompt, parse_prompt_document
-    if prompt is None or prompt == "":
-        return load_prompt(None)
+def _prompt_pair(prompt, prompt_file, text: str) -> tuple:
+    """(system prompt, user template) from inline text, a JSON object, a file of the operator's folder, or built in."""
+    from aim.deploy.live.rating import fill_user, load_prompt, parse_prompt_document
+    if prompt_file is not None:
+        if prompt is not None:
+            raise _Refused("PROMPT_INVALID", "Give prompt or prompt_file, not both.")
+        path = _operator_file(prompt_file, "prompt_file")
+        try:
+            prompt = path.read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            raise _Refused("PROMPT_INVALID", "The prompt file could not be read as UTF-8 text.") from exc
+        if not prompt.strip():
+            raise _Refused("PROMPT_INVALID", "The prompt file is empty.")
     if isinstance(prompt, dict):
-        return parse_prompt_document(json.dumps(prompt))
-    if isinstance(prompt, str):
-        path_like = ("/" in prompt or prompt.endswith(".json") or prompt.endswith(".txt"))
-        if path_like:
-            try:
-                return load_prompt(prompt)
-            except OSError:
-                return parse_prompt_document(prompt)
-        return parse_prompt_document(prompt)
-    return load_prompt(None)
+        if not any(isinstance(prompt.get(name), str) for name in ("system", "system_prompt", "prompt")):
+            raise _Refused("PROMPT_INVALID", "A prompt object needs the text of system, system_prompt or prompt.")
+        prompt = json.dumps(prompt)
+    elif prompt is not None and not isinstance(prompt, str):
+        raise _Refused("PROMPT_INVALID", "prompt must be text or a JSON object.")
+    if prompt is None or not prompt.strip():
+        return load_prompt(None)
+    pair = parse_prompt_document(prompt)
+    # The filled template is checked too: a template can repeat the place where the text goes.
+    if sum(map(len, pair)) > MAX_TEXT_CHARS or len(fill_user(pair[1], text)) > 2 * MAX_TEXT_CHARS:
+        raise _Refused("TEXT_TOO_LONG", "The prompt is over %d characters." % MAX_TEXT_CHARS)
+    return pair
 
 
 def tool_live_judge(args: dict, transport=None) -> dict:
+    try:
+        return _live_judge(args, transport)
+    except _Refused as exc:
+        return _text_result(exc.document, True)
+
+
+def _live_judge(args: dict, transport=None) -> dict:
+    global _calls_made
+    if os.environ.get(LIVE_ENV) != "1":
+        raise _Refused("LIVE_DISABLED", "Live judge calls are off. The person who runs this server can turn them on by "
+                                        "starting it with %s=1." % LIVE_ENV)
     from aim.deploy.live.rating import (
-        build_order, dumps_order, list_level_identities, load_pack_manifest, load_routes,
-        load_surfaces,
+        CUSTOM_PROMPT, build_order, dumps_order, list_level_identities, load_pack_manifest, load_routes,
+        load_surfaces, prompt_kind,
     )
     from aim.deploy.calibration_age import utc_now
     from aim.deploy.live.venice import redact_key
@@ -429,13 +560,20 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     judges = args.get("judges")
     if not isinstance(text, str) or not text.strip():
         return _text_result({"error": "text is required"}, True)
+    if len(text) > MAX_TEXT_CHARS:
+        raise _Refused("TEXT_TOO_LONG", "The text is over %d characters." % MAX_TEXT_CHARS)
     if level is None:
         return _text_result({"error": "level must be one of 8, 9, 10, 11, 12"}, True)
     if not isinstance(judges, list) or not judges or not all(isinstance(j, str) for j in judges):
         return _text_result({"error": "judges must be a non-empty list of identity strings"}, True)
+    if len(set(judges)) != len(judges):
+        raise _Refused("DUPLICATE_JUDGE", "A judge is named twice. Use reads for more reads by the same judge.")
     reads = args.get("reads", 1)
     if not isinstance(reads, int) or reads < 1:
         return _text_result({"error": "reads must be a whole number of at least 1"}, True)
+    max_calls = args.get("max_calls")
+    if max_calls is not None and (type(max_calls) is not int or max_calls < 1):
+        return _text_result({"error": "max_calls must be a whole number of at least 1"}, True)
     mode = args.get("mode")
     se_target = args.get("se_target")
     if mode is not None:
@@ -457,17 +595,11 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         max_dollars = parse_limit_number(max_dollars, allow_zero=True)
         if max_dollars is None:
             return _text_result({"error": "max_dollars must be a finite number of at least 0"}, True)
-        if not isinstance(cost_table_path, str) or not cost_table_path:
+        if cost_table_path is None:
             return _text_result({"error": "max_dollars needs cost_table"}, True)
+    if cost_table_path is not None:
         try:
-            cost_table = load_cost_table(cost_table_path)
-        except CostTableError as exc:
-            return _text_result({"error": str(exc)}, True)
-    elif cost_table_path is not None:
-        if not isinstance(cost_table_path, str) or not cost_table_path:
-            return _text_result({"error": "cost_table must be a local path"}, True)
-        try:
-            cost_table = load_cost_table(cost_table_path)
+            cost_table = load_cost_table(_operator_file(cost_table_path, "cost_table"))
         except CostTableError as exc:
             return _text_result({"error": str(exc)}, True)
     if max_seconds is not None:
@@ -475,11 +607,21 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         if max_seconds is None:
             return _text_result({"error": "max_seconds must be a positive finite float"}, True)
     adaptive = mode is not None or se_target is not None
+    sys_prompt, user_template = _prompt_pair(args.get("prompt"), args.get("prompt_file"), text)
+    kind = prompt_kind(sys_prompt, user_template)
+    if kind == CUSTOM_PROMPT:
+        kind += NOT_CALIBRATED_PROMPT
+    from aim.deploy.tools.live_judge import adaptive_ceiling, load_adaptive_config, plan_calls
+    if adaptive:
+        planned = adaptive_ceiling(1, load_adaptive_config(mode or "full").max_reads, max_calls)
+    else:
+        planned = plan_calls(1, len(judges), reads)
+    _check_planned_calls(planned, max_calls)
+    about = {"planned_calls": planned, "prompt_kind": kind}
     key = os.environ.get("VENICE_API_KEY") or ""
     if not key:
         return _text_result({"error": "no key is set in VENICE_API_KEY"}, True)
     try:
-        sys_prompt, user_template = _prompt_pair(args.get("prompt"))
         pack_id, manifest, _index = load_pack_manifest(args.get("pack"))
         routes = load_routes(manifest)
         surfaces = load_surfaces(None, manifest)
@@ -525,7 +667,8 @@ def tool_live_judge(args: dict, transport=None) -> dict:
                 order=build_order(level, ratings), ratings=ratings, result=result, data=seats,
                 pack_id=args.get("pack") or None, calls=run.calls, earlier_calls=0, inputs=[RR.input_entry(text)],
                 started=started, stop_reason=stop_reason, partial=partial, keep_replies=run.keep_replies,
-                run_settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads},
+                run_settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads,
+                              "max_calls": max_calls, "prompt_kind": kind},
                 ratings_source=RR.SOURCE_LIVE if transport is None else RR.SOURCE_MOCK)
         return _run_record(build)
 
@@ -535,7 +678,7 @@ def tool_live_judge(args: dict, transport=None) -> dict:
     try:
         if adaptive:
             ratings, stop, _calls = collect_adaptive_ratings(
-                level=level, pack_id=pack_id, mode=mode, se_target=se_target, max_calls=None, **call)
+                level=level, pack_id=pack_id, mode=mode, se_target=se_target, max_calls=max_calls, **call)
         else:
             ratings, stop, _calls = collect_fixed_ratings(reads=reads, **call)
     except ScoringStopped as exc:
@@ -543,18 +686,20 @@ def tool_live_judge(args: dict, transport=None) -> dict:
             "error": "Stopped after %d calls. %s" % (exc.calls_made, exc.document["refusal"]["message"]),
             "code": exc.document["refusal"]["code"], "partial": True,
             "stop_reason": exc.document["refusal"]["code"], "order": build_order(level, exc.ratings),
-            "pack_id": pack_id, "scored": False, "result": exc.document,
+            "pack_id": pack_id, **about, "scored": False, "result": exc.document,
             **record(exc.ratings, exc.document["refusal"]["code"], True),
         }, True, pack_id=pack_id)
+    finally:
+        _calls_made += len(run.calls)
     order = build_order(level, ratings)
     aside = [{"identity": who, "code": code} for who, code in run.retired.items()]
     if run.stop_reason is not None:
         return _age_text_result({
             "error": redact_key(run.message, key), "code": run.code, "partial": True,
-            "stop_reason": run.stop_reason, "order": order, "judges_set_aside": aside, "pack_id": pack_id,
+            "stop_reason": run.stop_reason, "order": order, "judges_set_aside": aside, "pack_id": pack_id, **about,
             **record(ratings, run.stop_reason, True),
         }, True, pack_id=pack_id)
-    out = {"order": order, "pack_id": pack_id}
+    out = {"order": order, "pack_id": pack_id, **about}
     if aside:
         out["judges_set_aside"] = aside
     if stop is not None:
@@ -597,8 +742,9 @@ def handle_rpc(message: dict, live_transport=None) -> Optional[dict]:
         return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": text}}
 
     if method == "initialize":
+        asked = str(params.get("protocolVersion") or "")  # versions are dates, so they compare as text
         return ok({
-            "protocolVersion": PROTOCOL_VERSION,
+            "protocolVersion": PROTOCOL_VERSION if asked >= PROTOCOL_VERSION else OLDER_PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
         })
@@ -612,6 +758,9 @@ def handle_rpc(message: dict, live_transport=None) -> Optional[dict]:
         handler = HANDLERS.get(name) if isinstance(name, str) else None
         if handler is None:
             return err(-32601, "Unknown tool")
+        refused = _unknown_argument(name, arguments)
+        if refused is not None:
+            return ok(refused)
         try:
             if name == "aim_live_judge":
                 result = tool_live_judge(arguments, transport=live_transport)

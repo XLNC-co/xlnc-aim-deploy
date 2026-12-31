@@ -263,7 +263,8 @@ class TestMcpLimitPassthrough(unittest.TestCase):
             payload = {"model": seen[-1]["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1",
+                                          "AIM_MCP_PROMPT_DIR": folder.name}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 9, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {

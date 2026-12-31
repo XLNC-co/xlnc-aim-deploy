@@ -341,7 +341,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
             payload = {"model": seen[-1]["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 9, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {
@@ -361,7 +361,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
 
     def test_mcp_rejects_invalid_mode_and_se_target(self):
         judge = list_level_identities(10)[0]
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             bad_mode = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 10, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {
@@ -387,7 +387,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
             payload = {"model": doc["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 12, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {
