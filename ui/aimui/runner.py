@@ -143,6 +143,37 @@ def clamp_reads(value, max_reads=None):
     return clamped, clamped != value
 
 
+class SpendBudget:
+    """One dollar and time limit shared by several runs, such as the samples of a comparison. The first run sets it
+    and its clock starts then. The next call of every run is held under the lock before it is made, so runs that are
+    started together cannot spend more than the limit either."""
+
+    def __init__(self, max_dollars=None, max_seconds=None, cost_table=None):
+        self.max_dollars = max_dollars
+        self.max_seconds = max_seconds
+        self.cost_table = cost_table
+        self.started = monotonic()
+        self.dollars_counted = 0.0
+        self.held = {}
+        self.lock = threading.Lock()
+
+    def count(self, job_id, amount):
+        with self.lock:
+            self.held.pop(job_id, None)
+            self.dollars_counted += amount or 0.0
+
+    def limit_stop(self, job, identity):
+        """The stop record when the next call would pass the shared limit, else None with that call held."""
+        with self.lock:
+            self.held.pop(job.id, None)
+            stop = _limit_stop(job, identity, self.started, self.dollars_counted + sum(self.held.values()))
+            if stop is None:
+                self.held[job.id] = _ui_reserved(job, identity) or 0.0
+                return None
+            return dict(stop, shared_dollars_counted=self.dollars_counted,
+                        shared_elapsed_seconds=monotonic() - self.started)
+
+
 class Job:
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
@@ -213,6 +244,7 @@ class Job:
         self.non_venice_host_note = None
         self.cancel_event = threading.Event()
         self.provider = None  # set by JobManager.start
+        self.budget = None  # the SpendBudget this run shares with others; set by JobManager.start
         self.thread = None
         self.lock = threading.Lock()
         self._init_progress()
@@ -278,6 +310,7 @@ class JobManager:
         self._seat_pipe = seat_pipe
         self._call_timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else float(call_timeout)
         self._jobs = {}
+        self._budgets = {}
         self._counter = 0
         self._lock = threading.Lock()
 
@@ -298,13 +331,18 @@ class JobManager:
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
               texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None,
-              disabled_judges=None):
+              disabled_judges=None, budget=None):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
         with self._lock:
             self._counter += 1
             job_id = "job-%d" % self._counter
+            shared = None
+            if budget is not None:
+                # The limits come from the first run with this name, so a later run cannot raise them.
+                shared = self._budgets.setdefault(budget, SpendBudget(max_dollars, max_seconds, cost_table))
+                max_dollars, max_seconds, cost_table = shared.max_dollars, shared.max_seconds, shared.cost_table
             job = Job(job_id, level, judge, sum(len(row) for row in samples), severity, reads, clamped, judges=judges, live=live,
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
                       max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table,
@@ -313,6 +351,7 @@ class JobManager:
                       texts=samples, lsl=lsl, capability_target=capability_target,
                       disabled_judges=disabled_judges)
             job.provider = self._provider
+            job.budget = shared
             if item_bank is not None:
                 job.item_bank = item_bank
             if domain_audit is not None:
@@ -321,6 +360,27 @@ class JobManager:
             self._jobs[job_id] = job
         job.thread = threading.Thread(target=self._run, args=(job, samples[0]), daemon=True)
         job.thread.start()
+        return job
+
+    def start_active(self, job):
+        """Run one live active scoring (active.ActiveJob) with the status and Stop of every other run."""
+        with self._lock:
+            self._counter += 1
+            job.id = "job-%d" % self._counter
+            job.provider = self._provider
+            self._jobs[job.id] = job
+
+        def read(judge, text, read_index):
+            route, key = self._route_key(job, judge)
+            if isinstance(route, dict) and route.get("skip"):
+                raise ProviderError("no route on the configured provider", code="NO_ROUTE")
+            if not key and hasattr(self._keys, "get"):
+                key = self._keys.get()
+            if not key:
+                raise ProviderError(REFUSALS["NO_KEY"], code="NO_KEY")
+            return self._call_provider(job, judge, text, key, read_index)[0]
+
+        threading.Thread(target=job.run, args=(read,), daemon=True).start()
         return job
 
     def get(self, job_id):
@@ -789,6 +849,8 @@ class JobManager:
             job.calls_made += 1
             if reserved is not None:
                 dollars_counted += reserved
+        if job.budget is not None:
+            job.budget.count(job.id, reserved)
 
         if failure is None:
             with job.lock:
@@ -926,6 +988,8 @@ class JobManager:
         if job.status in ENDED:  # only the thread of the run gets here
             return
         self._relabel_pending(job)
+        if job.budget is not None:
+            job.budget.count(job.id, None)  # gives back a call that was held and not made
         with job.lock:
             report = None
             if status == "done":
@@ -1855,6 +1919,12 @@ def _no_credit_stop(job):
 
 
 def _ui_limit_stop(job, identity, started, dollars_counted):
+    if job.budget is not None:
+        return job.budget.limit_stop(job, identity)
+    return _limit_stop(job, identity, started, dollars_counted)
+
+
+def _limit_stop(job, identity, started, dollars_counted):
     from aim.deploy.live.call_limits import (
         COST_UNKNOWN_NOTE, REASON_COST_UNKNOWN, REASON_DOLLAR_LIMIT, REASON_TIME_LIMIT,
         dollar_limit_would_exceed, reserved_call_cost, time_limit_reached,
@@ -1915,6 +1985,7 @@ def _stopping_rules(job):
         "reads_requested": job.reads_requested,
         "has_target": bool(job.has_target),
         "certainty_z": certainty_z(job.certainty) if job.certainty else None,
+        **({"limits_shared": True} if job.budget is not None else {}),
     }
 
 

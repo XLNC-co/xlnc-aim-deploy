@@ -8,6 +8,8 @@ configured. Mock, offline, and test runs make zero network calls.
 from __future__ import annotations
 
 import json
+import threading
+from time import monotonic
 from typing import Mapping, Optional
 from urllib.parse import urlsplit
 
@@ -17,17 +19,34 @@ from aim.deploy.mhc_active_tasks import (
     public_pack_view,
 )
 from aim.deploy.multi_item_adaptive import load_cut_table
-from aim.deploy.portfolio_pooling import parse_active_import, ratings_from_responses, score_active_portfolio
+from aim.deploy.portfolio_pooling import parse_active_import, score_active_portfolio, task_order
 from aim.deploy.pack_select import load_seat_data
 
-from .adapter import MockProvider, parse_category
+from .adapter import MockProvider, ProviderError, classify_unusable_reply, parse_category
 from .freshness import UNSIGNED_STAMP, _escape, ratings_source_fields, ratings_source_lines, with_mock_banner
-from .labels import LABELS
+from .labels import LABELS, REFUSALS, codes_in_words
+from .runner import JUDGES_UNAVAILABLE, PROVIDER_CREDIT_EXHAUSTED, _ui_limit_stop, _ui_reserved
 
 
 TARGET_URL_KEYS = ("AIM_ACTIVE_TARGET_URL", "AIM_ACTIVE_TARGET_BASE_URL")
 TARGET_MODEL_KEYS = ("AIM_ACTIVE_TARGET_MODEL",)
 TARGET_KEY_KEYS = ("AIM_ACTIVE_TARGET_KEY",)
+
+# A judge is left out of the rest of an active scoring at once for these codes, and after this many failures in a row.
+JUDGE_LOST_CODES = ("HTTP_401", "HTTP_403", "NO_ROUTE", "NO_KEY")
+JUDGE_FAILURES_IN_A_ROW = 3
+STOP_WORDS = {
+    "DOLLAR_LIMIT_REACHED": "The cost limit was reached, so no more calls were made.",
+    "ELAPSED_TIME_LIMIT_REACHED": "The time limit was reached, so no more calls were made.",
+    "COST_UNKNOWN": "The price of the next call is not in the local cost table, so no more calls were made.",
+    PROVIDER_CREDIT_EXHAUSTED: REFUSALS["PROVIDER_NO_CREDIT"],
+    JUDGES_UNAVAILABLE: "Every judge was left out after failed calls, so no more calls were made.",
+    "CANCELED": "You stopped the scoring. The reads made before that are kept.",
+}
+
+
+class UnknownJudge(ValueError):
+    """A requested judge is not a scored seat of the pack at this level, or is named twice."""
 
 
 def _env_first(environ, keys):
@@ -94,12 +113,17 @@ def default_lsl(level):
 
 def _default_judges(level, pack_id=None, requested=None):
     data = load_seat_data(pack_id=pack_id)
-    if isinstance(requested, list) and requested and all(isinstance(j, str) and j for j in requested):
-        return list(requested), data
     seats = [
         seat for (ident, lv), seat in data.seats.items()
         if lv == int(level) and seat.seat_scoring == "SCORED" and seat.severity_se is not None
     ]
+    if requested is not None:
+        known = {seat.identity for seat in seats}
+        if not isinstance(requested, list) or not requested or len(requested) > len(known):
+            raise UnknownJudge
+        if not all(isinstance(j, str) and j in known for j in requested) or len(set(requested)) != len(requested):
+            raise UnknownJudge
+        return list(requested), data
     seats.sort(key=lambda s: (s.rank_within_order, s.identity))
     judges = [seat.identity for seat in seats[:3]]
     return judges, data
@@ -180,7 +204,154 @@ def _mock_rate(responses, judges, provider=None):
     return ratings
 
 
-def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dict:
+class ActiveJob:
+    """One live scoring of the active tasks: one call for each pair of a task that has a response and a judge. It has
+    the limits, the status and the Stop of a run. A failed call costs that read only."""
+    live = True
+    certainty = None
+    budget = None
+
+    def __init__(self, request, *, prompt=None, surfaces=None, models=None, max_dollars=None, max_seconds=None,
+                 cost_table=None):
+        self.id = None
+        self.request = request
+        self.prompt = prompt
+        self.surfaces = surfaces
+        self.models = models or {}
+        self.max_dollars = max_dollars
+        self.max_seconds = max_seconds
+        self.cost_table = cost_table
+        self.provider = None  # set by JobManager.start_active
+        self.routed_via_non_venice = False
+        self.non_venice_host_note = None
+        self.cancel_event = threading.Event()
+        self.lock = threading.Lock()
+        self.status = "queued"
+        self.error = None
+        self.report = None
+        self.stop_reason = None
+        self.calls_planned = len(request["responses"]) * len(request["judges"])  # no pair is called twice
+        self.calls_made = 0
+        self.dollars_counted = 0.0
+        self.elapsed_seconds = None
+        self.ratings = []
+        self.failures = []
+
+    def snapshot(self):
+        with self.lock:
+            return {
+                "job": self.id, "status": self.status, "calls_planned": self.calls_planned,
+                "calls_made": self.calls_made, "reads_ok": len(self.ratings), "reads_failed": len(self.failures),
+                "error": self.error, "report": self.report,
+                "routed_via_non_venice": self.routed_via_non_venice,
+                "non_venice_host_note": self.non_venice_host_note,
+            }
+
+    def run(self, read):
+        """read(judge, text, read_index) returns the reply of one judge call or raises."""
+        with self.lock:
+            self.status = "running"
+        started = monotonic()
+        status, error, report = "done", None, None
+        try:
+            self.stop_reason = self._read_all(read, started)
+            self.elapsed_seconds = monotonic() - started
+            if self.stop_reason == "CANCELED":
+                status = "canceled"
+            if self.failures and not self.ratings and status == "done":
+                status = "failed"
+                error = "No judge returned a usable read after %d %s. Failed calls: %s." % (
+                    self.calls_made, "call" if self.calls_made == 1 else "calls", codes_in_words(self._codes()))
+            elif self.ratings or status == "done":
+                report = active_report(self.request, self.ratings, "live", live_run=self.live_run())
+        except Exception as exc:
+            status, report = "failed", None
+            error = "The scoring stopped because of a local error (%s) after %d judge call(s)." % (
+                type(exc).__name__, self.calls_made)
+        with self.lock:
+            self.status, self.error, self.report = status, error, report
+
+    def _read_all(self, read, started):
+        """Call each judge on each task. Returns why the calls ended early, or None."""
+        in_a_row = dict.fromkeys(self.request["judges"], 0)
+        read_index = 0
+        for task in task_order(self.request["pack"]):
+            text = self.request["responses"].get(task["task_id"])
+            if text is None:
+                continue
+            for judge in self.request["judges"]:
+                if judge not in in_a_row:
+                    continue
+                if self.cancel_event.is_set():
+                    return "CANCELED"
+                stop = _ui_limit_stop(self, judge, started, self.dollars_counted)
+                if stop is not None:
+                    return stop["stop_reason"]
+                category, code = None, None
+                try:
+                    reply = read(judge, text, read_index)
+                    category = parse_category(reply)
+                    if category is None:
+                        code = classify_unusable_reply(reply)
+                except ProviderError as exc:
+                    code = exc.code or "UNPARSEABLE"
+                except TimeoutError:
+                    code = "TIMED_OUT"
+                except ConnectionError:
+                    code = "NETWORK"
+                except Exception:
+                    code = "JUDGE_ERROR"
+                read_index += 1
+                with self.lock:
+                    if code not in ("NO_ROUTE", "NO_KEY"):  # these two are found before anything is sent
+                        self.calls_made += 1
+                        self.dollars_counted += _ui_reserved(self, judge) or 0.0
+                    if code is None:
+                        self.ratings.append({"task_id": task["task_id"], "judge": judge, "category": category})
+                        in_a_row[judge] = 0
+                        continue
+                    self.failures.append({"task_id": task["task_id"], "judge": judge, "code": code})
+                if code == "HTTP_402":
+                    return PROVIDER_CREDIT_EXHAUSTED
+                in_a_row[judge] += 1
+                if code in JUDGE_LOST_CODES or in_a_row[judge] >= JUDGE_FAILURES_IN_A_ROW:
+                    del in_a_row[judge]
+        return JUDGES_UNAVAILABLE if not in_a_row and self.calls_made < self.calls_planned else None
+
+    def _codes(self):
+        counts = {}
+        for row in self.failures:
+            counts[row["code"]] = counts.get(row["code"], 0) + 1
+        return dict(sorted(counts.items(), key=lambda pair: (-pair[1], pair[0])))
+
+    def live_run(self):
+        """What the judge calls did, for the report. It holds no reply and no provider message."""
+        read = {row["task_id"] for row in self.ratings}
+        missing = [t["task_id"] for t in task_order(self.request["pack"])
+                   if t["task_id"] in self.request["responses"] and t["task_id"] not in read]
+        codes = self._codes()
+        calls = "Judge calls: %d of %d made, %d usable, %d failed%s." % (
+            self.calls_made, self.calls_planned, len(self.ratings), len(self.failures),
+            " (%s)" % codes_in_words(codes) if codes else "")
+        note = STOP_WORDS.get(self.stop_reason)
+        lines = [calls] + ([note] if note else [])
+        if missing:
+            lines.append("Tasks with no reads: " + ", ".join(missing))
+        return {
+            "calls_planned": self.calls_planned, "calls_made": self.calls_made,
+            "reads_ok": len(self.ratings), "reads_failed": len(self.failures),
+            "stop_reason": self.stop_reason, "note": note,
+            "failures_by_code": codes, "failures": [dict(row) for row in self.failures],
+            "tasks_without_reads": missing,
+            "max_dollars": self.max_dollars, "max_seconds": self.max_seconds,
+            "dollars_counted": self.dollars_counted if self.max_dollars is not None else None,
+            "elapsed_seconds": self.elapsed_seconds,
+            "lines": lines,
+        }
+
+
+def prepare_request(body, *, pack_id=None) -> dict:
+    """What one active scoring request asks for. Raises UnknownJudge. No judge is called."""
     pack = load_active_task_pack()
     level = body.get("level", 10)
     if isinstance(level, str) and level[:1] in ("L", "l"):
@@ -194,9 +365,19 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
         lsl = default_lsl(level_num)
     target = _finite(body.get("capability_target") if body.get("capability_target") not in (None, "") else body.get("target"))
     responses, imported_ratings = _responses_from_body(body, pack)
+    responses = {task_id: text for task_id, text in responses.items() if text.strip()}
     ratings = _normalize_ratings(body.get("ratings"), pack)
     ratings.extend(_normalize_ratings(imported_ratings, pack))
     judges, data = _default_judges(level_num, pack_id=pack_id, requested=body.get("judges"))
+    return {"pack": pack, "level": level_num, "lsl": lsl, "target": target, "responses": responses,
+            "ratings": ratings, "judges": judges, "data": data}
+
+
+def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dict:
+    """Score in one step. The server uses this in demo mode and for ratings that are given; live judge calls go
+    through ActiveJob in the job manager, which adds the limits and Stop."""
+    request = prepare_request(body, pack_id=pack_id)
+    ratings, responses, judges = request["ratings"], request["responses"], request["judges"]
     if ratings:
         source = "mock" if _brings_mock_ratings(body) else "supplied"
     else:
@@ -205,12 +386,19 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
             source = "mock"
             ratings = _mock_rate(responses, judges, provider=provider if getattr(provider, "is_mock", False) else MockProvider())
         elif provider is not None and responses:
-            ratings = ratings_from_responses(pack, responses, judges, provider, key=body.get("key") or "live")
-    cuts = load_cut_table()
+            job = ActiveJob(request)
+            job.run(lambda judge, text, i: provider.complete(judge=judge, text=text, key="live", read_index=i))
+            ratings = job.ratings
+    return active_report(request, ratings, source)
+
+
+def active_report(request, ratings, source, live_run=None) -> dict:
+    pack, data, responses = request["pack"], request["data"], request["responses"]
+    level_num, lsl = request["level"], request["lsl"]
     doc = score_active_portfolio(
-        pack, ratings, data=data, judges=judges,
-        rho_cal_by_level=data.rho_cal_by_level, cuts=cuts,
-        lsl=lsl, target=target, fallback_level=level_num,
+        pack, ratings, data=data, judges=request["judges"],
+        rho_cal_by_level=data.rho_cal_by_level, cuts=load_cut_table(),
+        lsl=lsl, target=request["target"], fallback_level=level_num,
     )
     report = {
         **ratings_source_fields(source),
@@ -246,6 +434,8 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
         "unsigned_stamp": UNSIGNED_STAMP,
         "note": doc.get("note"),
     }
+    if live_run is not None:
+        report["live_run"] = live_run
     report["exports"] = active_exports(report)
     return report
 
@@ -256,6 +446,7 @@ def active_exports(report) -> dict:
     lines = [
         "Active MHC task pack",
         *ratings_source_lines(report),
+        *(report.get("live_run") or {}).get("lines", ()),
         "Scale: %s" % report.get("scale_id"),
         "Task pack SHA256: %s" % report.get("task_pack_sha256"),
         "Calibration pack: %s" % report.get("calibration_pack_id"),

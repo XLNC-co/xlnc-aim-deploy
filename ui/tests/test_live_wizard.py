@@ -723,7 +723,7 @@ COUNT_FUNCTIONS = (
     "validateCostInput", "timeLimitUsable", "validateTimeInput", "syncStoppingControls", "stoppingSummaryText",
     "certaintyOff", "fixedJudgeCount", "fixedCallsText", "upToReadsText", "judgeCountsText", "positiveCount",
     "readsDimensions", "readsMax", "applyReadsCap", "updateReadsNote", "costEstimateText", "updateCostEstimate",
-    "drawReview", "cmpCertaintyOff", "cmpReadsManual", "cmpReadsDefault", "cmpCallsText", "drawCompareReview",
+    "drawReview", "cmpCertaintyOff", "cmpReadsManual", "cmpReadsDefault", "cmpCallsText", "limitsText", "drawCompareReview",
 )
 COUNT_HARNESS = r"""
 const assert = require('assert');

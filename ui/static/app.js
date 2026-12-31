@@ -121,7 +121,7 @@
   }
 
   function message(res) {
-    return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
+    return res.data && res.data.error ? res.data.error.message : "Something went wrong. In live mode some calls may already have been made.";
   }
 
   /* ------------------------------------------------------------------
@@ -1512,6 +1512,7 @@
         ];
         renderCompareModels();
       }
+      carryLimitsToCompare();
       if (S.cmpStep === 1) { drawCompareReview(); }
     }
     refresh();
@@ -1546,6 +1547,56 @@
   function timeLimitUsable(raw) {
     return /^[0-9]+(\.[0-9]+)?$/.test(raw) && isFinite(Number(raw)) && Number(raw) > 0;
   }
+
+  /* The cost and time limits of Compare (cmp) and of active scoring (active). They are on until someone turns them
+     off. Returns the request fields, or null with the reason on the page. A limit that is on is never left out. */
+  function readLimits(prefix) {
+    var out = {};
+    var error = "";
+    if (byId(prefix + "CostCheck").checked) {
+      var dollars = byId(prefix + "MaxDollars").value.trim();
+      var table = byId(prefix + "CostTable").value.trim();
+      if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(dollars)) {
+        error = "Enter a dollar amount, such as 5.00.";
+      } else if (table) {
+        out.max_dollars = Number(dollars);
+        out.cost_table = table;
+      } else if (S.live) {
+        error = "Enter the path of a local cost table, or turn the cost limit off.";
+      }
+    }
+    if (byId(prefix + "TimeCheck").checked) {
+      var minutes = byId(prefix + "MaxMinutes").value.trim();
+      if (timeLimitUsable(minutes)) { out.max_seconds = Number(minutes) * 60; }
+      else { error = error || "Enter a positive number of minutes, such as 60."; }
+    }
+    say(prefix + "LimitError", error);
+    return error ? null : out;
+  }
+
+  function limitsText(prefix) {
+    var parts = [];
+    if (byId(prefix + "CostCheck").checked) { parts.push("$" + byId(prefix + "MaxDollars").value.trim()); }
+    if (byId(prefix + "TimeCheck").checked) { parts.push(byId(prefix + "MaxMinutes").value.trim() + " min"); }
+    return parts.join(" and ") || "None";
+  }
+
+  // Limits set for Measure a sample are the starting limits of Compare until someone edits them there.
+  function carryLimitsToCompare() {
+    if (S.cmpLimitsEdited) { return; }
+    var table = byId("costTable").value.trim();
+    if (table) { byId("cmpCostTable").value = table; }
+    if (byId("stopCostCheck").checked && validateCostInput()) { byId("cmpMaxDollars").value = byId("maxDollars").value.trim(); }
+  }
+
+  ["CostCheck", "MaxDollars", "CostTable", "TimeCheck", "MaxMinutes"].forEach(function (name) {
+    ["cmp", "active"].forEach(function (prefix) {
+      byId(prefix + name).addEventListener("change", function () {
+        if (prefix === "cmp") { S.cmpLimitsEdited = true; drawCompareReview(); }
+        readLimits(prefix);
+      });
+    });
+  });
 
   function validateTimeInput() {
     var timeCheck = byId("stopTimeCheck");
@@ -3136,7 +3187,7 @@
     } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
       budgetHit = true;
       out.headline = "Stopped by: Budget limit reached";
-      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + " cap") : "Budget cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
+      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + (sr.limits_shared ? " cap for the whole comparison" : " cap")) : "Budget cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "COST_UNKNOWN") {
       budgetHit = true;
@@ -3146,7 +3197,7 @@
     } else if (reason === "ELAPSED_TIME_LIMIT_REACHED") {
       timeHit = true;
       out.headline = "Stopped by: Time limit reached";
-      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
+      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + (sr.limits_shared ? " cap for the whole comparison" : " cap")) : "Time cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "POOL_EXHAUSTED") {
       out.headline = "Stopped by: Calibrated judges used";
@@ -5349,7 +5400,8 @@
       ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ((disabledJudgeList().length ? "Active calibrated pool (" : "Full calibrated pool (") + S.picked.length + " staying judges, ranked by MCpk)") : "No active calibrated judges"],
-      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · " + cmpCallsText(totalSamples)]
+      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · " + cmpCallsText(totalSamples)],
+      ["Limits for the whole comparison", limitsText("cmp")]
     ];
     say("cmpReadsTitle", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
     say("cmpReadsSrLabel", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
@@ -5360,7 +5412,7 @@
     });
   }
 
-  function runSingleSamplePromise(text, certaintyVal, readsVal) {
+  function runSingleSamplePromise(text, certaintyVal, readsVal, limits) {
     return new Promise(function (resolve, reject) {
       ensureMockSeverityDefault();
       var body = {
@@ -5383,6 +5435,7 @@
         body.domain_mode = domain.domain_mode;
         body.domain = domain.domain;
       }
+      Object.assign(body, limits);
 
       call("POST", "/api/run", body).then(function (res) {
         if (res.status !== 200) {
@@ -5418,6 +5471,23 @@
         check();
       });
     });
+  }
+
+  // Why a finished run means that no further sample of the comparison can be measured, or null.
+  function comparisonLimitStop(rep) {
+    return {
+      DOLLAR_LIMIT_REACHED: "The cost limit was reached.",
+      ELAPSED_TIME_LIMIT_REACHED: "The time limit was reached.",
+      COST_UNKNOWN: "The price of the next call is not in the local cost table.",
+      PROVIDER_CREDIT_EXHAUSTED: "The provider account is out of credit."
+    }[rep && rep.adaptive_stop && rep.adaptive_stop.stop_reason] || null;
+  }
+
+  function comparisonLimitNote(stop) {
+    return "Partial comparison. " + stop.reason + " " + stop.samples_measured + " of " + stop.samples_planned +
+      " samples were measured." +
+      (stop.last_sample_cut_short ? " The last of these stopped early, so its range is wider." : "") +
+      (stop.not_measured.length ? " Not measured: " + stop.not_measured.join(", ") + "." : "");
   }
 
   function comparisonCi(certaintyVal) {
@@ -5500,6 +5570,14 @@
     var certVal = byId("cmpCertainty").value;
     applyCmpReadsCap();
     var readsVal = byId("cmpReads").value.trim() || String(cmpReadsDefault());
+    var limits = readLimits("cmp");
+    if (!limits) { say("cmpRunMsg", "Correct the limits for the whole comparison first."); return; }
+    // One budget for every sample: the app counts all of their calls against the same limits.
+    S.cmpBudgetNo = (S.cmpBudgetNo || 0) + 1;
+    limits = Object.assign({}, limits, { budget: "cmp-" + Date.now().toString(36) + "-" + S.cmpBudgetNo });
+    var limitStop = null;
+    var cutShort = false;
+    var notMeasured = [];
     S.activeCertainty = certVal || null;
 
     var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
@@ -5533,6 +5611,7 @@
       model.samples.forEach(function (sampleText, sIdx) {
         chain = chain.then(function () {
           if (S.cmpCanceled) { throw new Error("Evaluation canceled."); }
+          if (limitStop) { return; }
           clearCompareLiveTrace();
           S.cmpProgressCtx = {
             doneCount: doneCount,
@@ -5542,10 +5621,13 @@
             sampleCount: model.samples.length
           };
           say("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
-          return runSingleSamplePromise(sampleText, certVal, readsVal).then(function (rep) {
+          return runSingleSamplePromise(sampleText, certVal, readsVal, limits).then(function (rep) {
+            var loc = extractReportLocation(rep);
+            limitStop = comparisonLimitStop(rep);
+            if (limitStop && loc.theta === null) { return; }
+            cutShort = !!limitStop;
             doneCount += 1;
             byId("cmpProgress").value = doneCount;
-            var loc = extractReportLocation(rep);
             sampleRuns.push({
               sampleIndex: sIdx + 1,
               textPreview: sampleText.slice(0, 120),
@@ -5558,6 +5640,7 @@
         });
       });
       chain = chain.then(function () {
+        if (limitStop && !sampleRuns.length) { notMeasured.push(model.name); return; }
         var scored = sampleRuns.filter(function (sr) { return typeof sr.theta === "number" && isFinite(sr.theta); });
         var meanTheta = scored.length
           ? scored.reduce(function (a, b) { return a + b.theta; }, 0) / scored.length
@@ -5602,6 +5685,7 @@
     }
 
     chain.then(function () {
+      if (!modelSummaries.length) { throw new Error(limitStop + " No sample was measured."); }
       modelSummaries.sort(function (a, b) {
         if (useTarget) {
           var rA = a.scoredCount ? (a.northCount / a.scoredCount) : -1;
@@ -5622,6 +5706,12 @@
         standard_se_used: useTarget ? stdSe : null,
         models: modelSummaries
       };
+      if (limitStop) {
+        S.cmpResults.limit_stop = {
+          reason: limitStop, samples_measured: doneCount, samples_planned: totalSamples,
+          last_sample_cut_short: cutShort, not_measured: notMeasured
+        };
+      }
       S.cmpRunning = false;
       stopCompareClock();
       byId("cmpRunBtn").disabled = false;
@@ -5827,6 +5917,7 @@
     var oneSample = single && models[0].samples && models[0].samples.length === 1;
 
     renderMockBanner(root, res.ratings_source);
+    if (res.limit_stop) { root.appendChild(make("p", comparisonLimitNote(res.limit_stop), "notice-inline")); }
     if (res.isPlaceholder) {
       var warn = make("div", null, "notice-inline");
       warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
@@ -6376,6 +6467,7 @@
     box.appendChild(make("p", "Ratings source: " + (report.ratings_source || "not available")
       + " · Calibration pack: " + (report.calibration_pack_id || "not available")
       + " · Calibration age (days): " + (typeof age.age_days === "number" ? age.age_days : "not available"), "help-copy"));
+    ((report.live_run && report.live_run.lines) || []).forEach(function (text) { box.appendChild(make("p", text, "help-copy")); });
     renderBoundarySeR5(box, report);
     var cap = report.capability || {};
     box.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));
@@ -6453,26 +6545,85 @@
       });
     });
   }
-  if (byId("activeScoreBtn")) {
-    byId("activeScoreBtn").addEventListener("click", function () {
-      var lslRaw = byId("activeLsl") ? byId("activeLsl").value : "";
-      var body = {
-        level: S.level || "L10",
-        responses: collectActiveResponses(),
-        import_json: byId("activeImportJson") ? byId("activeImportJson").value : ""
-      };
-      if (lslRaw && lslRaw.trim()) { body.lsl = Number(lslRaw); }
-      call("POST", "/api/active/score", body).then(function (res) {
-        if (res.status !== 200 || !res.data) {
-          say("activeScoreStatus", "Active scoring did not complete.");
-          return;
-        }
-        S.activeScore = res.data;
-        renderActiveScore(res.data);
+  function activeBusy(on) {
+    byId("activeScoreBtn").disabled = on;
+    byId("activeStopBtn").hidden = !on || !S.activeJob;
+    byId("activeStopBtn").disabled = false;
+  }
+
+  function startActiveScore() {
+    byId("activeConfirm").hidden = true;
+    var limits = readLimits("active");
+    if (!limits) { say("activeScoreStatus", "Correct the limits for live scoring first."); return; }
+    var lslRaw = byId("activeLsl").value.trim();
+    var body = Object.assign({
+      level: S.level || "L10",
+      responses: collectActiveResponses(),
+      import_json: byId("activeImportJson").value
+    }, limits);
+    if (lslRaw) { body.lsl = Number(lslRaw); }
+    postActiveScore(body);
+  }
+
+  // The app answers a live request with the number of calls first. It makes them only when that number comes back.
+  function postActiveScore(body) {
+    byId("activeConfirm").hidden = true;
+    S.activeJob = null;
+    activeBusy(true);
+    say("activeScoreStatus", "");
+    return call("POST", "/api/active/score", body).then(function (res) {
+      var data = res.data;
+      if (res.status !== 200 || !data) {
+        activeBusy(false);
+        say("activeScoreStatus", "Active scoring did not start. " + message(res));
+      } else if (data.confirm_calls) {
+        activeBusy(false);
+        S.activeConfirmed = Object.assign({}, body, { confirmed_calls: data.confirm_calls });
+        say("activeConfirmText", data.calls_note + " A failed call can be sent once more. Your provider bills them.");
+        byId("activeConfirm").hidden = false;
+      } else if (data.job) {
+        S.activeJob = data.job;
+        activeBusy(true);
+        pollActiveScore(data.job);
+      } else {
+        activeBusy(false);
+        S.activeScore = data;
+        renderActiveScore(data);
         say("activeScoreStatus", "Scored active task responses. Indices stay continuous.");
-      });
+      }
     });
   }
+
+  function pollActiveScore(job) {
+    call("GET", "/api/status?job=" + encodeURIComponent(job)).then(function (res) {
+      var d = res.data || {};
+      if (res.status === 200 && (d.status === "queued" || d.status === "running")) {
+        say("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable.");
+        setTimeout(function () { pollActiveScore(job); }, 300);
+        return;
+      }
+      S.activeJob = null;
+      activeBusy(false);
+      if (d.report) {
+        S.activeScore = d.report;
+        renderActiveScore(d.report);
+        say("activeScoreStatus", d.report.live_run.note || "Scored active task responses. Indices stay continuous.");
+      } else {
+        say("activeScoreStatus", res.status !== 200 ? message(res) : (d.error || "Active scoring stopped before a usable read."));
+      }
+    });
+  }
+
+  byId("activeScoreBtn").addEventListener("click", startActiveScore);
+  byId("activeConfirmBtn").addEventListener("click", function () { postActiveScore(S.activeConfirmed); });
+  byId("activeConfirmCancelBtn").addEventListener("click", function () {
+    byId("activeConfirm").hidden = true;
+    say("activeScoreStatus", "No judge call was made.");
+  });
+  byId("activeStopBtn").addEventListener("click", function () {
+    byId("activeStopBtn").disabled = true;
+    call("POST", "/api/cancel", { job: S.activeJob });
+  });
   function copyActiveScore(kind) {
     var exports = S.activeScore && S.activeScore.exports ? S.activeScore.exports : {};
     copyText(exports[kind] || "");

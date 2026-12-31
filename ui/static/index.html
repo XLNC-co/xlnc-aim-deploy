@@ -432,8 +432,50 @@
             </div>
             <label for="activeLsl">LSL (business goal lower limit on MHC)</label>
             <input id="activeLsl" type="text" inputmode="decimal" autocomplete="off" placeholder="Uses the selected level cut when blank">
+            <fieldset class="stopping-rules">
+              <legend>Limits for live scoring</legend>
+              <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="activeCostCheck">
+                  <input id="activeCostCheck" type="checkbox" checked>
+                  <span>Cost limit for this scoring (USD)</span>
+                </label>
+                <div class="rule-control">
+                  <div class="dollar-input">
+                    <span class="dollar-prefix" aria-hidden="true">$</span>
+                    <label class="sr-only" for="activeMaxDollars">Maximum dollars for this scoring</label>
+                    <input id="activeMaxDollars" type="text" inputmode="decimal" autocomplete="off" value="5.00" aria-describedby="activeLimitError">
+                  </div>
+                </div>
+                <div class="rule-subrow">
+                  <label for="activeCostTable">Local cost table path (JSON)</label>
+                  <input id="activeCostTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json" aria-describedby="activeLimitError">
+                  <p class="help-copy">A live run with a cost limit needs this table. It holds one fixed amount per judge call for each model. Demo mode bills nothing, so the table is optional there.</p>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="activeTimeCheck">
+                  <input id="activeTimeCheck" type="checkbox" checked>
+                  <span>Time limit for this scoring (minutes)</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="activeMaxMinutes">Maximum minutes for this scoring</label>
+                  <input id="activeMaxMinutes" type="text" inputmode="decimal" autocomplete="off" value="30" class="input-measure" aria-describedby="activeLimitError">
+                </div>
+              </div>
+              </div>
+              <span id="activeLimitError" class="field-error" aria-live="polite"></span>
+            </fieldset>
             <div class="button-group">
               <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
+              <button type="button" id="activeStopBtn" hidden>Stop scoring</button>
+            </div>
+            <div id="activeConfirm" role="group" aria-labelledby="activeConfirmText" hidden>
+              <p id="activeConfirmText"></p>
+              <div class="button-group">
+                <button type="button" id="activeConfirmBtn" class="btn-primary">Make these calls</button>
+                <button type="button" id="activeConfirmCancelBtn">Do not make them</button>
+              </div>
             </div>
             <p id="activeScoreStatus" class="help-copy" aria-live="polite"></p>
             <div id="activeScoreResult" class="active-score-result"></div>
@@ -596,7 +638,7 @@
           <dl id="reviewSummary"></dl>
           <fieldset id="stoppingRules" class="stopping-rules">
             <legend>When should AIM stop measuring?</legend>
-            <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
+            <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are safety stops. The time limit is on until you turn it off.</p>
             <div class="rule-list">
               <div class="rule-row certainty-inline">
                 <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
@@ -649,16 +691,16 @@
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopTimeCheck">
-                  <input id="stopTimeCheck" type="checkbox">
+                  <input id="stopTimeCheck" type="checkbox" checked>
                   <span>Time limit</span>
                 </label>
                 <div class="rule-control" id="stopTimeControl" hidden>
                   <label class="sr-only" for="stopTimeSelect">Maximum run time preset</label>
                   <select id="stopTimeSelect">
                     <option value="60">1 min</option>
-                    <option value="300" selected>5 min</option>
+                    <option value="300">5 min</option>
                     <option value="600">10 min</option>
-                    <option value="1800">30 min</option>
+                    <option value="1800" selected>30 min</option>
                     <option value="3600">60 min</option>
                     <option value="custom">Custom seconds…</option>
                   </select>
@@ -807,6 +849,41 @@
                 </div>
               </div>
             </div>
+          </fieldset>
+          <fieldset class="stopping-rules">
+            <legend>Limits for the whole comparison</legend>
+            <p class="help-copy">All samples share these limits. When one is reached, no more judge calls are made and the samples measured so far are shown.</p>
+            <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpCostCheck">
+                  <input id="cmpCostCheck" type="checkbox" checked>
+                  <span>Cost limit for the whole comparison (USD)</span>
+                </label>
+                <div class="rule-control">
+                  <div class="dollar-input">
+                    <span class="dollar-prefix" aria-hidden="true">$</span>
+                    <label class="sr-only" for="cmpMaxDollars">Maximum dollars for the whole comparison</label>
+                    <input id="cmpMaxDollars" type="text" inputmode="decimal" autocomplete="off" value="5.00" aria-describedby="cmpLimitError">
+                  </div>
+                </div>
+                <div class="rule-subrow">
+                  <label for="cmpCostTable">Local cost table path (JSON)</label>
+                  <input id="cmpCostTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json" aria-describedby="cmpLimitError">
+                  <p class="help-copy">A live run with a cost limit needs this table. It holds one fixed amount per judge call for each model. Demo mode bills nothing, so the table is optional there.</p>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpTimeCheck">
+                  <input id="cmpTimeCheck" type="checkbox" checked>
+                  <span>Time limit for the whole comparison (minutes)</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="cmpMaxMinutes">Maximum minutes for the whole comparison</label>
+                  <input id="cmpMaxMinutes" type="text" inputmode="decimal" autocomplete="off" value="60" class="input-measure" aria-describedby="cmpLimitError">
+                </div>
+              </div>
+            </div>
+            <span id="cmpLimitError" class="field-error" aria-live="polite"></span>
           </fieldset>
           <div class="form-section">
             <div class="button-group">

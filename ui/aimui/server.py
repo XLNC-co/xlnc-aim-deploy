@@ -3,6 +3,7 @@
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
 import json
 import os
+import re
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -424,8 +425,13 @@ def _parse_run_limits(body):
             load_cost_table(cost_table)
         except CostTableError:
             raise ApiError(400, "COST_TABLE")
+    # Runs that name the same budget share one dollar and time limit.
+    budget = body.get("budget")
+    if "budget" in body and not (isinstance(budget, str) and re.fullmatch(r"[\w-]{1,64}", budget, re.ASCII)):
+        raise ApiError(400, "BAD_REQUEST")
     return {
         "certainty": certainty,
+        "budget": budget,
         "max_dollars": max_dollars,
         "max_seconds": max_seconds,
         "cost_table": cost_table,
@@ -1034,6 +1040,39 @@ class App:
                      "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
+    def active_score(self, body):
+        """Score active responses. A request that needs live judge calls is answered with the number of calls, and it
+        starts only when it comes back with that number in confirmed_calls. It then runs as a job."""
+        from . import active
+        try:
+            request = active.prepare_request(body)
+        except active.UnknownJudge:
+            raise ApiError(400, "JUDGE_NOT_IN_PACK")
+        tasks, judges = len(request["responses"]), len(request["judges"])
+        calls = 0 if request["ratings"] else tasks * judges
+        if self.provider.is_mock or not calls:
+            return active.score_active_request(body, provider=self.provider, mock=bool(self.provider.is_mock))
+        self.require_key()
+        limits = _parse_run_limits(body)
+        confirmed = body.get("confirmed_calls")
+        if isinstance(confirmed, bool) or confirmed != calls:
+            return {"confirm_calls": calls, "tasks": tasks, "judges": judges, "judge_ids": list(request["judges"]),
+                    "calls_note": "%d %s x %d %s = %d %s will be made with your key." % (
+                        tasks, "task" if tasks == 1 else "tasks", judges, "judge" if judges == 1 else "judges",
+                        calls, "call" if calls == 1 else "calls")}
+        from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
+        try:
+            _pack_id, manifest, _index = load_pack_manifest(request["data"].pack_id)
+            routes = load_routes(manifest)
+            surfaces = load_surfaces(None, manifest)
+        except Exception:
+            raise ApiError(400, "BAD_REQUEST")
+        job = self.jobs.start_active(active.ActiveJob(
+            request, prompt=self._prompt_pair({}), surfaces=surfaces,
+            models={ident: model_id_for(ident, routes) for ident in request["judges"]},
+            max_dollars=limits["max_dollars"], max_seconds=limits["max_seconds"], cost_table=limits["cost_table"]))
+        return {"job": job.id, "calls_planned": calls}
+
     def status(self, job_id):
         job = self.jobs.get(job_id)
         if job is None:
@@ -1391,6 +1430,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/keys/forget": app.forget_provider_key,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
+                "/api/active/score": app.active_score,
                 "/api/cost-estimate": app.cost_estimate,
                 "/api/mode": app.set_mode,
             }
@@ -1423,11 +1463,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/packs/remove":
                 status, payload = app.packs_remove(self._body())
                 return self._json(status, payload)
-            if path == "/api/active/score":
-                from .active import score_active_request
-                return self._json(200, score_active_request(
-                    self._body(), provider=app.provider, mock=bool(app.provider.is_mock),
-                ))
             if path == "/api/active/elicit":
                 from .active import elicit_active_responses
                 return self._json(200, elicit_active_responses(
