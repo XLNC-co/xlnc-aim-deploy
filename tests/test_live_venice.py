@@ -155,6 +155,22 @@ class TestRetriesAndGuards(unittest.TestCase):
             self.assertEqual((sent, len(waits)), (2, 1), value)
             self.assertLessEqual(waits[0], 2 * venice.BACKOFF_FIRST_SECONDS)
 
+    def test_headers_may_be_a_list_of_pairs_and_anything_else_counts_as_no_header(self):
+        pairs = [("Content-Type", "text/plain"), ("Retry-After", "7")]
+        got, sent, waits = self._waits([(429, b"{}", pairs), chat_ok("STAGE: 9")])
+        self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, [7.0]))
+        for odd in (None, 5, "retry-after: 7", [1, 2], ["retry-after"], object()):
+            got, sent, waits = self._waits([(429, b"{}", odd), chat_ok("STAGE: 9")])
+            self.assertEqual((got["content"], sent, len(waits)), ("STAGE: 9", 2, 1), odd)
+            self.assertLessEqual(waits[0], 2 * venice.BACKOFF_FIRST_SECONDS)
+
+    def test_an_interrupted_wait_is_not_followed_by_a_second_request(self):
+        for call in (chat_complete, decide):
+            transport = RecordingTransport([(429, b"{}", {"retry-after": "7"})])
+            with self.assertRaises(LiveError) as caught:
+                call(MODEL, "SYS", "USER", FAKE_KEY, transport=transport, sleep=lambda _seconds: True)
+            self.assertEqual((caught.exception.code, len(transport.calls)), ("HTTP_429", 1))
+
     def test_wait_is_capped_and_there_are_still_two_attempts(self):
         got, sent, waits = self._waits([(429, b"{}", {"retry-after": "9" * 400}), (429, b"{}", {})])
         self.assertEqual((got.code, sent, waits), ("HTTP_429", venice.MAX_ATTEMPTS, [20.0]))

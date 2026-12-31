@@ -4,14 +4,16 @@
 
 The file holds JSON lines, schema aim.deploy.run_journal.v1:
 
-  first line     schema, run_key, started_utc, level, pack_id, judges, text_sha256, prompt_sha256
+  first line     schema, run_key, started_utc, level, pack_id, judges, text_sha256, prompt_sha256,
+                 settings (mode, se_target, reads)
   one per call   seq, identity, item_index, read_index, category (or null), error_code (or null), utc
-  on a resume    event "resumed", utc
+  on a resume    event "resumed", settings, utc
   last line      event "stopped", stop_reason, partial, reads_ok, reads_failed, utc
 
 Each line is flushed and synced to disk before the next call is made. A missing read has a null category and an
 error code; it is never written as a rating. partial is true when a fault ended the run or left a planned read
 missing. The journal never holds the key, the text or the prompt: only their digests identify the run.
+settings is not part of run_key, because a resumed run may use others. A journal without it is still read.
 """
 from __future__ import annotations
 
@@ -23,7 +25,9 @@ from pathlib import Path
 
 SCHEMA = "aim.deploy.run_journal.v1"
 SUFFIX = ".journal.jsonl"
-HEADER_KEYS = ("schema", "run_key", "started_utc", "level", "pack_id", "judges", "text_sha256", "prompt_sha256")
+PREVIOUS_SUFFIX = ".previous"
+HEADER_KEYS = ("schema", "run_key", "started_utc", "level", "pack_id", "judges", "text_sha256", "prompt_sha256",
+               "settings")
 
 
 class JournalError(Exception):
@@ -44,7 +48,8 @@ def texts_sha256(texts: list) -> str:
     return digests[0] if len(digests) == 1 else _sha256("\n".join(digests))
 
 
-def make_header(*, texts: list, sys_prompt: str, user_template: str, pack_id: str, level: int, judges: list) -> dict:
+def make_header(*, texts: list, sys_prompt: str, user_template: str, pack_id: str, level: int, judges: list,
+                settings=None) -> dict:
     """The first line of a journal. run_key is the same for two runs of the same texts, prompt, pack, level, judges."""
     identity = {
         "text_sha256": texts_sha256(texts),
@@ -54,7 +59,7 @@ def make_header(*, texts: list, sys_prompt: str, user_template: str, pack_id: st
         "judges": list(judges),
     }
     run_key = _sha256(json.dumps(identity, sort_keys=True))
-    doc = {"schema": SCHEMA, "run_key": run_key, "started_utc": _utc(), **identity}
+    doc = {"schema": SCHEMA, "run_key": run_key, "started_utc": _utc(), **identity, "settings": settings}
     return {name: doc[name] for name in HEADER_KEYS}
 
 
@@ -79,7 +84,9 @@ def _check_line(doc, header) -> bool:
 
 
 def read_journal(path) -> dict:
-    """{"header", "attempts", "stopped", "size"} of a journal. size counts the bytes of its whole lines.
+    """{"header", "attempts", "stopped", "size", "settings"} of a journal. size counts the bytes of its whole lines.
+
+    settings holds the last ones recorded, or None when the journal records none.
 
     A last line cut short by a kill is ignored. Any other line that does not fit the schema raises JournalError.
     """
@@ -87,7 +94,7 @@ def read_journal(path) -> dict:
         raw = Path(path).read_bytes()
     except (OSError, ValueError) as exc:
         raise JournalError("the journal could not be read") from exc
-    header, attempts, stopped, size = None, [], None, 0
+    header, attempts, stopped, size, settings = None, [], None, 0, None
     for line in raw.splitlines(keepends=True):
         if not line.endswith(b"\n"):
             break
@@ -98,6 +105,8 @@ def read_journal(path) -> dict:
         if not _check_line(doc, header):
             raise JournalError("the file is not a readable %s journal" % SCHEMA)
         size += len(line)
+        if isinstance(doc.get("settings"), dict):
+            settings = doc["settings"]
         if header is None:
             header = doc
         elif "event" not in doc:
@@ -107,7 +116,7 @@ def read_journal(path) -> dict:
             stopped = doc if doc["event"] == "stopped" else None
     if header is None:
         raise JournalError("the file is not a readable %s journal" % SCHEMA)
-    return {"header": header, "attempts": attempts, "stopped": stopped, "size": size}
+    return {"header": header, "attempts": attempts, "stopped": stopped, "size": size, "settings": settings}
 
 
 def read_run(path, header: dict) -> dict:
@@ -148,7 +157,7 @@ class RunJournal:
         except OSError as exc:
             raise JournalError("the journal could not be opened for writing") from exc
         journal = cls(path, handle, found["attempts"])
-        journal._append({"event": "resumed", "utc": _utc()})
+        journal._append({"event": "resumed", "settings": header["settings"], "utc": _utc()})
         return journal
 
     def _append(self, doc: dict) -> None:
@@ -192,10 +201,23 @@ class RunJournal:
             pass
 
 
-def keep_earlier(path):
-    """Move an earlier journal at path to PATH.1, PATH.2, ... Returns (new path, unfinished or partial), or None.
+def _finished(found: dict) -> bool:
+    return found["stopped"] is not None and not found["stopped"].get("partial")
 
-    An empty file is removed. Any other file that is not a journal raises JournalError and stays where it is.
+
+def _may_replace(path: str) -> bool:
+    """True when nothing is at path, or only the journal of a finished run."""
+    try:
+        return not os.path.lexists(path) or _finished(read_journal(path))
+    except JournalError:
+        return False
+
+
+def keep_earlier(path):
+    """Move an earlier journal at path out of the way. Returns (new path, unfinished or partial), or None.
+
+    The journal of a finished run becomes PATH.previous and replaces the one before it, so one earlier copy stays.
+    An unfinished or partial one is never replaced: it becomes PATH.1, PATH.2, ... An empty file is removed. Any other file that is not a journal raises JournalError and stays where it is.
     """
     if not os.path.lexists(path):
         return None
@@ -203,12 +225,14 @@ def keep_earlier(path):
         os.unlink(path)
         return None
     found = read_journal(path)
-    number = 1
-    while os.path.lexists("%s.%d" % (path, number)):
-        number += 1
-    kept = "%s.%d" % (path, number)
+    kept = str(path) + PREVIOUS_SUFFIX
+    if not _finished(found) or not _may_replace(kept):
+        number = 1
+        while os.path.lexists("%s.%d" % (path, number)):
+            number += 1
+        kept = "%s.%d" % (path, number)
     try:
-        os.rename(path, kept)
+        os.replace(path, kept)
     except OSError as exc:
         raise JournalError("the earlier journal could not be moved") from exc
-    return kept, found["stopped"] is None or bool(found["stopped"].get("partial"))
+    return kept, not _finished(found)

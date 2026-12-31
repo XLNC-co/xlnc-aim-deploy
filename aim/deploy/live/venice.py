@@ -151,9 +151,12 @@ def _retryable_status(status: int) -> bool:
 def retry_after_seconds(headers, now: float) -> Optional[float]:
     """Seconds asked for by a Retry-After header, a number or an HTTP date. None when absent or unreadable."""
     value = ""
-    for name, content in (headers or {}).items():
-        if str(name).lower() == "retry-after":
-            value = str(content).strip()
+    try:
+        for name, content in dict(headers or {}).items():
+            if str(name).lower() == "retry-after":
+                value = str(content).strip()
+    except (TypeError, ValueError):  # neither a mapping nor a list of pairs: the same as no header
+        return None
     if re.fullmatch(r"[0-9]+(\.[0-9]+)?", value):
         return float(value)
     try:
@@ -213,7 +216,8 @@ def _post(url: str, body: dict, key: str, timeout: float, requested_model: str,
                 delay = _wait_before_retry(hdrs, attempt, waited, max_wait)
                 retry = delay is not None
                 if delay:
-                    (time.sleep if sleep is None else sleep)(delay)
+                    # A sleep that returns True was interrupted by the caller: do not send the request again.
+                    retry = not (time.sleep if sleep is None else sleep)(delay)
                     waited += delay
             if retry:
                 last_error = LiveError("HTTP_%d" % status, "The live call failed with status %d." % status)

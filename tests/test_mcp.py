@@ -271,8 +271,14 @@ class TestMcpPreflight(unittest.TestCase):
         (pdir / "SHA256SUMS").write_bytes(LP.canonical_signed_sums(root, pack_id))
         with mock.patch.dict(os.environ, {"AIM_PACKS_DIR": str(store), "VENICE_API_KEY": FAKE_KEY}):
             self.assertTrue(LP.install_bundle(root, allow_unsigned=True, store=store)["ok"])
-            for score in (True, False):
-                self._refused("SEAT_DATA_INVALID", pack=pack_id, score=score)
+            self._refused("SEAT_DATA_INVALID", pack=pack_id)
+            self._refused("SEAT_DATA_INVALID", pack=pack_id, score=False, mode="fast")
+            # Fixed reads without a score need no seat data, so they are collected as before.
+            reply = mcp.handle_rpc(self._message(pack=pack_id, score=False), live_transport=self._transport)
+            self.assertFalse(reply["result"]["isError"], reply)
+            ratings = json.loads(reply["result"]["content"][0]["text"])["order"]["ratings"]
+            self.assertEqual((len(ratings), len(self.sent)), (1, 1))
+            self.sent.clear()
             lines = (json.dumps(self._message(pack=pack_id)) + "\n"
                      + json.dumps({"jsonrpc": "2.0", "id": 22, "method": "ping"}) + "\n").encode("utf-8")
             stdout = io.BytesIO()

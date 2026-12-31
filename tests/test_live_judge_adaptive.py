@@ -241,7 +241,7 @@ class TestLiveJudgeAdaptive(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"numpy": None}):
             for extra in (["--se-target", "0.6"], ["--mode", "fast"], ["--reads", "2", "--score"]):
                 self._refused_before_any_call(extra)
-            for extra in ([], ["--mode", "full"]):
+            for extra in (["--score"], ["--mode", "full"]):
                 self._refused_before_any_call(extra, start="--dry-run", key=False)
 
     def test_judge_with_no_seat_standard_error_refuses_before_any_call(self):
@@ -249,7 +249,22 @@ class TestLiveJudgeAdaptive(unittest.TestCase):
         for judges in (UNSCORED_JUDGE, both):
             for extra in (["--se-target", "0.6"], ["--mode", "full"], ["--score"]):
                 self._refused_before_any_call(extra, judges=judges, status=3, code="SEAT_SE_MISSING")
-            self._refused_before_any_call([], judges=judges, status=3, code="SEAT_SE_MISSING", start="--dry-run")
+            self._refused_before_any_call(["--score"], judges=judges, status=3, code="SEAT_SE_MISSING",
+                                          start="--dry-run")
+
+    def test_dry_run_and_live_agree_for_fixed_reads_without_a_score(self):
+        for judges, modules, words in ((UNSCORED_JUDGE, {}, UNSCORED_JUDGE), (self.judge, {"numpy": None}, "numpy")):
+            argv = ["--level", "10", "--judges", judges, "--text", self.text, "--prompt", self.prompt, "--reads", "2"]
+            with mock.patch.dict(sys.modules, modules), \
+                    mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=self._fake_rate()):
+                self.calls = []
+                status, out, err = self._run(["--dry-run"] + argv)
+                self.assertEqual((status, self.calls), (0, []), err)
+                self.assertIn("dry-run: 2 calls, 0 network calls", out)
+                self.assertIn("live_judge warning: these reads can be collected but not scored: ", err)
+                self.assertIn(words, err)
+                status, out, err = self._run(["--live"] + argv, env={"VENICE_API_KEY": FAKE_KEY})
+                self.assertEqual((status, len(json.loads(out)["ratings"])), (0, 2), err)
 
     def test_refused_seat_data_refuses_before_any_call(self):
         from aim.deploy import seat_data

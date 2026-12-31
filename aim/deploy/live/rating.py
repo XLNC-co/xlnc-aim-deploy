@@ -258,14 +258,15 @@ def dumps_order(order: dict) -> str:
 
 
 def rate_one(*, identity: str, model: str, text: str, sys_prompt: str, user_template: str, key: str,
-             surfaces: Mapping, transport=None, max_wait: Optional[float] = None) -> dict:
+             surfaces: Mapping, transport=None, max_wait: Optional[float] = None, sleep=None) -> dict:
     """One live read. Returns {"identity", "category", "order", "surface"} or raises LiveError.
 
     max_wait is the longest rate-limit wait, in seconds, that the caller's own time limit allows.
+    sleep makes that wait. When it returns True the wait was interrupted and the request is not sent again.
     """
     user_prompt = fill_user(user_template, text)
     surface = surface_for(identity, surfaces, model)
-    waits = {} if max_wait is None else {"max_wait": max_wait}
+    waits = {name: value for name, value in (("max_wait", max_wait), ("sleep", sleep)) if value is not None}
     try:
         if surface == SURFACE_DECISIONS:
             got = decide(model, sys_prompt, user_prompt, key, transport=transport, **waits)

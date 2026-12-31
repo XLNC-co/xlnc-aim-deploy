@@ -472,9 +472,11 @@ def tool_live_judge(args: dict, transport=None) -> dict:
         NO_JUDGE_CALLED, JudgeRun, ScoringStopped, collect_adaptive_ratings, collect_fixed_ratings, scoring_refusal,
     )
     wants_score = bool(args.get("score", True))
+    data = refused = None
     try:
-        data = load_resolved_seat_data(pack_id=pack_id)
-        refused = scoring_refusal(level, judges, pack_id) if adaptive or wants_score else None
+        if adaptive or wants_score:  # a fixed-reads run without a score needs neither the scorer nor its data
+            data = load_resolved_seat_data(pack_id=pack_id)
+            refused = scoring_refusal(level, judges, pack_id)
     except sd.SeatDataRefused as exc:
         refused = seat_scoring.refusal_document(exc.code, detail=exc.detail, file=exc.file)
     if refused is not None:

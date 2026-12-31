@@ -359,9 +359,72 @@ class TestPartialRunsAndResume(unittest.TestCase):
         self.assertEqual(status, 0, err)
         self.assertEqual(Path(str(self.journal) + ".1").read_text(encoding="utf-8"), first)
         self.assertIn(str(self.journal) + ".1", err)
-        _status, _out, err = self._live(lambda n, _m: "STAGE: 10", "--reads", "3")
-        self.assertTrue(Path(str(self.journal) + ".2").exists())
-        self.assertEqual(err, "")
+
+    def test_one_copy_of_a_finished_journal_is_kept_and_an_unfinished_one_is_never_replaced(self):
+        def names():
+            return sorted(p.name[len(self.journal.name):] for p in self.folder.glob(self.journal.name + "*"))
+
+        texts = []
+        for _ in range(4):
+            status, _out, err = self._live(lambda n, _m: "STAGE: 10", "--reads", "1")
+            self.assertEqual((status, err), (0, ""))
+            texts.append(self._journal_text())
+        self.assertEqual(names(), ["", ".previous"])
+        previous = Path(str(self.journal) + ".previous")
+        self.assertEqual(previous.read_text(encoding="utf-8"), texts[2])
+        self._live(lambda n, _m: "STAGE: 10" if n == 1 else 500, "--reads", "3")
+        self._live(lambda n, _m: "STAGE: 10" if n == 1 else 500, "--reads", "3")
+        self._live(lambda n, _m: "STAGE: 10", "--reads", "1")
+        self.assertEqual(names(), ["", ".1", ".2", ".previous"])
+        # Something else at PATH.previous is left alone.
+        previous.write_text("my notes\n", encoding="utf-8")
+        self.assertEqual(self._live(lambda n, _m: "STAGE: 10", "--reads", "1")[0], 0)
+        self.assertEqual(previous.read_text(encoding="utf-8"), "my notes\n")
+        self.assertEqual(names(), ["", ".1", ".2", ".3", ".previous"])
+
+    def test_resume_with_other_settings_says_so_and_records_them(self):
+        self._live(lambda n, _m: "STAGE: 10" if n <= 3 else 500, "--mode", "full")
+        settings = [json.loads(line).get("settings") for line in self._journal_text().splitlines()]
+        self.assertEqual(settings[0], {"mode": "full", "se_target": None, "reads": None})
+        same = self._live(lambda n, _m: 500, "--mode", "full", "--resume", str(self.journal))
+        self.assertNotIn("other settings", same[2])
+        status, _out, err = self._live(lambda n, _m: "STAGE: 10", "--mode", "fast", "--se-target", "0.9",
+                                       "--resume", str(self.journal))
+        self.assertEqual(status, 0, err)
+        self.assertIn("(mode was full, now fast; se target was None, now 0.9)", err)
+        self.assertEqual(RJ.read_journal(self.journal)["settings"], {"mode": "fast", "se_target": 0.9, "reads": None})
+
+    def test_a_journal_without_settings_still_resumes(self):
+        self._live(lambda n, _m: "STAGE: 10" if n <= 2 else 500, "--reads", "4")
+        lines = [json.loads(line) for line in self._journal_text().splitlines()]
+        lines[0].pop("settings")
+        self.journal.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+        status, _out, err = self._live(lambda n, _m: "STAGE: 10", "--reads", "4", "--resume", str(self.journal))
+        self.assertEqual((status, len(self.sent), err), (0, 2, ""))
+
+    def test_resume_with_fewer_reads_says_how_many_ratings_are_left_out(self):
+        self._live(lambda n, _m: "STAGE: 10", "--reads", "6")
+        status, _out, err = self._live(lambda n, _m: 500, "--reads", "2", "--resume", str(self.journal))
+        self.assertEqual((status, self.sent), (0, []), err)
+        self.assertIn("4 ratings in the journal will not be in the order", err)
+        self.assertIn("reads was 6, now 2", err)
+        self.assertEqual(len(self._order()["ratings"]), 2)
+        self.assertEqual(len(RJ.read_journal(self.journal)["attempts"]), 6)
+
+    def test_resume_needs_a_key_only_when_a_call_is_left(self):
+        for finish, more in ((("--reads", "3"), ("--reads", "4")),
+                             (("--mode", "fast"), ("--mode", "full", "--se-target", "0.01"))):
+            self.assertEqual(self._live(lambda n, _m: "STAGE: 10", *finish)[0], 0)
+            want = self._order()
+            with mock.patch(__name__ + ".FAKE_KEY", ""), mock.patch.object(self, "assertNotIn"):
+                status, _out, err = self._live(lambda n, _m: 500, *finish, "--resume", str(self.journal))
+                self.assertEqual((status, self.sent), (0, []), err)
+                self.assertEqual(self._order(), want)
+                before = self._journal_text()
+                status, _out, err = self._live(lambda n, _m: 500, *more, "--resume", str(self.journal))
+                self.assertEqual((status, self.sent), (2, []), err)
+                self.assertIn("no key is set", err)
+                self.assertEqual(self._journal_text(), before)
 
     def test_unusable_journals_refuse_before_any_call(self):
         notes = self.folder / "notes.txt"

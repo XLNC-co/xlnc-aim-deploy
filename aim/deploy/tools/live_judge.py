@@ -306,6 +306,7 @@ def _help() -> str:
         "--dry-run validates the inputs, pack and surfaces, builds the requests, and prints the exact call count with zero network calls.",
         "--dry-run also checks that --out can be written and that the scorer can score the named judges at the level.",
         "The same checks run before the first live call (the scorer check with --mode, --se-target or --score). A failed check stops the command and no judge is called.",
+        "In a dry run without --mode, --se-target and --score, a failed scorer check is only a warning: collecting those reads needs no scorer.",
         "Without --mode and without --se-target, --reads N is a fixed count of reads per judge (default 1).",
         "--mode fast|full turns on adaptive early stopping with the canonical sequential_test engine and data/stop_config.",
         "--mode fast stops early at a nominal one-sided 80% boundary. --mode full stops early at a nominal one-sided 95% boundary.",
@@ -325,10 +326,11 @@ def _help() -> str:
         "A dollar or time stop stays not decided yet. It is not a certainty decision. Omit these flags to keep today's behavior.",
         "--out writes only aim.deploy.seat_order.v1 (schema, level, ratings of identity and category).",
         "Each call is recorded in ORDER.json.journal.jsonl beside --out (or --journal JOURNAL) before the next call: judge, category or error code, time. It holds no key and no text.",
-        "Without --out and without --journal there is no journal. An earlier journal at the same path is kept under a new name.",
+        "Without --out and without --journal there is no journal. An earlier journal at the same path is kept: a finished run as JOURNAL.previous (one copy), an unfinished run as JOURNAL.1, JOURNAL.2 and so on.",
         "A failed read is recorded as missing, never as a rating, and that judge is set aside for the run. The other named judges carry on. No judge is added.",
         "The run stops after %d failed reads, when no named judge is left, or at the first sign that the provider account is out of credit (HTTP 402)." % MAX_FAILED_READS,
         "--resume JOURNAL continues a stopped run of the same text, prompt, pack, level and judges. Reads already recorded are used and never paid for again. Every named judge may be called again.",
+        "With --resume, another --mode, --se-target or --reads is allowed and named on standard error, with the number of recorded ratings a smaller --reads leaves out of the order. When no call is left to make, no key is needed.",
         "With --resume, --max-calls and --max-dollars count the calls made before the stop too. --max-seconds starts again.",
         "Exit 0: the run finished. Exit 2: refused, nothing was called. Exit 64: refused arguments, nothing was called.",
         "Exit 7: stopped early, partial ratings saved. A fault ended the run or left a planned read missing. The order holds the ratings in hand; with none in hand no order is written.",
@@ -534,10 +536,10 @@ class JudgeRun:
     are ever called. A resumed run is a new start: it uses the recorded reads and may call every named judge.
     """
 
-    def __init__(self, judges, journal=None):
+    def __init__(self, judges, journal=None, earlier=()):
         self.judges = list(judges)
         self.journal = journal
-        self.earlier = list(journal.attempts) if journal is not None else []
+        self.earlier = list(earlier if journal is None else journal.attempts)
         self.reads = {}  # (item index, judge, read index) -> category
         for row in self.earlier:
             if row["category"] is not None:
@@ -823,6 +825,38 @@ def collect_fixed_ratings(*, texts, judges, reads, routes, sys_prompt, user_temp
     return ratings, stop, calls_made
 
 
+class _CallNeeded(Exception):
+    """Raised in place of a judge call by adaptive_needs_a_call."""
+
+
+def adaptive_needs_a_call(judges, earlier, **plan) -> bool:
+    """True when an adaptive run that already holds the earlier reads would call a judge. Makes no call."""
+    def no_call(**_call):
+        raise _CallNeeded()
+
+    try:
+        collect_adaptive_ratings(judges=judges, run=JudgeRun(judges, earlier=earlier), rate_fn=no_call, **plan)
+    except _CallNeeded:
+        return True
+    except ScoringStopped:
+        return False
+    return False
+
+
+def _say_resume_changes(before, now: dict, left_out: int) -> None:
+    """Name on standard error the settings a resumed run changes and the recorded ratings it leaves out."""
+    changed = [] if before is None else [
+        "%s was %s, now %s" % (name.replace("_", " "), before.get(name), value)
+        for name, value in now.items() if before.get(name) != value]
+    if changed:
+        sys.stderr.write("live_judge warning: this command uses other settings than the journal records (%s). The "
+                         "settings of this command apply.\n" % "; ".join(changed))
+    if left_out:
+        sys.stderr.write("live_judge warning: %s in the journal will not be in the order, because this command asks for "
+                         "fewer reads. The journal keeps every rating. Raise --reads to use them.\n"
+                         % _plural(left_out, "rating"))
+
+
 def adaptive_result_document(level, ratings, stop, *, score_doc=None):
     out = {"order": build_order(level, ratings), "adaptive_stop": stop}
     if score_doc is not None:
@@ -839,10 +873,14 @@ def _refuse_before_calls(got, level: int, judges: list, pack_id: str):
     problem = journal_problem(got)
     if problem:
         return _args(problem)
-    if any(flag in got for flag in ("--dry-run", "--mode", "--se-target", "--score")):
+    needs_scorer = any(flag in got for flag in ("--mode", "--se-target", "--score"))
+    if needs_scorer or "--dry-run" in got:
         from aim.deploy import seat_scoring
         doc = scoring_refusal(level, judges, pack_id)
-        if doc is not None:
+        if doc is not None and not needs_scorer:
+            sys.stderr.write("live_judge warning: these reads can be collected but not scored: %s %s\n"
+                             % (doc["refusal"]["message"], doc["refusal"]["remedy"]))
+        elif doc is not None:
             sys.stdout.write(seat_scoring.dumps_document(doc))
             sys.stderr.write("live_judge refused: %s %s %s\n"
                              % (doc["refusal"]["message"], NO_JUDGE_CALLED, doc["refusal"]["remedy"]))
@@ -976,13 +1014,19 @@ def _run(argv) -> int:
     if missing:
         return _refuse("a named judge is not a seat of this level")
     header = make_header(texts=texts, sys_prompt=sys_prompt, user_template=user_template, pack_id=pack_id,
-                         level=level, judges=judges)
+                         level=level, judges=judges,
+                         settings={"mode": mode, "se_target": se_target, "reads": None if adaptive else reads})
     earlier = []
     if "--resume" in got:
         try:
-            earlier = read_run(got["--resume"], header)["attempts"]
+            found = read_run(got["--resume"], header)
         except JournalError as exc:
             return _refuse("%s. %s" % (exc, NO_JUDGE_CALLED))
+        earlier = found["attempts"]
+    have = set(JudgeRun(judges, earlier=earlier).reads)
+    if "--resume" in got:
+        left_out = 0 if adaptive else len(have.difference(planned_reads(len(texts), judges, reads)))
+        _say_resume_changes(found["settings"], header["settings"], left_out)
     if adaptive:
         try:
             cfg = load_adaptive_config(mode or "full")
@@ -1001,7 +1045,10 @@ def _run(argv) -> int:
             )
             return EXIT_OK
         key = os.environ.get(KEY_NAME) or ""
-        if not key:
+        plan = dict(texts=texts, level=level, routes=routes, sys_prompt=sys_prompt, user_template=user_template,
+                    key=key, surfaces=surfaces, pack_id=pack_id, mode=mode, se_target=se_target,
+                    max_calls=max_calls, max_dollars=max_dollars, max_seconds=max_seconds, cost_table=cost_table)
+        if not key and not (earlier and not adaptive_needs_a_call(judges, earlier, **plan)):
             return _refuse("no key is set in VENICE_API_KEY")
         try:
             run = JudgeRun(judges, _open_journal(got, header))
@@ -1009,13 +1056,7 @@ def _run(argv) -> int:
             return _args(str(exc) if isinstance(exc, JournalError) else "the journal could not be created")
         partial = False
         try:
-            ratings, stop, _calls = _collect(
-                collect_adaptive_ratings, run,
-                texts=texts, level=level, routes=routes, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=surfaces, pack_id=pack_id,
-                mode=mode, se_target=se_target, max_calls=max_calls, max_dollars=max_dollars,
-                max_seconds=max_seconds, cost_table=cost_table,
-            )
+            ratings, stop, _calls = _collect(collect_adaptive_ratings, run, **plan)
         except ScoringStopped as exc:
             ratings, stop, score_doc = exc.ratings, None, exc.document
             run.close(score_doc["refusal"]["code"], partial=True)
@@ -1044,8 +1085,6 @@ def _run(argv) -> int:
         return status if saved or status else EXIT_UNEXPECTED
     n_calls = plan_calls(len(texts), len(judges), reads)
     if earlier:
-        have = {(row["item_index"], row["identity"], row["read_index"]) for row in earlier
-                if row["category"] is not None}
         n_calls = sum(1 for read in planned_reads(len(texts), judges, reads) if read not in have)
     if max_calls is not None and n_calls + len(earlier) > max_calls:
         return _refuse("planned calls %d exceed --max-calls %d" % (n_calls + len(earlier), max_calls))
@@ -1056,7 +1095,7 @@ def _run(argv) -> int:
         sys.stdout.write("dry-run: %d calls, 0 network calls, pack %s, level %d\n" % (n_calls, pack_id, level))
         return EXIT_OK
     key = os.environ.get(KEY_NAME) or ""
-    if not key:
+    if not key and n_calls:
         return _refuse("no key is set in VENICE_API_KEY")
     try:
         run = JudgeRun(judges, _open_journal(got, header))
