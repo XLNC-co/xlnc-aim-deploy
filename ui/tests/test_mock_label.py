@@ -258,6 +258,12 @@ assert.deepStrictEqual(Object.keys(doc), ['ratings_source', 'seat_result']);
 assert.strictEqual(doc.ratings_source, 'supplied');
 assert.deepStrictEqual(doc.seat_result, JSON.parse(text));
 """)
+        # The same-panel comparison reads what the page saves.
+        from aim.deploy.same_panel_compare import ORDER_SCHEMA, compare_document
+        saved = {"ratings_source": "supplied", "seat_result": served}
+        got = compare_document({"schema": ORDER_SCHEMA, "a": saved, "b": saved})
+        self.assertTrue(got["compared"], got)
+        self.assertEqual((got["delta"], got["ratings_source"]), (0.0, "supplied"))
 
 
 if __name__ == "__main__":
