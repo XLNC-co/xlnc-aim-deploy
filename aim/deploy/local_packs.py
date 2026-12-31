@@ -31,6 +31,7 @@ from aim.deploy.pack_signature import (
     STATUS_COMMUNITY,
     STATUS_SIGNED_CURRENT,
     STATUS_SIGNED_UPDATE,
+    XLNC_TRUSTED_PUBLIC_KEYS,
     verify_ed25519,
 )
 LEVELS = (8, 9, 10, 11, 12)
@@ -76,10 +77,6 @@ def check_item_bank(scale: Mapping, repo_root: Optional[Path] = None) -> None:
         raise LocalPackError("PACK_ITEM_BANK_UNKNOWN", "The declared item bank file is missing.") from None
     if got != digest:
         raise LocalPackError("PACK_ITEM_BANK_UNKNOWN", "SCALE.json item_bank sha256 does not match the shipped bank.")
-
-XLNC_TRUSTED_PUBLIC_KEYS = {
-    "xlnc-pack-2026-12-v1": "e47937330347aecc18d2f865e6da534215883bf49b67c7ed5898f02e0b140d4e",
-}
 
 REGISTRY_SCHEMA = "aim.deploy.local_pack_registry.v1"
 SCALE_SCHEMA = "aim.deploy.pack_scale.v1"

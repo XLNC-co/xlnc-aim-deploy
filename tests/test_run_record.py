@@ -116,7 +116,9 @@ class ScoreOrderRecordTests(RecordCase):
         manifest = (TREE / "packs" / SRC / "MANIFEST.json").read_bytes()
         self.assertEqual(record["pack"], {"pack_id": SRC, "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
                                           "signature_status": "COMMUNITY / UNSIGNED", "key_id": None,
-                                          "how_chosen": "shipped default"})
+                                          "how_chosen": "shipped default",
+                                          "index_sha256": hashlib.sha256((TREE / "packs" / "INDEX.json").read_bytes())
+                                          .hexdigest(), "anchor_match": True})
         age = CA.calibration_age(SRC)
         self.assertEqual(record["calibration"], {k: age[k] for k in ("created", "age_days", "notice")})
         raw = EXAMPLE.read_bytes()
@@ -167,6 +169,7 @@ class ScoreOrderRecordTests(RecordCase):
         LP.select_pack("mhc", "test_recal_r1", store=self.store)
         pack = self.record(self.write("o.json", order_doc()))[1]["pack"]
         self.assertEqual((pack["pack_id"], pack["how_chosen"]), ("test_recal_r1", "selected pack"))
+        self.assertEqual((pack["index_sha256"], pack["anchor_match"]), (None, None))
 
     def test_signed_pack_records_its_key_id(self):
         seed, pub = new_seed()

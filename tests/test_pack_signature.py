@@ -15,8 +15,10 @@ from aim.deploy.pack_signature import (
     CURRENT_NOTICE,
     STATUS_COMMUNITY,
     STATUS_SIGNED_CURRENT,
+    STATUS_SIGNED_OTHER,
     STATUS_SIGNED_UPDATE,
     UPDATE_NOTICE,
+    XLNC_TRUSTED_PUBLIC_KEYS,
     PackSignatureError,
     generate_seed,
     pack_status,
@@ -26,7 +28,10 @@ from aim.deploy.pack_signature import (
 )
 
 
-def _write_sums(folder: Path, body: bytes = b"abc  MANIFEST.json\n") -> str:
+def _write_sums(folder: Path) -> str:
+    manifest = b'{"files": {}}\n'
+    (folder / "MANIFEST.json").write_bytes(manifest)
+    body = ("%s  MANIFEST.json\n" % hashlib.sha256(manifest).hexdigest()).encode("ascii")
     path = folder / "SHA256SUMS"
     path.write_bytes(body)
     return hashlib.sha256(body).hexdigest()
@@ -76,7 +81,8 @@ class TestPackStatus(unittest.TestCase):
     def test_signed_current(self):
         _sign_pack(self.folder, self.seed, issued="2026-01-01T00:00:00Z", until="2027-01-01T00:00:00Z")
         now = datetime(2026, 6, 1, tzinfo=timezone.utc)
-        got = pack_status(self.folder, public_key_hex=self.pk_hex, now_utc=now)
+        with mock.patch.dict(XLNC_TRUSTED_PUBLIC_KEYS, {"test-only": self.pk_hex}):
+            got = pack_status(self.folder, now_utc=now)
         self.assertEqual(got["status"], STATUS_SIGNED_CURRENT)
         self.assertEqual(got["notice"], CURRENT_NOTICE)
         self.assertTrue(got["signed"])
@@ -84,7 +90,8 @@ class TestPackStatus(unittest.TestCase):
     def test_signed_update_available(self):
         _sign_pack(self.folder, self.seed, issued="2026-01-01T00:00:00Z", until="2026-03-01T00:00:00Z")
         now = datetime(2026, 6, 1, tzinfo=timezone.utc)
-        got = pack_status(self.folder, public_key_hex=self.pk_hex, now_utc=now)
+        with mock.patch.dict(XLNC_TRUSTED_PUBLIC_KEYS, {"test-only": self.pk_hex}):
+            got = pack_status(self.folder, now_utc=now)
         self.assertEqual(got["status"], STATUS_SIGNED_UPDATE)
         self.assertEqual(got["notice"], UPDATE_NOTICE)
         self.assertTrue(got["signed"])
@@ -108,7 +115,7 @@ class TestPackStatus(unittest.TestCase):
         now = datetime(2026, 6, 1, tzinfo=timezone.utc)
         with mock.patch.dict(os.environ, {"XLNC_PACK_PUBLIC_KEY": self.pk_hex}):
             got = pack_status(self.folder, now_utc=now)
-        self.assertEqual(got["status"], STATUS_SIGNED_CURRENT)
+        self.assertEqual(got["status"], STATUS_SIGNED_OTHER)
 
     def test_bundled_default_pack_is_community_unsigned(self):
         from aim.deploy import seat_data as sd

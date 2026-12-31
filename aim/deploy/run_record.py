@@ -7,6 +7,10 @@ The record holds the run id, the times and the clock they come from, the build, 
 blob ids, the pack and its calibration age at run time, the sha256 and length of each input, the seat order and its
 sha256, and record_sha256 over the whole record.
 
+For a pack of the packs/ tree, index_sha256 is the sha256 of packs/INDEX.json and anchor_match says whether that is the
+index this release shipped (aim/deploy/pack_anchor.py). Both are null for a pack of the local store, whose files are
+checked against their own SHA256SUMS, and when no pack was loaded.
+
 The scored text is never stored: only its sha256 and its length in bytes (UTF-8, no normalization). Recompute the
 hash of a text file with `shasum -a 256 FILE`. A seat order is stored only when it is a readable seat order, so a
 refused file that is something else is identified by its hash alone. The scorer's refusal message, kept unchanged in
@@ -36,6 +40,7 @@ from typing import Mapping, Optional, Sequence
 
 from aim.deploy import _build
 from aim.deploy import calibration_age as CA
+from aim.deploy import pack_anchor
 
 SCHEMA = "aim.deploy.run_record.v1"
 DIGEST_KEY = "record_sha256"
@@ -123,17 +128,19 @@ def pack_fields(data, pack_id: Optional[str], started: datetime) -> tuple:
     pack_id is the pack the caller named, or None."""
     if data is None:
         return ({"pack_id": pack_id, "manifest_sha256": None, "signature_status": None, "key_id": None,
-                 "how_chosen": how_chosen(pack_id)},
+                 "how_chosen": how_chosen(pack_id), "index_sha256": None, "anchor_match": None},
                 {"created": None, "age_days": None, "notice": None})
-    from aim.deploy.pack_select import resolve
+    from aim.deploy.pack_select import is_shipped_root, resolve
     root, _resolved = resolve(data.pack_id)
     pack_dir = Path(root) / "packs" / data.pack_id
     signed = data.pack_commercial_status.startswith("SIGNED")
+    anchor = pack_anchor.check(root) if is_shipped_root(root) else {}
     age = CA.calibration_age(data.pack_id, now=started, pack_dir=pack_dir)
     return ({"pack_id": data.pack_id, "manifest_sha256": data.manifest_sha256,
              "signature_status": data.pack_commercial_status,
              "key_id": _key_id(data.pack_id, root, pack_dir) if signed else None,
-             "how_chosen": how_chosen(pack_id)},
+             "how_chosen": how_chosen(pack_id),
+             "index_sha256": anchor.get("index_sha256"), "anchor_match": anchor.get("anchor_match")},
             {"created": age["created"], "age_days": age["age_days"], "notice": age["notice"]})
 
 
@@ -157,6 +164,13 @@ def readable_order(raw) -> Optional[dict]:
         numbers.append(rating["category"])
         numbers.extend([rating["level"]] if "level" in rating else [])
     return order if all(_number(n) for n in numbers) else None
+
+
+def _anchor_warnings(pack: Mapping) -> list:
+    if pack["anchor_match"] is not False:
+        return []
+    return ["packs/INDEX.json DOES NOT MATCH the release anchor: the packs in this tree are not the ones this release "
+            "shipped."]
 
 
 def _order_warnings(order: Optional[Mapping]) -> list:
@@ -263,7 +277,7 @@ def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[st
         "order": kept,
         "order_sha256": None if kept is None else sha256_of(kept),
         "judges": [dict(judge) for judge in judges],
-        "warnings": list(warnings) + _judge_warnings(judges) + _order_warnings(kept),
+        "warnings": (list(warnings) + _judge_warnings(judges) + _order_warnings(kept) + _anchor_warnings(pack)),
         "result": result,
         "note": DIGEST_NOTE,
     }

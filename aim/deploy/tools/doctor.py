@@ -19,6 +19,7 @@ import platform
 import sys
 from pathlib import Path
 
+from aim.deploy import pack_anchor
 from aim.deploy._build import build_info
 from aim.deploy.local_packs import list_packs
 from aim.deploy.pack_index import PackChainError, read_index, read_manifest
@@ -207,6 +208,7 @@ def collect(*, environ=None, repo_root=None) -> dict:
             "build_id": build["build_id"],
         },
         "packs": packs,
+        "index_anchor": pack_anchor.check(root),
         "keys": [{"name": name, "status": _key_status(env, name)} for name in KEY_NAMES],
         "files": files,
         "scorer_python": "set" if isinstance(scorer, str) and scorer.strip() else "not set",
@@ -253,6 +255,7 @@ def format_text(doc: dict) -> str:
                 row.get("signature") or "unknown",
             )
         )
+    lines.append((doc.get("index_anchor") or {}).get("line") or "packs/INDEX.json was not checked")
     lines.extend(["", "Judge provider keys"])
     for row in doc.get("keys") or []:
         lines.append("%s: %s" % (row.get("name"), row.get("status")))

@@ -3,8 +3,9 @@
 packs/INDEX.json lists every pack with the sha256 of its MANIFEST.json, and each MANIFEST.json lists the sha256 of
 every file its pack is made of. A loader reads the index, checks the manifest of the pack it was asked for against
 the sha256 the index gives, and checks every file it reads against the sha256 the manifest gives. Any byte that differs
-is refused. The one sha256 of packs/INDEX.json is pinned in a test (tests/test_pack_index.py), not in this code, so a
-new pack is a data change and a test pin change, with no change to application code.
+is refused. The sha256 of the released packs/INDEX.json itself is held in aim/deploy/pack_anchor.py and pinned in
+tests/test_pack_index.py. The loader does not read it, so a new pack loads with no code change; `packs verify`, the
+doctor and the run record compare the index with it.
 
 A manifest is never edited after its pack is ingested. The lifecycle status of a pack (active, superseded, withdrawn)
 is held in the index, so that superseding a pack changes no byte of that pack. The status of a seat inside a pack

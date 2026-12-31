@@ -24,6 +24,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -663,10 +664,12 @@ def _ingest(root: Path, folder: Path, draft: dict, pid: str, make_default: bool,
         raise PackToolError("MANIFEST_INVALID", problems[0] + ".")
     text = dumps(draft)
     (folder / PI.MANIFEST_NAME).write_text(text, encoding="utf-8")
-    inside = sorted((Path(f["path"]).name, f["sha256"]) for f in files.values()
-                    if (root / f["path"]).resolve().parent == folder.resolve())
-    (folder / SUMS_NAME).write_text("".join("%s  %s\n" % (h, n) for n, h in inside), encoding="utf-8")
     entry["manifest_sha256"] = PI.sha256_bytes(text.encode("utf-8"))
+    # the manifest and every file it lists, also those outside the folder, so that a signature of SHA256SUMS covers all
+    sums = {Path(os.path.relpath(root / f["path"], root / "packs" / pid)).as_posix(): f["sha256"]
+            for f in files.values()}
+    sums[PI.MANIFEST_NAME] = entry["manifest_sha256"]
+    (folder / SUMS_NAME).write_text("".join("%s  %s\n" % (sums[n], n) for n in sorted(sums)), encoding="utf-8")
     index["packs"].append(entry)
     _write_index(root, index)
     log = root / CHANGELOG_FILE

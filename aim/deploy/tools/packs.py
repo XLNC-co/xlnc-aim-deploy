@@ -14,6 +14,8 @@ Usage (local files only; no network, no key, no clock, nothing spent):
 Every command also takes --root FOLDER, the repository to work in (default: this one). Output is one JSON document on
 standard output. Exit status: 0 when the command did what it says and every check passed, 4 when a check failed or a
 pack or file was refused (the document says which), 64 for refused arguments (nothing read, nothing on standard output).
+verify also compares packs/INDEX.json with the release anchor (aim/deploy/pack_anchor.py) and fails when it differs, as
+it does in a tree where you added a pack or changed a status; "packs" still says whether each pack is consistent.
 update writes a candidate folder and changes nothing else; ingest is the one command that adds a pack to
 packs/INDEX.json, and it puts every file back when a check after its write fails.
 """
@@ -102,6 +104,7 @@ def parse(argv):
 
 
 def _run(command, pos, opts) -> int:
+    from aim.deploy import pack_anchor
     from aim.deploy import pack_index as PI
     from aim.deploy import pack_tools as PT
     from aim.deploy import seat_data as sd
@@ -151,9 +154,11 @@ def _run(command, pos, opts) -> int:
                 statuses[pid] = PT.pack_commercial_status(rootp, pid)
             except Exception:
                 statuses[pid] = {"status": None, "notice": None}
-        _write({"schema": "aim.deploy.seat_pack_verify.v1", "packs": got, "ok": not any(got.values()),
+        anchor = pack_anchor.check(rootp)
+        ok = anchor["anchor_match"] and not any(got.values())
+        _write({"schema": "aim.deploy.seat_pack_verify.v1", "packs": got, "ok": ok, "index_anchor": anchor,
                 "commercial_status": statuses})
-        return EXIT_OK if not any(got.values()) else EXIT_CHECK
+        return EXIT_OK if ok else EXIT_CHECK
     if command == "replay":
         got = PT.replay(rootp, pos[0] if pos else None)
         _write({"schema": "aim.deploy.seat_pack_replay.v1", "packs": got, "ok": not any(got.values())})

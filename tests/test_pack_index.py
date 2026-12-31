@@ -18,7 +18,8 @@ from aim.deploy import pack_index as PI      # noqa: E402
 from aim.deploy import pack_tools as PT      # noqa: E402
 from aim.deploy import seat_data as sd       # noqa: E402
 
-# The one pin of the chain. A new pack changes packs/INDEX.json, and this line with it; no application code changes.
+# The one pin of the chain. A new pack changes packs/INDEX.json, and with it this line and INDEX_SHA256 in
+# aim/deploy/pack_anchor.py (tests/test_pack_anchor.py keeps the two equal).
 INDEX_SHA256 = "f29a3aaf37dbcf5421bcf34fd3b8dd8744e527e85ce6878b4948db2b70ca478d"
 # The release 2 seat files, byte for byte. The manifest gives these values; they are repeated here so that a manifest
 # and an index changed together are still caught.
@@ -31,6 +32,7 @@ RELEASE_1 = "rc-frozen-20261025-l8l12"
 R4 = "cal_2027_01_b9offset_only_r4"
 L8 = "cal_2027_01_l8l12"
 NEW_FILES = ("aim/deploy/pack_index.py", "aim/deploy/pack_tools.py", "aim/deploy/tools/packs.py", "docs/PACKS.md",
+             "aim/deploy/pack_anchor.py",
              "packs/INDEX.json", "packs/CHANGELOG.md", "packs/cal_2027_01_l8l12/MANIFEST.json",
              "packs/rc-frozen-20261025-l8l12/MANIFEST.json", "tests/test_pack_index.py",
              "tests/test_pack_bayes_update.py", "tests/test_pack_lifecycle.py")
@@ -153,7 +155,8 @@ class PackIndexTests(unittest.TestCase):
                 self.assertEqual((caught.exception.code, caught.exception.file), ("SEAT_DATA_PIN_MISMATCH", rel))
                 path.write_bytes(raw)
             self.assertEqual(sd.load_seat_data(root).pack_id, DEFAULT)
-            # a manifest edited and the index edited to match: the chain loads, and only the index pin catches it
+            # a manifest edited and the index edited to match: the chain loads, and only the index pin and the
+            # release anchor (tests/test_pack_anchor.py) catch it
             mpath = root / "packs" / DEFAULT / "MANIFEST.json"
             manifest = json.loads(mpath.read_text(encoding="utf-8"))
             manifest["changelog"].append("an extra line")

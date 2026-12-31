@@ -7,26 +7,35 @@ implementation, and the cryptography package is used when it is already present.
 A pack with no signature is COMMUNITY / UNSIGNED. A valid signature inside its
 freshness window is SIGNED / CURRENT. A valid signature past valid_until_utc is
 SIGNED / UPDATE AVAILABLE. A present but invalid signature is refused.
+
+The key is looked up by the key_id of the signature in XLNC_TRUSTED_PUBLIC_KEYS, the map the local store uses too. A
+signature that is valid only under another key, given by hand, is SIGNED BY A NON-XLNC KEY. Every line of SHA256SUMS
+must match its file, and the SHA256SUMS of a signed pack must cover MANIFEST.json and every file the manifest lists.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Mapping, Optional
 
-# Built-in XLNC Ed25519 public key (32-byte hex). Override with
-# XLNC_PACK_PUBLIC_KEY or a --public-key flag.
+# Built-in XLNC Ed25519 public key (32-byte hex). XLNC_PACK_PUBLIC_KEY or a --public-key flag gives another key to
+# verify with, but never the XLNC label.
 XLNC_ED25519_PUBLIC_KEY_HEX = "e47937330347aecc18d2f865e6da534215883bf49b67c7ed5898f02e0b140d4e"
 XLNC_ED25519_KEY_ID = "xlnc-pack-2026-12-v1"
+XLNC_TRUSTED_PUBLIC_KEYS = {XLNC_ED25519_KEY_ID: XLNC_ED25519_PUBLIC_KEY_HEX}
 PUBLIC_KEY_ENV = "XLNC_PACK_PUBLIC_KEY"
 SIGNATURE_FILE = "SIGNATURE.json"
 SUMS_NAME = "SHA256SUMS"
+MANIFEST_NAME = "MANIFEST.json"
+_SUMS_LINE = re.compile(r"([0-9a-f]{64})  (\S.*)\Z")
 
 STATUS_SIGNED_CURRENT = "SIGNED / CURRENT"
 STATUS_SIGNED_UPDATE = "SIGNED / UPDATE AVAILABLE"
+STATUS_SIGNED_OTHER = "SIGNED BY A NON-XLNC KEY"
 STATUS_COMMUNITY = "COMMUNITY / UNSIGNED"
 
 COMMUNITY_NOTICE = (
@@ -38,6 +47,10 @@ UPDATE_NOTICE = (
     "(https://xlnc.co/aim-deploy / matt@xlnc.co)."
 )
 CURRENT_NOTICE = "SIGNED / CURRENT"
+OTHER_NOTICE = (
+    "SIGNED BY A NON-XLNC KEY. The signature matches the public key given with XLNC_PACK_PUBLIC_KEY or --public-key. "
+    "That key is not an XLNC key."
+)
 
 SIGNATURE_FIELDS = (
     "signature_ed25519", "key_id", "issued_at_utc", "valid_until_utc", "tier", "signed_sha256",
@@ -212,15 +225,26 @@ def _hex_bytes(text: str, size: int) -> bytes:
     return raw
 
 
-def configured_public_key(override_hex: Optional[str] = None) -> Optional[bytes]:
-    """The public key to verify with: flag, then env, then the built-in slot. None if unset."""
-    for candidate in (override_hex, os.environ.get(PUBLIC_KEY_ENV), XLNC_ED25519_PUBLIC_KEY_HEX):
+def _key_bytes(text: str) -> bytes:
+    try:
+        return _hex_bytes(text.strip(), 32)
+    except ValueError:
+        raise PackSignatureError("The Ed25519 public key is not 32-byte hex.") from None
+
+
+def verification_key(key_id: str, override_hex: Optional[str] = None) -> tuple:
+    """(public key, True when it is the trusted XLNC key named key_id). The key given by hand (flag, then env) is the
+    one used when there is one; without it, key_id must be in XLNC_TRUSTED_PUBLIC_KEYS."""
+    trusted = {name: _key_bytes(text) for name, text in XLNC_TRUSTED_PUBLIC_KEYS.items()}
+    for candidate in (override_hex, os.environ.get(PUBLIC_KEY_ENV)):
         if isinstance(candidate, str) and candidate.strip():
-            try:
-                return _hex_bytes(candidate.strip(), 32)
-            except ValueError:
-                raise PackSignatureError("The Ed25519 public key is not 32-byte hex.") from None
-    return None
+            key = _key_bytes(candidate)
+            if key in trusted.values() and trusted.get(key_id) != key:
+                raise PackSignatureError("The key_id of the pack signature does not name the key given to check it.")
+            return key, trusted.get(key_id) == key
+    if key_id not in trusted:
+        raise PackSignatureError("The key_id of the pack signature is not in the trusted XLNC key map.")
+    return trusted[key_id], True
 
 
 def _parse_utc(text: str) -> datetime:
@@ -270,15 +294,67 @@ def signed_payload(pack_dir: Path, signed_sha256: str) -> bytes:
     return digest.encode("ascii")
 
 
+def check_sums(pack_dir) -> set:
+    """The files SHA256SUMS lists, as absolute paths. Raises PackSignatureError for a line that does not match its
+    file. Names are relative to the pack folder, or to the repository root when the file lists packs/<id>/MANIFEST.json
+    (the form of the local store). A pack with no SHA256SUMS lists nothing."""
+    pack_dir = Path(os.path.abspath(pack_dir))
+    root = pack_dir.parent.parent
+    try:
+        text = (pack_dir / SUMS_NAME).read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return set()
+    except (OSError, UnicodeDecodeError):
+        raise PackSignatureError("SHA256SUMS could not be read.") from None
+    rows = [_SUMS_LINE.match(line) for line in text.split("\n") if line.strip()]
+    if None in rows:
+        raise PackSignatureError("SHA256SUMS has a malformed line.")
+    from_root = (pack_dir / MANIFEST_NAME).relative_to(root).as_posix() in [row[2] for row in rows]
+    listed = set()
+    for row in rows:
+        digest, name = row.groups()
+        path = Path(os.path.normpath((root if from_root else pack_dir) / name))
+        if root not in path.parents or path in listed:
+            raise PackSignatureError("SHA256SUMS lists a file outside the tree or lists a file twice: %.80s." % name)
+        try:
+            found = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            raise PackSignatureError("SHA256SUMS lists %.80s, which could not be read." % name) from None
+        if found != digest:
+            raise PackSignatureError("SHA256SUMS does not match %.80s." % name)
+        listed.add(path)
+    return listed
+
+
+def _check_coverage(pack_dir: Path, listed: set) -> None:
+    """A signature covers SHA256SUMS only, so SHA256SUMS has to list the whole pack. No released pack is signed; the
+    older SHA256SUMS files of the unsigned packs list fewer files and stay as they are."""
+    pack_dir = Path(os.path.abspath(pack_dir))
+    if pack_dir / MANIFEST_NAME not in listed:
+        raise PackSignatureError("SHA256SUMS does not cover MANIFEST.json, so the signature does not cover this pack.")
+    try:
+        manifest = json.loads((pack_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+        names = [entry["path"] for entry in manifest["files"].values()]
+        missing = [n for n in names if Path(os.path.normpath(pack_dir.parent.parent / n)) not in listed]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise PackSignatureError("MANIFEST.json of a signed pack could not be read.") from None
+    if missing:
+        raise PackSignatureError("SHA256SUMS does not cover %.80s, so the signature does not cover this pack."
+                                 % missing[0])
+
+
 def pack_status(pack_dir, manifest: Optional[Mapping] = None, *,
                 public_key_hex: Optional[str] = None,
                 now_utc: Optional[datetime] = None) -> dict:
     """Commercial and freshness status of one pack folder.
 
     Returns {"status", "notice", "signed", "key_id", "tier", "issued_at_utc", "valid_until_utc"}.
-    Raises PackSignatureError when a signature is present and does not verify.
+    key_id is None for a key that is not an XLNC key: the name in the signature is then a claim nobody checked.
+    Raises PackSignatureError when a line of SHA256SUMS does not match its file, and when a signature is present and
+    does not verify.
     """
     pack_dir = Path(pack_dir)
+    listed = check_sums(pack_dir)
     doc = _signature_doc(pack_dir, manifest)
     if doc is None:
         return {
@@ -293,9 +369,7 @@ def pack_status(pack_dir, manifest: Optional[Mapping] = None, *,
     missing = [k for k in SIGNATURE_FIELDS if not isinstance(doc.get(k), str) or not doc.get(k)]
     if missing:
         raise PackSignatureError("The pack signature is missing fields: " + ", ".join(missing) + ".")
-    public_key = configured_public_key(public_key_hex)
-    if public_key is None:
-        raise PackSignatureError("A signature is present and no XLNC Ed25519 public key is configured.")
+    public_key, trusted = verification_key(doc["key_id"], public_key_hex)
     try:
         signature = _hex_bytes(doc["signature_ed25519"], 64)
     except ValueError:
@@ -303,12 +377,15 @@ def pack_status(pack_dir, manifest: Optional[Mapping] = None, *,
     payload = signed_payload(pack_dir, doc["signed_sha256"])
     if not verify_ed25519(public_key, payload, signature):
         raise PackSignatureError("The Ed25519 signature of this pack is not valid.")
+    _check_coverage(pack_dir, listed)
     issued = _parse_utc(doc["issued_at_utc"])
     until = _parse_utc(doc["valid_until_utc"])
     now = _now(now_utc)
     if now < issued:
         raise PackSignatureError("The pack signature is not yet valid.")
-    if now > until:
+    if not trusted:
+        status, notice = STATUS_SIGNED_OTHER, OTHER_NOTICE
+    elif now > until:
         status, notice = STATUS_SIGNED_UPDATE, UPDATE_NOTICE
     else:
         status, notice = STATUS_SIGNED_CURRENT, CURRENT_NOTICE
@@ -316,7 +393,7 @@ def pack_status(pack_dir, manifest: Optional[Mapping] = None, *,
         "status": status,
         "notice": notice,
         "signed": True,
-        "key_id": doc["key_id"],
+        "key_id": doc["key_id"] if trusted else None,
         "tier": doc["tier"],
         "issued_at_utc": doc["issued_at_utc"],
         "valid_until_utc": doc["valid_until_utc"],
@@ -330,4 +407,6 @@ def result_label_for(status_doc: Mapping) -> str:
         return CURRENT_NOTICE
     if status == STATUS_SIGNED_UPDATE:
         return UPDATE_NOTICE
+    if status == STATUS_SIGNED_OTHER:
+        return OTHER_NOTICE
     return COMMUNITY_NOTICE
