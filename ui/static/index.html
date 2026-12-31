@@ -90,6 +90,8 @@
   </div>
 </header>
 
+<p id="runStatus" class="sr-only" role="status" aria-live="polite"></p>
+
 <main id="workbenchMain" data-view="measure">
   <p id="pageMsg" role="alert"></p>
   <details id="unfinishedRuns" class="audit-details" hidden>
@@ -756,8 +758,8 @@
             <div id="runRoutes" role="group" aria-labelledby="runRoutesText" hidden></div>
             <p id="runKeyNote" class="run-key-note" hidden>Add an API key in Step 1 to run a live measurement.</p>
             <div id="progressBox" hidden>
-              <progress id="progress" value="0" max="4"></progress>
-              <p id="progressText" aria-live="polite"></p>
+              <progress id="progress" value="0" max="4" aria-label="Usable reads"></progress>
+              <p id="progressText"></p>
               <p id="journalStatus" class="help-copy" aria-live="polite"></p>
               <div id="liveTraceBox" class="trace-live" hidden>
                 <div id="liveTrajectory" class="trace-chart-wrap"></div>
@@ -946,7 +948,7 @@
                   </button>
                 </div>
               </div>
-              <p id="cmpProgressText" aria-live="polite"></p>
+              <p id="cmpProgressText"></p>
               <progress id="cmpProgress" value="0" max="1" aria-label="Completed samples"></progress>
               <ul id="cmpJudgeChips" class="judge-chips" aria-label="Judges in use for this sample"></ul>
               <div id="cmpLiveTraceBox" class="trace-live" hidden>

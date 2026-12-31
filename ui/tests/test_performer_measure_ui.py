@@ -305,7 +305,7 @@ assert.ok(exported.comparison_interval.length === 2);
 ['liveTraceBox','liveTrajectory','liveJudgeProgress','cmpLiveTraceBox','cmpLiveTrajectory','cmpLiveJudgeProgress','cmpProgress','cmpUsableReads','cmpJudgesInUse','cmpElapsed','cmpJudgeChips','cmpProgressText','cmpRunMsg'].forEach(id => add(id));
 byId('liveTraceBox').hidden = true;
 byId('cmpLiveTraceBox').hidden = true;
-const S = { live: true, activeCertainty: '95%', report: { pool_total: 3 }, cmpStartedAt: Date.now() };
+const S = { live: true, activeCertainty: '95%', report: { pool_total: 3 }, cmpStartedAt: Date.now(), spoken: { quarter: 0, failed: false } };
 function ciSpec(){ return { level: '95%', z: 1.96 }; }
 function buildPanelLookup(){ return {}; }
 function renderNonVeniceNotice(){}
@@ -314,7 +314,7 @@ function renderJudgeProgress(container, jp, map, it, ci, terminal, pool){ if (co
 """.replace("CFG", json.dumps(self.cfg))
         script += self.extract(
             "renderLiveTraceInto", "renderLiveTrace", "fmtElapsed", "updateCompareElapsed",
-            "renderCompareJudgeChips", "updateCompareProgress",
+            "renderCompareJudgeChips", "sayChanged", "progressNews", "updateCompareProgress",
         )
         script += r"""
 const snap = {
@@ -424,14 +424,14 @@ assert.strictEqual(standardSeUsed(), 0);
     def test_judges_in_use_counts_a_judge_on_its_first_read(self):
         script = DOM + r"""
 ['cmpLiveTraceBox','cmpLiveTrajectory','cmpLiveJudgeProgress','cmpProgress','cmpUsableReads','cmpJudgesInUse','cmpElapsed','cmpJudgeChips','cmpProgressText','cmpRunMsg'].forEach(id => add(id));
-const S = { live: true, activeCertainty: '95%', cmpStartedAt: Date.now() };
+const S = { live: true, activeCertainty: '95%', cmpStartedAt: Date.now(), spoken: { quarter: 0, failed: false } };
 function buildPanelLookup(){ return {}; }
 function renderNonVeniceNotice(){}
 function renderTrajectory(){}
 function renderJudgeProgress(){}
 function ciSpec(){ return { level: '95%', z: 1.96 }; }
 """
-        script += self.extract("renderLiveTraceInto", "fmtElapsed", "updateCompareElapsed", "renderCompareJudgeChips", "updateCompareProgress")
+        script += self.extract("renderLiveTraceInto", "fmtElapsed", "updateCompareElapsed", "renderCompareJudgeChips", "sayChanged", "progressNews", "updateCompareProgress")
         script += r"""
 updateCompareProgress({ status: 'running', reads_ok: 2, pool_total: 22, iterations: [], judge_progress: [
   {judge: 'judge-1', calls: 2, state: 'OK'},

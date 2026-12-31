@@ -42,6 +42,7 @@
     cmpRunning: false,
     cmpCanceled: false,
     cmpActiveJob: null,
+    spoken: { quarter: 0, failed: false },
     cmpResults: null,
     cmpExpandedModel: null,
     cmpExpandedSample: 0,
@@ -83,6 +84,11 @@
   function say(id, text) {
     var el = byId(id);
     if (el) { el.textContent = text || ""; }
+  }
+  // For text that a poll repeats: the page is written, and a live region speaks, only when the words change.
+  function sayChanged(id, text) {
+    var el = byId(id);
+    if (el && el.textContent !== text) { el.textContent = text; }
   }
 
   function call(method, path, body) {
@@ -3304,7 +3310,6 @@
     }
     var parts = [part("provider", "provider"), part("judge", "judge output"), part("calibration", "calibration integrity"), part("skipped", "skipped"), part("other", "other")].filter(Boolean);
     var strip = make("p", null, "issue-summary");
-    strip.setAttribute("role", "status");
     strip.appendChild(make("strong", "Issues during run: "));
     strip.appendChild(make("span", parts.join(" · ")));
     container.appendChild(strip);
@@ -3493,7 +3498,6 @@
   function renderStopStrip(container, rep, statusHint) {
     var o = stopOutcome(rep, statusHint);
     var strip = make("div", null, "stop-strip stop-strip--" + o.tone);
-    strip.setAttribute("role", "status");
     var head = make("div", null, "stop-strip-head");
     head.appendChild(make("strong", o.headline, "stop-strip-title"));
     if (o.detail) { head.appendChild(make("span", o.detail, "stop-strip-detail")); }
@@ -4386,12 +4390,10 @@
     if (audit && audit.freshness_notice) {
       var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
       var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
-      banner.setAttribute("role", "status");
       container.appendChild(banner);
     }
     if (audit && audit.calibration_age && audit.calibration_age.notice && audit.calibration_age.notice !== audit.freshness_notice) {
       var ageBanner = make("p", audit.calibration_age.notice, "freshness-stale calibration-age-notice");
-      ageBanner.setAttribute("role", "status");
       container.appendChild(ageBanner);
     }
   }
@@ -4427,7 +4429,6 @@
     if (audit.freshness_notice) {
       var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
       var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
-      banner.setAttribute("role", "status");
       container.appendChild(banner);
     }
     if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
@@ -4887,9 +4888,12 @@
       byId("cmpProgress").value = doneCount;
     }
     if (modelName) {
-      say("cmpProgressText", "Measuring " + modelName + ", sample " + sampleIndex + " of " + sampleCount);
+      sayChanged("cmpProgressText", "Measuring " + modelName + ", sample " + sampleIndex + " of " + sampleCount);
     }
     if (snap) {
+      progressNews(doneCount + Math.min(1, usable / Math.min(40, snap.reads_planned || snap.reads_requested || 40)),
+        Math.max(1, totalSamples), snap.calls_failed || 0,
+        "Measuring sample " + (doneCount + 1) + " of " + totalSamples + ". Usable reads of this sample: " + usable + ".");
       renderCompareJudgeChips(snap);
       try {
         renderLiveTraceInto(snap, {
@@ -4898,9 +4902,64 @@
           judgeProgress: byId("cmpLiveJudgeProgress")
         }, ciSpec(S.activeCertainty), snap.pool_total);
       } catch (err) {
-        say("cmpRunMsg", "The progress table could not be refreshed. The run status is still being checked.");
+        sayChanged("cmpRunMsg", "The progress table could not be refreshed. The run status is still being checked.");
       }
     }
+  }
+
+  /* ------------------------------------------------------------------
+     Spoken status: #runStatus is the live region for a run and for a comparison
+     ------------------------------------------------------------------ */
+  function startNews(words) {
+    S.spoken = { quarter: 0, failed: false };
+    sayChanged("runStatus", words);
+  }
+
+  // Speaks about each quarter of the run, and the first failed call. An adaptive run mostly ends long before a high
+  // maximum, so a quarter is never more than 10 reads.
+  function progressNews(done, total, failed, words) {
+    var news = [];
+    var quarter = done < total ? Math.floor(4 * done / Math.min(total, 40)) : 0;
+    if (failed > 0 && !S.spoken.failed) {
+      S.spoken.failed = true;
+      news.push("A judge call failed and is not counted. The run continues.");
+    }
+    if (quarter > S.spoken.quarter) {
+      S.spoken.quarter = quarter;
+      news.push(words);
+    }
+    if (news.length) { sayChanged("runStatus", news.join(" ")); }
+  }
+
+  // A location in words. A missing location is never spoken as a number.
+  function locationWords(theta, se, isPlaceholder) {
+    if (typeof theta !== "number" || !isFinite(theta)) { return "No location was produced."; }
+    return "Location " + fmtNum(theta, 2) + (isPlaceholder ? " (placeholder)" : " logits") + ", standard error " +
+      (typeof se === "number" && isFinite(se) && se > 0 ? fmtNum(se, 2) : "not available") + ".";
+  }
+
+  // The age notice is spoken here because the result that shows it is built after the run.
+  function endNews(lead, source, words, audit) {
+    var news = [lead].concat(source === "mock" ? [S.cfg.labels.mock_banner] : [], words);
+    if (audit && audit.freshness_notice) { news.push(audit.freshness_notice); }
+    sayChanged("runStatus", news.join(" "));
+  }
+
+  function measurementNews(rep) {
+    var loc = extractReportLocation(rep);
+    var stop = stopOutcome(rep, null).headline;
+    var partial = !!(rep.adaptive_stop && rep.adaptive_stop.headline);
+    var ended = rep.ratings_source === "mock" ? "Demo run" : "Measurement";
+    var words = [locationWords(loc.theta, loc.se, loc.isPlaceholder)];
+    if (!partial) { words.push(stop + (/\.$/.test(stop) ? "" : ".")); }
+    endNews(partial ? stop : (ended + (loc.theta === null || !isFinite(loc.theta) ? " ended." : " complete.")),
+      rep.ratings_source, words, rep.calibration_audit || currentCalibrationAudit());
+  }
+
+  function comparisonNews(res) {
+    endNews(res.limit_stop ? comparisonLimitNote(res.limit_stop) : "Comparison complete.", res.ratings_source,
+      res.models.map(function (m) { return m.name + ": " + locationWords(m.meanTheta, m.pooledSe, res.isPlaceholder); }),
+      currentCalibrationAudit());
   }
 
   /* ------------------------------------------------------------------
@@ -4939,17 +4998,18 @@
       if (d.attempts_cap) {
         progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
       }
-      byId("progressText").textContent = progMsg;
-      byId("journalStatus").textContent = (d.journal && d.journal.problem) || "";
+      sayChanged("progressText", progMsg);
+      sayChanged("journalStatus", (d.journal && d.journal.problem) || "");
       setRunStopState(d.status === "running");
       try {
         renderLiveTrace(d);
       } catch (err) {
-        byId("runMsg").textContent = "The progress table could not be refreshed. The run status is still being checked.";
+        sayChanged("runMsg", "The progress table could not be refreshed. The run status is still being checked.");
       }
 
       if (d.status === "running" || d.status === "queued") {
         byId("runBtn").disabled = true;
+        progressNews(okCount, reqCap, failCount, okCount + " of at most " + reqCap + " usable reads.");
         S.timer = setTimeout(poll, 150);
         return;
       }
@@ -4959,11 +5019,17 @@
       if (d.report && (d.status === "done" || d.report.partial)) {
         S.report = d.report;
         go(4);
+        measurementNews(d.report);
         if (d.status === "done") { return; }
       }
       moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
       S.endedRunId = d.run_id;
       byId("saveEndedRunRecord").hidden = !d.run_id;
+      if (!d.report || !d.report.partial) {  // a partial result has been announced above
+        sayChanged("runStatus", d.status === "canceled"
+          ? "Measurement stopped. No location is reported."
+          : "Measurement failed. No location is reported.");
+      }
       if (d.status === "canceled") {
         byId("runMsg").textContent = "Run canceled after " + d.calls_made + (S.live ? " live reads." : " mock reads. Nothing left this computer.");
       } else {
@@ -5110,7 +5176,8 @@
       setRunStopState(res.data.status ? res.data.status === "running" : true);
       byId("progress").max = res.data.reads_planned || res.data.reads_requested || 4;
       byId("progress").value = 0;
-      byId("progressText").textContent = "Starting adaptive calibrated panel measurement…";
+      sayChanged("progressText", "Starting adaptive calibrated panel measurement…");
+      startNews("Measurement started. At most " + byId("progress").max + " usable reads.");
       stopPolling();
       poll();
     });
@@ -6024,6 +6091,7 @@
     say("cmpRunMsg", "");
     S.cmpRuns = [];
     byId("cmpEndedRunRecords").hidden = true;
+    startNews("Comparison started. " + totalSamples + (totalSamples === 1 ? " sample" : " samples") + " to measure.");
     updateCompareProgress(null, 0, totalSamples);
 
     var doneCount = 0;
@@ -6046,7 +6114,7 @@
             sampleIndex: sIdx + 1,
             sampleCount: model.samples.length
           };
-          say("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
+          sayChanged("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
           return runSingleSamplePromise(sampleText, certVal, readsVal, limits).then(function (rep) {
             var loc = extractReportLocation(rep);
             limitStop = comparisonLimitStop(rep);
@@ -6148,6 +6216,7 @@
       drawCompareRunRecords("cmpRunRecords");
       refresh();
       if (S.measureMode === "compare") { focusView(stepHeading()); }
+      comparisonNews(S.cmpResults);
     }).catch(function (err) {
       S.cmpRunning = false;
       stopCompareClock();
@@ -6155,6 +6224,7 @@
       byId("cmpRunBtn").disabled = false;
       resetCompareProgress();
       moveFocus(["cmpStopRunBtn"], "cmpRunBtn");
+      sayChanged("runStatus", "Comparison stopped. No result is reported.");
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
       drawCompareRunRecords("cmpEndedRunRecords");
     });
@@ -7068,7 +7138,7 @@
     }).then(function (res) {
       var d = res.data || {};
       if (res.status === 200 && (d.status === "queued" || d.status === "running")) {
-        say("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable."
+        sayChanged("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable."
           + (d.journal && d.journal.problem ? " " + d.journal.problem : ""));
         setTimeout(function () { pollActiveScore(job); }, 300);
         return;

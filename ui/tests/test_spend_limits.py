@@ -393,7 +393,7 @@ assert.strictEqual(byId('cmpMaxDollars').value, '1');
     def test_compare_sends_one_budget_and_stops_when_it_is_used(self):
         self.node(PAGE + r"""
 ['cmpRunBtn','cmpUseTarget','cmpTargetTheta','cmpCertainty','cmpReads','cmpProgressBox','cmpProgress','cmpStopRunBtn',
- 'cmpStopRunLabel','cmpRunMsg','cmpProgressText','cmpEndedRunRecords'].forEach(id => add(id, 'input'));
+ 'cmpStopRunLabel','cmpRunMsg','cmpProgressText','cmpEndedRunRecords','runStatus'].forEach(id => add(id, 'input'));
 byId('cmpUseTarget').checked = false;
 let click = null; const drawn = [];
 byId('cmpRunBtn').addEventListener = (name, fn) => { click = fn; };
@@ -405,14 +405,15 @@ function packReady() { return true; } function updateCompareProgress() {} functi
 function refresh() {} function panelDisableWarning() { return {}; } function cmpReadsDefault() { return 6; }
 function getScaleDisplay() { return { shortName: 'MHC' }; } function comparisonRatingsSource() { return 'live'; }
 function drawCompareResults() { drawn.push(S.cmpResults); }
-function legacyVerdict() { return 'MEASURED'; }
+function legacyVerdict() { return 'MEASURED'; } function currentCalibrationAudit() { return null; }
 const records = []; function drawCompareRunRecords(box) { records.push(box); }
 function extractReportLocation(rep) { return { theta: rep.theta, se: 0.1 }; }
 function getValidCompareModels() { return [{ name: 'A', samples: ['1', '2'] }, { name: 'B', samples: ['3'] }, { name: 'C', samples: ['4'] }]; }
 const runs = [];
 let reports = [];
 function runSingleSamplePromise(text, cert, reads, sent) { runs.push([text, sent]); return Promise.resolve(reports.shift()); }
-""" + self.extract("holdButton", "comparisonLimitStop", "comparisonLimitNote") + self.handler("cmpRunBtn") + r"""
+""" + self.extract("holdButton", "comparisonLimitStop", "comparisonLimitNote", "fmtNum", "sayChanged", "startNews",
+                       "locationWords", "endNews", "comparisonNews") + self.handler("cmpRunBtn") + r"""
 const tick = () => new Promise(r => setTimeout(r, 5));
 const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_LIMIT_REACHED' } });
 (async () => {
@@ -427,6 +428,8 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
   assert.deepStrictEqual(res.limit_stop.not_measured, ['B', 'C']);
   assert.strictEqual(comparisonLimitNote(res.limit_stop), 'Partial comparison. The cost limit was reached. 2 of 4 samples were measured. Not measured: B, C.');
 
+  assert.ok(byId('runStatus').textContent.startsWith('Partial comparison. The cost limit was reached.'));
+
   const first = runs[0][1].budget; runs.length = 0;
   reports = [stopped(null)];
   click(); await tick();
@@ -435,12 +438,14 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
   assert.strictEqual(drawn.length, 1);
   assert.strictEqual(byId('cmpRunMsg').textContent, 'The cost limit was reached. No sample was measured.');
   assert.deepStrictEqual(records, ['cmpRunRecords', 'cmpEndedRunRecords']);
+  assert.strictEqual(byId('runStatus').textContent, 'Comparison stopped. No result is reported.');
   assert.strictEqual(byId('cmpRunBtn').disabled, false);
 
   runs.length = 0; reports = [{ theta: 1 }, { theta: 2 }, { theta: 3 }, { theta: 4 }];
   click(); await tick();
   assert.strictEqual(runs.length, 4);
   assert.ok(!('limit_stop' in drawn[1]));
+  assert.ok(byId('runStatus').textContent.startsWith('Comparison complete. C: Location 4.00 logits, standard error 0.10.'));
 
   runs.length = 0; limits = null;
   click(); await tick();
