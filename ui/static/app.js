@@ -3454,11 +3454,11 @@
     } else if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED") {
       ruleCrossed = true;
       out.headline = "Stopped by: stopping rule crossed";
-      out.detail = "Nominal " + certLevel + " boundary crossed" + afterReads + ". The rule is uncertified.";
+      out.detail = "Nominal " + certLevel + " boundary crossed" + afterReads + ". This is not a verified accuracy claim.";
       out.tone = "ok";
     } else if (reason === "SE_TEST_BACKSTOP") {
       out.headline = "Stopped by: precision stop";
-      out.detail = "The precision limit was met" + afterReads + ", before the nominal " + certLevel + " boundary was crossed. The rule is uncertified.";
+      out.detail = "The precision limit was met" + afterReads + ", before the nominal " + certLevel + " boundary was crossed. This is not a verified accuracy claim.";
     } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
       budgetHit = true;
       out.headline = "Stopped by: Budget limit reached";
