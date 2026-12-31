@@ -43,6 +43,7 @@ STATIC_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/seats.js": ("seats.js", "text/javascript; charset=utf-8"),
     "/access.js": ("access.js", "text/javascript; charset=utf-8"),
+    "/help.js": ("help.js", "text/javascript; charset=utf-8"),
 }
 SEAT_DOCUMENT_TYPE = "application/json"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -1275,6 +1276,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(status, obj)
             if path == "/api/access/status":
                 return self._json(200, app.access_status())
+            if path == "/api/diagnostics":
+                from aim.deploy.tools.doctor import collect, format_text
+                report = collect(environ=app.environ)
+                return self._json(200, {"text": format_text(report), "report": report})
             return self._error(404, "NOT_FOUND")
         except ApiError as e:
             return self._error(e.status, e.code)

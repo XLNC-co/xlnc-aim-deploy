@@ -1061,7 +1061,7 @@ class TestSeatPanel(Base):
     def test_static_file_rules(self):
         html = INDEX_HTML.read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"<script[^>]*>", html),
-                         ['<script src="app.js">', '<script src="seats.js">', '<script src="access.js">'])
+                         ['<script src="app.js">', '<script src="seats.js">', '<script src="access.js">', '<script src="help.js">'])
         self.assertLess(html.index('src="app.js"'), html.index('src="seats.js"'))
         self.assertNotIn("unsafe-inline", html)
         self.assertIn("script-src 'self'", html)
@@ -1082,7 +1082,7 @@ class TestSeatPanel(Base):
         run_all = (Path(__file__).resolve().parent / "run_all.py").read_text(encoding="utf-8")
         self.assertIn("import test_seats  # noqa: E402", run_all)
         self.assertEqual(re.findall(r"^TEST_MODULES = \(([^)]*)\)$", run_all, re.M),
-                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable"])
+                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable, test_help_diagnostics"])
         self.assertIn("for module in TEST_MODULES:", run_all)
 
 

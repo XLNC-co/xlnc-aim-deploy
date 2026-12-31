@@ -46,6 +46,12 @@ In both commands, put the path of a Python that has numpy in the place of the ma
 
 The tests remove the scratch files they create (`scratch/testtmp/`), so the folder is left as it was.
 
+## Help and diagnostics
+
+The local UI has a **? Help** button in the header. It opens an offline drawer with the three-step workflow, reading a result, judges, packs, privacy, further reading, and Diagnostics. Inline **?** tips sit beside the main measurement controls. Links in Further reading open online pages only when you click them.
+
+**Copy diagnostics** in that drawer asks the local app for the same sanitized block as `python3 -m aim.deploy.tools.doctor`. Keys are reported as set or not set. Key values are never included. The check stays on this computer.
+
 ## Keys
 
 The key comes from an environment variable or is pasted for the session. It is held in memory only, never saved to disk and never shown again.
