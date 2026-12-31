@@ -130,7 +130,7 @@ def passive_record(job):
     return _record(
         job, source=_ratings_source(job), pack_id=job.pack_id, order=order, result=result, status=status,
         stop_reason=stop_reason, warnings=warnings,
-        inputs=[{"text_index": i, **RR.input_entry(text)} for i, text in enumerate(job.texts)],
+        inputs=[{"text_index": i, **RR.text_entry(text)} for i, text in enumerate(job.texts)],
         settings={
             "mode": job.certainty or "fixed", "level": _level_number(job.level), "scoring_level": job.scoring_level,
             "scale_id": job.scale_id, "reads": job.reads_requested, "judges": list(job.judges),
@@ -160,7 +160,7 @@ def active_record(job):
     return _record(
         job, source=job.source, pack_id=request["data"].pack_id, result=result, status=status, stop_reason=stopped,
         warnings=warnings,
-        inputs=[{"text_index": i, "task_id": task_id, **RR.input_entry(text)}
+        inputs=[{"text_index": i, "task_id": task_id, **RR.text_entry(text)}
                 for i, (task_id, text) in enumerate(texts)],
         settings={
             "mode": "active", "level": request["level"], "judges": list(request["judges"]),

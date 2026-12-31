@@ -11,7 +11,6 @@ time left, and a call that runs out of time is TIMED_OUT.
 A call may also carry a dict, facts. The provider writes in it what is known of the call: the keys of
 aim.deploy.live.rating.PROVENANCE_KEYS, and "reply_text" only when keep_reply is true.
 """
-import inspect
 import re
 import sys
 import time
@@ -122,31 +121,6 @@ def _panel_mock_replies(judge):
 TIMED_OUT_MESSAGE = "The live call timed out."
 
 
-def _deadline_options(rate_one, transport, sleep, deadline):
-    """The keywords that hold one Venice call to its deadline. rate_one keeps it itself where it takes one; otherwise
-    the transport and the rate-limit wait are held to it here."""
-    if deadline is None:
-        return {"transport": transport, "sleep": sleep}
-    if "deadline" in inspect.signature(rate_one).parameters:
-        return {"transport": transport, "sleep": sleep, "deadline": deadline}
-    from aim.deploy.live.venice import LiveError, urllib_transport
-
-    def send(url, headers, body, timeout):
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise LiveError("TIMEOUT", TIMED_OUT_MESSAGE)
-        got = (transport or urllib_transport)(url, headers, body, min(timeout, left))
-        if got[0] == 200 and time.monotonic() > deadline:
-            raise LiveError("TIMEOUT", TIMED_OUT_MESSAGE)
-        return got
-
-    def wait(seconds):
-        # True means that the wait was cut short, so the request is not sent again.
-        return True if time.monotonic() + seconds >= deadline else (sleep or time.sleep)(seconds)
-
-    return {"transport": send, "sleep": wait}
-
-
 class VeniceProvider(Provider):
     """Live BYOK calls. clef-api uses /api/v1/decisions; every other judge uses /api/v1/chat/completions."""
     name = "venice"
@@ -188,7 +162,7 @@ class VeniceProvider(Provider):
             got = rate_one(
                 identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
                 user_template=user_template, key=key, surfaces=use_surfaces, keep_reply=keep_reply,
-                **_deadline_options(rate_one, self.transport, sleep, deadline),
+                transport=self.transport, sleep=sleep, deadline=deadline,
             )
         except LiveError as exc:
             facts.update(exc.provenance or {})
