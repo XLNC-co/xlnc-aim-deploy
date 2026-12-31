@@ -41,6 +41,12 @@ python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack --allow-
 
 A pack id that already ships in `packs/INDEX.json` is refused.
 
+A pack id that is already installed with different content is refused with `PACK_ID_IN_USE`. To replace that pack, add `--replace`. If the replaced pack was selected, its selection is cleared and the command says so, so the new build is not used until you select it.
+
+An unsigned build never replaces a signed one, even with `--replace`. It is refused with `UNSIGNED_REPLACES_SIGNED`. Remove the signed pack first.
+
+A pack is refused with `PACK_VALUES_INVALID` when a seat standard error is not finite or not above 0, or when a severity or a step value is not finite.
+
 `SCALE.json` may set `min_app_version` as three dotted integers. This app is 2.1.0. A pack that asks for a newer app is refused with `PACK_APP_TOO_OLD`. Apps already shipped, including 2.0.0, only check that `min_app_version` is present, so they will install a pack that asks for 2.1.0. State the minimum app version outside the pack until those apps are updated.
 
 `SCALE.json` may also declare an optional `item_bank` object with `passive_bank_id` and `sha256`. Allowed ids are `mhc_passive_narrowband_v3` and `mhc_canonical_items_v1`. The hash is the sha256 of that shipped bank file. Packs carry no item text. An unknown id or a hash mismatch is refused with `PACK_ITEM_BANK_UNKNOWN` at verify and install.
@@ -56,6 +62,8 @@ python3 -B -m aim.deploy.tools.local_packs store
 ```
 
 `select` switches the active pack for one scale. `--shipped-default` returns that scale to the shipped pack. `remove` moves a local pack into `<store>/.trash/` and, if that pack was active, falls back to the shipped default. Shipped packs cannot be removed.
+
+An installed pack is checked again each time it is listed. A pack that fails that check is listed as `FAILED VERIFICATION` with its problems, whatever label it had when it was installed.
 
 Add `--json` to `list`, `verify`, and `install` for machine-readable output.
 

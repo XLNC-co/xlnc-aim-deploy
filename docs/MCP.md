@@ -6,15 +6,37 @@ AIM Deploy ships a thin stdio Model Context Protocol (MCP) server. It speaks JSO
 python3 -B -m aim.deploy.mcp
 ```
 
-The server reads and writes MCP messages on standard input and standard output. It makes no network call of its own except when `aim_live_judge` is called with `VENICE_API_KEY` set.
+The server reads and writes MCP messages on standard input and standard output. It makes no network call of its own except when `aim_live_judge` is called, and that tool is off unless the operator starts the server with `AIM_MCP_LIVE=1` and `VENICE_API_KEY` set. See [Limits on live calls](#limits-on-live-calls).
 
 ## Tools
 
 - `aim_list_seats`: list the calibrated seat identities for one MHC level (L8 to L12) from a calibration pack. Use this when you need the exact seat identity strings for a level before scoring ratings or calling live judges. Input `level` is 8 to 12 or L8 to L12; optional `pack` selects a pack id and otherwise uses the selected pack, or the shipped default when none is selected. Returns `pack_id`, `level`, the seat identity list, `pack_status`, and `pack_notice`. Bundled packs are COMMUNITY / UNSIGNED and are not a credential. A refusal is a valid result and is never a 0 or a pass/fail flag.
 - `aim_score_order`: score a seat order of judge ratings (`aim.deploy.seat_order.v1`) with the calibrated seats and return the location in logits on the Oct 25, 2026 linked calibration scale, its standard error, and the pack status. The location is a measurement, not a pass or fail. Use this when you already hold ratings and want an offline score with no live calls and no key. Give either `order` (a seat order object or its JSON text) or both `level` and `ratings`; each rating names a seat identity and a whole-number `category` from 0 to 8, the MHC order the judge read in the text. Optional `pack` selects a pack id and otherwise uses the selected pack, or the shipped default when none is selected. An order document may include optional `ratings_are`: `repeat_calls` or `distinct_items`. Use `distinct_items` only when the ratings are of different items. If omitted, several ratings of one text by one judge count as repeat calls of one prompt. Returns `scored`, `location`, `se`, `pack_status`, `pack_notice`, and the full result document. Bundled packs are COMMUNITY / UNSIGNED and are not a credential. A refusal is a valid result and is never a 0 or a pass/fail flag.
-- `aim_live_judge`: run opt-in BYOK live judge scoring on one text using `VENICE_API_KEY` from the environment. This tool makes live calls to Venice.ai with that key, which can cost money. Use this only when you intend to call live judges; for ratings you already hold, use `aim_score_order`. Required inputs are `text`, `level`, and `judges`. The built-in Model of Hierarchical Complexity (MHC) scale prompt is used unless a prompt override is given. Optional `reads` is the fixed read count when `mode` and `se_target` are omitted. Optional `pack` selects a pack id. Optional `score` defaults to true and, when true, also scores the collected order. Optional `mode` (`fast` or `full`) and `se_target` turn on adaptive early stopping. `fast` and `full` are the names of the two stopping settings. The stop rule is marked UNCERTIFIED, so do not read a stopped result as a verified percentage claim. Optional `se_target` (a positive float, in logits) stops once canonical `SE_test` is at or below that target. Optional `max_dollars` with `cost_table` stops before the next judge call when counted dollars plus that call's reserved local table cost would exceed the limit. The table is a local file of one fixed dollar amount per judge call for each Venice model; it is not priced from Venice `cost.usd` or from token counts. A model missing from the table stops a dollar-limited run because the cost is unknown. Optional `max_seconds` stops before the next judge call when monotonic elapsed time from the start of the run has reached that limit. A dollar or time stop stays not decided yet. Omit both to keep the fixed `reads` count. Omit the new limits to keep today's behavior. Before the first call the tool checks that the seats of the named judges can be scored, unless `score` is false and neither `mode` nor `se_target` is given. If they cannot, it returns the refusal and `No judge was called.` Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. Bundled packs are COMMUNITY / UNSIGNED and are not a credential. A refusal is a valid result and is never a 0 or a pass/fail flag.
+- `aim_live_judge`: run opt-in BYOK live judge scoring on one text using `VENICE_API_KEY` from the environment. This tool makes live calls to Venice.ai with that key, which can cost money. It is off unless the operator sets `AIM_MCP_LIVE=1`. Use this only when you intend to call live judges; for ratings you already hold, use `aim_score_order`. Required inputs are `text`, `level`, and `judges`. The built-in Model of Hierarchical Complexity (MHC) scale prompt is used unless `prompt` or `prompt_file` is given (see [Prompts and local files](#prompts-and-local-files)). Optional `max_calls` refuses the run before any call when the planned number of judge calls is above it. Optional `reads` is the fixed read count when `mode` and `se_target` are omitted. Optional `pack` selects a pack id. Optional `score` defaults to true and, when true, also scores the collected order. Optional `mode` (`fast` or `full`) and `se_target` turn on adaptive early stopping. `fast` and `full` are the names of the two stopping settings. The stop rule is marked UNCERTIFIED, so do not read a stopped result as a verified percentage claim. Optional `se_target` (a positive float, in logits) stops once canonical `SE_test` is at or below that target. Optional `max_dollars` with `cost_table` stops before the next judge call when counted dollars plus that call's reserved local table cost would exceed the limit. The table is a local file in the folder named by `AIM_MCP_PROMPT_DIR`, with one fixed dollar amount per judge call for each Venice model; it is not priced from Venice `cost.usd` or from token counts. A model missing from the table stops a dollar-limited run because the cost is unknown. Optional `max_seconds` stops before the next judge call when monotonic elapsed time from the start of the run has reached that limit. A dollar or time stop stays not decided yet. Omit both to keep the fixed `reads` count. Omit the new limits to keep today's behavior. Before the first call the tool checks that the seats of the named judges can be scored, unless `score` is false and neither `mode` nor `se_target` is given. If they cannot, it returns the refusal and `No judge was called.` Returns the seat order and, when scoring is on, the location, standard error, pack status, and result document. Bundled packs are COMMUNITY / UNSIGNED and are not a credential. A refusal is a valid result and is never a 0 or a pass/fail flag.
 
 Offline scoring with `aim_list_seats` and `aim_score_order` needs no key.
+
+## Limits on live calls
+
+The person who runs the server sets these limits in its environment. An agent that calls the tools cannot raise them.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AIM_MCP_LIVE` | not set | `aim_live_judge` works only with `AIM_MCP_LIVE=1`. Otherwise it is refused with `LIVE_DISABLED` and no judge is called. |
+| `AIM_MCP_MAX_CALLS` | 40 per tool call | The most judge calls one `aim_live_judge` call may plan. |
+| `AIM_MCP_MAX_TOTAL_CALLS` | 200 per server process | The most judge calls the server makes before it is restarted. |
+
+`aim_live_judge` returns the planned number of judge calls. A plan above either limit, or above the `max_calls` the caller gave, is refused with `CALLS_OVER_LIMIT` before any call.
+
+An argument name that a tool does not know is refused with `UNKNOWN_ARGUMENT`, so a misspelled limit is never dropped in silence. A judge named twice is refused with `DUPLICATE_JUDGE`; use `reads` for more reads by the same judge. A text over the length limit is refused with `TEXT_TOO_LONG`.
+
+## Prompts and local files
+
+`prompt` is inline text or a JSON object. It is never a path and is never opened as a file, even when it looks like one.
+
+`prompt_file` and `cost_table` are read only from the folder named by `AIM_MCP_PROMPT_DIR`, which the operator sets. Any other path is refused with `PROMPT_PATH_NOT_ALLOWED`, and a missing file is refused before any call.
+
+The seats were calibrated with the built-in prompt. A result made with your own prompt is marked `custom prompt: not the calibrated prompt`.
 
 ## When a live run stops early
 
@@ -94,4 +116,4 @@ Or in Gemini CLI settings:
 }
 ```
 
-Set `VENICE_API_KEY` in the client environment before calling `aim_live_judge`. The key is never written to disk by this server.
+To allow live calls, set `AIM_MCP_LIVE=1` and `VENICE_API_KEY` in the environment of the server before calling `aim_live_judge`. The key is never written to disk by this server.

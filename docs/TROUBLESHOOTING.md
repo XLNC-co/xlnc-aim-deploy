@@ -48,7 +48,7 @@ Call judges only when you intend to, with `--live`.
 
 **Cause.** Live CLI and MCP live calls read `VENICE_API_KEY`. The variable is unset.
 
-**Fix.** Set `VENICE_API_KEY` in the environment before the call. The key is never written to disk by these commands. Scoring ratings you already hold needs no key.
+**Fix.** Set `VENICE_API_KEY` in the environment before the call. The key is never written to disk by these commands. The MCP live tool also needs `AIM_MCP_LIVE=1` in the environment of the server; without it the tool is refused with `LIVE_DISABLED`. See [MCP.md](MCP.md#limits-on-live-calls). Scoring ratings you already hold needs no key.
 
 **Symptom.** The local UI live key screen says `Paste a Venice API key to continue, or switch to mock demo mode.` A run fails with `Set a key first.` or `No key was supplied.`
 

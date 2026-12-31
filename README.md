@@ -2,7 +2,7 @@
 
 Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser.
 
-XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. AIM Deploy scores ratings given as MHC categories 0 to 8 from a calibrated judge. A pass flag or a 0 to 1 score is not converted.
+XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate. The shipped judge calibrations are on the Model of Hierarchical Complexity (MHC) scale. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. AIM Deploy scores ratings given as MHC categories 0 to 8 from a calibrated judge. A pass flag or a 0 to 1 score is not converted.
 
 ## Current offers and pricing
 
@@ -114,6 +114,7 @@ cd xlnc-aim-deploy
 ## Help and support
 
 - First measurement: [docs/QUICKSTART.md](docs/QUICKSTART.md)
+- What a result can and cannot be used for: [docs/INTENDED_USE.md](docs/INTENDED_USE.md)
 - Setup and runtime errors: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 - Questions, bugs, security reports, and pack updates: [SUPPORT.md](SUPPORT.md)
 

@@ -134,7 +134,9 @@ Write a short report with:
 
 Only if the user asks for live judges and has set their own Venice.ai key in
 `VENICE_API_KEY`, the MCP tool `aim_live_judge` collects ratings on one text and
-can score them. It makes paid calls to Venice.ai with the user's key. Never set,
+can score them. It makes paid calls to Venice.ai with the user's key. The tool is
+off unless the user starts the MCP server with `AIM_MCP_LIVE=1`; if it is refused
+with `LIVE_DISABLED`, tell the user and do not turn it on yourself. Never set,
 print, or ask for the key yourself. Offline scoring of ratings the user already
 holds never needs it.
 
