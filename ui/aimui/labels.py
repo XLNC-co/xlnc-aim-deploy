@@ -129,7 +129,7 @@ REFUSALS = {
     "JOB_NOT_FOUND": "That run wasn't found.",
     "JOURNAL_NOT_USABLE": "No result could be made from that run journal. The file was not changed.",
     "JOURNAL_PACK_CHANGED": "The calibration of that run is not the one in this copy, so its ratings were not scored again. The journal still holds them.",
-    "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",
+    "LIVE_NOT_BUILT": "This provider cannot make live calls in this version.",
     "PROMPT_MISSING": "The prompt file could not be read. Leave the prompt blank to use the built-in MHC scale prompt.",
     "ROUTES_NOT_CONFIRMED": "This unsigned pack sends one or more judges to a different model than the shipped routes do. Check the list of judges and models, confirm it, then run again. No judge call was made.",
     "PROVIDER_NO_CREDIT": "Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.",

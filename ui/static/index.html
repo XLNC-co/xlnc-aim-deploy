@@ -113,7 +113,7 @@
         <h1 id="h1">Calibrated judge pool</h1>
         <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
-      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.
+      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the highest-ranked available judge by MCpk for the current &theta; from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.
         <button type="button" id="tipMcpk" class="help-tip" aria-expanded="false" aria-controls="tipMcpkPanel" aria-label="About judge and item MCpk">?</button>
       </p>
       <div id="tipMcpkPanel" class="help-tip-panel" role="tooltip" hidden>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict on a judge.</div>
@@ -394,7 +394,7 @@
             </button>
           </div>
           <div id="passiveScalesDetails" class="scale-details" hidden>
-            <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 calibrated L8–L12 items (active by default).</p>
+            <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 of the 24 admitted items (L8 to L12), active by default.</p>
             <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. The canonical 8-item bank remains available as a legacy fallback.</p>
             <p class="help-copy">Exploratory community/unsigned instrument shipped beside the 8-item bank. Not an XLNC credential.</p>
             <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
@@ -406,6 +406,7 @@
             <button type="button" id="activeScalesDetailsBtn" class="scale-details-btn" aria-expanded="false" aria-controls="activeScalesDetails" aria-label="Details: Active Scales">Details</button>
           </div>
           <p class="scale-mode-guidance">Prompt a model, human, or robot with calibrated tasks to test peak capability.</p>
+          <p class="scale-mode-meta">Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration and validation evidence covers AI-generated texts only.</p>
           <div id="activeScaleList" class="scale-list" role="radiogroup" aria-label="Installed active measurement scales">
             <button type="button" id="scaleActiveMhcBtn" class="scale-item" role="radio" aria-checked="false">
               <span class="scale-item-name">MHC Active</span>
@@ -521,7 +522,7 @@
             <button type="button" id="tipPackTrust" class="help-tip" aria-expanded="false" aria-controls="tipPackTrustPanel" aria-label="About signed and unsigned scale packs">?</button>
             <button type="button" id="tipCalAge" class="help-tip" aria-expanded="false" aria-controls="tipCalAgePanel" aria-label="About calibration age">?</button>
           </p>
-          <div id="tipPackTrustPanel" class="help-tip-panel" role="tooltip" hidden>A signed pack has a valid Ed25519 signature checked on this computer. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential. Bundled packs in this repository are unsigned.</div>
+          <div id="tipPackTrustPanel" class="help-tip-panel" role="tooltip" hidden>A signed pack has a valid Ed25519 signature checked on this computer. A signature shows who issued a pack and that it has not changed; it is not proof that its values are accurate. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential. Bundled packs in this repository are unsigned.</div>
           <div id="tipCalAgePanel" class="help-tip-panel" role="tooltip" hidden>A notice that a pack is older than 100 days is an age notice only. Scores still use that pack. The notice is not a finding that the judges drifted.</div>
           <div id="scaleFooterDetails" class="scale-details" hidden>
             <p id="scaleFooterAge" class="help-copy" hidden></p>
@@ -566,7 +567,7 @@
             <button type="button" id="tipMeasureSample" class="help-tip" aria-expanded="false" aria-controls="tipMeasureSamplePanel" aria-label="About measuring a sample">?</button>
           </h1>
           <div id="tipMeasureSamplePanel" class="help-tip-panel" role="tooltip" hidden>Measure what the task requires on MHC using a representative sample of task statements. The result is a location on that ruler, not a pass or fail grade.</div>
-          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when the selected stopping rule is met. Disable a judge on the pool screen if you do not want that endpoint called.</p>
+          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects the highest-ranked available judges by MCpk from the active calibrated pool and stops when the selected stopping rule is met. Disable a judge on the pool screen if you do not want that endpoint called.</p>
 
           <div class="form-section">
             <label for="standardName">Sample or standard name (optional)</label>
@@ -804,7 +805,7 @@
           <h1 id="cmpH0">Candidate performer outputs and optional target
             <button type="button" id="tipEvaluatePerformer" class="help-tip" aria-expanded="false" aria-controls="tipEvaluatePerformerPanel" aria-label="About evaluating a performer">?</button>
           </h1>
-          <div id="tipEvaluatePerformerPanel" class="help-tip-panel" role="tooltip" hidden>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file. A comparison is a location difference, not a pass or fail grade.</div>
+          <div id="tipEvaluatePerformerPanel" class="help-tip-panel" role="tooltip" hidden>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file. A comparison is a location difference, not a pass or fail grade. Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration and validation evidence covers AI-generated texts only.</div>
           <p id="cmpIntroHelp" class="help-copy">Measure candidate performers (LLMs, robots, or humans) on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
 
           <fieldset class="target-standard-box">

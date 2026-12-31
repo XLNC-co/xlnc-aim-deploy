@@ -427,7 +427,12 @@
         bankMeta.textContent = bankName + ": " + bankCount + (bank.uncalibrated ? " " : " calibrated ") +
           "L8–L12 " + (bankCount === 1 ? "item" : "items") +
           (bank.bank_id === "mhc_passive_narrowband_v3" && !bank.domain ? " (active by default)." : ".");
-        if (bank.fallback_reason) { bankMeta.textContent += " " + bank.fallback_reason; }
+        var v3 = S.cfg.passive_narrowband_v3;
+        if (bank.bank_id === "mhc_passive_narrowband_v3" && v3 && v3.item_count) {
+          bankMeta.textContent = bankName + ": " + bankCount + " of the " + v3.item_count +
+            " admitted items (L8 to L12)" + (bank.domain ? "." : ", active by default.");
+        }
+        if (bank.fallback_reason) { bankMeta.textContent +=" " + bank.fallback_reason; }
       }
     }
     var autoNote = byId("autoPanelNote");
@@ -657,7 +662,7 @@
     if (poolRegion) { poolRegion.textContent = sd.shortName + " region"; }
     var poolBrowse = byId("poolBrowseHelp");
     if (poolBrowse) {
-      poolBrowse.textContent = "AIM adaptively selects the optimal judge for the current θ from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
+      poolBrowse.textContent = "AIM adaptively selects the highest-ranked available judge by MCpk for the current θ from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
     }
     var promptNote = byId("bundledPromptNote");
     if (promptNote) {
@@ -2800,7 +2805,7 @@
       var rankGroup = make("div", null, "judge-rank-group");
       rankGroup.appendChild(make("span", retiring ? "Retiring" : ("#" + rank), "rank-badge" + (isOptimal ? " is-first" : "")));
       if (isOptimal) {
-        rankGroup.appendChild(make("span", "Optimal by MCpk", "optimal-tag"));
+        rankGroup.appendChild(make("span", "Highest-ranked by MCpk", "optimal-tag"));
       } else {
         rankGroup.appendChild(make("span", pInfo.label, "judge-family"));
       }
