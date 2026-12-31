@@ -470,6 +470,7 @@
               <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
               <button type="button" id="activeStopBtn" hidden>Stop scoring</button>
             </div>
+            <div id="activeRoutes" role="group" aria-labelledby="activeRoutesText" hidden></div>
             <div id="activeConfirm" role="group" aria-labelledby="activeConfirmText" hidden>
               <p id="activeConfirmText"></p>
               <div class="button-group">
@@ -514,7 +515,7 @@
             <p class="help-copy"><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
             <p class="help-copy"><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
             <p class="scale-footnote">Measure one dimension at a time.</p>
-            <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
+            <p class="help-copy scoring-mode-help">Multi-item scale (recommended over a single item): scores outputs across several items, which narrows the range. Use the result as one input to a release decision, with its standard error. The bundled pack is COMMUNITY / UNSIGNED.</p>
             <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output for early prompt prototyping and rough checks before a dimension gates releases.</p>
           </div>
         </div>
@@ -724,6 +725,7 @@
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
             </div>
+            <div id="runRoutes" role="group" aria-labelledby="runRoutesText" hidden></div>
             <p id="runKeyNote" class="run-key-note" hidden>Add an API key in Step 1 to run a live measurement.</p>
             <div id="progressBox" hidden>
               <progress id="progress" value="0" max="4"></progress>
@@ -889,6 +891,7 @@
             <div class="button-group">
               <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
             </div>
+            <div id="cmpRoutes" role="group" aria-labelledby="cmpRoutesText" hidden></div>
             <div id="cmpProgressBox" class="cmp-progress-box" hidden>
               <h2 id="cmpProgressHeading" class="cmp-progress-heading">Evaluation running</h2>
               <div class="run-summary-row">
@@ -1045,6 +1048,7 @@
       <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
     </ol>
     <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
+    <p><a href="/docs/INTENDED_USE.md" target="_blank" rel="noopener noreferrer">Intended use and uses that are out of scope</a> (opens the page in this copy, offline)</p>
   </div>
   <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
     <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>

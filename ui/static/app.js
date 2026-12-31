@@ -305,10 +305,14 @@
 
   /* The API's calibration_version is an internal fingerprint
      (engine prefix, pack id and hash). Show the human release label instead. */
+  // The app puts these words before text that an unsigned or unverified pack supplies about itself.
+  function isPackClaim(text) { return String(text || "").indexOf("pack says:") === 0; }
+
   function displayVersion(pack) {
     if (!pack) { return formatPackLabel(null); }
     var fromId = formatPackLabel(pack.pack_id);
     var rel = typeof pack.release_label === "string" ? pack.release_label.trim() : "";
+    if (isPackClaim(rel)) { return rel; }
     var ver = typeof pack.calibration_version === "string" ? pack.calibration_version.trim() : "";
     var fp = "aim-deploy-" + "seats-";
     if (fromId !== String(pack.pack_id || "")) { return fromId; }
@@ -445,11 +449,30 @@
   function shortScaleName(scaleId, scaleName) {
     var name = String(scaleName || "").trim();
     var id = String(scaleId || "").toLowerCase();
+    if (isPackClaim(name) && id !== "mhc") { return String(scaleId || "Scale"); }
     if (id === "mhc" || name.indexOf("(MHC)") !== -1) { return "MHC"; }
     return name || scaleId || "Scale";
   }
 
+  // An installed pack that did not verify. It is never shown as signed, current or unsigned.
+  function packFailed(pack) {
+    return !!pack && (pack.ok === false || pack.trust === "UNVERIFIED");
+  }
+
+  function packProblemText(problem) {
+    var text = String(problem);
+    return /^[A-Z][A-Z_]+$/.test(text) ? text + ": " + packErrorExplanation(text) : text;
+  }
+
   function trustPillSpec(pack) {
+    if (packFailed(pack)) {
+      return {
+        cls: "trust-pill trust-pill--failed",
+        text: "FAILED VERIFICATION · " + displayVersion(pack),
+        shortText: "FAILED VERIFICATION",
+        title: "The installed copy of this pack did not verify. It cannot be used. Remove it and install the pack file again."
+      };
+    }
     var status = String((pack && pack.status_label) || "").toUpperCase();
     var trust = String((pack && pack.trust) || "").toUpperCase();
     var ver = displayVersion(pack);
@@ -461,7 +484,7 @@
         title: "Signed XLNC pack past local validity date; still runnable offline."
       };
     }
-    if (trust === "XLNC_SIGNED" || status.indexOf("SIGNED / CURRENT") !== -1) {
+    if (trust === "XLNC_SIGNED") {
       return {
         cls: "trust-pill trust-pill--signed",
         text: "✓ Signed · " + ver,
@@ -697,6 +720,7 @@
 
       if (scalePacks.length > 1 || scalePacks.some(function (p) { return p.removable; })) {
         var det = make("details", null, "scale-versions");
+        det.open = scalePacks.some(packFailed);
         var sum = make("summary", scalePacks.length > 1 ? ("Versions (" + scalePacks.length + ")") : "Manage pack", "scale-versions-summary");
         sum.id = "packVersions:" + sc.scale_id;
         det.appendChild(sum);
@@ -714,14 +738,22 @@
           row.appendChild(top);
 
           var isCurrent = pk.pack_id === sc.active_pack_id;
+          var failed = packFailed(pk);
           var metaText = (pk.source === "shipped" ? "Shipped" : "Local") +
             " · " + formatLevelList(pk.levels) +
             (isCurrent ? " · Active" : "");
           row.appendChild(make("span", metaText, "scale-version-meta"));
+          if (failed) {
+            var problems = make("ul", null, "pack-problems-list");
+            (pk.problems && pk.problems.length ? pk.problems : ["PACK_VERIFY_FAILED"]).forEach(function (problem) {
+              problems.appendChild(make("li", packProblemText(problem)));
+            });
+            row.appendChild(problems);
+          }
 
           if (!isCurrent || pk.removable) {
             var actions = make("div", null, "scale-version-actions");
-            if (!isCurrent) {
+            if (!isCurrent && !failed) {
               var useBtn = make("button", "Use", "scale-version-btn");
               useBtn.type = "button";
               useBtn.id = "packUse:" + pk.pack_id;
@@ -732,12 +764,12 @@
               actions.appendChild(useBtn);
             }
             if (pk.removable) {
-              var rmBtn = make("button", "Remove", "scale-version-btn scale-version-btn--danger");
+              var rmBtn = make("button", failed ? "Remove and reinstall" : "Remove", "scale-version-btn scale-version-btn--danger");
               rmBtn.type = "button";
               rmBtn.id = "packRemove:" + pk.pack_id;
               rmBtn.setAttribute("data-focus-else", scalePacks.length > 2 ? sum.id : btn.id);
               rmBtn.addEventListener("click", function () {
-                removeLocalPack(pk.pack_id);
+                removeLocalPack(pk.pack_id, failed);
               });
               actions.appendChild(rmBtn);
             }
@@ -810,12 +842,15 @@
     });
   }
 
-  function removeLocalPack(packId) {
+  // With reinstall, the import sheet opens after the removal so that the pack file can be chosen again.
+  function removeLocalPack(packId, reinstall) {
     if (!S.packsApiAvailable) { return; }
     call("POST", "/api/packs/remove", { pack_id: packId }).then(function (res) {
       if (res.status === 200) {
         say("scaleActionMsg", "");
-        loadPacks(S.activeScaleId).then(refreshConfigAfterPackChange);
+        loadPacks(S.activeScaleId).then(refreshConfigAfterPackChange).then(function () {
+          if (reinstall) { openPackSheet(null); }
+        });
       } else {
         say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
       }
@@ -828,6 +863,7 @@
   function packErrorExplanation(code, serverMessage) {
     var map = {
       PACK_SIGNATURE_INVALID: "The cryptographic signature did not verify against XLNC's bundled public key. This file may have been altered or signed by an unrecognized key.",
+      PACK_VERIFY_FAILED: "The files of this pack did not verify.",
       PACK_HASH_MISMATCH: "One or more files inside this pack do not match the signed SHA-256 manifest.",
       PACK_ARCHIVE_UNSAFE: "This archive contains unsafe paths or symlinks and was blocked before extraction.",
       PACK_TOO_LARGE: "This pack exceeds the local 32 MiB upload limit.",
@@ -4875,6 +4911,60 @@
     });
   }
 
+  // The judges that the unsigned pack in use sends to another model than the shipped routes do.
+  function reroutedJudges() {
+    var rows = S.live && S.cfg && S.cfg.rerouted_judges ? S.cfg.rerouted_judges : [];
+    return rows.filter(function (row) { return !isJudgeDisabled(row.judge); });
+  }
+
+  // True when the pack in use can start a run. A live run on an unsigned pack that changes the model of a judge
+  // first lists those judges and asks. One answer covers one start and only the list that was shown.
+  function packReady(name, buttonId, msgId) {
+    var box = empty(byId(name + "Routes"));
+    box.hidden = true;
+    if (getScaleDisplay().trust === "UNVERIFIED") {
+      say(msgId, "The pack in use failed verification, so nothing was run. Remove it and install the pack file again, or use another pack.");
+      return false;
+    }
+    var rows = reroutedJudges();
+    var shown = JSON.stringify(rows);
+    var ready = !rows.length || S.routesConfirmed === shown;
+    S.routesConfirmed = null;
+    if (ready) { return true; }
+    var text = make("p", "This pack is COMMUNITY / UNSIGNED. It sends " + (rows.length === 1 ? "this judge" : "these " + rows.length + " judges") +
+      " to a different model than the shipped routes do. Ratings would come from the model named here, and the price can differ.");
+    text.id = name + "RoutesText";
+    box.appendChild(text);
+    var list = make("ul");
+    rows.forEach(function (row) {
+      list.appendChild(make("li", row.judge + ": sent to " + row.model + " (shipped route: " + row.shipped_model + ")"));
+    });
+    box.appendChild(list);
+    var group = make("div", null, "button-group");
+    var yes = make("button", "Use these models", "btn-primary");
+    var no = make("button", "Do not run");
+    yes.type = no.type = "button";
+    yes.id = name + "RoutesConfirmBtn";
+    no.id = name + "RoutesCancelBtn";
+    yes.addEventListener("click", function () {
+      S.routesConfirmed = shown;
+      byId(buttonId).focus();
+      byId(buttonId).click();
+    });
+    no.addEventListener("click", function () {
+      empty(box).hidden = true;
+      byId(buttonId).focus();
+      say(msgId, "No judge call was made.");
+    });
+    group.appendChild(yes);
+    group.appendChild(no);
+    box.appendChild(group);
+    box.hidden = false;
+    say(msgId, "");
+    focusView(text);
+    return false;
+  }
+
   byId("runBtn").addEventListener("click", function () {
     if (!S.keyOk) {
       toggleKeyDrawer(true);
@@ -4886,6 +4976,7 @@
       return;
     }
     if (!validateCostInput() || !validateTimeInput()) { return; }
+    if (!packReady("run", "runBtn", "runMsg")) { return; }
     ensureMockSeverityDefault();
     var reads = byId("reads").value.trim();
     var portfolioTexts = isPortfolioMode() ? collectPortfolioTexts() : [];
@@ -4928,6 +5019,7 @@
     if (byId("stopTimeCheck").checked && maxS) {
       body.max_seconds = Number(maxS);
     }
+    if (S.live) { body.confirmed_routes = reroutedJudges(); }
 
     byId("runBtn").disabled = true;
     byId("cancelBtn").hidden = false;
@@ -5559,6 +5651,7 @@
         body.domain = domain.domain;
       }
       Object.assign(body, limits);
+      if (S.live) { body.confirmed_routes = reroutedJudges(); }
 
       call("POST", "/api/run", body).then(function (res) {
         if (res.status !== 200) {
@@ -5695,6 +5788,7 @@
     var readsVal = byId("cmpReads").value.trim() || String(cmpReadsDefault());
     var limits = readLimits("cmp");
     if (!limits) { say("cmpRunMsg", "Correct the limits for the whole comparison first."); return; }
+    if (!packReady("cmp", "cmpRunBtn", "cmpRunMsg")) { return; }
     // One budget for every sample: the app counts all of their calls against the same limits.
     S.cmpBudgetNo = (S.cmpBudgetNo || 0) + 1;
     limits = Object.assign({}, limits, { budget: "cmp-" + Date.now().toString(36) + "-" + S.cmpBudgetNo });
@@ -6670,6 +6764,7 @@
     byId("activeConfirm").hidden = true;
     var limits = readLimits("active");
     if (!limits) { say("activeScoreStatus", "Correct the limits for live scoring first."); return; }
+    if (!packReady("active", "activeScoreBtn", "activeScoreStatus")) { return; }
     var lslRaw = byId("activeLsl").value.trim();
     var body = Object.assign({
       level: S.level || "L10",
@@ -6677,6 +6772,7 @@
       import_json: byId("activeImportJson").value
     }, limits);
     if (lslRaw) { body.lsl = Number(lslRaw); }
+    if (S.live) { body.confirmed_routes = reroutedJudges(); }
     postActiveScore(body);
   }
 

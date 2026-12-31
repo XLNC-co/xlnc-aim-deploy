@@ -220,6 +220,7 @@ function call(method, url, body) {
 function message(){ return 'err'; }
 function ensureMockSeverityDefault(){}
 function severityNumber(){ return 1; }
+function reroutedJudges(){ return []; }
 function updateCompareProgress(){}
 """.replace("CFG", json.dumps(self.cfg))
         script += self.extract("difConfigCompare", "difDetect", "cmpDomainForText", "runSingleSamplePromise")

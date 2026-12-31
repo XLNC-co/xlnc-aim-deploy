@@ -2363,6 +2363,12 @@ main {
   border: 1px solid var(--separator);
 }
 
+.trust-pill--failed {
+  background: var(--error-tint);
+  color: var(--error);
+  border: 1px solid var(--error-border);
+}
+
 .scale-versions {
   border-top: 1px solid var(--separator);
   padding-top: 2px;

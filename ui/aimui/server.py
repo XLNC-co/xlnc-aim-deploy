@@ -47,6 +47,8 @@ STATIC_FILES = {
     "/help.js": ("help.js", "text/javascript; charset=utf-8"),
 }
 SEAT_DOCUMENT_TYPE = "application/json"
+# Read from this copy of the repository, so the page opens offline and matches the version in use.
+INTENDED_USE_FILE = STATIC_DIR.parent.parent / "docs" / "INTENDED_USE.md"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 200000
@@ -55,10 +57,14 @@ MAX_PACK_BODY = 32 * 1024 * 1024
 PACK_STORE_LABEL = "~/.aim-deploy/packs"
 PACK_OCTET_STREAM = "application/octet-stream"
 PACK_STATUS_LABELS = ("SIGNED / CURRENT", "SIGNED / UPDATE AVAILABLE", "COMMUNITY / UNSIGNED")
+PACK_FAILED_LABEL = "FAILED VERIFICATION"
+PACK_SAYS = "pack says: "
+PACK_TEXT_KEYS = ("scale_name", "release_label", "publisher")
 PACK_ENTRY_KEYS = (
     "pack_id", "source", "scale_id", "scale_name", "release_label", "calibration_version",
     "levels", "trust", "status_label", "manifest_sha256", "supersedes", "installed_at_utc",
     "active", "removable", "key_id", "valid_until_utc", "calibrated_identities_total",
+    "publisher",
 )
 PACK_HTTP = {
     "PACK_ARCHIVE_UNSAFE": 400,
@@ -109,10 +115,44 @@ PACK_MESSAGES = {
     "PACK_ALREADY_INSTALLED": "That pack is already installed.",
     "BAD_REQUEST": "That request couldn't be read.",
 }
+PACK_INSTALLED_FAILED = ("The installed copy of this pack failed verification. Remove it first, then install the "
+                         "pack file again.")
 
 
 # The page posts this text for "Use a made-up key" (MADE_UP_KEY in static/app.js). It is never a provider key.
 MADE_UP_KEY = "made_up_key_not_real"
+
+
+def _pack_judges(pack_id):
+    """Every judge a live run on this pack can call, in level order."""
+    from aim.deploy.live.rating import list_level_identities
+    names = []
+    for level in (int(n) for n in LEVEL_TEXTS):
+        names += scored_seatable_identities(level, pack_id)
+        names += [row["identity"] for row in resolve_calibrated_panel(level, pack_id)]
+        names += list_level_identities(level, pack_id)
+    return list(dict.fromkeys(names))
+
+
+def _rerouted_judges(pack_id, judges=None):
+    """The judges that an unsigned local pack sends to another model than the shipped routes do."""
+    from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
+    if pack_id in LP.shipped_pack_ids() or LP.reverify_installed(pack_id)["trust"] == LP.TRUST_SIGNED:
+        return []
+    routes = load_routes(load_pack_manifest(pack_id)[1])
+    shipped = load_routes(load_pack_manifest(LP.shipped_index()["default"])[1])
+    rows = [{"judge": ident, "model": model_id_for(ident, routes), "shipped_model": model_id_for(ident, shipped)}
+            for ident in (_pack_judges(pack_id) if judges is None else judges)]
+    return [row for row in rows if row["model"] != row["shipped_model"]]
+
+
+def _require_confirmed_routes(body, pack_id, judges):
+    """Refuse a live run unless confirmed_routes names each rerouted judge with the model it goes to now."""
+    given = body.get("confirmed_routes")
+    seen = {(row.get("judge"), row.get("model")) for row in (given if isinstance(given, list) else [])
+            if isinstance(row, dict) and isinstance(row.get("judge"), str) and isinstance(row.get("model"), str)}
+    if any((row["judge"], row["model"]) not in seen for row in _rerouted_judges(pack_id, judges)):
+        raise ApiError(409, "ROUTES_NOT_CONFIRMED")
 
 
 class ApiError(Exception):
@@ -124,6 +164,12 @@ class ApiError(Exception):
 
 def _no_constants(name):
     raise ValueError("constant")
+
+
+def _pack_failed(item):
+    """True for an installed or offered pack that did not verify. Such a pack is never shown as signed or unsigned."""
+    return (item.get("ok") is False or item.get("trust") == "UNVERIFIED"
+            or item.get("status_label") == PACK_FAILED_LABEL)
 
 
 def _api_trust(trust):
@@ -140,6 +186,21 @@ def _api_status_label(trust, status_label):
     if _api_trust(trust) == "UNSIGNED":
         return "COMMUNITY / UNSIGNED"
     return "SIGNED / CURRENT"
+
+
+def _api_pack_status(item):
+    """The trust, status label and pack-supplied text of one pack. The text of a pack whose signature did not verify
+    here is that pack's own claim, so it follows the words "pack says:"."""
+    if _pack_failed(item):
+        out = {"trust": "UNVERIFIED", "status_label": PACK_FAILED_LABEL}
+    else:
+        out = {"trust": _api_trust(item.get("trust")),
+               "status_label": _api_status_label(item.get("trust"), item.get("status_label"))}
+    own_words = item.get("source") != "shipped" and out["trust"] != "XLNC_SIGNED"
+    for key in PACK_TEXT_KEYS:
+        text = item.get(key)
+        out[key] = PACK_SAYS + text if own_words and isinstance(text, str) and text else text
+    return out
 
 
 def _redact_pack_text(text):
@@ -159,8 +220,9 @@ def _redact_pack_text(text):
 def _api_pack_entry(item):
     src = item if isinstance(item, dict) else {}
     out = {key: src.get(key) for key in PACK_ENTRY_KEYS}
-    out["trust"] = _api_trust(src.get("trust"))
-    out["status_label"] = _api_status_label(src.get("trust"), src.get("status_label"))
+    out.update(_api_pack_status(src))
+    out["ok"] = not _pack_failed(src)
+    out["problems"] = [_redact_pack_text(p) for p in src.get("problems") or []]
     if out.get("source") not in ("shipped", "local"):
         out["source"] = "local" if src.get("source") == "local" else src.get("source")
     return out
@@ -552,8 +614,16 @@ class App:
         pack_id = _requested_pack_id(pack_id)
         try:
             _root, resolved = resolve_pack(pack_id)
-        except PackSelectError:
-            raise ApiError(400, "BAD_REQUEST")
+        except PackSelectError as exc:
+            if pack_id is not None or exc.index_error:
+                raise ApiError(400, "BAD_REQUEST")
+            # The local pack in use did not verify. The page opens with the shipped facts so that the pack can be
+            # removed there. A run still resolves the pack in use, so it is refused.
+            resolved = LP.shipped_index()["default"]
+        try:
+            rerouted = _rerouted_judges(resolved)
+        except Exception:
+            rerouted = []  # a pack whose routes cannot be read is refused when a run starts
         scale_id = self._scale_id_for_pack(resolved)
         keys_status = self.keys.keys_status() if hasattr(self.keys, "keys_status") else []
         summary = pack_calibrated_summary(resolved)
@@ -621,6 +691,8 @@ class App:
             # The judges a live run uses at each level when certainty is Off.
             "fixed_panels": {"L" + n: [row["identity"] for row in resolve_calibrated_panel(int(n), resolved)]
                              for n in LEVEL_TEXTS},
+            # Judges that an unsigned pack sends to another model. A live run starts only when they are confirmed.
+            "rerouted_judges": rerouted,
             "active_pack": _active_pack_config(),
             "boundary_se_r5": _boundary_se_r5_config(),
             "passive_narrowband_v1_1": _passive_narrowband_v1_1_config(),
@@ -937,6 +1009,9 @@ class App:
                             models[ident] = model_id_for(ident, routes)
             except Exception:
                 pass
+        # A run that picks its own panel can move to any judge of the pack that is not turned off.
+        _require_confirmed_routes(body, pack_id, without_disabled(
+            list(dict.fromkeys(list(models) + (_pack_judges(pack_id) if auto_pool else []))), disabled))
         scale_id = self._scale_id_for_pack(pack_id)
         if scale_id != "mhc" or (pack_id and requested_pack and pack_id != requested_pack):
             selected_bank = _run_item_bank(body, pack_id, scale_id=scale_id)
@@ -1053,6 +1128,7 @@ class App:
         if self.provider.is_mock or not calls:
             return active.score_active_request(body, provider=self.provider, mock=bool(self.provider.is_mock))
         self.require_key()
+        _require_confirmed_routes(body, request["data"].pack_id, request["judges"])
         limits = _parse_run_limits(body)
         confirmed = body.get("confirmed_calls")
         if isinstance(confirmed, bool) or confirmed != calls:
@@ -1136,20 +1212,17 @@ class App:
             "ok": bool(result.get("ok")),
             "pack_id": result.get("pack_id"),
             "scale_id": result.get("scale_id"),
-            "scale_name": result.get("scale_name"),
-            "trust": _api_trust(result.get("trust")),
-            "status_label": _api_status_label(result.get("trust"), result.get("status_label")),
             "key_id": result.get("key_id"),
             "valid_until_utc": result.get("valid_until_utc"),
             "calibrated_identities_total": result.get("calibrated_identities_total"),
             "problems": [_redact_pack_text(p) for p in problems],
             "would_supersede": list(result.get("would_supersede") or result.get("supersedes") or []),
             "requires_unsigned_opt_in": bool(result.get("requires_unsigned_opt_in")),
-            "release_label": result.get("release_label"),
             "calibration_version": result.get("calibration_version"),
             "levels": list(result.get("levels") or []),
             "manifest_sha256": result.get("manifest_sha256"),
         }
+        payload.update(_api_pack_status(result))
         if not payload["ok"]:
             payload["code"] = _code_from_problems(problems, result.get("code") or "PACK_VERIFY_FAILED")
             payload["message"] = PACK_MESSAGES.get(payload["code"], PACK_MESSAGES["PACK_VERIFY_FAILED"])
@@ -1164,6 +1237,8 @@ class App:
         listed = LP.list_packs()
         existing = next((item for item in listed.get("packs") or []
                          if item.get("pack_id") == pack_id and item.get("source") == "local"), None)
+        if existing is not None and _pack_failed(existing):
+            return _pack_error("PACK_VERIFY_FAILED", PACK_INSTALLED_FAILED, problems=existing.get("problems"))
         if existing is not None:
             entry = _api_pack_entry(existing)
             return 200, {
@@ -1193,19 +1268,16 @@ class App:
             if ": " in str(exc.message):
                 problems = [part.strip() for part in str(exc.message).split(";") if part.strip()]
             return _pack_error(exc.code, exc.message, problems=problems)
-        return 201, {
+        return 201, dict(_api_pack_status(installed), **{
             "ok": True,
             "pack_id": installed.get("pack_id"),
             "scale_id": installed.get("scale_id"),
-            "scale_name": installed.get("scale_name"),
-            "trust": _api_trust(installed.get("trust")),
-            "status_label": _api_status_label(installed.get("trust"), installed.get("status_label")),
             "key_id": installed.get("key_id"),
             "valid_until_utc": installed.get("valid_until_utc"),
             "calibrated_identities_total": installed.get("calibrated_identities_total"),
             "installed": True,
             "active": False,
-        }
+        })
 
     def packs_select(self, body):
         scale_id = body.get("scale_id")
@@ -1367,6 +1439,10 @@ class Handler(BaseHTTPRequestHandler):
             if path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 return self._send(200, (STATIC_DIR / name).read_bytes(), ctype)
+            if path == "/docs/INTENDED_USE.md":
+                if not INTENDED_USE_FILE.is_file():
+                    return self._error(404, "NOT_FOUND")
+                return self._send(200, INTENDED_USE_FILE.read_bytes(), "text/plain; charset=utf-8")
             if path == "/api/active-pack":
                 from .active import active_pack_payload, elicitation_config
                 payload = active_pack_payload(include_prompts=True)

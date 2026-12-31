@@ -34,9 +34,9 @@ APP_JS = ROOT / "static" / "app.js"
 INDEX_HTML = ROOT / "static" / "index.html"
 PACK_CREATED = date(2026, 12, 22)
 HELPER_MULTI = (
-    "Multi-item scale (recommended for release decisions): Scores outputs across "
-    "multiple items on the MHC scale or a local scale pack for release gates, "
-    "model comparisons, and drift tracking."
+    "Multi-item scale (recommended over a single item): scores outputs across several items, "
+    "which narrows the range. Use the result as one input to a release decision, with its "
+    "standard error. The bundled pack is COMMUNITY / UNSIGNED."
 )
 HELPER_HOLISTIC = (
     "Single-read holistic (fallback without a scale pack): Takes one overall read "

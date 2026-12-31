@@ -382,7 +382,7 @@ byId('cmpRunBtn').addEventListener = (name, fn) => { click = fn; };
 let limits = { max_dollars: 5, cost_table: '/t.json', max_seconds: 60 };
 function readLimits() { return limits; }
 function toggleKeyDrawer() {} function applyCmpReadsCap() {} function updateCompareElapsed() {}
-function updateCompareProgress() {} function clearCompareLiveTrace() {} function resetCompareProgress() {}
+function packReady() { return true; } function updateCompareProgress() {} function clearCompareLiveTrace() {} function resetCompareProgress() {}
 function refresh() {} function panelDisableWarning() { return {}; } function cmpReadsDefault() { return 6; }
 function getScaleDisplay() { return { shortName: 'MHC' }; } function comparisonRatingsSource() { return 'live'; }
 function drawCompareResults() { drawn.push(S.cmpResults); }
@@ -437,6 +437,7 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
 const drawn = [];
 function readLimits() { return { max_seconds: 60 }; }
 function collectActiveResponses() { return { t: 'x' }; }
+function packReady() { return true; } function reroutedJudges() { return []; }
 function renderActiveScore(r) { drawn.push(r); }
 """ + self.extract("holdButton", "activeBusy", "startActiveScore", "postActiveScore", "pollActiveScore") + r"""
 const tick = () => new Promise(r => setTimeout(r, 20));
