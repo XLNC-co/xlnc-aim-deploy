@@ -3,6 +3,7 @@
 """Offline tests for the XLNC AIM Deploy local app stub. Run under:
   the command in ui/README.md (Tests); it works on macOS and Linux and removes the scratch files it creates.
 Output is deterministic: test names and PASS only, no times, ports or ids."""
+import atexit
 import http.client
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import shutil
 import socket
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -31,6 +33,9 @@ SENTINEL_ENV = "".join(["ENVSNTL-b3v8-", "r2n6-LL40"])
 BANNED = ["HOLD_FIX_LANDED", "panel offset fix", "approves lifting the hold", "MODE1_HELD", "HELD_MESSAGE", "RUN_BETWEEN"]   # the Mode 1 hold (ladder.HELD_MESSAGE) never reaches the page
 SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
 TESTTMP = ROOT / "scratch" / "testtmp"
+# The live runs of the tests write their journals here, never in the home folder.
+os.environ["AIM_RUNS_DIR"] = tempfile.mkdtemp(prefix="aim_ui_runs_")
+atexit.register(shutil.rmtree, os.environ["AIM_RUNS_DIR"], ignore_errors=True)
 
 # ---- write watcher (key never reaches disk)
 WRITES = []
@@ -323,7 +328,7 @@ class TestReads(Base):
         snap = lv.wait(run["job"])
         self.assertEqual(snap["status"], "canceled")
         self.assertEqual(snap["calls_made"], 1)
-        self.assertIsNone(snap["report"])
+        self.assertEqual(snap["report"]["result_label"], "Partial result")  # the read made before Cancel is kept
         st, err = lv.j("POST", "/api/cancel", {"job": "job-999"})
         self.assertEqual(st, 404)
 

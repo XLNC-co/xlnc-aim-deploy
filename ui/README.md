@@ -62,6 +62,18 @@ The Judge access screen keeps no key value and has no field for one. It is told 
 
 The form of a saved listing file is in the help of the reach command: `python3 -B -m aim.deploy.tools.judge_access --help`, run from the top of the clone. A relative path that you type on the screen is taken from the top of the clone.
 
+## Run journal
+
+A live run writes one append-only journal file, so that a stop or a crash does not lose the ratings you paid for. The folder is `~/.aim-deploy/runs`. To use another folder, set `AIM_RUNS_DIR` before you start the app. A mock run writes no journal.
+
+- The journal holds the judges, the categories, the error codes, the times, the settings of the run and the sha256 of your text and of the prompt. It holds the text only if you ask for that, and never the key.
+- If you tick **Also keep my text**, the text goes to a second file beside the journal, with the same name and the ending `.text.json`.
+- A canceled or failed run with at least one usable read shows a report labeled **Partial result**, with its own standard error and the stop reason.
+- If the app or the computer stops during a run, start the app again. The page lists the runs that did not finish, each with **Show partial result**. That result comes from the ratings in the journal, and no judge is called.
+- If you reload the page during a run, the page follows that run again.
+
+The app deletes no journal. To remove one, delete its file.
+
 ## Judges
 
 Mock demo mode offers only the three judges of the Oct 25 pack: mistral-small-3-2-24b-instruct, z-ai-glm-5-3-flash and deepseek-v4-1-flash-1017. Live mode lists the judges of L8 to L12 from the active pack. The seat scorer panel lists the Cal-2027.01 judges of each level from the published table.

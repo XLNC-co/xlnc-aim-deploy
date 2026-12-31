@@ -37,6 +37,8 @@ POOL_EXHAUSTED_NOTE = (
 )
 PROVIDER_CREDIT_EXHAUSTED = "PROVIDER_CREDIT_EXHAUSTED"
 JUDGES_UNAVAILABLE = "JUDGES_UNAVAILABLE"
+CANCELED = "CANCELED"
+RUN_FAILED = "RUN_FAILED"
 ENDED = ("done", "failed", "canceled")
 SINGLE_SAMPLE_FLOOR = "SINGLE_SAMPLE_FLOOR"
 SINGLE_SAMPLE_FLOOR_NOTE = (
@@ -251,6 +253,7 @@ class Job:
         self.cancel_event = threading.Event()
         self.provider = None  # set by JobManager.start
         self.budget = None  # the SpendBudget this run shares with others; set by JobManager.start
+        self.journal = None  # the LiveJournal of a live run; set by JobManager.start
         self.thread = None
         self.lock = threading.Lock()
         self._init_progress()
@@ -304,12 +307,15 @@ class Job:
                 "n_texts": int(getattr(self, "n_texts", 1) or 1),
                 "routed_via_non_venice": bool(self.routed_via_non_venice),
                 "non_venice_host_note": self.non_venice_host_note,
+                "journal": self.journal.status() if self.journal else None,
                 **_job_domain_fields(self),
             }
 
 
 class JobManager:
-    def __init__(self, provider, keyholder, redactor, seat_pipe=None, call_timeout=CALL_TIMEOUT_DEFAULT):
+    def __init__(self, provider, keyholder, redactor, seat_pipe=None, call_timeout=CALL_TIMEOUT_DEFAULT,
+                 runs_dir=None):
+        self._runs_dir = runs_dir  # where live runs keep their journal: a folder or a function. None keeps none.
         self._provider = provider
         self._keys = keyholder
         self._redactor = redactor
@@ -337,7 +343,7 @@ class JobManager:
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
               texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None,
-              disabled_judges=None, budget=None, pack_how_chosen=None):
+              disabled_judges=None, budget=None, pack_how_chosen=None, journal_text=False):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
@@ -368,6 +374,9 @@ class JobManager:
                 import copy
                 job.domain_audit = copy.deepcopy(domain_audit)
             self._jobs[job_id] = job
+        if self._keeps_journal(job):
+            from .journal import open_run_journal
+            job.journal = open_run_journal(self._runs_dir, job, keep_text=journal_text)
         job.thread = threading.Thread(target=self._run, args=(job, samples[0]), daemon=True)
         job.thread.start()
         return job
@@ -379,6 +388,9 @@ class JobManager:
             job.id = "job-%d" % self._counter
             job.provider = self._provider
             self._jobs[job.id] = job
+        if self._keeps_journal(job):
+            from .journal import open_active_journal
+            job.journal = open_active_journal(self._runs_dir, job)
 
         def read(judge, text, read_index):
             route, key = self._route_key(job, judge)
@@ -401,6 +413,24 @@ class JobManager:
         """True while any run, an active scoring included, has not ended."""
         with self._lock:
             return any(job.status not in ENDED for job in self._jobs.values())
+
+    def _keeps_journal(self, job):
+        """Only live ratings are kept. A run on the mock provider writes nothing."""
+        return self._runs_dir is not None and bool(job.live) and not getattr(job.provider, "is_mock", False)
+
+    def listing(self):
+        """Every run of this app in the order they were started: ids, status and counts. No text and no key."""
+        with self._lock:
+            jobs = list(self._jobs.values())
+        rows = []
+        for job in jobs:
+            snap = job.snapshot()
+            row = {key: snap[key] for key in ("job", "status", "calls_made", "reads_ok", "reads_failed")}
+            row.update(kind="run" if isinstance(job, Job) else "active", live=bool(job.live), certainty=job.certainty,
+                       planned=snap.get("reads_planned", snap.get("calls_planned")),
+                       journal=(snap["journal"] or {}).get("file"))
+            rows.append(row)
+        return rows
 
     def cancel(self, job_id):
         job = self.get(job_id)
@@ -790,6 +820,11 @@ class JobManager:
             if self._panel_active(job) or job.live:
                 job.retired.add(identity)
 
+    def _journal_read(self, job, identity, category, code, latency_ms, **more):
+        if job.journal is not None:
+            job.journal.read(identity, int(job.pending_text_idx or 0), category, code, item_id=job.pending_item_id,
+                             model=job.models.get(identity, identity), latency_ms=int(latency_ms), **more)
+
     def _one_read(self, job, identity, text, read_index, dollars_counted):
         if identity in self._disabled(job):
             return "failed", dollars_counted, "A disabled judge was selected. The run stopped without calling it."
@@ -808,6 +843,7 @@ class JobManager:
                 job.reads_failed += 1
                 job.failure_notes.append("no route on the configured provider")
             self._record_failure(job, identity, "no route on the configured provider", 0, "NO_ROUTE")
+            self._journal_read(job, identity, None, "NO_ROUTE", 0)
             return None, dollars_counted, None
         if not key and routing_error is None:
             if hasattr(self._keys, "get"):
@@ -901,6 +937,7 @@ class JobManager:
                 job.scoring_failures += 1
             else:
                 job.scoring_failures = 0
+                self._journal_read(job, identity, cat, None, latency_ms)
 
         if failure is None:
             job.auth_failed_judges = []
@@ -916,6 +953,8 @@ class JobManager:
             job.calls_failed += 1
             job.failure_notes.append(note)
         self._record_failure(job, identity, note, latency_ms, code, state=state)
+        # The rating of a read that could not be scored is kept beside the error, because it was paid for.
+        self._journal_read(job, identity, None, code, latency_ms, **({} if cat is None else {"unscored_category": cat}))
         job.failover_pending = True
 
         if code == "HTTP_402":
@@ -1015,6 +1054,17 @@ class JobManager:
                     status, error = "failed", _no_usable_read(job)
             elif status == "failed" and error is None:
                 error = REFUSALS["RUN_FAILED"]
+            if status in ("failed", "canceled") and job.reads_ok:
+                stop = job.adaptive_stop = stop_of_partial_run(
+                    job, CANCELED if status == "canceled" else RUN_FAILED, error)
+                try:
+                    report = build_report(job, self._seat_pipe)
+                except Exception:
+                    report = None  # the run must still end; its journal holds the ratings
+            if job.journal is not None:
+                ended = {"done": "COMPLETED", "canceled": CANCELED}.get(status, RUN_FAILED)
+                job.journal.close((stop or {}).get("stop_reason") or ended,
+                                  partial=status != "done" or bool((report or {}).get("partial")))
             job.report = report
             job.error = error
             job.status = status
@@ -1912,6 +1962,28 @@ def _explain_failed_calls(job, stop, target):
                                                         located, ending)
 
 
+def stop_of_partial_run(job, reason, error=None):
+    """The stop record of a run that ended early with usable reads (RT-G-03). Its words change no number."""
+    if reason == PROVIDER_CREDIT_EXHAUSTED:
+        return _no_credit_stop(job)
+    stop = _stop_record(job, reason)
+    _explain_failed_calls(job, stop, float("inf"))
+    if stop.get("headline"):
+        return stop
+    from .labels import codes_in_words, ended_early_words
+    cause = {CANCELED: "You stopped the run.", "RUN_INTERRUPTED": "The app stopped before the run finished."}.get(
+        reason, "The run failed before it finished.")
+    codes = _failures_by_code(job)
+    ending = error or ("Failed calls: %s." % codes_in_words(codes) if codes else "")
+    located = bool(job.iterations) and job.iterations[-1].get("theta") is not None
+    if codes:
+        stop["failures_by_code"] = codes
+    if error:
+        stop["error"] = error
+    stop["headline"], stop["note"] = ended_early_words(cause, job.reads_ok, located, ending)
+    return stop
+
+
 def _no_usable_read(job):
     from .labels import codes_in_words
     codes = codes_in_words(_failures_by_code(job))
@@ -2439,6 +2511,7 @@ def _attach_stop(report, job):
     reason = stop.get("stop_reason")
     if stop.get("headline") or reason == PROVIDER_CREDIT_EXHAUSTED:
         report["result_label"] = LABELS["partial_result"] if job.reads_ok else LABELS["no_result"]
+        report["partial"] = bool(job.reads_ok)
     status = stop.get("decision_status")
     report["labels"] = dict(report["labels"])
     report["labels"]["stop_status"] = (

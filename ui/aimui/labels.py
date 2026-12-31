@@ -45,6 +45,9 @@ LABELS = {
     "pack_switch_held": "A run is in progress, so the calibration pack cannot be changed or removed now. Wait until the run ends, or stop it, then try again.",
     "read_overall": "How the text was read: one overall prompt. No single item was asked.",
     "read_by_item": "How the text was read: item by item (%d different items of the item bank %s).",
+    "journal_note": "A live run writes a local journal file in ~/.aim-deploy/runs, or in the folder named by AIM_RUNS_DIR: judges, categories, error codes, times and the sha256 of your text. It never holds your key, and it holds your text only if you ask for that. A mock run writes no journal.",
+    "journal_text": "Also keep my text in a file beside the run journal on this computer",
+    "journal_unfinished": "These live runs did not finish. Each one can still give a partial result from the ratings in its journal. No judge is called. To remove one from this list, delete its file.",
     "mock_banner": "MADE-UP RATINGS. Demo only. Not a measurement.",
     "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
     "seat_heading": "Seat scorer",
@@ -124,6 +127,8 @@ REFUSALS = {
     "MOCK_ONLY": "This app was started with --mock, so it stays in demo mode. To use live judges, stop the app and start it again without --mock.",
     "NOT_FOUND": "Nothing here.",
     "JOB_NOT_FOUND": "That run wasn't found.",
+    "JOURNAL_NOT_USABLE": "No result could be made from that run journal. The file was not changed.",
+    "JOURNAL_PACK_CHANGED": "The calibration of that run is not the one in this copy, so its ratings were not scored again. The journal still holds them.",
     "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",
     "PROMPT_MISSING": "The prompt file could not be read. Leave the prompt blank to use the built-in MHC scale prompt.",
     "ROUTES_NOT_CONFIRMED": "This unsigned pack sends one or more judges to a different model than the shipped routes do. Check the list of judges and models, confirm it, then run again. No judge call was made.",
@@ -171,17 +176,26 @@ def codes_in_words(counts):
     return ", ".join("%s: %d" % (code_in_words(code), n) for code, n in counts.items())
 
 
+def _location_words(usable, located):
+    reads = "%d %s" % (usable, "read" if usable == 1 else "reads")
+    if not usable:
+        return "There is no usable read, so there is no location."
+    if located:
+        return "This location uses %s, so its range is wider." % reads
+    return "The %s gave no location." % reads.replace(" ", " usable ")
+
+
+def ended_early_words(cause, usable, located, ending=""):
+    """The headline and the whole note of a canceled, failed or interrupted run that has usable reads."""
+    headline = "%s. %s" % (LABELS["partial_result"], cause)
+    return headline, ("%s %s %s" % (headline, _location_words(usable, located), ending)).strip()
+
+
 def failed_calls_words(counts, failed, calls, usable, located, ending=None):
     """The headline and the whole note of a run that failed judge calls ended early."""
     headline = "%s. %d of %d judge calls failed (%s)." % (
         LABELS["partial_result"] if usable else LABELS["no_result"], failed, calls, codes_in_words(counts))
-    reads = "%d %s" % (usable, "read" if usable == 1 else "reads")
-    if not usable:
-        body = "There is no usable read, so there is no location."
-    elif located:
-        body = "This location uses %s, so its range is wider." % reads
-    else:
-        body = "The %s gave no location." % reads.replace(" ", " usable ")
+    body = _location_words(usable, located)
     if ending is None:
         outage = any(code.startswith("HTTP_5") or code in ("HTTP_429", "TIMED_OUT", "NETWORK") for code in counts)
         ending = ("Try again when the provider is back." if outage

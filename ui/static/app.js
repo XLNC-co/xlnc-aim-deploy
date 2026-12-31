@@ -107,14 +107,32 @@
         return { status: resp.status, data: data, text: text };
       }).then(function (res) {
         res.presence = resp.headers.get("X-AIM-Presence");
+        var gone = byId("pageMsg");
+        if (gone && gone.textContent) { gone.textContent = ""; }
         return res;
       });
-    }, function () {
+    }).then(null, function () {
       byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then reload this page.";
-      return new Promise(function () {});
+      return { status: 0, data: null, text: "" };
     });
   }
   window.aimCall = call;
+
+  // Asks again while the app gives no usable answer, because a run can go on, and cost money, without this page.
+  // The waits get longer, up to 5 seconds. say(text), when given, shows what is going on.
+  function askAgain(path, say, tries) {
+    var n = tries || 0;
+    return call("GET", path).then(function (res) {
+      if (res.status !== 0 && res.status < 500 && !(res.status === 200 && !res.data)) {
+        if (n && say) { say(""); }
+        return res;
+      }
+      if (say) { say("Reconnecting to the app. A run that was started goes on, and its calls are still made."); }
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(askAgain(path, say, n + 1)); }, Math.min(5000, 250 * Math.pow(2, Math.min(n, 5))));
+      });
+    });
+  }
 
   /* ------------------------------------------------------------------
      Keyboard focus and modal dialogs (shared with help.js)
@@ -2536,6 +2554,7 @@
     var shownBefore = S.madeUp ? null : S.keySource;
     byId("keyPaste").value = "";
     call("POST", "/api/key/forget", {}).then(function (res) {
+      if (!res.data) { byId("keyStatus").textContent = message(res); return; }
       S.judges = []; S.judge = null; S.madeUp = false;
       showKey(res.data);
       if (res.data.key_present) {
@@ -3096,6 +3115,8 @@
     updateReadsNote();
     var costSuggest = byId("costSuggest");
     if (costSuggest) { costSuggest.hidden = !S.live || !!S.liveRunStarted || byId("stopCostCheck").checked; }
+    var journalRow = byId("journalTextRow");
+    if (journalRow) { journalRow.hidden = !S.live; }
 
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
@@ -3355,6 +3376,7 @@
     if (reason === "JUDGES_UNAVAILABLE" || st.headline) {
       // Failed judge calls ended the run early. The note says how many, why, and what to do.
       capHit = reason === "READ_CAP_REACHED";
+      userStop = reason === "CANCELED";
       out.headline = st.headline || "Partial result. Judge calls failed.";
       out.sentence = st.note || out.headline;
       out.detail = out.sentence.indexOf(out.headline) === 0 ? out.sentence.slice(out.headline.length).trim() : out.sentence;
@@ -4885,24 +4907,20 @@
 
   function poll() {
     if (!S.job) { return; }
-    call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
-      if (res.status >= 500 || (res.status === 200 && !res.data)) {
-        S.pollErrors = (S.pollErrors || 0) + 1;
-        if (S.pollErrors <= 5) {
-          S.timer = setTimeout(poll, 500);
-          return;
-        }
-      }
-      if (res.status !== 200 || !res.data) {
-        S.pollErrors = 0;
+    var job = S.job;
+    askAgain("/api/status?job=" + encodeURIComponent(job), function (text) {
+      if (S.job === job) { byId("runMsg").textContent = text; }
+    }).then(function (res) {
+      if (S.job !== job) { return; }
+      if (res.status !== 200) {
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         setRunStopState(false);
         moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
+        if (res.status === 404) { loadRuns(); }  // the app was started again: the journal of the run is still there
         return;
       }
-      S.pollErrors = 0;
       var d = res.data;
       var reqCap = Math.max(1, d.reads_planned || d.reads_requested || 4);
       var okCount = d.reads_ok || 0;
@@ -4917,6 +4935,7 @@
         progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
       }
       byId("progressText").textContent = progMsg;
+      byId("journalStatus").textContent = (d.journal && d.journal.problem) || "";
       setRunStopState(d.status === "running");
       try {
         renderLiveTrace(d);
@@ -4925,16 +4944,17 @@
       }
 
       if (d.status === "running" || d.status === "queued") {
+        byId("runBtn").disabled = true;
         S.timer = setTimeout(poll, 150);
         return;
       }
       byId("runBtn").disabled = S.live && !hasAnyLiveKey();
       byId("cancelBtn").hidden = true;
       setRunStopState(false);
-      if (d.status === "done" && d.report) {
+      if (d.report && (d.status === "done" || d.report.partial)) {
         S.report = d.report;
         go(4);
-        return;
+        if (d.status === "done") { return; }
       }
       moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
       if (d.status === "canceled") {
@@ -5054,6 +5074,7 @@
       body.max_seconds = Number(maxS);
     }
     if (S.live) { body.confirmed_routes = reroutedJudges(); }
+    if (S.live && byId("journalText").checked) { body.journal_text = true; }
 
     byId("runBtn").disabled = true;
     byId("cancelBtn").hidden = false;
@@ -5070,6 +5091,7 @@
         byId("progressBox").hidden = true;
         moveFocus(["cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
+        if (res.status === 0) { loadRuns(); }  // the answer was lost, and the run may have started
         return;
       }
       S.job = res.data.job;
@@ -5092,11 +5114,79 @@
       byId("stopRunLabel").textContent = "Stopping...";
     }
     return call("POST", "/api/cancel", { job: job }).then(function (res) {
-      if (S.job === job && res && res.status >= 400 && btn) {
+      if (S.job === job && res && (res.status === 0 || res.status >= 400) && btn) {
         holdButton(btn, false);
         byId("stopRunLabel").textContent = "Stop run";
       }
-      poll();
+      if (!res || res.status !== 0) { poll(); }  // with no answer, the status poll of the run is asking again already
+    });
+  }
+
+  // Finds the runs that this page did not start or lost sight of: it follows one that is still going, and offers the
+  // result of an earlier live run that never finished.
+  function loadRuns() {
+    return askAgain("/api/jobs", null).then(function (res) {
+      if (res.status !== 200) { return; }
+      drawUnfinishedRuns(res.data.unfinished || []);
+      var going = (res.data.jobs || []).filter(function (row) { return row.status === "queued" || row.status === "running"; });
+      if (going.length) { followRun(going[going.length - 1]); }
+    });
+  }
+
+  function followRun(row) {
+    if (row.live !== S.live) { setView(row.live ? "measure" : "simulation", true); }
+    setMeasureMode("standard");
+    if (row.kind === "active") {
+      go(2);
+      setScaleMode("active");
+      S.activeJob = row.job;
+      activeBusy(true);
+      pollActiveScore(row.job);
+      return;
+    }
+    stopPolling();
+    S.job = row.job;
+    S.activeCertainty = row.certainty || null;
+    S.liveRunStarted = S.liveRunStarted || row.live;
+    go(3);
+    byId("runBtn").disabled = true;
+    byId("cancelBtn").hidden = false;
+    byId("progressBox").hidden = false;
+    setRunStopState(true);
+    poll();
+  }
+
+  function drawUnfinishedRuns(rows) {
+    var list = empty(byId("unfinishedRunList"));
+    byId("unfinishedRuns").hidden = rows.length === 0;
+    rows.forEach(function (row) {
+      var item = make("li", String(row.started_utc).replace("T", " ").slice(0, 16) + " UTC · L" + row.level + " · "
+        + row.reads_ok + " usable, " + row.reads_failed + " failed ");
+      var btn = make("button", "Show partial result", "btn-quiet");
+      btn.type = "button";
+      btn.addEventListener("click", function () { showUnfinishedRun(row); });
+      item.appendChild(btn);
+      list.appendChild(item);
+    });
+  }
+
+  function showUnfinishedRun(row) {
+    byId("unfinishedRunMsg").textContent = "";
+    return call("POST", "/api/journal/report", { journal: row.journal }).then(function (res) {
+      if (res.status !== 200 || !res.data) { byId("unfinishedRunMsg").textContent = message(res); return; }
+      if (S.view !== "measure" && S.view !== "simulation") { setView("measure", true); }
+      setMeasureMode("standard");
+      if (res.data.kind === "active") {
+        go(2);
+        setScaleMode("active");
+        S.activeScore = res.data.report;
+        renderActiveScore(S.activeScore);
+        say("activeScoreStatus", S.activeScore.live_run.note || "");
+        focusView(byId("activeScoreResult"));
+        return;
+      }
+      S.report = res.data.report;
+      go(4);
     });
   }
   byId("cancelBtn").addEventListener("click", cancelCurrentRun);
@@ -5710,12 +5800,13 @@
         S.cmpActiveJob = jobId;
         function check() {
           if (S.cmpCanceled) {
-            call("POST", "/api/cancel", { job: jobId }).then(function () {
+            call("POST", "/api/cancel", { job: jobId }).then(function (stopped) {
+              if (stopped.status === 0) { setTimeout(check, 1000); return; }  // the run goes on until the app hears this
               reject(new Error("Evaluation canceled."));
             });
             return;
           }
-          call("GET", "/api/status?job=" + encodeURIComponent(jobId)).then(function (stRes) {
+          askAgain("/api/status?job=" + encodeURIComponent(jobId), function (text) { say("cmpRunMsg", text); }).then(function (stRes) {
             if (stRes.status !== 200) {
               reject(new Error(message(stRes)));
               return;
@@ -5725,7 +5816,7 @@
             if (d.status === "running" || d.status === "queued") {
               updateCompareProgress(d, ctx.doneCount || 0, ctx.totalSamples || 1, ctx.modelName, ctx.sampleIndex, ctx.sampleCount);
               setTimeout(check, 120);
-            } else if (d.status === "done" && d.report) {
+            } else if (d.report && (d.status === "done" || (d.status === "failed" && d.report.partial))) {
               resolve(d.report);
             } else {
               reject(new Error(d.error || "Sample run did not complete."));
@@ -5748,12 +5839,14 @@
 
   // Why a finished run means that no further sample of the comparison can be measured, or null.
   function comparisonLimitStop(rep) {
+    var stop = (rep && rep.adaptive_stop) || {};
+    if (stop.stop_reason === "RUN_FAILED") { return stop.error || "The run failed before it finished."; }
     return {
       DOLLAR_LIMIT_REACHED: "The cost limit was reached.",
       ELAPSED_TIME_LIMIT_REACHED: "The time limit was reached.",
       COST_UNKNOWN: "The price of the next call is not in the local cost table.",
       PROVIDER_CREDIT_EXHAUSTED: "The provider account is out of credit."
-    }[rep && rep.adaptive_stop && rep.adaptive_stop.stop_reason] || null;
+    }[stop.stop_reason] || null;
   }
 
   function comparisonLimitNote(stop) {
@@ -6876,6 +6969,7 @@
       if (res.status !== 200 || !data) {
         activeBusy(false);
         say("activeScoreStatus", "Active scoring did not start. " + message(res));
+        if (res.status === 0) { loadRuns(); }
       } else if (data.confirm_calls) {
         activeBusy(false);
         S.activeConfirmed = { key: key, calls: data.confirm_calls };
@@ -6886,7 +6980,7 @@
       } else if (data.job) {
         S.activeJob = data.job;
         activeBusy(true);
-        pollActiveScore(data.job, 0);
+        pollActiveScore(data.job);
       } else {
         activeBusy(false);
         S.activeScore = data;
@@ -6896,18 +6990,16 @@
     });
   }
 
-  // A failed status reply is not the end of the run: like poll(), this asks up to five more times and keeps Stop.
-  function pollActiveScore(job, failures) {
-    call("GET", "/api/status?job=" + encodeURIComponent(job)).then(function (res) {
+  // A failed status reply is not the end of the run: this asks again for as long as it takes and keeps Stop.
+  function pollActiveScore(job) {
+    askAgain("/api/status?job=" + encodeURIComponent(job), function (text) {
+      say("activeScoreStatus", text && text + " If Stop scoring does not work, stop the app to end the run now.");
+    }).then(function (res) {
       var d = res.data || {};
-      var unread = res.status >= 500 || (res.status === 200 && !res.data);
-      if (unread && failures < 5) {
-        setTimeout(function () { pollActiveScore(job, failures + 1); }, 500);
-        return;
-      }
       if (res.status === 200 && (d.status === "queued" || d.status === "running")) {
-        say("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable.");
-        setTimeout(function () { pollActiveScore(job, 0); }, 300);
+        say("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable."
+          + (d.journal && d.journal.problem ? " " + d.journal.problem : ""));
+        setTimeout(function () { pollActiveScore(job); }, 300);
         return;
       }
       S.activeJob = null;
@@ -6916,10 +7008,9 @@
         S.activeScore = d.report;
         renderActiveScore(d.report);
         say("activeScoreStatus", d.report.live_run.note || "Scored active task responses. Indices stay continuous.");
-      } else if (unread) {
-        say("activeScoreStatus", "The status of the run could not be read. It may go on making calls until it ends or reaches a limit. To end it now, stop the app.");
       } else {
         say("activeScoreStatus", res.status !== 200 ? message(res) : (d.error || "Active scoring stopped before a usable read."));
+        if (res.status === 404) { loadRuns(); }
       }
     });
   }
@@ -6934,7 +7025,9 @@
   byId("activeStopBtn").addEventListener("click", function () {
     if (isHeld(byId("activeStopBtn"))) { return; }
     holdButton(byId("activeStopBtn"), true);
-    call("POST", "/api/cancel", { job: S.activeJob });
+    call("POST", "/api/cancel", { job: S.activeJob }).then(function (res) {
+      if (res.status === 0) { holdButton(byId("activeStopBtn"), false); }
+    });
   });
   function copyActiveScore(kind) {
     var exports = S.activeScore && S.activeScore.exports ? S.activeScore.exports : {};
@@ -6956,6 +7049,7 @@
   loadActivePack();
 
   call("GET", "/api/config").then(function (res) {
+    if (!res.data) { return; }
     S.cfg = res.data;
     S.keys = Array.isArray(S.cfg.keys) ? S.cfg.keys : [];
     applyActivePackTaskCount();
@@ -6975,5 +7069,6 @@
     updateSampleCounter();
     loadPacks(null);
     openFirstView();
+    loadRuns();
   });
 })();

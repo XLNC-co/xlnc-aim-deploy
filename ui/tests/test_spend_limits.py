@@ -486,7 +486,7 @@ const tick = () => new Promise(r => setTimeout(r, 20));
         self.assertIn('byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });', self.js)
 
     ACTIVE = ("holdButton", "activeBusy", "activeRequest", "activeRequestKey", "startActiveScore", "confirmActiveScore",
-              "postActiveScore", "pollActiveScore")
+              "postActiveScore", "pollActiveScore", "askAgain")
     ACTIVE_PAGE = r"""
 ['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn']
   .forEach(id => add(id, 'input'));
@@ -495,6 +495,8 @@ const drawn = [];
 function readLimits() { return limits; }
 function collectActiveResponses() { return Object.assign({}, responses); }
 function packReady() { return true; } function reroutedJudges() { return routes; }
+let looked = 0;
+function loadRuns() { looked += 1; }
 function syncPackSwitch() {}
 function renderActiveScore(r) { drawn.push(r); }
 const tick = ms => new Promise(r => setTimeout(r, ms || 20));
@@ -566,7 +568,7 @@ const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
   };
   answers = [failed, unread, running];
   S.activeJob = 'job-1'; activeBusy(true);
-  pollActiveScore('job-1', 0); await tick();
+  pollActiveScore('job-1'); await tick();
   assert.strictEqual(polls(), 4);
   assert.strictEqual(S.activeJob, 'job-1');
   assert.strictEqual(byId('activeStopBtn').hidden, false);
@@ -576,22 +578,29 @@ const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
   assert.deepStrictEqual(drawn, [report]);
   assert.strictEqual(byId('activeStopBtn').hidden, true);
 
-  // Six failed replies in a row end the wait, and the page does not claim that the run ended.
+  // More failed replies do not end the wait: the page keeps the job and Stop, and says how to end the run.
   posts.length = 0;
-  answers = [failed, failed, failed, failed, failed, failed, running];
+  answers = [failed, failed, failed, failed, failed, failed, failed];
   S.activeJob = 'job-2'; activeBusy(true);
-  pollActiveScore('job-2', 0); await tick();
-  assert.strictEqual(polls(), 6);
+  pollActiveScore('job-2'); await tick();
+  assert.strictEqual(polls(), 8);
+  assert.strictEqual(S.activeJob, 'job-2');
+  assert.strictEqual(byId('activeStopBtn').hidden, false);
+  assert.strictEqual(byId('activeScoreBtn').disabled, true);
+  assert.ok(byId('activeScoreStatus').textContent.includes('its calls are still made'));
+  assert.ok(byId('activeScoreStatus').textContent.includes('stop the app to end the run now'));
+  open({ status: 200, data: { status: 'failed', error: 'The scoring failed.' } }); await tick();
   assert.strictEqual(S.activeJob, null);
   assert.strictEqual(byId('activeScoreBtn').disabled, false);
-  assert.ok(byId('activeScoreStatus').textContent.includes('It may go on making calls'));
+  assert.strictEqual(byId('activeScoreStatus').textContent, 'The scoring failed.');
 
   // A refusal is an answer, so it is not asked again.
   posts.length = 0;
   answers = [{ status: 404, data: { error: { message: 'unknown job' } } }];
   S.activeJob = 'job-3'; activeBusy(true);
-  pollActiveScore('job-3', 0); await tick();
+  pollActiveScore('job-3'); await tick();
   assert.strictEqual(polls(), 1);
+  assert.strictEqual(looked, 1, 'the journals of unfinished runs are offered');
   assert.strictEqual(byId('activeScoreStatus').textContent, 'unknown job');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

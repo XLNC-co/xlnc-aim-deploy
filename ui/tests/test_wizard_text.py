@@ -344,11 +344,11 @@ class TestWizardText(unittest.TestCase):
         self.assertEqual(src.count(PLANNED["app_gone"]), 1)
         helper = _block(src, src.index("function call(method, path, body)"))
         self.assertEqual(helper.count("fetch("), 1)
-        failure = helper[helper.index("}, function () {"):]
+        failure = helper[helper.index("}).then(null, function () {"):]
         self.assertIn('byId("pageMsg").textContent = "' + PLANNED["app_gone"] + '";', failure)
-        self.assertIn("return new Promise(function () {});", failure)
+        self.assertIn('return { status: 0, data: null, text: "" };', failure)  # every caller gets an answer (RT-G-03)
         self.assertEqual(failure.count("return"), 1)
-        self.assertNotIn(PLANNED["app_gone"], helper[:helper.index("}, function () {")])
+        self.assertNotIn(PLANNED["app_gone"], helper[:helper.index("}).then(null, function () {")])
         html = INDEX_HTML.read_text(encoding="utf-8")
         self.assertEqual(html.count('id="pageMsg"'), 1)
         self.assertIn('<p id="pageMsg" role="alert"></p>', html)

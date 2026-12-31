@@ -43,6 +43,7 @@ STOP_WORDS = {
     PROVIDER_CREDIT_EXHAUSTED: REFUSALS["PROVIDER_NO_CREDIT"],
     JUDGES_UNAVAILABLE: "Every judge was left out after failed calls, so no more calls were made.",
     "CANCELED": "You stopped the scoring. The reads made before that are kept.",
+    "RUN_INTERRUPTED": "The app stopped before the scoring finished. The reads in its journal are kept.",
 }
 
 
@@ -223,6 +224,7 @@ class ActiveJob:
         self.max_seconds = max_seconds
         self.cost_table = cost_table
         self.provider = None  # set by JobManager.start_active
+        self.journal = None  # set by JobManager.start_active
         self.routed_via_non_venice = False
         self.non_venice_host_note = None
         self.cancel_event = threading.Event()
@@ -246,6 +248,7 @@ class ActiveJob:
                 "error": self.error, "report": self.report,
                 "routed_via_non_venice": self.routed_via_non_venice,
                 "non_venice_host_note": self.non_venice_host_note,
+                "journal": self.journal.status() if self.journal else None,
             }
 
     def run(self, read):
@@ -269,6 +272,9 @@ class ActiveJob:
             status, report = "failed", None
             error = "The scoring stopped because of a local error (%s) after %d judge call(s)." % (
                 type(exc).__name__, self.calls_made)
+        if self.journal is not None:
+            self.journal.close("RUN_FAILED" if status == "failed" else self.stop_reason or "COMPLETED",
+                               partial=status != "done" or len(self.ratings) < self.calls_planned)
         with self.lock:
             self.status, self.error, self.report = status, error, report
 
@@ -303,6 +309,9 @@ class ActiveJob:
                 except Exception:
                     code = "JUDGE_ERROR"
                 read_index += 1
+                if self.journal is not None:
+                    self.journal.read(judge, 0, category, code, item_id=task["task_id"],
+                                      model=self.models.get(judge, judge))
                 with self.lock:
                     if code not in ("NO_ROUTE", "NO_KEY"):  # these two are found before anything is sent
                         self.calls_made += 1

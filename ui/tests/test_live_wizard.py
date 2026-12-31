@@ -686,7 +686,7 @@ class TestUiLimitSettings(unittest.TestCase):
         snap = lv.wait(run["job"])
         self.assertEqual(snap["status"], "canceled")
         self.assertEqual(snap["calls_made"], 1)
-        self.assertIsNone(snap["report"])
+        self.assertEqual(snap["report"]["result_label"], "Partial result")  # the read made before Cancel is kept
 
     def test_failed_ui_call_counts_reserved_dollars(self):
         folder = tempfile.TemporaryDirectory()

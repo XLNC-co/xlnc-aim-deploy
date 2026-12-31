@@ -18,6 +18,7 @@ from .access import status as access_status
 from .adapter import MockProvider, ProviderError, RoutingProvider, VeniceProvider
 from .brand import BRAND
 from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
+from .journal import JournalUnusable, result_from_journal, runs_dir, unfinished_runs
 from .keystore import KeyError_, KeyHolder, KeyStore
 from .labels import LABELS, REFUSALS
 from .redact import redact
@@ -583,7 +584,8 @@ def _one_at_a_time(method):
 
 
 class App:
-    """Holds the key, the provider and the jobs. Nothing here writes a file."""
+    """Holds the key, the provider and the jobs. A live run writes one local journal (journal.py). It never holds the
+    key, and the text is kept beside it only when the user asks for that."""
 
     def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
                  mock_delay=None, call_timeout=None, mock_locked=False):
@@ -609,7 +611,8 @@ class App:
         self._pack_lock = threading.RLock()
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
         timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else call_timeout
-        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout)
+        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout,
+                               runs_dir=runs_dir)
         # The Judge access screen asks this mapping only which names it has; see access.presence.
         self.environ = os.environ if environ is None else environ
         self.access = access_pipe if access_pipe is not None else AccessPipe()
@@ -1041,7 +1044,7 @@ class App:
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
                               disabled_judges=disabled, pack_how_chosen=_pack_how_chosen(body, requested_pack),
-                              **limits)
+                              journal_text=body.get("journal_text") is True, **limits)
         n = reads * len(judges)
         note = "%d %s x %d %s = %d %s will be made with your key." % (
             len(judges), "judge" if len(judges) == 1 else "judges", reads, "read" if reads == 1 else "reads",
@@ -1177,6 +1180,19 @@ class App:
         if job is None:
             raise ApiError(404, "JOB_NOT_FOUND")
         return job.snapshot()
+
+    def jobs_list(self):
+        """The runs of this app, and the journals of live runs that did not finish. No text and no key."""
+        jobs = self.jobs.listing()
+        going = {row["journal"] for row in jobs if row["status"] in ("queued", "running")}
+        return {"jobs": jobs, "unfinished": [] if self.mock_locked else unfinished_runs(runs_dir(), going)}
+
+    def journal_report(self, body):
+        """The partial result of an earlier run, from the ratings in its journal. No judge is called."""
+        try:
+            return result_from_journal(runs_dir(), body.get("journal"), seat_pipe=self.seats)
+        except JournalUnusable as exc:
+            raise ApiError(409 if exc.code == "JOURNAL_PACK_CHANGED" else 404, exc.code)
 
     def cancel(self, body):
         if not self.jobs.cancel(body.get("job")):
@@ -1498,6 +1514,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._json(200, app.status(params.get("job", "")))
+            if path == "/api/jobs":
+                return self._json(200, app.jobs_list())
             if path == "/api/seats":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._seat_answer(app.seat_listing(params))
@@ -1536,6 +1554,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/keys/forget": app.forget_provider_key,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
+                "/api/journal/report": app.journal_report,
                 "/api/active/score": app.active_score,
                 "/api/cost-estimate": app.cost_estimate,
                 "/api/mode": app.set_mode,

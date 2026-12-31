@@ -92,6 +92,12 @@
 
 <main id="workbenchMain" data-view="measure">
   <p id="pageMsg" role="alert"></p>
+  <details id="unfinishedRuns" class="audit-details" hidden>
+    <summary>Live runs that did not finish</summary>
+    <p class="help-copy" data-label="journal_unfinished"></p>
+    <ul id="unfinishedRunList"></ul>
+    <p id="unfinishedRunMsg" aria-live="polite"></p>
+  </details>
   <hgroup class="workbench-meta">
     <p class="meta-header" data-brand="header"></p>
     <p class="meta-banner" data-brand="preview_banner"></p>
@@ -466,6 +472,7 @@
               </div>
               <span id="activeLimitError" class="field-error" aria-live="polite"></span>
             </fieldset>
+            <p class="help-copy" data-label="journal_note"></p>
             <div class="button-group">
               <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
               <button type="button" id="activeStopBtn" hidden>Stop scoring</button>
@@ -722,6 +729,13 @@
             <input id="reads" type="text" inputmode="numeric" value="22" autocomplete="off" class="input-measure" max="22">
             <p id="readsNote" class="help-copy"></p>
             <p id="itemBankCaveat" class="help-copy" hidden></p>
+            <div id="journalTextRow" hidden>
+              <p class="help-copy" data-label="journal_note"></p>
+              <label class="checkbox-label" for="journalText">
+                <input id="journalText" type="checkbox">
+                <span data-label="journal_text"></span>
+              </label>
+            </div>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
@@ -731,6 +745,7 @@
             <div id="progressBox" hidden>
               <progress id="progress" value="0" max="4"></progress>
               <p id="progressText" aria-live="polite"></p>
+              <p id="journalStatus" class="help-copy" aria-live="polite"></p>
               <div id="liveTraceBox" class="trace-live" hidden>
                 <div id="liveTrajectory" class="trace-chart-wrap"></div>
                 <div id="liveJudgeProgress" class="trace-section"></div>
@@ -889,6 +904,7 @@
             <span id="cmpLimitError" class="field-error" aria-live="polite"></span>
           </fieldset>
           <div class="form-section">
+            <p class="help-copy" data-label="journal_note"></p>
             <div class="button-group">
               <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
             </div>
@@ -1068,6 +1084,7 @@
   </div>
   <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
     <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
+    <p data-label="journal_note"></p>
     <p>MCP: <code>python3 -B -m aim.deploy.mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
   </div>
   <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
