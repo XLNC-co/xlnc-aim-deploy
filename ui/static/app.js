@@ -1716,7 +1716,10 @@
 
   function limitsText(prefix) {
     var parts = [];
-    if (byId(prefix + "CostCheck").checked) { parts.push("$" + byId(prefix + "MaxDollars").value.trim()); }
+    // A demo run without a cost table has no prices: readLimits sends no dollar limit, so none is shown.
+    if (byId(prefix + "CostCheck").checked && (S.live || byId(prefix + "CostTable").value.trim())) {
+      parts.push("$" + byId(prefix + "MaxDollars").value.trim());
+    }
     if (byId(prefix + "TimeCheck").checked) { parts.push(byId(prefix + "MaxMinutes").value.trim() + " min"); }
     return parts.join(" and ") || "None";
   }
@@ -6760,11 +6763,10 @@
     if (!on) { moveFocus(["activeStopBtn", "activeConfirmBtn"], "activeScoreBtn"); }
   }
 
-  function startActiveScore() {
-    byId("activeConfirm").hidden = true;
+  // The active scoring request as the page stands now, or null when a limit cannot be used.
+  function activeRequest() {
     var limits = readLimits("active");
-    if (!limits) { say("activeScoreStatus", "Correct the limits for live scoring first."); return; }
-    if (!packReady("active", "activeScoreBtn", "activeScoreStatus")) { return; }
+    if (!limits) { return null; }
     var lslRaw = byId("activeLsl").value.trim();
     var body = Object.assign({
       level: S.level || "L10",
@@ -6773,30 +6775,58 @@
     }, limits);
     if (lslRaw) { body.lsl = Number(lslRaw); }
     if (S.live) { body.confirmed_routes = reroutedJudges(); }
-    postActiveScore(body);
+    return body;
+  }
+
+  // Everything a confirmed number of calls stands for: the mode, the pack in use and the request.
+  function activeRequestKey(body) {
+    return JSON.stringify([!!S.live, S.activePackId || null, body]);
+  }
+
+  function startActiveScore(countedAgain) {
+    byId("activeConfirm").hidden = true;
+    var body = activeRequest();
+    if (!body) { say("activeScoreStatus", "Correct the limits for live scoring first."); return; }
+    if (!packReady("active", "activeScoreBtn", "activeScoreStatus")) { return; }
+    postActiveScore(body, null, countedAgain);
+  }
+
+  // A confirmation covers only the page it was given for. After any change the calls are counted and asked about again.
+  function confirmActiveScore() {
+    var confirmed = S.activeConfirmed;
+    var body = activeRequest();
+    S.activeConfirmed = null;
+    if (confirmed && body && activeRequestKey(body) === confirmed.key) {
+      postActiveScore(body, confirmed.calls);
+    } else {
+      startActiveScore(true);
+    }
   }
 
   // The app answers a live request with the number of calls first. It makes them only when that number comes back.
-  function postActiveScore(body) {
+  function postActiveScore(body, confirmedCalls, countedAgain) {
+    var key = activeRequestKey(body);
+    var sent = confirmedCalls ? Object.assign({}, body, { confirmed_calls: confirmedCalls }) : body;
     byId("activeConfirm").hidden = true;
     S.activeJob = null;
     activeBusy(true);
     say("activeScoreStatus", "");
-    return call("POST", "/api/active/score", body).then(function (res) {
+    return call("POST", "/api/active/score", sent).then(function (res) {
       var data = res.data;
       if (res.status !== 200 || !data) {
         activeBusy(false);
         say("activeScoreStatus", "Active scoring did not start. " + message(res));
       } else if (data.confirm_calls) {
         activeBusy(false);
-        S.activeConfirmed = Object.assign({}, body, { confirmed_calls: data.confirm_calls });
-        say("activeConfirmText", data.calls_note + " A failed call can be sent once more. Your provider bills them.");
+        S.activeConfirmed = { key: key, calls: data.confirm_calls };
+        say("activeConfirmText", (countedAgain ? "The page changed after the calls were counted, so they were counted again. " : "") +
+          data.calls_note + " A failed call can be sent once more. Your provider bills them.");
         byId("activeConfirm").hidden = false;
         focusView(byId("activeConfirmText"));
       } else if (data.job) {
         S.activeJob = data.job;
         activeBusy(true);
-        pollActiveScore(data.job);
+        pollActiveScore(data.job, 0);
       } else {
         activeBusy(false);
         S.activeScore = data;
@@ -6806,12 +6836,18 @@
     });
   }
 
-  function pollActiveScore(job) {
+  // A failed status reply is not the end of the run: like poll(), this asks up to five more times and keeps Stop.
+  function pollActiveScore(job, failures) {
     call("GET", "/api/status?job=" + encodeURIComponent(job)).then(function (res) {
       var d = res.data || {};
+      var unread = res.status >= 500 || (res.status === 200 && !res.data);
+      if (unread && failures < 5) {
+        setTimeout(function () { pollActiveScore(job, failures + 1); }, 500);
+        return;
+      }
       if (res.status === 200 && (d.status === "queued" || d.status === "running")) {
         say("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable.");
-        setTimeout(function () { pollActiveScore(job); }, 300);
+        setTimeout(function () { pollActiveScore(job, 0); }, 300);
         return;
       }
       S.activeJob = null;
@@ -6820,14 +6856,16 @@
         S.activeScore = d.report;
         renderActiveScore(d.report);
         say("activeScoreStatus", d.report.live_run.note || "Scored active task responses. Indices stay continuous.");
+      } else if (unread) {
+        say("activeScoreStatus", "The status of the run could not be read. It may go on making calls until it ends or reaches a limit. To end it now, stop the app.");
       } else {
         say("activeScoreStatus", res.status !== 200 ? message(res) : (d.error || "Active scoring stopped before a usable read."));
       }
     });
   }
 
-  byId("activeScoreBtn").addEventListener("click", startActiveScore);
-  byId("activeConfirmBtn").addEventListener("click", function () { postActiveScore(S.activeConfirmed); });
+  byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });
+  byId("activeConfirmBtn").addEventListener("click", confirmActiveScore);
   byId("activeConfirmCancelBtn").addEventListener("click", function () {
     byId("activeConfirm").hidden = true;
     byId("activeScoreBtn").focus();

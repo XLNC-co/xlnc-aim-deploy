@@ -300,6 +300,21 @@ class TestSharedBudget(LiveCase):
         self.assertEqual(snap["calls_made"], 0)
         self.assertEqual(snap["report"]["adaptive_stop"]["stop_reason"], "ELAPSED_TIME_LIMIT_REACHED")
 
+    def test_the_app_keeps_a_bounded_number_of_budgets_and_drops_the_one_unused_for_longest(self):
+        from unittest import mock
+        from aimui import runner
+        sent = Transport()
+        lv = self.live(sent)
+        self.run_one(lv)
+        limits = {"max_dollars": RESERVED * 9 + 0.001, "cost_table": self.table(sent.models)}
+        with mock.patch.object(runner, "MAX_BUDGETS", 2):
+            self.assertEqual(self.run_one(lv, budget="cmp-a", **limits)["calls_made"], 9)
+            self.assertEqual(self.run_one(lv, budget="cmp-b", **limits)["calls_made"], 9)
+            self.assertEqual(self.run_one(lv, budget="cmp-a", **limits)["calls_made"], 0)
+            self.run_one(lv, budget="cmp-c", **limits)
+            self.assertEqual(self.run_one(lv, budget="cmp-a", **limits)["calls_made"], 0)  # used after cmp-b: kept
+        self.assertEqual(sorted(lv.app.jobs._budgets), ["cmp-a", "cmp-c"])
+
     def test_an_unusable_budget_name_is_refused(self):
         lv = self.live(Transport())
         for name in ("", 3, None, "a b", "x" * 65):
@@ -355,6 +370,9 @@ assert.deepStrictEqual(set(false, '5', '/t.json', false, '60'), {});
 assert.strictEqual(limitsText('cmp'), 'None');
 S.live = false;
 assert.deepStrictEqual(set(true, '5', '', true, '60'), {max_seconds: 3600});
+assert.strictEqual(limitsText('cmp'), '60 min');  // no dollar limit is sent, so none is shown
+set(true, '5', '/t.json', true, '60');
+assert.strictEqual(limitsText('cmp'), '$5 and 60 min');
 """)
 
     def test_a_limit_of_measure_a_sample_carries_over_to_compare_until_it_is_edited_there(self):
@@ -439,7 +457,7 @@ function readLimits() { return { max_seconds: 60 }; }
 function collectActiveResponses() { return { t: 'x' }; }
 function packReady() { return true; } function reroutedJudges() { return []; }
 function renderActiveScore(r) { drawn.push(r); }
-""" + self.extract("holdButton", "activeBusy", "startActiveScore", "postActiveScore", "pollActiveScore") + r"""
+""" + self.extract(*self.ACTIVE) + r"""
 const tick = () => new Promise(r => setTimeout(r, 20));
 (async () => {
   byId('activeConfirm').hidden = true;
@@ -452,12 +470,126 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   assert.ok(byId('activeConfirmText').textContent.startsWith('20 tasks x 3 judges = 60 calls'));
   const report = { live_run: { note: 'You stopped the scoring.' } };
   answers = [{ status: 200, data: { job: 'job-1' } }, { status: 200, data: { status: 'canceled', report: report } }];
-  postActiveScore(S.activeConfirmed); await tick();
+  confirmActiveScore(); await tick();
   assert.strictEqual(posts[1][1].confirmed_calls, 60);
   assert.strictEqual(byId('activeConfirm').hidden, true);
   assert.deepStrictEqual(drawn, [report]);
   assert.strictEqual(byId('activeStopBtn').hidden, true);
   assert.ok(byId('activeScoreStatus').textContent.includes('You stopped the scoring.'));
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
+""")
+        self.assertIn('byId("activeConfirmBtn").addEventListener("click", confirmActiveScore);', self.js)
+        # A handler given as a bare function would get the click event as its first argument.
+        self.assertIn('byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });', self.js)
+
+    ACTIVE = ("holdButton", "activeBusy", "activeRequest", "activeRequestKey", "startActiveScore", "confirmActiveScore",
+              "postActiveScore", "pollActiveScore")
+    ACTIVE_PAGE = r"""
+['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn']
+  .forEach(id => add(id, 'input'));
+let responses = { t: 'OLD TEXT' }, limits = { max_seconds: 3600 }, routes = [];
+const drawn = [];
+function readLimits() { return limits; }
+function collectActiveResponses() { return Object.assign({}, responses); }
+function packReady() { return true; } function reroutedJudges() { return routes; }
+function renderActiveScore(r) { drawn.push(r); }
+const tick = ms => new Promise(r => setTimeout(r, ms || 20));
+const scorePosts = () => posts.filter(p => p[0] === '/api/active/score').map(p => p[1]);
+const ask = calls => ({ status: 200, data: { confirm_calls: calls, calls_note: calls + ' calls will be made.' } });
+"""
+
+    def test_a_change_after_the_call_count_is_counted_and_asked_about_again(self):
+        self.node(PAGE + self.ACTIVE_PAGE + self.extract(*self.ACTIVE) + r"""
+const changes = {
+  text: () => { responses = { t: 'NEW TEXT' }; },
+  limit: () => { limits = { max_seconds: 1 }; },
+  'limit off': () => { limits = {}; },
+  import: () => { byId('activeImportJson').value = '{"t": "z"}'; },
+  lsl: () => { byId('activeLsl').value = '1.5'; },
+  level: () => { S.level = 'L11'; },
+  pack: () => { S.activePackId = 'another-pack'; },
+  routes: () => { routes = [{ judge: 'a', model: 'm' }]; }
+};
+(async () => {
+  for (const name of Object.keys(changes)) {
+    posts.length = 0;
+    answers = [ask(3)];
+    startActiveScore(); await tick();
+    changes[name]();
+    answers = [ask(4)];
+    confirmActiveScore(); await tick();
+    let sent = scorePosts();
+    assert.strictEqual(sent.length, 2, name);
+    assert.ok(!('confirmed_calls' in sent[1]), name);
+    assert.strictEqual(byId('activeConfirm').hidden, false, name);
+    assert.ok(byId('activeConfirmText').textContent.startsWith('The page changed after the calls were counted'), name);
+    assert.ok(byId('activeConfirmText').textContent.includes('4 calls will be made.'), name);
+    // With nothing changed since the second count, the calls are made, and for the page as it stands.
+    answers = [{ status: 200, data: { job: 'j' } }, { status: 200, data: { status: 'done', report: { live_run: {} } } }];
+    confirmActiveScore(); await tick();
+    sent = scorePosts();
+    assert.strictEqual(sent.length, 3, name);
+    assert.deepStrictEqual(sent[2], Object.assign({}, sent[1], { confirmed_calls: 4 }), name);
+  }
+  assert.strictEqual(scorePosts()[2].responses.t, 'NEW TEXT');
+
+  // A limit that cannot be used stops the start; no request goes out.
+  answers = [ask(3)];
+  startActiveScore(); await tick();
+  posts.length = 0; limits = null;
+  confirmActiveScore(); await tick();
+  assert.strictEqual(posts.length, 0);
+  assert.strictEqual(byId('activeConfirm').hidden, true);
+  assert.strictEqual(byId('activeScoreStatus').textContent, 'Correct the limits for live scoring first.');
+  process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
+""")
+
+    def test_a_failed_status_reply_keeps_the_run_and_its_stop_button(self):
+        self.node(PAGE + self.ACTIVE_PAGE + self.extract(*self.ACTIVE) + r"""
+const realTimeout = setTimeout;
+setTimeout = (fn, ms) => realTimeout(fn, ms === 20 ? 20 : 1);
+const polls = () => posts.filter(p => p[0].startsWith('/api/status')).length;
+const running = { status: 200, data: { status: 'running', calls_made: 1, calls_planned: 3, reads_ok: 1 } };
+const failed = { status: 500, data: {} }, unread = { status: 200, data: null };
+(async () => {
+  // One 500, then an unreadable reply, then a running status: the run goes on.
+  let open = null;
+  const plain = call;
+  call = (method, url, body) => {
+    if (url.startsWith('/api/status') && !answers.length) { posts.push([url, body]); return new Promise(r => { open = r; }); }
+    return plain(method, url, body);
+  };
+  answers = [failed, unread, running];
+  S.activeJob = 'job-1'; activeBusy(true);
+  pollActiveScore('job-1', 0); await tick();
+  assert.strictEqual(polls(), 4);
+  assert.strictEqual(S.activeJob, 'job-1');
+  assert.strictEqual(byId('activeStopBtn').hidden, false);
+  assert.strictEqual(byId('activeScoreBtn').disabled, true);
+  const report = { live_run: { note: 'n' } };
+  open({ status: 200, data: { status: 'done', report: report } }); await tick();
+  assert.deepStrictEqual(drawn, [report]);
+  assert.strictEqual(byId('activeStopBtn').hidden, true);
+
+  // Six failed replies in a row end the wait, and the page does not claim that the run ended.
+  posts.length = 0;
+  answers = [failed, failed, failed, failed, failed, failed, running];
+  S.activeJob = 'job-2'; activeBusy(true);
+  pollActiveScore('job-2', 0); await tick();
+  assert.strictEqual(polls(), 6);
+  assert.strictEqual(S.activeJob, null);
+  assert.strictEqual(byId('activeScoreBtn').disabled, false);
+  assert.ok(byId('activeScoreStatus').textContent.includes('It may go on making calls'));
+
+  // A refusal is an answer, so it is not asked again.
+  posts.length = 0;
+  answers = [{ status: 404, data: { error: { message: 'unknown job' } } }];
+  S.activeJob = 'job-3'; activeBusy(true);
+  pollActiveScore('job-3', 0); await tick();
+  assert.strictEqual(polls(), 1);
+  assert.strictEqual(byId('activeScoreStatus').textContent, 'unknown job');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
 """)

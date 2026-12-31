@@ -143,6 +143,9 @@ def clamp_reads(value, max_reads=None):
     return clamped, clamped != value
 
 
+MAX_BUDGETS = 100  # shared budgets the app remembers. The one unused for longest is dropped first.
+
+
 class SpendBudget:
     """One dollar and time limit shared by several runs, such as the samples of a comparison. The first run sets it
     and its clock starts then. The next call of every run is held under the lock before it is made, so runs that are
@@ -341,7 +344,10 @@ class JobManager:
             shared = None
             if budget is not None:
                 # The limits come from the first run with this name, so a later run cannot raise them.
-                shared = self._budgets.setdefault(budget, SpendBudget(max_dollars, max_seconds, cost_table))
+                shared = self._budgets.pop(budget, None) or SpendBudget(max_dollars, max_seconds, cost_table)
+                self._budgets[budget] = shared  # last in the dict: used most recently
+                while len(self._budgets) > MAX_BUDGETS:
+                    del self._budgets[next(iter(self._budgets))]
                 max_dollars, max_seconds, cost_table = shared.max_dollars, shared.max_seconds, shared.cost_table
             job = Job(job_id, level, judge, sum(len(row) for row in samples), severity, reads, clamped, judges=judges, live=live,
                       prompt=prompt, models=models, surfaces=surfaces, certainty=certainty,
