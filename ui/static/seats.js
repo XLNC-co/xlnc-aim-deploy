@@ -91,8 +91,8 @@
     P.saved = suppliedResult(res.text);
     if (note) { line(root, note); }
     if (doc.calibration_age && doc.calibration_age.notice) {
-      var banner = make("p", doc.calibration_age.notice, "calibration-age-notice freshness-stale");
-      banner.setAttribute("role", "status");
+      var banner = make("p", doc.calibration_age.notice);
+      banner.className = "calibration-age-notice freshness-stale";
       root.appendChild(banner);
     }
     documentLines(doc).forEach(function (text) { line(root, text); });
