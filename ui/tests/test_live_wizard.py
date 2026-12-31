@@ -420,7 +420,7 @@ class TestMockLock(unittest.TestCase):
             started.set()
             gate.wait(20)
 
-        def transport(url, headers, body, timeout):
+        def transport(url, headers, body, timeout, total=False):
             sent.append(url)
             hold()
             answer = decisions_transport if url.endswith("/decisions") else chat_transport

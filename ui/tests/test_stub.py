@@ -4,7 +4,9 @@
   the command in ui/README.md (Tests); it works on macOS and Linux and removes the scratch files it creates.
 Output is deterministic: test names and PASS only, no times, ports or ids."""
 import atexit
+import contextlib
 import http.client
+import io
 import json
 import os
 import re
@@ -575,6 +577,25 @@ class TestEnvironment(unittest.TestCase):
         self.assertGreaterEqual(sys.version_info[:2], (3, 12))
 
 
+class TestResultNamesSubtests(unittest.TestCase):
+    def test_a_test_that_fails_only_in_a_subtest_is_named(self):
+        class Case(unittest.TestCase):
+            def runTest(self):
+                for n in (1, 2, 3):
+                    with self.subTest(n=n):
+                        self.assertNotEqual(n, 2)
+                        self.assertTrue(n != 3 or {}["gone"])
+
+        said, res = io.StringIO(), Result()
+        with contextlib.redirect_stdout(said):
+            Case().run(res)
+        name = Case().id()
+        self.assertEqual((len(res.failures), len(res.errors)), (1, 1))
+        self.assertEqual([ln for ln in said.getvalue().splitlines() if ln.startswith(("PASS", "FAIL", "ERROR"))],
+                         ["FAIL " + name, "ERROR " + name])
+        self.assertIn("n=2", said.getvalue())
+
+
 class Result(unittest.TestResult):
     def addSuccess(self, test):
         super().addSuccess(test)
@@ -589,6 +610,13 @@ class Result(unittest.TestResult):
         super().addError(test, err)
         print("ERROR " + test.id())
         print(self._exc_info_to_string(err, test))
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            print(("FAIL " if issubclass(err[0], test.failureException) else "ERROR ") + test.id())
+            print("in subtest " + subtest.id())
+            print(self._exc_info_to_string(err, test))
 
 
 def main():
