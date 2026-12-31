@@ -1,12 +1,12 @@
 # XLNC AIM Deploy
 
-XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate.
+XLNC has observed that an instrument's severity can change when the provider updates the endpoint. A raw pass rate on a scale you already measure mixes the instrument's severity with the work being measured. An instrument that got harsher or more lenient can look like a model that got worse or better. AIM Deploy measures that scale with a Rasch model. It separates the instrument's severity from where the work sits on that scale, and it states a standard error with each estimate. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. AIM Deploy scores ratings given as MHC categories 0 to 8 from a calibrated judge. A pass flag or a 0 to 1 score is not converted.
 
 ### Free working session on a scale you already measure
 
-If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
+If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.0.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
@@ -16,12 +16,12 @@ The measurement is open. You can read every calibration file and its manifest, c
 
 Four ways in, all on your own machine:
 
-- **CLI.** Score ratings you already hold with `python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
+- **CLI.** Score ratings you already hold with `.venv/bin/python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `.venv/bin/python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
 - **Local UI wizard.** Run `ui/start.sh`, then follow the wizard to choose a provider, a key and a mode.
-- **MCP.** Start the stdio server with `python3 -B -m aim.deploy.mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
+- **MCP.** From the clone, start the stdio server with `.venv/bin/python3 -B -m aim.deploy.mcp`. In an MCP client, use the absolute path of `bin/aim-deploy-mcp` instead. After a `pip` install, the command is `aim-deploy-mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
-Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in BYOK with `VENICE_API_KEY`.
+Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
 
 ## Calibration packs
 
@@ -63,11 +63,13 @@ The **100-day calibration-age notice** applies to every pack, free or paid. A pa
 Live judge calls are opt-in. Without `--live` and without `--dry-run`, the command refuses and makes no network call:
 
 ```
-python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
-python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
+.venv/bin/python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
 ```
 
-`--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
+`--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--disable-judges a,b` leaves those identities out of `--judges` and never calls them. If every named judge is disabled, the command refuses. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
+
+In the local UI, open the calibrated judge pool and turn a staying judge off when you do not want that endpoint called. Disabled judges stay off for the session, drop out of adaptive selection and failover, and are never called.
 
 Patent pending. A U.S. provisional patent application was filed on November 23, 2026, on systems and methods for credentialed, cost-aware measurement with machine-learning judge models.
 
@@ -79,6 +81,18 @@ XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 
 `server.json`, `glama.json`, and `Dockerfile` support MCP directory indexing and containerized stdio execution.
 
+## Trust & Rigor
+
+This repository ships two published, hash-pinned banks, dated Dec 26, 2026, on the Model of Hierarchical Complexity (MHC) scale: the Passive MHC v3.0 narrow-band bank (24 admitted items spanning the boundaries 7|8 through 12|13) and the Active MHC v3.0 Two-Tier Family-Scaled Hybrid bank. Both are Apache-2.0. Patent pending. The published bank prompts are public, so a model may have seen them in training. Use private hold-out items where that matters.
+
+- **Passive MHC v3.0.** On 276 texts, a two-stage design used 12 calls per text against 64 for the fully crossed baseline, 81.2 percent fewer. No text stopped after stage 1, so the saving comes from the shorter design and not from early stopping. Against the 64-call placement from the same bank, the mean absolute difference was 0.268 logits. That is agreement with the longer version of the same instrument, not accuracy against an outside standard. Format checks passed for 16 of 16 items, and the three-factor construct-irrelevant variance audit passed for 48 of 48 checks.
+- **Active MHC v3.0 Hybrid.** The 15-item strict audited hybrid set (5 Tier 1 anchors and 10 Tier 2 probes) used 6.5 mean probes, with a root mean square error of 0.3297 against the full-bank location and a mean total standard error of 0.1916. In a replay, it agreed with the full-bank placement on the side of the cut for 87.5 percent of performers. This is agreement with the same bank, not accuracy against an outside standard. The number of performers and a standard error for this figure are not published.
+- **Admission and Dual MCpk.** An item with an infit or outfit mean square above 1.50 is rejected; a mean square below 0.50 is acceptable. Dual MCpk keeps Judge MCpk and Item MCpk as separate ranking indices for judges and items.
+- **Precision.** For one text, the passive 99 percent half-width with 4 judges and 16 item reads is +/-0.8425 to +/-0.9278 at L8 to L10, +/-1.0246 at L11 and +/-1.5823 at L12. These half-widths use the r5 boundary standard errors (`data/mhc_boundary_se_r5_v1.json`), an exploratory candidate set that is awaiting approval. With the Oct 25, 2026 cut standard errors that the Oct 25 cuts use (`data/cut_se_cert_r2.json`), the one-text half-widths with 4 judges and 16 item reads are +/-1.85, 1.72, 1.45, 1.26 and 1.65 at L8 to L12. In the active single-session replay, whose intervals use the same r5 set, the interval cleared the nearest boundary for 40.0 percent of performers at 95 percent and 5.0 percent at 99 percent. The active stage-order check did not reach its threshold, and L8 in the strict set is covered by the Tier 1 anchors.
+- **Stop rule.** The stop rule uses rho_e 0.5, a fixed setting. The default pack reports a measured pooled rho_e of 0.643 (95% CI 0.502 to 0.752, Dec 22, 2026), which is higher. The stop rule stays UNCERTIFIED.
+
+Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of the MHC scale are explained in [docs/MHC_SCALE.md](docs/MHC_SCALE.md), and the limits of the Cal-2027.01 seat results are in [docs/CERTAINTY.md](docs/CERTAINTY.md).
+
 ## Get started
 
 Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.
@@ -86,20 +100,22 @@ Clone the repository and run the example from the top of the clone. To score rat
 ```
 git clone https://github.com/XLNC-co/xlnc-aim-deploy.git
 cd xlnc-aim-deploy
+python3 -m venv .venv
+.venv/bin/python3 -m pip install -r requirements.txt
 ```
 
-The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). Use a Python environment that already has numpy.
+The code imports as `aim.deploy`. The engine needs numpy (see `requirements.txt`). The last two lines above install it in `.venv`, and `./start.sh` does the same. Run the commands on this page with `.venv/bin/python3`.
 
 Save the code block under "Score a real text" as `example.py` in the top folder. Then run it with the command below, which deletes `example.py` afterwards so the clone stays as it was. It scores three ratings from one judge. The severity in it is a placeholder, so replace it with your own estimate for that judge.
 
 ```
-python3 -B example.py && rm example.py
+.venv/bin/python3 -B example.py && rm example.py
 ```
 
 Run the tests:
 
 ```
-python3 -B -m unittest discover -s tests
+.venv/bin/python3 -B -m unittest discover -s tests
 ```
 
 
@@ -196,7 +212,7 @@ The 80% setting and the 95% setting are the two stopping settings. They differ o
 
 The 80% and 95% settings use the same judge pool with failover. They differ only in the test.
 
-The 80% and 95% are the names of the two modes, as the code words them. They are nominal. The file marks the rule `STATUS = "UNCERTIFIED"`, and the correlation term it needs (rho_e 0.5) is a placeholder, not a measured value. Do not read a result stopped by this rule as a verified 80% or 95% claim. For Mode 1 at the 95% setting, use the Mode 1 labels below.
+The 80% and 95% are the names of the two modes, as the code words them. They are nominal. The file marks the rule `STATUS = "UNCERTIFIED"`, and the correlation term it needs (rho_e 0.5) is a fixed setting, not a measured value. Do not read a result stopped by this rule as a verified 80% or 95% claim. For Mode 1 at the 95% setting, use the Mode 1 labels below.
 
 ## Mode 1 and the ladder
 
@@ -210,7 +226,7 @@ est.se_test must be SE_test with the rho_e 0.5 judge-by-text term, as in canonic
 ### Mode 1 labels (show these with any Mode 1 result)
 
 - Mode 1 reports the highest MHC level, L10 or L11, that the texts clear in the 95% one-sided stopping test, lowest level first. This open pack makes level claims at L10 and L11 only. L12 is not covered. A level clears only when theta - 2.55 x sqrt(SE_test^2 + se_cut^2) is at or above the level's cut.
-- SE_test is the judge-by-text test standard error with rho_e 0.5 (a placeholder, not measured). A Mode 1 result built on any other standard error is not covered by XLNC's simulation study.
+- SE_test is the judge-by-text test standard error with rho_e 0.5. The stop rule uses rho_e 0.5, a fixed setting. The default pack reports a measured pooled rho_e of 0.643 (95% CI 0.502 to 0.752, Dec 22, 2026), which is higher. The stop rule stays UNCERTIFIED. A Mode 1 result built on any other standard error is not covered by XLNC's simulation study.
 - In simulation, a claim of a level the texts do not reach happened in at most 0.24% of runs (judge-by-text share up to 0.5) and at most 4.06% (up to 0.8), with no estimate bias. With the per-cut shifts observed in an earlier stage of the study, the rate is at most 5.29% at rho 0.8. Most measurements clear no level.
 - The range is theta +/- 2.3 x sqrt(SE_test^2 + 0.715^2). The value 0.715 logit is an allowance for the panel offset. We checked its coverage in simulation only. We did not check it on real texts with known values. The simulated texts were within 0.3 logit of a waypoint. In the least favorable simulated condition, the range held the true value in 95.15% of runs for the Deploy judge pair (mistral-small-3-2-24b-instruct with z-ai-glm-5-3-flash) and in 94.82% of runs for the two-judge L11 pair used in the simulation. For the L12 judge pair it was 90.0%, and that pair prints no 95% wording. A second simulation used texts far from the cut. It failed for the Deploy and L11 pairs. After 40 reads, a text far from the cut can get a printed score within 0.3 logit of the cut, and then its range can miss the true value. So release 1 prints "not yet calibrated" with the range and makes no claim of 95% coverage. It is a range, not a bound.
 - At L11 this open pack seats one judge, mistral-small-3-2-24b-instruct, alone. We did not simulate the coverage of a range from one judge. The 94.82% figure above is for the two-judge L11 pair used in the simulation, not for one judge. A result from one judge uses the range theta +/- 2 x the standard error used by the stopping test, and it prints no coverage figure. With one judge, an error in the severity you supply moves the score one for one, because no second judge averages it. It is a range, not a bound.
@@ -268,7 +284,7 @@ Release 2 of this repository adds a second way to score: with the published Cal-
 An order is a JSON file. It names one level from 8 to 12 and lists the ratings. Each rating names its judge by the exact identity string and gives a category, a whole number from 0 to 8. Five example orders are in `data/seat_orders/`, one for each level.
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
 It prints:
@@ -359,6 +375,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 - 3: the order was refused. The refusal code and a plain reason were printed. Nothing was scored.
 - 4: a data file was refused (changed, missing or mixed). Nothing was scored.
 - 5: the engine could not be loaded, for example because numpy is missing. Nothing was scored.
+- 6: `--strict` was set and the pack is stale or its age is unknown. The full result was printed.
 - 64: the arguments were refused. Nothing was read.
 - 70: the scorer stopped on a failed internal check or an unexpected error. Nothing was scored.
 
@@ -367,7 +384,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 Another program calls the seat scorer by running one command. It writes one order as JSON to standard input, or names an order file, and it reads one result as JSON from standard output:
 
 ```
-python3 -B -m aim.deploy.tools.score_order --order -
+.venv/bin/python3 -B -m aim.deploy.tools.score_order --order -
 ```
 
 The command prints exactly one JSON document on standard output, for a result and for a refusal alike, and nothing else. In a result the key `scored` is true and `block_lines` holds the lines shown above. In a refusal `scored` is false and `refusal` holds the code, a plain message and a kind. The exit status is 0 for a result; 3, 4, 5 or 70 for a refusal, as listed under "Exit codes" above; and 64 when the arguments were refused, in which case nothing is printed on standard output.
@@ -380,7 +397,7 @@ The scorer scores ratings that the caller supplies. It makes no judge call, and 
 
 Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order. It is written to serve as the parameters of a function tool in OpenAI's function calling and in xAI's Grok function calling: your program gives the model that schema, runs the command when the model asks for the tool, and returns the result document as the tool's output. No adapter for these hosts ships in this repository.
 
-Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
+Model Context Protocol. This repository ships a stdio MCP server: `bin/aim-deploy-mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
 Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in this repository under aim_inspect/. A refusal maps to Inspect's unscored result.
 
@@ -429,7 +446,7 @@ Some release 1 files are kept byte for byte, so that their checksums still hold:
 The tests need Python and numpy (see `requirements.txt`). They run offline and need no keys.
 
 ```
-python3 -B -m unittest discover -s tests
+.venv/bin/python3 -B -m unittest discover -s tests
 ```
 
 ## Request a calibration
@@ -580,7 +597,7 @@ To watch results with no key, choose "Demo with recorded results". Scoring with 
   3. Choose a mode:
      - **Run with AIM Deploy only (no Harbor):** paste a text or choose a file. The performer can be a person, an AI or
        a robot. Fake judges hold ratings for the fixture work products that the list on that screen marks "ratings held"; any other text needs real
-       judges, which AIM Deploy refuses today (see "Your key"). **Judge severities** start on the published
+       judges, which the Harbor add-on refuses today (see "Your key"). **Judge severities** start on the published
        judge severities: choose L10 or L11 and the page shows the six rows of table r3 with the chosen level
        highlighted; the result shows "Severity: published table r3, L11 (...)" for each judge. Or choose **Enter my
        own severity**: a value from -3 to +3 (positive means a harsh judge; 0 means average), shown as "Severity: a
@@ -605,7 +622,8 @@ result carries the line "COMMUNITY / UNSIGNED. Signed, maintained calibration up
 **Why both numbers.** The pass rate is the share of scored tasks the performer passed on the first try. It is easy to
 read, but it depends on which tasks were in the set: an easier set gives a higher rate. The level on the MHC scale
 places the work on one ruler shared by people, AIs and robots, and it comes with a standard error, so results from
-different task sets can sit side by side. An errored trial is left out of both numbers; it is never counted as 0.
+different task sets can sit side by side. Designed for behavioral residuals (texts) from people, AI systems, or
+robots; the shipped calibration and validation evidence covers AI-generated texts only. An errored trial is left out of both numbers; it is never counted as 0.
 
 Errors are shown as errors, in red, with their type and message, never as 0 or a blank. A gate that AIM did not report
 is shown as NOT REPORTED, never as passed. The level comes from the release's own cut mapping
@@ -615,8 +633,9 @@ is shown as NOT REPORTED, never as passed. The level comes from the release's ow
 
 The key is sent once to the local app and held only in its memory. It is never written to a file, log, TOML, YAML,
 cookie, URL or browser storage, and never sent back to the page. It would go only to the judge provider you chose; today this app sends it to no judge service. The page
-loads nothing from the internet (Content-Security-Policy `connect-src 'self'`) and sends no telemetry. Today AIM Deploy
-refuses live judge calls, so a real key is refused before any call is made, and the result shows that refusal as an error.
+loads nothing from the internet (Content-Security-Policy `connect-src 'self'`) and sends no telemetry. The Harbor
+add-on refuses live judge calls today. For live calls use the local app, the CLI or the MCP server. In the add-on a
+real key is refused before any call is made, and the result shows that refusal as an error.
 
 ### Branding
 

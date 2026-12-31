@@ -42,7 +42,9 @@
     cmpRunning: false,
     cmpCanceled: false,
     cmpActiveJob: null,
+    spoken: { quarter: 0, failed: false },
     cmpResults: null,
+    cmpPlan: null,
     cmpExpandedModel: null,
     cmpExpandedSample: 0,
     cmpAppliedStandard: null,
@@ -55,11 +57,24 @@
     packSheetFile: null,
     packSheetBuffer: null,
     packSheetVerify: null,
-    packSheetReturnFocus: null,
+    viewOpener: null,
     scaleMode: "passive",
     activePack: null,
     activeScore: null
   };
+
+  // The session token comes in the address the app printed, after the # sign. It is held in this page only.
+  var SESSION_HEADER = "X-AIM-Session";
+  function tokenInAddress() {
+    var found = /^#token=([\w-]+)$/.exec(window.location.hash);
+    return found ? found[1] : null;
+  }
+  var sessionToken = tokenInAddress();
+  // A new address opened in the same tab changes only the part after the #, so the browser does not load the page again.
+  window.addEventListener("hashchange", function () {
+    var next = tokenInAddress();
+    if (next && next !== sessionToken) { window.location.reload(); }
+  });
 
   function byId(id) { return document.getElementById(id); }
   function make(tag, text, cls) {
@@ -84,10 +99,16 @@
     var el = byId(id);
     if (el) { el.textContent = text || ""; }
   }
+  // For text that a poll repeats: the page is written, and a live region speaks, only when the words change.
+  function sayChanged(id, text) {
+    var el = byId(id);
+    if (el && el.textContent !== text) { el.textContent = text; }
+  }
 
   function call(method, path, body) {
     var extraHeaders = arguments[3];
     var opts = { method: method, cache: "no-store", headers: {} };
+    if (sessionToken) { opts.headers[SESSION_HEADER] = sessionToken; }
     if (extraHeaders) {
       Object.keys(extraHeaders).forEach(function (k) { opts.headers[k] = extraHeaders[k]; });
     }
@@ -107,21 +128,130 @@
         return { status: resp.status, data: data, text: text };
       }).then(function (res) {
         res.presence = resp.headers.get("X-AIM-Presence");
+        var gone = byId("pageMsg");
+        if (gone && gone.textContent) { gone.textContent = ""; }
+        if (res.status === 401 && res.data && res.data.error && res.data.error.code === "SESSION_TOKEN_REQUIRED") {
+          byId("pageMsg").textContent = res.data.error.message;
+          return { status: 401, data: null, text: "" };  // an answer without data, so that no caller waits for ever
+        }
         return res;
       });
-    }, function () {
-      byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then reload this page.";
-      return new Promise(function () {});
+    }).then(null, function () {
+      byId("pageMsg").textContent = "This page cannot reach the app. It may have stopped. Start it again, then open the address it prints.";
+      return { status: 0, data: null, text: "" };
     });
   }
   window.aimCall = call;
+
+  // Asks again while the app gives no usable answer, because a run can go on, and cost money, without this page.
+  // The waits get longer, up to 5 seconds. say(text), when given, shows what is going on. giveUp(n), when given, says
+  // after n more tries whether the last answer is final.
+  function askAgain(path, say, tries, giveUp) {
+    var n = tries || 0;
+    return call("GET", path).then(function (res) {
+      if ((res.status !== 0 && res.status < 500 && !(res.status === 200 && !res.data)) || (giveUp && giveUp(n))) {
+        if (n && say) { say(""); }
+        return res;
+      }
+      if (say) { say("Reconnecting to the app. A run that was started goes on, and its calls are still made."); }
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(askAgain(path, say, n + 1, giveUp)); }, Math.min(5000, 250 * Math.pow(2, Math.min(n, 5))));
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     Keyboard focus and modal dialogs (shared with help.js)
+     ------------------------------------------------------------------ */
+  function focusView(heading) {
+    if (!heading) { return; }
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+
+  function stepHeading() {
+    return document.querySelector(S.measureMode === "compare"
+      ? '#compareFlow .compare-screen[data-cmp-step="' + S.cmpStep + '"] h1'
+      : '#standardFlow .screen[data-screen="' + S.screen + '"] h1');
+  }
+
+  function viewHeading() {
+    var own = { panel: "h1", seats: "seatHeading", access: "accessHeading" }[S.view];
+    return own ? byId(own) : stepHeading();
+  }
+
+  // Moves focus on when it sits on a control that is about to go, or on nothing. Any other focus stays.
+  function moveFocus(fromIds, toId) {
+    var was = document.activeElement;
+    if (was && was !== document.body && fromIds.indexOf(was.id) === -1) { return; }
+    var to = byId(toId);
+    if (to) { to.focus(); }
+  }
+
+  // Redraws a list and puts focus back on the matching control, or on the one its data-focus-else names.
+  function redrawKeepingFocus(box, draw) {
+    var was = document.activeElement;
+    var keys = box && was && was.id && box.contains(was) ? [was.id, was.getAttribute("data-focus-else")] : [];
+    draw();
+    keys.some(function (id) {
+      var node = id ? byId(id) : null;
+      if (node) { node.focus(); }
+      return !!node && document.activeElement === node;
+    });
+  }
+
+  // A stop button that is already working keeps focus, so it is not disabled.
+  function holdButton(btn, on) {
+    ["aria-disabled", "aria-busy"].forEach(function (name) {
+      if (on) { btn.setAttribute(name, "true"); } else { btn.removeAttribute(name); }
+    });
+  }
+  function isHeld(btn) { return btn.getAttribute("aria-disabled") === "true"; }
+
+  // Both dialogs sit outside these three parts. inert keeps focus and screen readers in the open dialog.
+  var DIALOG_BACKGROUND = ["topbar", "workbenchMain", "pageFooter"];
+  var openedDialog = null;
+
+  function setBackgroundInert(on) {
+    DIALOG_BACKGROUND.forEach(function (id) {
+      var part = byId(id);
+      if (on) { part.setAttribute("inert", ""); } else { part.removeAttribute("inert"); }
+    });
+  }
+
+  function openDialog(node, first, close) {
+    if (openedDialog) { return; }
+    openedDialog = { node: node, close: close, returnTo: document.activeElement };
+    node.hidden = false;
+    setBackgroundInert(true);
+    first.focus();
+  }
+
+  function closeDialog(node) {
+    if (!openedDialog || openedDialog.node !== node) { return; }
+    var returnTo = openedDialog.returnTo;
+    openedDialog = null;
+    node.hidden = true;
+    setBackgroundInert(false);
+    if (!returnTo || returnTo === document.body) { return; }
+    returnTo.focus();
+    if (document.activeElement !== returnTo) { focusView(viewHeading()); }
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && openedDialog) {
+      ev.preventDefault();
+      openedDialog.close();
+    }
+  });
+  window.aimDialog = { open: openDialog, close: closeDialog };
 
   function callBinary(method, path, buffer, extraHeaders) {
     return call(method, path, buffer, extraHeaders);
   }
 
   function message(res) {
-    return res.data && res.data.error ? res.data.error.message : "Something went wrong. Nothing was sent.";
+    return res.data && res.data.error ? res.data.error.message : "Something went wrong. In live mode some calls may already have been made.";
   }
 
   /* ------------------------------------------------------------------
@@ -219,10 +349,14 @@
 
   /* The API's calibration_version is an internal fingerprint
      (engine prefix, pack id and hash). Show the human release label instead. */
+  // The app puts these words before text that an unsigned or unverified pack supplies about itself.
+  function isPackClaim(text) { return String(text || "").indexOf("pack says:") === 0; }
+
   function displayVersion(pack) {
     if (!pack) { return formatPackLabel(null); }
     var fromId = formatPackLabel(pack.pack_id);
     var rel = typeof pack.release_label === "string" ? pack.release_label.trim() : "";
+    if (isPackClaim(rel)) { return rel; }
     var ver = typeof pack.calibration_version === "string" ? pack.calibration_version.trim() : "";
     var fp = "aim-deploy-" + "seats-";
     if (fromId !== String(pack.pack_id || "")) { return fromId; }
@@ -319,7 +453,12 @@
         bankMeta.textContent = bankName + ": " + bankCount + (bank.uncalibrated ? " " : " calibrated ") +
           "L8–L12 " + (bankCount === 1 ? "item" : "items") +
           (bank.bank_id === "mhc_passive_narrowband_v3" && !bank.domain ? " (active by default)." : ".");
-        if (bank.fallback_reason) { bankMeta.textContent += " " + bank.fallback_reason; }
+        var v3 = S.cfg.passive_narrowband_v3;
+        if (bank.bank_id === "mhc_passive_narrowband_v3" && v3 && v3.item_count) {
+          bankMeta.textContent = bankName + ": " + bankCount + " of the " + v3.item_count +
+            " admitted items (L8 to L12)" + (bank.domain ? "." : ", active by default.");
+        }
+        if (bank.fallback_reason) { bankMeta.textContent +=" " + bank.fallback_reason; }
       }
     }
     var autoNote = byId("autoPanelNote");
@@ -359,11 +498,30 @@
   function shortScaleName(scaleId, scaleName) {
     var name = String(scaleName || "").trim();
     var id = String(scaleId || "").toLowerCase();
+    if (isPackClaim(name) && id !== "mhc") { return String(scaleId || "Scale"); }
     if (id === "mhc" || name.indexOf("(MHC)") !== -1) { return "MHC"; }
     return name || scaleId || "Scale";
   }
 
+  // An installed pack that did not verify. It is never shown as signed, current or unsigned.
+  function packFailed(pack) {
+    return !!pack && (pack.ok === false || pack.trust === "UNVERIFIED");
+  }
+
+  function packProblemText(problem) {
+    var text = String(problem);
+    return /^[A-Z][A-Z_]+$/.test(text) ? text + ": " + packErrorExplanation(text) : text;
+  }
+
   function trustPillSpec(pack) {
+    if (packFailed(pack)) {
+      return {
+        cls: "trust-pill trust-pill--failed",
+        text: "FAILED VERIFICATION · " + displayVersion(pack),
+        shortText: "FAILED VERIFICATION",
+        title: "The installed copy of this pack did not verify. It cannot be used. Remove it and install the pack file again."
+      };
+    }
     var status = String((pack && pack.status_label) || "").toUpperCase();
     var trust = String((pack && pack.trust) || "").toUpperCase();
     var ver = displayVersion(pack);
@@ -375,7 +533,7 @@
         title: "Signed XLNC pack past local validity date; still runnable offline."
       };
     }
-    if (trust === "XLNC_SIGNED" || status.indexOf("SIGNED / CURRENT") !== -1) {
+    if (trust === "XLNC_SIGNED") {
       return {
         cls: "trust-pill trust-pill--signed",
         text: "✓ Signed · " + ver,
@@ -530,7 +688,7 @@
     if (poolRegion) { poolRegion.textContent = sd.shortName + " region"; }
     var poolBrowse = byId("poolBrowseHelp");
     if (poolBrowse) {
-      poolBrowse.textContent = "AIM adaptively selects the optimal judge for the current θ from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
+      poolBrowse.textContent = "AIM adaptively selects the highest-ranked available judge by MCpk for the current θ from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
     }
     var promptNote = byId("bundledPromptNote");
     if (promptNote) {
@@ -565,8 +723,32 @@
   }
 
   function renderScaleSwitcher() {
+    redrawKeepingFocus(byId("scaleList"), drawScaleList);
+  }
+
+  // Every button that would change or remove the pack. drawScaleList fills it.
+  var packButtons = [];
+
+  function runInProgress() {
+    return !byId("cancelBtn").hidden || S.cmpRunning || !!S.activeJob;
+  }
+
+  // The app refuses a pack change during a run, so the buttons say so first.
+  function syncPackSwitch() {
+    var held = runInProgress();
+    var why = held && S.cfg ? S.cfg.labels.pack_switch_held : "";
+    packButtons.forEach(function (btn) { btn.disabled = held; btn.title = why; });
+    var note = byId("packSwitchHeld");
+    if (note.hidden === held) {
+      note.textContent = why;
+      note.hidden = !held;
+    }
+  }
+
+  function drawScaleList() {
     var list = empty(byId("scaleList"));
     if (!list) { return; }
+    packButtons = [];
     var scales = (S.packsData && Array.isArray(S.packsData.scales) && S.packsData.scales.length)
       ? S.packsData.scales
       : [getActiveScaleObj()];
@@ -590,7 +772,7 @@
       btn.type = "button";
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", isSelected ? "true" : "false");
-      if (sc.scale_id === "mhc") { btn.id = "scaleMhcBtn"; }
+      btn.id = sc.scale_id === "mhc" ? "scaleMhcBtn" : "scaleBtn:" + sc.scale_id;
       btn.appendChild(make("span", shortScaleName(sc.scale_id, sc.scale_name), "scale-item-name"));
       var pillEl = make("span", null, pill.cls);
       pillEl.appendChild(make("span", pill.shortText + " ·"));
@@ -604,10 +786,13 @@
         selectScaleAndPack(sc.scale_id, activePk.pack_id);
       });
       entry.appendChild(btn);
+      if (S.activeScaleId !== sc.scale_id || S.activePackId !== activePk.pack_id) { packButtons.push(btn); }
 
       if (scalePacks.length > 1 || scalePacks.some(function (p) { return p.removable; })) {
         var det = make("details", null, "scale-versions");
+        det.open = scalePacks.some(packFailed);
         var sum = make("summary", scalePacks.length > 1 ? ("Versions (" + scalePacks.length + ")") : "Manage pack", "scale-versions-summary");
+        sum.id = "packVersions:" + sc.scale_id;
         det.appendChild(sum);
         var vList = make("div", null, "scale-version-list");
 
@@ -623,28 +808,42 @@
           row.appendChild(top);
 
           var isCurrent = pk.pack_id === sc.active_pack_id;
+          var failed = packFailed(pk);
           var metaText = (pk.source === "shipped" ? "Shipped" : "Local") +
             " · " + formatLevelList(pk.levels) +
             (isCurrent ? " · Active" : "");
           row.appendChild(make("span", metaText, "scale-version-meta"));
+          if (failed) {
+            var problems = make("ul", null, "pack-problems-list");
+            (pk.problems && pk.problems.length ? pk.problems : ["PACK_VERIFY_FAILED"]).forEach(function (problem) {
+              problems.appendChild(make("li", packProblemText(problem)));
+            });
+            row.appendChild(problems);
+          }
 
           if (!isCurrent || pk.removable) {
             var actions = make("div", null, "scale-version-actions");
-            if (!isCurrent) {
+            if (!isCurrent && !failed) {
               var useBtn = make("button", "Use", "scale-version-btn");
               useBtn.type = "button";
+              useBtn.id = "packUse:" + pk.pack_id;
+              useBtn.setAttribute("data-focus-else", sum.id);
               useBtn.addEventListener("click", function () {
                 selectScaleAndPack(sc.scale_id, pk.pack_id);
               });
               actions.appendChild(useBtn);
+              packButtons.push(useBtn);
             }
             if (pk.removable) {
-              var rmBtn = make("button", "Remove", "scale-version-btn scale-version-btn--danger");
+              var rmBtn = make("button", failed ? "Remove and reinstall" : "Remove", "scale-version-btn scale-version-btn--danger");
               rmBtn.type = "button";
+              rmBtn.id = "packRemove:" + pk.pack_id;
+              rmBtn.setAttribute("data-focus-else", scalePacks.length > 2 ? sum.id : btn.id);
               rmBtn.addEventListener("click", function () {
-                removeLocalPack(pk.pack_id);
+                removeLocalPack(pk.pack_id, failed);
               });
               actions.appendChild(rmBtn);
+              packButtons.push(rmBtn);
             }
             row.appendChild(actions);
           }
@@ -656,6 +855,7 @@
 
       list.appendChild(entry);
     });
+    syncPackSwitch();
   }
 
   function refreshConfigAfterPackChange() {
@@ -699,6 +899,7 @@
   }
 
   function selectScaleAndPack(scaleId, packId) {
+    var scaleBefore = S.activeScaleId;
     S.activeScaleId = scaleId;
     S.activePackId = packId;
     if (!S.packsApiAvailable) {
@@ -712,15 +913,19 @@
         return loadPacks(scaleId).then(refreshConfigAfterPackChange);
       }
       say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
+      return loadPacks(scaleBefore);  // the pack did not change
     });
   }
 
-  function removeLocalPack(packId) {
+  // With reinstall, the import sheet opens after the removal so that the pack file can be chosen again.
+  function removeLocalPack(packId, reinstall) {
     if (!S.packsApiAvailable) { return; }
     call("POST", "/api/packs/remove", { pack_id: packId }).then(function (res) {
       if (res.status === 200) {
         say("scaleActionMsg", "");
-        loadPacks(S.activeScaleId).then(refreshConfigAfterPackChange);
+        loadPacks(S.activeScaleId).then(refreshConfigAfterPackChange).then(function () {
+          if (reinstall) { openPackSheet(null); }
+        });
       } else {
         say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
       }
@@ -733,6 +938,7 @@
   function packErrorExplanation(code, serverMessage) {
     var map = {
       PACK_SIGNATURE_INVALID: "The cryptographic signature did not verify against XLNC's bundled public key. This file may have been altered or signed by an unrecognized key.",
+      PACK_VERIFY_FAILED: "The files of this pack did not verify.",
       PACK_HASH_MISMATCH: "One or more files inside this pack do not match the signed SHA-256 manifest.",
       PACK_ARCHIVE_UNSAFE: "This archive contains unsafe paths or symlinks and was blocked before extraction.",
       PACK_TOO_LARGE: "This pack exceeds the local 32 MiB upload limit.",
@@ -772,26 +978,14 @@
   }
 
   function openPackSheet(fileToVerify) {
-    S.packSheetReturnFocus = document.activeElement;
     resetPackSheetToStepOne();
-    var overlay = byId("packImportOverlay");
-    if (overlay) { overlay.hidden = false; }
-    if (fileToVerify) {
-      handlePackFileChosen(fileToVerify);
-    } else {
-      var closeBtn = byId("packSheetClose");
-      if (closeBtn) { closeBtn.focus(); }
-    }
+    openDialog(byId("packImportOverlay"), byId("packSheetClose"), closePackSheet);
+    if (fileToVerify) { handlePackFileChosen(fileToVerify); }
   }
 
   function closePackSheet() {
-    var overlay = byId("packImportOverlay");
-    if (overlay) { overlay.hidden = true; }
     resetPackSheetToStepOne();
-    if (S.packSheetReturnFocus && typeof S.packSheetReturnFocus.focus === "function") {
-      S.packSheetReturnFocus.focus();
-    }
-    S.packSheetReturnFocus = null;
+    closeDialog(byId("packImportOverlay"));
   }
 
   function renderPackMetaList(container, items) {
@@ -906,6 +1100,7 @@
     var s2 = byId("packStepVerify");
     if (s1) { s1.hidden = true; }
     if (s2) { s2.hidden = false; }
+    byId("packSheetDialog").focus();
     say("packFileName", file.name || "local.aimpack");
     say("packFileSize", formatFileBytes(file.size));
     say("packInstallMsg", "");
@@ -936,6 +1131,7 @@
     var bSw = byId("packInstallSwitchBtn");
     var bOnly = byId("packInstallOnlyBtn");
     var bUns = byId("packInstallUnsignedBtn");
+    byId("packSheetDialog").focus();
     if (bSw) { bSw.disabled = true; }
     if (bOnly) { bOnly.disabled = true; }
     if (bUns) { bUns.disabled = true; }
@@ -967,7 +1163,12 @@
   /* ------------------------------------------------------------------
      Top-bar 3-Tab View Switcher, Live/Simulation Mode & API Key Setup
      ------------------------------------------------------------------ */
+  // True for a server started with --mock. Such a server refuses live mode.
+  function mockLocked() { return !!(S.cfg && S.cfg.mock_locked); }
+
   function syncModeChrome() {
+    var demoLine = byId("demoLockBanner");
+    if (demoLine) { demoLine.hidden = !mockLocked(); }
     var isSim = S.view === "simulation";
     var isMeasure = S.view === "measure";
     var preview = byId("simPreviewLine");
@@ -990,14 +1191,18 @@
   }
 
   function switchBackendMode(demoFlag) {
-    var wantLive = !demoFlag;
-    S.live = wantLive;
+    if (mockLocked()) { demoFlag = true; }
+    S.live = !demoFlag;
     syncModeChrome();
     return call("POST", "/api/mode", { demo: !!demoFlag }).then(function (res) {
       if (res.status === 200 && res.data) {
         S.live = !res.data.provider.mock;
         if (S.cfg) { S.cfg.provider = res.data.provider; fillText(); }
+        if (S.live && S.madeUp) {
+          return syncKeysFromServer(false).then(function () { showKey(S.cfg.key); });
+        }
       } else {
+        S.live = !!(S.cfg && S.cfg.provider && !S.cfg.provider.mock);
         syncModeChrome();
       }
       updateContextRail();
@@ -1005,7 +1210,9 @@
     });
   }
 
-  function setView(viewName) {
+  // Focus goes to the heading of the new view, except where the caller places it.
+  function setView(viewName, keepFocus) {
+    if (viewName === "measure" && mockLocked()) { viewName = "simulation"; }
     S.view = viewName;
     var mainEl = byId("workbenchMain");
     if (mainEl) { mainEl.setAttribute("data-view", viewName); }
@@ -1030,10 +1237,39 @@
       syncModeChrome();
     }
     window.scrollTo(0, 0);
+    if (!keepFocus) { focusView(viewHeading()); }
+  }
+
+  // Back returns focus to the control that opened the view.
+  function openView(viewName, opener) {
+    S.viewOpener = opener;
+    setView(viewName);
+  }
+
+  function closeView() {
+    var opener = S.viewOpener;
+    S.viewOpener = null;
+    setView("measure");
+    if (opener) { opener.focus(); }
+  }
+
+  // The first view of a page load. The server says whether it is locked to mock and whether the key is made up.
+  function openFirstView() {
+    if (mockLocked() || S.madeUp) {
+      setView("simulation", true);
+    } else if (S.cfg.provider && S.cfg.provider.mock) {
+      setView("measure", true);
+    } else {
+      syncModeChrome();
+      refresh();
+    }
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
-    btn.addEventListener("click", function () { setView(btn.getAttribute("data-view-target")); });
+    btn.addEventListener("click", function () {
+      S.viewOpener = null;
+      setView(btn.getAttribute("data-view-target"));
+    });
   });
 
   function connectedProviderList() {
@@ -1097,12 +1333,12 @@
   }
 
   byId("keyDrawerBtn").addEventListener("click", function () {
-    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure", true); }
     toggleKeyDrawer(true);
   });
   byId("keyDrawerClose").addEventListener("click", function () { toggleKeyDrawer(false); });
   byId("keyReplaceBtn").addEventListener("click", function () {
-    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure", true); }
     toggleKeyDrawer(true);
   });
   byId("keyForgetQuickBtn").addEventListener("click", function () {
@@ -1120,7 +1356,7 @@
       toggleKeyDrawer(true);
     });
   }
-  byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
+  byId("inspectPanelBtn").addEventListener("click", function () { openView("panel", this); });
   if (byId("panelReenableAll")) {
     byId("panelReenableAll").addEventListener("click", function () {
       S.disabledJudges = {};
@@ -1128,11 +1364,12 @@
       drawJudges();
       updatePackSummaryDisplays();
       refresh();
+      focusView(byId("judgeCaption"));
     });
   }
-  byId("panelBackBtn").addEventListener("click", function () { setView("measure"); });
-  byId("openSeatScorerLink").addEventListener("click", function () { setView("seats"); });
-  byId("seatBackBtn").addEventListener("click", function () { setView("measure"); });
+  byId("panelBackBtn").addEventListener("click", closeView);
+  byId("openSeatScorerLink").addEventListener("click", function () { openView("seats", this); });
+  byId("seatBackBtn").addEventListener("click", closeView);
 
   function updateKeyPill() {
     var btn = byId("keyDrawerBtn");
@@ -1140,7 +1377,8 @@
     var alertMark = byId("keyPillAlert");
     var savedBar = byId("keySavedBar");
     var savedLbl = byId("keySavedLabel");
-    var hasLiveKey = hasAnyLiveKey();
+    var locked = mockLocked();
+    var hasLiveKey = hasAnyLiveKey() && !locked;
     var banner = byId("keyStepBanner");
     var runNote = byId("runKeyNote");
     var runBtn = byId("runBtn");
@@ -1155,7 +1393,7 @@
       }
     }
     if (btn && lbl) {
-      btn.hidden = hasLiveKey;
+      btn.hidden = hasLiveKey || locked;
       if (S.madeUp && S.keyOk) {
         btn.className = "key-pill is-set";
         lbl.textContent = "Simulation key";
@@ -1231,7 +1469,7 @@
       if (S.cfg) { S.cfg.keys = keysArr; }
     }
     var any = connectedProviderList().length > 0;
-    S.keyOk = any || !!(S.cfg && S.cfg.key && S.cfg.key.key_present);
+    S.keyOk = any || S.madeUp || !!(S.cfg && S.cfg.key && S.cfg.key.key_present);
     var venice = findProviderSpec("venice");
     if (venice && venice.key_present) {
       S.keySource = venice.source;
@@ -1272,9 +1510,15 @@
           S.cfg.key = res.data.key;
           S.cfg.keys = res.data.keys || [];
         }
+        S.madeUp = !!res.data.made_up;
         applyKeysUpdate(res.data.keys || [], collapseOnSave);
       }
     });
+  }
+
+  // The server answers a made-up key with demo mode, so the page goes there too.
+  function showDemoIfMadeUp() {
+    if (S.madeUp && S.view !== "simulation") { setView("simulation"); }
   }
 
   function forgetProviderById(providerId) {
@@ -1282,7 +1526,6 @@
       if (res.status === 200) {
         S.judges = [];
         S.judge = null;
-        if (providerId === "venice") { S.madeUp = false; }
         syncKeysFromServer(false).then(function () {
           var spec = findProviderSpec(providerId);
           var lbl = spec ? spec.label : providerId;
@@ -1309,7 +1552,6 @@
     if (spec.supports_base_url && spec.base_url) { payload.base_url = spec.base_url; }
     call("POST", "/api/keys/env", payload).then(function (res) {
       if (res.status === 200) {
-        S.madeUp = false;
         syncKeysFromServer(true);
       } else {
         say("keyStatus", message(res));
@@ -1408,9 +1650,8 @@
       call("POST", "/api/keys", payload).then(function (res) {
         typed = "";
         if (res.status === 200) {
-          S.madeUp = false;
           say("providerEditorStatus", "");
-          syncKeysFromServer(true);
+          syncKeysFromServer(true).then(showDemoIfMadeUp);
         } else {
           say("providerEditorStatus", message(res));
         }
@@ -1432,9 +1673,8 @@
       }
       call("POST", "/api/keys/env", payload).then(function (res) {
         if (res.status === 200) {
-          S.madeUp = false;
           say("providerEditorStatus", "");
-          syncKeysFromServer(true);
+          syncKeysFromServer(true).then(showDemoIfMadeUp);
         } else {
           say("providerEditorStatus", message(res));
         }
@@ -1487,6 +1727,7 @@
         ];
         renderCompareModels();
       }
+      carryLimitsToCompare();
       if (S.cmpStep === 1) { drawCompareReview(); }
     }
     refresh();
@@ -1516,6 +1757,72 @@
     }
     say("stopCostError", "");
     return true;
+  }
+
+  function timeLimitUsable(raw) {
+    return /^[0-9]+(\.[0-9]+)?$/.test(raw) && isFinite(Number(raw)) && Number(raw) > 0;
+  }
+
+  /* The cost and time limits of Compare (cmp) and of active scoring (active). They are on until someone turns them
+     off. Returns the request fields, or null with the reason on the page. A limit that is on is never left out. */
+  function readLimits(prefix) {
+    var out = {};
+    var error = "";
+    if (byId(prefix + "CostCheck").checked) {
+      var dollars = byId(prefix + "MaxDollars").value.trim();
+      var table = byId(prefix + "CostTable").value.trim();
+      if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(dollars)) {
+        error = "Enter a dollar amount, such as 5.00.";
+      } else if (table) {
+        out.max_dollars = Number(dollars);
+        out.cost_table = table;
+      } else if (S.live) {
+        error = "Enter the path of a local cost table, or turn the cost limit off.";
+      }
+    }
+    if (byId(prefix + "TimeCheck").checked) {
+      var minutes = byId(prefix + "MaxMinutes").value.trim();
+      if (timeLimitUsable(minutes)) { out.max_seconds = Number(minutes) * 60; }
+      else { error = error || "Enter a positive number of minutes, such as 60."; }
+    }
+    say(prefix + "LimitError", error);
+    return error ? null : out;
+  }
+
+  function limitsText(prefix) {
+    var parts = [];
+    // A demo run without a cost table has no prices: readLimits sends no dollar limit, so none is shown.
+    if (byId(prefix + "CostCheck").checked && (S.live || byId(prefix + "CostTable").value.trim())) {
+      parts.push("$" + byId(prefix + "MaxDollars").value.trim());
+    }
+    if (byId(prefix + "TimeCheck").checked) { parts.push(byId(prefix + "MaxMinutes").value.trim() + " min"); }
+    return parts.join(" and ") || "None";
+  }
+
+  // Limits set for Measure a sample are the starting limits of Compare until someone edits them there.
+  function carryLimitsToCompare() {
+    if (S.cmpLimitsEdited) { return; }
+    var table = byId("costTable").value.trim();
+    if (table) { byId("cmpCostTable").value = table; }
+    if (byId("stopCostCheck").checked && validateCostInput()) { byId("cmpMaxDollars").value = byId("maxDollars").value.trim(); }
+  }
+
+  ["CostCheck", "MaxDollars", "CostTable", "TimeCheck", "MaxMinutes"].forEach(function (name) {
+    ["cmp", "active"].forEach(function (prefix) {
+      byId(prefix + name).addEventListener("change", function () {
+        if (prefix === "cmp") { S.cmpLimitsEdited = true; drawCompareReview(); }
+        readLimits(prefix);
+      });
+    });
+  });
+
+  function validateTimeInput() {
+    var timeCheck = byId("stopTimeCheck");
+    var timeSel = byId("stopTimeSelect");
+    var ok = !timeCheck || !timeCheck.checked || !timeSel || timeSel.value !== "custom" ||
+      timeLimitUsable(byId("maxSeconds").value.trim());
+    say("stopTimeError", ok ? "" : "Enter a positive number of seconds, such as 300.");
+    return ok;
   }
 
   function syncStoppingControls() {
@@ -1568,6 +1875,7 @@
         timeWrap.hidden = true;
         timeInput.value = timeSel.value;
       }
+      validateTimeInput();
     }
     updateContextRail();
   }
@@ -1586,9 +1894,9 @@
       parts.push("$" + maxD + " max");
     }
     var maxS = byId("maxSeconds") ? byId("maxSeconds").value.trim() : "";
-    if (byId("stopTimeCheck") && byId("stopTimeCheck").checked && maxS) {
+    if (byId("stopTimeCheck") && byId("stopTimeCheck").checked && timeLimitUsable(maxS)) {
       var secs = Number(maxS);
-      if (isFinite(secs) && secs >= 60 && secs % 60 === 0) {
+      if (secs >= 60 && secs % 60 === 0) {
         parts.push(String(secs / 60) + " min max");
       } else {
         parts.push(maxS + " s max");
@@ -1764,6 +2072,10 @@
 
   function difAppendSummary(dl, where) {
     var d = null;
+    if (where === "context" && S.screen === 4 && S.measureMode === "standard" &&
+        S.report && S.report.scoring_mode === "holistic") {
+      return;  // one overall prompt was used, so no item was used or routed around
+    }
     if (where === "context" && S.screen === 4 && S.measureMode === "standard" &&
         S.report && S.report.domain_active && Array.isArray(S.report.items_active) &&
         Array.isArray(S.report.items_routed_around) &&
@@ -2034,6 +2346,45 @@
     return 100 * nTexts;
   }
 
+  // With certainty Off, the reads number is what each judge makes. The total is judges x reads.
+  function certaintyOff() {
+    var sel = byId("certainty");
+    return !!sel && sel.value === "";
+  }
+
+  function fixedJudgeCount() {
+    var panel = S.live && S.cfg && S.cfg.fixed_panels ? S.cfg.fixed_panels[S.level || "L10"] : null;
+    if (!Array.isArray(panel)) { return S.picked ? S.picked.length : 0; }
+    return panel.filter(function (id) { return !(S.disabledJudges && S.disabledJudges[id]); }).length;
+  }
+
+  function fixedCallsText(reads) {
+    var judges = fixedJudgeCount();
+    var calls = judges * reads;
+    return judges + (judges === 1 ? " judge x " : " judges x ") + reads + (reads === 1 ? " read = " : " reads = ") +
+      calls + (calls === 1 ? " call" : " calls");
+  }
+
+  function upToReadsText(reads) {
+    return "Up to " + reads + (reads === 1 ? " read" : " reads") +
+      ". The run stops earlier if the selected stopping rule is met.";
+  }
+
+  // Says why the count for the pack, the count for the level and the count for the run can differ.
+  function judgeCountsText() {
+    var level = S.level || "L10";
+    var summary = S.cfg && S.cfg.pack_summary;
+    var total = readsDimensions().judges;
+    var atLevel = summary && summary.by_level && summary.by_level[level] ? summary.by_level[level].staying : null;
+    if (total === null || !positiveCount(atLevel)) { return ""; }
+    var text = " The " + total + " judges are all the calibrated judges in this pack. " + atLevel +
+      " of them are staying judges at " + level + ".";
+    if (S.live && certaintyOff()) {
+      text += " With certainty Off, this run uses " + fixedJudgeCount() + " of those, at most one from each judge family.";
+    }
+    return text;
+  }
+
   function applyReadsCap() {
     var cap = readsMax();
     var input = byId("reads");
@@ -2055,15 +2406,20 @@
     var judges = dims.judges !== null ? dims.judges : readsMax();
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
     var itemWord = typeof difCurrent === "function" && difCurrent() ? " active items" : " items";
+    var maxWords = certaintyOff() ? "Max reads per judge: " : "Max reads: ";
     var capLine = nTexts > 1
-      ? ("Max reads: " + nTexts + " samples x " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".")
-      : ("Max reads: " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".");
+      ? (maxWords + nTexts + " samples x " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".")
+      : (maxWords + items + itemWord + " x " + judges + " judges = " + readsMax() + ".");
     byId("readsNote").textContent = S.live
       ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
       : ("Default " + readsMax() + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
     if (!S.live) {
       byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
     }
+    byId("readsNote").textContent = (certaintyOff() ? "Each judge makes this many reads. " : "") +
+      byId("readsNote").textContent + judgeCountsText();
+    var label = byId("readsLabel");
+    if (label) { label.textContent = certaintyOff() ? "Reads per judge" : "Maximum reads"; }
   }
 
   function fillText() {
@@ -2165,27 +2521,28 @@
   }
 
   function keyWords(st) {
+    if (S.madeUp) { return "Made-up key set (this session)"; }
     if (!st.key_present) {
       return "No key set";
     }
     if (st.source === "env") {
       return S.live ? ("Key found in the variable " + st.env_name + ".") : ("Key found in the variable " + st.env_name + ". This mock wizard sends it nowhere and does not test it.");
     }
-    return S.madeUp ? "Made-up key set (this session)" : "Key held in memory (not tested)";
+    return "Key held in memory (not tested)";
   }
   function showKey(st) {
-    S.keyOk = !!st.key_present;
+    S.keyOk = !!st.key_present || S.madeUp;
     S.keySource = st.key_present ? st.source : null;
     S.keyEnvName = st.key_present ? st.env_name : null;
     var out = byId("keyStatus");
     out.textContent = keyWords(st);
-    out.className = st.key_present ? "ok" : "";
+    out.className = S.keyOk ? "ok" : "";
     if (st.key_present && !S.madeUp) {
       byId("keyPaste").value = "";
       S.keyDrawerDismissed = true;
       var drawer = byId("keyDrawer");
       if (drawer) { drawer.hidden = true; }
-    } else if (!st.key_present && S.view === "measure") {
+    } else if (!S.keyOk && S.view === "measure") {
       S.keyDrawerDismissed = false;
     }
     updateKeyPill();
@@ -2206,7 +2563,7 @@
   }
   byId("envCheck").addEventListener("click", function () {
     call("POST", "/api/key/env", { name: byId("envName").value }).then(function (res) {
-      if (res.status === 200) { showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyUse").addEventListener("click", function () {
@@ -2215,19 +2572,20 @@
     box.value = "";
     call("POST", "/api/key", { key: typed }).then(function (res) {
       typed = "";
-      if (res.status === 200) { S.madeUp = false; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); showDemoIfMadeUp(); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyMadeUp").addEventListener("click", function () {
     byId("keyPaste").value = "";
     call("POST", "/api/key", { key: MADE_UP_KEY }).then(function (res) {
-      if (res.status === 200) { S.madeUp = true; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyForget").addEventListener("click", function () {
     var shownBefore = S.madeUp ? null : S.keySource;
     byId("keyPaste").value = "";
     call("POST", "/api/key/forget", {}).then(function (res) {
+      if (!res.data) { byId("keyStatus").textContent = message(res); return; }
       S.judges = []; S.judge = null; S.madeUp = false;
       showKey(res.data);
       if (res.data.key_present) {
@@ -2252,10 +2610,15 @@
   }
 
   function drawLevels() {
+    redrawKeepingFocus(byId("levelGrid"), drawLevelGrid);
+  }
+
+  function drawLevelGrid() {
     var box = empty(byId("levelGrid"));
     if (!box || !S.cfg) { return; }
     S.cfg.levels.forEach(function (lv) {
       var btn = choice(lv.id, lv.selectable ? "" : S.cfg.refusals.L12_NOT_COVERED, S.level === lv.id, !lv.selectable);
+      btn.id = "level:" + lv.id;
       if (lv.selectable) {
         btn.addEventListener("click", function () {
           S.level = lv.id;
@@ -2424,6 +2787,10 @@
   }
 
   function drawJudges() {
+    redrawKeepingFocus(byId("judgeGrid"), drawJudgeGrid);
+  }
+
+  function drawJudgeGrid() {
     var box = empty(byId("judgeGrid"));
     if (!box) { return; }
     var rows = S.panelSeats.length ? S.panelSeats : S.judges.map(function (j, idx) {
@@ -2464,7 +2831,7 @@
       var rankGroup = make("div", null, "judge-rank-group");
       rankGroup.appendChild(make("span", retiring ? "Retiring" : ("#" + rank), "rank-badge" + (isOptimal ? " is-first" : "")));
       if (isOptimal) {
-        rankGroup.appendChild(make("span", "Optimal by MCpk", "optimal-tag"));
+        rankGroup.appendChild(make("span", "Highest-ranked by MCpk", "optimal-tag"));
       } else {
         rankGroup.appendChild(make("span", pInfo.label, "judge-family"));
       }
@@ -2495,6 +2862,7 @@
         enableRow.appendChild(make("span", disabled ? "Disabled" : "Enabled", "judge-state-badge " + (disabled ? "is-off" : "is-on")));
         var sw = make("button", null, "judge-enable-switch");
         sw.type = "button";
+        sw.id = "judgeSwitch:" + row.identity;
         sw.setAttribute("role", "switch");
         sw.setAttribute("aria-checked", disabled ? "false" : "true");
         sw.setAttribute("aria-label", (disabled ? "Re-enable " : "Disable ") + row.identity);
@@ -2715,10 +3083,88 @@
   });
   byId("stopCostCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
   byId("stopCostSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
-  byId("maxDollars").addEventListener("input", function () { validateCostInput(); updateContextRail(); });
+  byId("maxDollars").addEventListener("input", function () { drawReview(); });
+  byId("costTable").addEventListener("change", function () { S.costPriceKey = null; drawReview(); });
   byId("stopTimeCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
   byId("stopTimeSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
-  byId("maxSeconds").addEventListener("input", function () { updateContextRail(); });
+  byId("maxSeconds").addEventListener("input", function () { drawReview(); });
+
+  function costEstimateText(prices, reads) {
+    if (prices.missing) {
+      return "Cost unknown: " + prices.missing + " of " + prices.judges + " judges are missing from this cost table.";
+    }
+    if (!prices.judges) { return ""; }
+    var total = reads * (certaintyOff() ? prices.one_read_each : prices.highest_per_read);
+    return (S.live ? "Estimated cost: up to $" : "Simulated cost: up to $") + total.toFixed(2) + " for " +
+      (certaintyOff() ? fixedCallsText(reads) : ("up to " + reads + " reads at the highest price in the pool")) +
+      ". Each call is counted with one retry, as the cost limit counts it. Failed calls can add to this.";
+  }
+
+  // This app reads the prices from the local table. Nothing leaves this computer.
+  function updateCostEstimate(reads) {
+    var path = byId("costTable").value.trim();
+    if (!byId("stopCostCheck").checked || !path) { say("costEstimate", ""); return; }
+    var body = {
+      cost_table: path, level: S.level || "L10", certainty: byId("certainty").value,
+      judges: S.picked.slice(), disabled_judges: disabledJudgeList()
+    };
+    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+    var key = JSON.stringify([S.live, body]);
+    S.costReads = reads;
+    if (key === S.costPriceKey) {
+      if (S.costPrices) { say("costEstimate", costEstimateText(S.costPrices, reads)); }
+      return;
+    }
+    S.costPriceKey = key;
+    S.costPrices = null;
+    say("costEstimate", "");
+    call("POST", "/api/cost-estimate", body).then(function (res) {
+      if (S.costPriceKey !== key) { return; }
+      if (res.status !== 200) { S.costPriceKey = null; say("costEstimate", message(res)); return; }
+      S.costPrices = res.data;
+      say("costEstimate", costEstimateText(res.data, S.costReads));
+    });
+  }
+
+  // Before a live run the review step names the lines of a text that read like rating instructions. The app on this
+  // computer counts them once per text. The text itself is never changed.
+  var textChecks = new Map();
+
+  function textCheckWords(found, texts) {
+    return S.cfg.labels[texts > 1 ? "text_check_many" : "text_check_one"].replace("{count}", String(found));
+  }
+
+  // The number of flagged lines, or null when the check could not be made. It is then tried again at the next look.
+  function countTextFlags(text) {
+    if (!textChecks.has(text)) {
+      textChecks.set(text, call("POST", "/api/text-check", { text: text }).then(function (res) {
+        if (res.status === 200 && res.data) { return res.data.found; }
+        textChecks.delete(text);
+        return null;
+      }));
+    }
+    return textChecks.get(text);
+  }
+
+  function showTextCheck() {
+    var compare = S.measureMode === "compare";
+    var box = byId(compare ? "cmpTextCheck" : "textCheck");
+    var texts = [];
+    if (S.live && compare && S.cmpStep === 1) {
+      getValidCompareModels().forEach(function (m) { texts = texts.concat(m.samples); });
+    } else if (S.live && !compare && S.screen === 3) {
+      texts = isPortfolioMode() ? collectPortfolioTexts() : [byId("ratedText").value];
+    }
+    var look = S.textCheckLook = {};
+    if (!texts.length) { box.hidden = true; return; }
+    Promise.all(texts.map(countTextFlags)).then(function (counts) {
+      if (S.textCheckLook !== look) { return; }
+      var found = counts.reduce(function (sum, n) { return sum + (n || 0); }, 0);
+      var failed = counts.indexOf(null) !== -1;
+      box.hidden = !found && !failed;
+      box.textContent = found ? textCheckWords(found, texts.length) : (failed ? S.cfg.labels.text_check_failed : "");
+    });
+  }
 
   function drawReview() {
     var dl = empty(byId("reviewSummary"));
@@ -2737,18 +3183,27 @@
       dl.appendChild(make("dd", pair[1]));
     });
     if (typeof difAppendSummary === "function") { difAppendSummary(dl, "review"); }
+    updateReadsNote();
+    var costSuggest = byId("costSuggest");
+    if (costSuggest) { costSuggest.hidden = !S.live || !!S.liveRunStarted || byId("stopCostCheck").checked; }
+    var journalRow = byId("journalTextRow");
+    if (journalRow) { journalRow.hidden = !S.live; }
 
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
     var n = entry === "" ? readsMax() : parseInt(entry, 10);
     var capped = Math.max(1, Math.min(readsMax(), n));
-    var callsLine = S.live
-      ? (String(capped) + " live reads will be requested across the calibrated panel.")
-      : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
+    var callsLine = certaintyOff() ? fixedCallsText(capped) + "." : upToReadsText(capped);
+    if (!S.live && certaintyOff()) {
+      callsLine += " " + String(capped * fixedJudgeCount()) + " mock reads will be made. Nothing leaves this computer and nothing is billed.";
+    } else if (!S.live) {
+      callsLine += " These are mock reads. Nothing leaves this computer and nothing is billed.";
+    }
+    updateCostEstimate(capped);
     byId("runMsg").textContent = callsLine;
     var coverageWarn = panelDisableWarning();
     if (coverageWarn.blocking) { byId("runMsg").textContent = coverageWarn.text; }
-    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput() || coverageWarn.blocking || S.picked.length === 0;
+    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput() || !validateTimeInput() || coverageWarn.blocking || S.picked.length === 0;
     updateContextRail();
   }
   byId("reads").addEventListener("input", function () {
@@ -2915,7 +3370,6 @@
     }
     var parts = [part("provider", "provider"), part("judge", "judge output"), part("calibration", "calibration integrity"), part("skipped", "skipped"), part("other", "other")].filter(Boolean);
     var strip = make("p", null, "issue-summary");
-    strip.setAttribute("role", "status");
     strip.appendChild(make("strong", "Issues during run: "));
     strip.appendChild(make("span", parts.join(" · ")));
     container.appendChild(strip);
@@ -2981,22 +3435,34 @@
     var certLevel = ciSpec(sr.certainty).level;
     var budgetOn = sr.max_dollars !== null && sr.max_dollars !== undefined;
     var timeOn = sr.max_seconds !== null && sr.max_seconds !== undefined;
-    var readsCap = sr.reads_requested || (rep && rep.reads ? rep.reads.requested : null);
+    var readsCap = (rep && rep.reads ? rep.reads.requested : null) || sr.reads_requested;
     var calls = st.calls_made;
     if (calls === undefined || calls === null) { calls = rep && rep.reads ? rep.reads.calls_made : null; }
     var usableOk = rep && rep.reads && rep.reads.ok !== undefined ? rep.reads.ok : null;
     var failedCalls = rep && rep.reads ? (rep.reads.calls_failed !== undefined ? rep.reads.calls_failed : rep.reads.failed) : 0;
     var out = { headline: "Measurement finished", tone: "neutral", detail: "", pills: [] };
-    var certMet = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
-    if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED" || reason === "SE_TEST_BACKSTOP") {
-      certMet = true;
-      out.headline = "Stopped by: Sufficient certainty reached";
-      out.detail = certLevel + " " + getScaleDisplay().shortName + " certainty met" + (calls !== null && calls !== undefined ? (" after " + calls + " reads") : "") + ".";
+    var afterReads = calls !== null && calls !== undefined ? (" after " + calls + (calls === 1 ? " read" : " reads")) : "";
+    var ruleCrossed = false, budgetHit = false, timeHit = false, capHit = false, userStop = false;
+    if (reason === "JUDGES_UNAVAILABLE" || st.headline) {
+      // Failed judge calls ended the run early. The note says how many, why, and what to do.
+      capHit = reason === "READ_CAP_REACHED";
+      userStop = reason === "CANCELED";
+      out.headline = st.headline || "Partial result. Judge calls failed.";
+      out.sentence = st.note || out.headline;
+      out.detail = out.sentence.indexOf(out.headline) === 0 ? out.sentence.slice(out.headline.length).trim() : out.sentence;
+      out.tone = "warn";
+    } else if (reason === "STAGE_ISOLATED" || reason === "ONE_SIDED_BOUNDARY_CROSSED") {
+      ruleCrossed = true;
+      out.headline = "Stopped by: stopping rule crossed";
+      out.detail = "Nominal " + certLevel + " boundary crossed" + afterReads + ". The rule is uncertified.";
       out.tone = "ok";
+    } else if (reason === "SE_TEST_BACKSTOP") {
+      out.headline = "Stopped by: precision stop";
+      out.detail = "The precision limit was met" + afterReads + ", before the nominal " + certLevel + " boundary was crossed. The rule is uncertified.";
     } else if (reason === "DOLLAR_LIMIT_REACHED" || reason === "COST_STOP_REACHED") {
       budgetHit = true;
       out.headline = "Stopped by: Budget limit reached";
-      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + " cap") : "Budget cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.detail = (budgetOn ? (fmtMoney(sr.max_dollars) + (sr.limits_shared ? " cap for the whole comparison" : " cap")) : "Budget cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "COST_UNKNOWN") {
       budgetHit = true;
@@ -3006,11 +3472,15 @@
     } else if (reason === "ELAPSED_TIME_LIMIT_REACHED") {
       timeHit = true;
       out.headline = "Stopped by: Time limit reached";
-      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + " cap") : "Time cap") + (certOn ? (" reached before " + certLevel + " certainty was met.") : " reached.");
+      out.detail = (timeOn ? (fmtSeconds(sr.max_seconds) + (sr.limits_shared ? " cap for the whole comparison" : " cap")) : "Time cap") + (certOn ? (" reached before the nominal " + certLevel + " boundary was crossed.") : " reached.");
       out.tone = "warn";
     } else if (reason === "POOL_EXHAUSTED") {
       out.headline = "Stopped by: Calibrated judges used";
       out.detail = "Every distinct calibrated judge was queried. Repeating a judge on this sample would not tighten the standard error.";
+      out.tone = "warn";
+    } else if (reason === "PROVIDER_CREDIT_EXHAUSTED") {
+      out.headline = "Stopped by: Provider account out of credit";
+      out.detail = st.note || "";
       out.tone = "warn";
     } else if (reason === "SINGLE_SAMPLE_FLOOR") {
       out.headline = "Stopped by: Single-sample precision floor";
@@ -3035,7 +3505,7 @@
     } else if (reason === "READ_CAP_REACHED") {
       capHit = true;
       out.headline = "Stopped by: Read cap reached";
-      out.detail = "Stopped at the read cap" + (calls !== null && calls !== undefined ? (" after " + calls + " calls") : "") + (certOn ? (" before " + certLevel + " certainty was reached.") : ".");
+      out.detail = "Stopped at the read cap" + (calls !== null && calls !== undefined ? (" after " + calls + " calls") : "") + (certOn ? (" before the nominal " + certLevel + " boundary was crossed.") : ".");
       out.tone = certOn ? "warn" : "neutral";
     } else if (reason === "CANCELED") {
       userStop = true;
@@ -3051,9 +3521,9 @@
     }
     out.pills.push({
       label: "Certainty" + (certOn ? (" (" + certLevel + ")") : ""),
-      value: certOn ? (certMet ? "Met" : "Not met") : "Off",
-      tone: certMet ? "ok" : (certOn ? "idle" : "off"),
-      triggered: certMet
+      value: certOn ? (ruleCrossed ? "Crossed" : "Not crossed") : "Off",
+      tone: ruleCrossed ? "ok" : (certOn ? "idle" : "off"),
+      triggered: ruleCrossed
     });
     out.pills.push({
       label: "Budget",
@@ -3088,7 +3558,6 @@
   function renderStopStrip(container, rep, statusHint) {
     var o = stopOutcome(rep, statusHint);
     var strip = make("div", null, "stop-strip stop-strip--" + o.tone);
-    strip.setAttribute("role", "status");
     var head = make("div", null, "stop-strip-head");
     head.appendChild(make("strong", o.headline, "stop-strip-title"));
     if (o.detail) { head.appendChild(make("span", o.detail, "stop-strip-detail")); }
@@ -3124,6 +3593,18 @@
     var hi = "L" + stageCiObj.high_level + " " + (stageCiObj.high_label || "");
     if (stageCiObj.low_level === stageCiObj.high_level) { return lo; }
     return lo + " – " + hi;
+  }
+
+  /* Says where the displayed interval falls on the stage bands. It never places the sample in a level. */
+  function stageIntervalSentence(stageCiObj, level) {
+    var note = " (display only, not a level claim).";
+    if (!stageCiObj || stageCiObj.low_level === undefined || stageCiObj.high_level === undefined) {
+      return "No " + level + " interval is available to place on the stage bands" + note;
+    }
+    if (stageCiObj.low_level === stageCiObj.high_level) {
+      return "The displayed " + level + " interval falls within the L" + stageCiObj.low_level + " band of the Oct 25 cuts" + note;
+    }
+    return "The displayed " + level + " interval spans L" + stageCiObj.low_level + " to L" + stageCiObj.high_level + note;
   }
 
   function renderNonVeniceNotice(container, noteText) {
@@ -3969,12 +4450,10 @@
     if (audit && audit.freshness_notice) {
       var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
       var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
-      banner.setAttribute("role", "status");
       container.appendChild(banner);
     }
     if (audit && audit.calibration_age && audit.calibration_age.notice && audit.calibration_age.notice !== audit.freshness_notice) {
       var ageBanner = make("p", audit.calibration_age.notice, "freshness-stale calibration-age-notice");
-      ageBanner.setAttribute("role", "status");
       container.appendChild(ageBanner);
     }
   }
@@ -4010,7 +4489,6 @@
     if (audit.freshness_notice) {
       var cls = audit.freshness_tier === "stale" || audit.freshness_tier === "unknown" ? "freshness-stale" : "freshness-aging";
       var banner = make("p", audit.freshness_notice, cls + " calibration-age-notice");
-      banner.setAttribute("role", "status");
       container.appendChild(banner);
     }
     if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
@@ -4368,13 +4846,15 @@
   }
 
   function setRunStopState(running) {
+    syncPackSwitch();
     var bar = byId("runStopBar");
     var btn = byId("stopRunBtn");
     if (!bar || !btn) { return; }
+    var opening = running && bar.hidden;
     bar.hidden = !running;
+    if (opening) { moveFocus(["runBtn"], "stopRunBtn"); }
     if (!running) {
-      btn.disabled = false;
-      btn.removeAttribute("aria-busy");
+      holdButton(btn, false);
       byId("stopRunLabel").textContent = "Stop run";
     }
   }
@@ -4412,10 +4892,7 @@
     var box = byId("cmpProgressBox");
     if (box) { box.hidden = true; }
     var btn = byId("cmpStopRunBtn");
-    if (btn) {
-      btn.disabled = false;
-      btn.removeAttribute("aria-busy");
-    }
+    if (btn) { holdButton(btn, false); }
     if (byId("cmpStopRunLabel")) { byId("cmpStopRunLabel").textContent = "Stop run"; }
     clearCompareLiveTrace();
   }
@@ -4471,9 +4948,12 @@
       byId("cmpProgress").value = doneCount;
     }
     if (modelName) {
-      say("cmpProgressText", "Measuring " + modelName + ", sample " + sampleIndex + " of " + sampleCount);
+      sayChanged("cmpProgressText", "Measuring " + modelName + ", sample " + sampleIndex + " of " + sampleCount);
     }
     if (snap) {
+      progressNews(doneCount + Math.min(1, usable / Math.min(40, snap.reads_planned || snap.reads_requested || 40)),
+        Math.max(1, totalSamples), snap.calls_failed || 0,
+        "Measuring sample " + (doneCount + 1) + " of " + totalSamples + ". Usable reads of this sample: " + usable + ".");
       renderCompareJudgeChips(snap);
       try {
         renderLiveTraceInto(snap, {
@@ -4482,9 +4962,64 @@
           judgeProgress: byId("cmpLiveJudgeProgress")
         }, ciSpec(S.activeCertainty), snap.pool_total);
       } catch (err) {
-        say("cmpRunMsg", "The progress table could not be refreshed. The run status is still being checked.");
+        sayChanged("cmpRunMsg", "The progress table could not be refreshed. The run status is still being checked.");
       }
     }
+  }
+
+  /* ------------------------------------------------------------------
+     Spoken status: #runStatus is the live region for a run and for a comparison
+     ------------------------------------------------------------------ */
+  function startNews(words) {
+    S.spoken = { quarter: 0, failed: false };
+    sayChanged("runStatus", words);
+  }
+
+  // Speaks about each quarter of the run, and the first failed call. An adaptive run mostly ends long before a high
+  // maximum, so a quarter is never more than 10 reads.
+  function progressNews(done, total, failed, words) {
+    var news = [];
+    var quarter = done < total ? Math.floor(4 * done / Math.min(total, 40)) : 0;
+    if (failed > 0 && !S.spoken.failed) {
+      S.spoken.failed = true;
+      news.push("A judge call failed and is not counted. The run continues.");
+    }
+    if (quarter > S.spoken.quarter) {
+      S.spoken.quarter = quarter;
+      news.push(words);
+    }
+    if (news.length) { sayChanged("runStatus", news.join(" ")); }
+  }
+
+  // A location in words. A missing location is never spoken as a number.
+  function locationWords(theta, se, isPlaceholder) {
+    if (typeof theta !== "number" || !isFinite(theta)) { return "No location was produced."; }
+    return "Location " + fmtNum(theta, 2) + (isPlaceholder ? " (placeholder)" : " logits") + ", standard error " +
+      (typeof se === "number" && isFinite(se) && se > 0 ? fmtNum(se, 2) : "not available") + ".";
+  }
+
+  // The age notice is spoken here because the result that shows it is built after the run.
+  function endNews(lead, source, words, audit) {
+    var news = [lead].concat(source === "mock" ? [S.cfg.labels.mock_banner] : [], words);
+    if (audit && audit.freshness_notice) { news.push(audit.freshness_notice); }
+    sayChanged("runStatus", news.join(" "));
+  }
+
+  function measurementNews(rep) {
+    var loc = extractReportLocation(rep);
+    var stop = stopOutcome(rep, null).headline;
+    var partial = !!(rep.adaptive_stop && rep.adaptive_stop.headline);
+    var ended = rep.ratings_source === "mock" ? "Demo run" : "Measurement";
+    var words = [locationWords(loc.theta, loc.se, loc.isPlaceholder)];
+    if (!partial) { words.push(stop + (/\.$/.test(stop) ? "" : ".")); }
+    endNews(partial ? stop : (ended + (loc.theta === null || !isFinite(loc.theta) ? " ended." : " complete.")),
+      rep.ratings_source, words, rep.calibration_audit || currentCalibrationAudit());
+  }
+
+  function comparisonNews(res) {
+    endNews(res.partial ? res.partial.statement : "Comparison complete.", res.ratings_source,
+      res.models.map(function (m) { return m.name + ": " + locationWords(m.meanTheta, m.pooledSe, res.isPlaceholder); }),
+      currentCalibrationAudit());
   }
 
   /* ------------------------------------------------------------------
@@ -4496,25 +5031,22 @@
 
   function poll() {
     if (!S.job) { return; }
-    call("GET", "/api/status?job=" + encodeURIComponent(S.job)).then(function (res) {
-      if (res.status >= 500 || (res.status === 200 && !res.data)) {
-        S.pollErrors = (S.pollErrors || 0) + 1;
-        if (S.pollErrors <= 5) {
-          S.timer = setTimeout(poll, 500);
-          return;
-        }
-      }
-      if (res.status !== 200 || !res.data) {
-        S.pollErrors = 0;
+    var job = S.job;
+    askAgain("/api/status?job=" + encodeURIComponent(job), function (text) {
+      if (S.job === job) { byId("runMsg").textContent = text; }
+    }).then(function (res) {
+      if (S.job !== job) { return; }
+      if (res.status !== 200) {
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         setRunStopState(false);
+        moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
+        if (res.status === 404) { loadRuns(); }  // the app was started again: the journal of the run is still there
         return;
       }
-      S.pollErrors = 0;
       var d = res.data;
-      var reqCap = Math.max(1, d.reads_requested || 4);
+      var reqCap = Math.max(1, d.reads_planned || d.reads_requested || 4);
       var okCount = d.reads_ok || 0;
       var failCount = d.calls_failed !== undefined ? d.calls_failed : (d.reads_failed || 0);
       byId("progress").max = reqCap;
@@ -4526,30 +5058,98 @@
       if (d.attempts_cap) {
         progMsg += " · " + (d.calls_made || 0) + " / " + d.attempts_cap + " attempts";
       }
-      byId("progressText").textContent = progMsg;
+      sayChanged("progressText", progMsg);
+      sayChanged("journalStatus", (d.journal && d.journal.problem) || "");
       setRunStopState(d.status === "running");
       try {
         renderLiveTrace(d);
       } catch (err) {
-        byId("runMsg").textContent = "The progress table could not be refreshed. The run status is still being checked.";
+        sayChanged("runMsg", "The progress table could not be refreshed. The run status is still being checked.");
       }
 
       if (d.status === "running" || d.status === "queued") {
+        byId("runBtn").disabled = true;
+        progressNews(okCount, reqCap, failCount, okCount + " of at most " + reqCap + " usable reads.");
         S.timer = setTimeout(poll, 150);
         return;
       }
       byId("runBtn").disabled = S.live && !hasAnyLiveKey();
       byId("cancelBtn").hidden = true;
       setRunStopState(false);
-      if (d.status === "done" && d.report) {
+      if (d.report && (d.status === "done" || d.report.partial)) {
         S.report = d.report;
         go(4);
-      } else if (d.status === "canceled") {
+        measurementNews(d.report);
+        if (d.status === "done") { return; }
+      }
+      moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
+      S.endedRunId = d.run_id;
+      byId("saveEndedRunRecord").hidden = !d.run_id;
+      if (!d.report || !d.report.partial) {  // a partial result has been announced above
+        sayChanged("runStatus", d.status === "canceled"
+          ? "Measurement stopped. No location is reported."
+          : "Measurement failed. No location is reported.");
+      }
+      if (d.status === "canceled") {
         byId("runMsg").textContent = "Run canceled after " + d.calls_made + (S.live ? " live reads." : " mock reads. Nothing left this computer.");
       } else {
         byId("runMsg").textContent = d.error || S.cfg.refusals.RUN_FAILED;
       }
     });
+  }
+
+  // The judges that the unsigned pack in use sends to another model than the shipped routes do.
+  function reroutedJudges() {
+    var rows = S.live && S.cfg && S.cfg.rerouted_judges ? S.cfg.rerouted_judges : [];
+    return rows.filter(function (row) { return !isJudgeDisabled(row.judge); });
+  }
+
+  // True when the pack in use can start a run. A live run on an unsigned pack that changes the model of a judge
+  // first lists those judges and asks. One answer covers one start and only the list that was shown.
+  function packReady(name, buttonId, msgId) {
+    var box = empty(byId(name + "Routes"));
+    box.hidden = true;
+    if (getScaleDisplay().trust === "UNVERIFIED") {
+      say(msgId, "The pack in use failed verification, so nothing was run. Remove it and install the pack file again, or use another pack.");
+      return false;
+    }
+    var rows = reroutedJudges();
+    var shown = JSON.stringify(rows);
+    var ready = !rows.length || S.routesConfirmed === shown;
+    S.routesConfirmed = null;
+    if (ready) { return true; }
+    var text = make("p", "This pack is COMMUNITY / UNSIGNED. It sends " + (rows.length === 1 ? "this judge" : "these " + rows.length + " judges") +
+      " to a different model than the shipped routes do. Ratings would come from the model named here, and the price can differ.");
+    text.id = name + "RoutesText";
+    box.appendChild(text);
+    var list = make("ul");
+    rows.forEach(function (row) {
+      list.appendChild(make("li", row.judge + ": sent to " + row.model + " (shipped route: " + row.shipped_model + ")"));
+    });
+    box.appendChild(list);
+    var group = make("div", null, "button-group");
+    var yes = make("button", "Use these models", "btn-primary");
+    var no = make("button", "Do not run");
+    yes.type = no.type = "button";
+    yes.id = name + "RoutesConfirmBtn";
+    no.id = name + "RoutesCancelBtn";
+    yes.addEventListener("click", function () {
+      S.routesConfirmed = shown;
+      byId(buttonId).focus();
+      byId(buttonId).click();
+    });
+    no.addEventListener("click", function () {
+      empty(box).hidden = true;
+      byId(buttonId).focus();
+      say(msgId, "No judge call was made.");
+    });
+    group.appendChild(yes);
+    group.appendChild(no);
+    box.appendChild(group);
+    box.hidden = false;
+    say(msgId, "");
+    focusView(text);
+    return false;
   }
 
   byId("runBtn").addEventListener("click", function () {
@@ -4562,7 +5162,8 @@
       byId("runMsg").textContent = panelDisableWarning().text || "No calibrated judges are active. Re-enable at least one judge before running.";
       return;
     }
-    if (!validateCostInput()) { return; }
+    if (!validateCostInput() || !validateTimeInput()) { return; }
+    if (!packReady("run", "runBtn", "runMsg")) { return; }
     ensureMockSeverityDefault();
     var reads = byId("reads").value.trim();
     var portfolioTexts = isPortfolioMode() ? collectPortfolioTexts() : [];
@@ -4579,13 +5180,14 @@
         body.capability_target = S.savedStandards[0].theta;
       }
     }
-    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; body.pack_from_page = true; }
     if (!S.live) {
       body.judges = S.picked.slice();
       body.judge = S.judge;
       body.severity = severityNumber();
     }
     if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
+    if (byId("saveRawReplies").checked) { body.save_raw_replies = true; }
     var difRun = difCurrent();
     if (difRun) {
       body.domain_mode = difRun.domain_mode;
@@ -4605,6 +5207,8 @@
     if (byId("stopTimeCheck").checked && maxS) {
       body.max_seconds = Number(maxS);
     }
+    if (S.live) { body.confirmed_routes = reroutedJudges(); }
+    if (S.live && byId("journalText").checked) { body.journal_text = true; }
 
     byId("runBtn").disabled = true;
     byId("cancelBtn").hidden = false;
@@ -4612,6 +5216,9 @@
     byId("progressBox").hidden = false;
     byId("liveTraceBox").hidden = true;
     byId("runMsg").textContent = "";
+    byId("saveEndedRunRecord").hidden = true;
+    say("endedRunRecordMsg", "");
+    say("runRecordMsg", "");
 
     call("POST", "/api/run", body).then(function (res) {
       if (res.status !== 200) {
@@ -4619,35 +5226,106 @@
         byId("cancelBtn").hidden = true;
         setRunStopState(false);
         byId("progressBox").hidden = true;
+        moveFocus(["cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
+        if (res.status === 0) { loadRuns(); }  // the answer was lost, and the run may have started
         return;
       }
       S.job = res.data.job;
+      S.liveRunStarted = S.liveRunStarted || S.live;
       setRunStopState(res.data.status ? res.data.status === "running" : true);
-      byId("progress").max = res.data.reads_requested || 4;
+      byId("progress").max = res.data.reads_planned || res.data.reads_requested || 4;
       byId("progress").value = 0;
-      byId("progressText").textContent = "Starting adaptive calibrated panel measurement…";
+      sayChanged("progressText", "Starting adaptive calibrated panel measurement…");
+      startNews("Measurement started. At most " + byId("progress").max + " usable reads.");
       stopPolling();
       poll();
     });
   });
 
   function cancelCurrentRun() {
-    if (!S.job) { return; }
-    var job = S.job;
     var btn = byId("stopRunBtn");
+    if (!S.job || (btn && isHeld(btn))) { return; }
+    var job = S.job;
     if (btn && !byId("runStopBar").hidden) {
-      btn.disabled = true;
-      btn.setAttribute("aria-busy", "true");
+      holdButton(btn, true);
       byId("stopRunLabel").textContent = "Stopping...";
     }
     return call("POST", "/api/cancel", { job: job }).then(function (res) {
-      if (S.job === job && res && res.status >= 400 && btn) {
-        btn.disabled = false;
-        btn.removeAttribute("aria-busy");
+      if (S.job === job && res && (res.status === 0 || res.status >= 400) && btn) {
+        holdButton(btn, false);
         byId("stopRunLabel").textContent = "Stop run";
       }
-      poll();
+      if (!res || res.status !== 0) { poll(); }  // with no answer, the status poll of the run is asking again already
+    });
+  }
+
+  // Finds the runs that this page did not start or lost sight of: it follows one that is still going, and offers the
+  // result of an earlier live run that never finished.
+  function loadRuns() {
+    return askAgain("/api/jobs", null).then(function (res) {
+      if (res.status !== 200) { return; }
+      drawUnfinishedRuns(res.data.unfinished || []);
+      var going = (res.data.jobs || []).filter(function (row) { return row.status === "queued" || row.status === "running"; });
+      if (going.length) { followRun(going[going.length - 1]); }
+    });
+  }
+
+  function followRun(row) {
+    if (row.live !== S.live) { setView(row.live ? "measure" : "simulation", true); }
+    setMeasureMode("standard");
+    if (row.kind === "active") {
+      go(2);
+      setScaleMode("active");
+      S.activeJob = row.job;
+      activeBusy(true);
+      pollActiveScore(row.job);
+      return;
+    }
+    stopPolling();
+    S.job = row.job;
+    S.activeCertainty = row.certainty || null;
+    S.liveRunStarted = S.liveRunStarted || row.live;
+    go(3);
+    byId("runBtn").disabled = true;
+    byId("cancelBtn").hidden = false;
+    byId("progressBox").hidden = false;
+    setRunStopState(true);
+    poll();
+  }
+
+  function drawUnfinishedRuns(rows) {
+    var list = empty(byId("unfinishedRunList"));
+    byId("unfinishedRuns").hidden = rows.length === 0;
+    rows.forEach(function (row) {
+      var item = make("li", String(row.started_utc).replace("T", " ").slice(0, 16) + " UTC · L" + row.level + " · "
+        + row.reads_ok + " usable, " + row.reads_failed + " failed ");
+      var btn = make("button", "Show partial result", "btn-quiet");
+      btn.type = "button";
+      btn.addEventListener("click", function () { showUnfinishedRun(row); });
+      item.appendChild(btn);
+      list.appendChild(item);
+    });
+  }
+
+  function showUnfinishedRun(row) {
+    byId("unfinishedRunMsg").textContent = "";
+    return call("POST", "/api/journal/report", { journal: row.journal }).then(function (res) {
+      if (res.status !== 200 || !res.data) { byId("unfinishedRunMsg").textContent = message(res); return; }
+      if (S.view !== "measure" && S.view !== "simulation") { setView("measure", true); }
+      setMeasureMode("standard");
+      if (res.data.kind === "active") {
+        go(2);
+        setScaleMode("active");
+        S.activeScore = res.data.report;
+        renderActiveScore(S.activeScore);
+        say("activeScoreStatus", S.activeScore.live_run.note || "");
+        offerActiveRecord(S.activeScore.run_id);
+        focusView(byId("activeScoreResult"));
+        return;
+      }
+      S.report = res.data.report;
+      go(4);
     });
   }
   byId("cancelBtn").addEventListener("click", cancelCurrentRun);
@@ -4655,6 +5333,47 @@
 
   function line(box, text, cls) {
     if (text) { box.appendChild(make("p", text, cls)); }
+  }
+
+  // Made-up ratings are named at the top of every result view, whatever mode the page is in now.
+  function renderMockBanner(box, source) {
+    if (source !== "mock") { return; }
+    var banner = make("p", S.cfg.labels.mock_banner, "mock-banner");
+    banner.setAttribute("role", "note");
+    box.appendChild(banner);
+  }
+
+  // The first fields of a downloaded report.
+  function ratingsSourceFields(source) {
+    return source === "mock"
+      ? { banner: S.cfg.labels.mock_banner, ratings_source: source }
+      : { ratings_source: source };
+  }
+
+  // A comparison is live only when every rating behind it is, the target standard included.
+  function comparisonRatingsSource(models, targetSource) {
+    var sources = [];
+    models.forEach(function (m) {
+      m.samples.forEach(function (s) {
+        if (s.not_measured && !s.report) { return; }
+        sources.push(s.report ? s.report.ratings_source : null);
+      });
+    });
+    var allLive = sources.length > 0 && sources.every(function (s) { return s === "live"; });
+    return allLive && targetSource !== "mock" ? "live" : "mock";
+  }
+
+  // The sentences come from the report, so the page and the exports say the same. The block opens by itself when a
+  // read was left out, a judge was off or failed, or a seat was borrowed from another level.
+  function renderEvidence(box, report) {
+    var ev = report && report.evidence;
+    if (!ev || !ev.block_lines) { return; }
+    var det = make("details", null, "audit-details evidence-details");
+    det.open = ev.excluded.length > 0 || ev.disabled_judges.length > 0 || ev.failover.length > 0
+      || ev.seats_used.some(function (row) { return row.substituted; });
+    det.appendChild(make("summary", "Evidence used in this score"));
+    ev.block_lines.forEach(function (t) { line(det, t); });
+    box.appendChild(det);
   }
 
   function drawReport() {
@@ -4665,6 +5384,7 @@
     if (!r) { return; }
 
     var warn = make("div");
+    renderMockBanner(warn, r.ratings_source);
     if (!S.live) {
       line(warn, r.labels.scoring_placeholder, "warnline");
       line(warn, r.labels.example_severity, "warnline");
@@ -4736,17 +5456,9 @@
           readout.appendChild(make("p", stageScale.display_only_note, "stage-display-note"));
         }
         var takeaway = make("div", null, "plain-takeaway");
-        var ciLow = (loc.theta !== null && loc.se !== null) ? (loc.theta - repCi.z * loc.se) : null;
-        var ciHigh = (loc.theta !== null && loc.se !== null) ? (loc.theta + repCi.z * loc.se) : null;
-        var single = !!(repStageCi && repStageCi.low_level === repStageCi.high_level);
-        var sentence1 = single
-          ? ("This sample sits cleanly inside " + stagePrimary + ", with " + repCi.level + " confidence inside that stage"
-            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."))
-          : ("This sample most likely sits at " + stagePrimary + ", with " + repCi.level + " confidence spanning "
-            + (stageCiPrimary || "nearby stages")
-            + (loc.theta !== null ? (" (" + loc.theta.toFixed(2) + " logits, SE " + (loc.se !== null ? loc.se.toFixed(2) : "n/a") + ").") : "."));
+        var sentence1 = stageIntervalSentence(repStageCi, repCi.level);
         var stop = stopOutcome(r, null);
-        var sentence2 = stop.detail || stop.headline || "The measurement stopped after the selected reads.";
+        var sentence2 = stop.sentence || stop.detail || stop.headline || "The measurement stopped after the selected reads.";
         var sentence3 = "Display-only stage labels come from Oct 25 linked cuts on an unsigned open pack and are not an XLNC credential.";
         takeaway.appendChild(make("p", sentence1));
         takeaway.appendChild(make("p", sentence2));
@@ -4756,6 +5468,7 @@
       } else {
         value = doc.scored ? String((doc.location !== undefined ? doc.location : (doc.theta !== undefined ? doc.theta : ""))) : "No calibrated score";
         line(box, "Calibrated seat score: " + value, "scorevalue");
+        if (sc.error && sc.error.message) { line(box, sc.error.message); }
       }
     } else {
       if (sc.location === null) {
@@ -4796,7 +5509,9 @@
     var rd = make("div");
     var rFailed = r.reads.calls_failed !== undefined ? r.reads.calls_failed : (r.reads.failed || 0);
     var usableLine = r.reads.ok + " / " + r.reads.requested + " usable reads"
-      + (r.reads.clamped ? (" (capped at " + r.reads.cap + ")") : "")
+      + (r.reads.per_judge ? (" (" + r.reads.judges_planned + (r.reads.judges_planned === 1 ? " judge x " : " judges x ")
+        + r.reads.per_judge + (r.reads.per_judge === 1 ? " read)" : " reads)")) : "")
+      + (r.reads.clamped ? (" (capped at " + r.reads.cap + (r.reads.per_judge ? " per judge)" : ")")) : "")
       + (rFailed > 0 ? (" · " + rFailed + " failed/timed out (excluded from cap)") : "")
       + " · " + r.reads.calls_made + (r.reads.attempts_cap ? (" / " + r.reads.attempts_cap) : "") + " total attempts.";
     line(rd, usableLine, "reads-summary-line");
@@ -4816,6 +5531,7 @@
     if (!S.live && r.dollars_simulated) { line(rd, "Simulated dollar cost: " + String(r.dollars_counted) + "."); }
     line(rd, r.labels.one_judge);
     root.appendChild(rd);
+    renderEvidence(root, r);
 
     var auditBox = root.querySelector("details.audit-details");
     if (auditBox) {
@@ -4853,11 +5569,12 @@
     if (S.savedStandards.length > 0) {
       applySavedStandard(S.savedStandards[0]);
     }
+    focusView(stepHeading());
   });
 
   byId("saveReport").addEventListener("click", function () {
     if (!S.report) { return; }
-    var exportObj = Object.assign({ standard_name: byId("standardName").value.trim() || null }, S.report);
+    var exportObj = Object.assign(ratingsSourceFields(S.report.ratings_source), { standard_name: byId("standardName").value.trim() || null }, S.report);
     if (S.report.calibration_audit) { exportObj.calibration_audit = S.report.calibration_audit; }
     if (S.report.exports) { exportObj.exports = S.report.exports; }
     var blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: "application/json" });
@@ -4870,6 +5587,48 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
+  // The file holds the text as the app sent it: a number written again by the page could change the record's digest.
+  function saveRunRecordFile(runId, msgId) {
+    return call("GET", "/api/record?run=" + encodeURIComponent(runId)).then(function (res) {
+      say(msgId, res.status === 200 ? "" : "The run record was not saved. " + message(res));
+      if (res.status !== 200) { return; }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([res.text], { type: "application/json" }));
+      a.download = "aim-deploy-run-record-" + runId.slice(0, 8) + ".json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+  }
+
+  byId("saveRunRecord").addEventListener("click", function () {
+    if (S.report) { saveRunRecordFile(S.report.run_id, "runRecordMsg"); }
+  });
+
+  byId("saveEndedRunRecord").addEventListener("click", function () {
+    saveRunRecordFile(S.endedRunId, "endedRunRecordMsg");
+  });
+
+  // One button for each run of the comparison, also for a run that failed or was stopped.
+  function drawCompareRunRecords(boxId) {
+    var box = empty(byId(boxId));
+    var msg = make("p", "");
+    msg.id = boxId + "Msg";
+    var group = make("div", null, "button-group");
+    S.cmpRuns.forEach(function (row) {
+      var btn = make("button", "Save run record: " + row.label);
+      btn.type = "button";
+      btn.addEventListener("click", function () {
+        saveRunRecordFile(row.run, msg.id).then(function () { sayChanged("runStatus", msg.textContent); });
+      });
+      group.appendChild(btn);
+    });
+    box.appendChild(group);
+    box.appendChild(msg);
+    box.hidden = !S.cmpRuns.length;
+  }
+
   /* ------------------------------------------------------------------
      Mode B: Evaluate Performer (LLM, Robot, Human) Against a Target Standard (Sequential Runs)
      ------------------------------------------------------------------ */
@@ -4880,7 +5639,8 @@
     S.cmpAppliedStandard = {
       name: std.name,
       theta: std.theta,
-      se: typeof std.se === "number" && isFinite(std.se) ? std.se : null
+      se: typeof std.se === "number" && isFinite(std.se) ? std.se : null,
+      ratings_source: std.report ? std.report.ratings_source : null
     };
     updateContextRail();
   }
@@ -4895,6 +5655,14 @@
       return applied.se;
     }
     return 0;
+  }
+
+  // The source of the target location while it is still the applied saved standard. A typed number has none.
+  function targetRatingsSource() {
+    var applied = S.cmpAppliedStandard;
+    if (!applied || typeof applied.theta !== "number") { return null; }
+    var typed = Number(byId("cmpTargetTheta").value.trim());
+    return Math.abs(typed - Number(applied.theta.toFixed(4))) < 1e-9 ? (applied.ratings_source || null) : null;
   }
 
   function renderSavedStandardsDropdown() {
@@ -4933,6 +5701,10 @@
   }
 
   function renderCompareModels() {
+    redrawKeepingFocus(byId("cmpModelsList"), drawCompareModels);
+  }
+
+  function drawCompareModels() {
     var list = empty(byId("cmpModelsList"));
     if (!list) { return; }
     S.cmpModels.forEach(function (model, mIdx) {
@@ -4959,6 +5731,7 @@
       var actions = make("div", null, "button-group");
       var addSampleBtn = make("button", "+ Add output", "btn-quiet");
       addSampleBtn.type = "button";
+      addSampleBtn.id = "cmpAddSample:" + mIdx;
       addSampleBtn.addEventListener("click", function () {
         S.cmpModels[mIdx].samples.push("");
         renderCompareModels();
@@ -4972,6 +5745,7 @@
         rmModelBtn.addEventListener("click", function () {
           S.cmpModels.splice(mIdx, 1);
           renderCompareModels();
+          byId("cmpAddModel").focus();
           refresh();
         });
         actions.appendChild(rmModelBtn);
@@ -4993,6 +5767,7 @@
           rmS.addEventListener("click", function () {
             S.cmpModels[mIdx].samples.splice(sIdx, 1);
             renderCompareModels();
+            byId("cmpAddSample:" + mIdx).focus();
             refresh();
           });
           sHead.appendChild(rmS);
@@ -5139,6 +5914,14 @@
     }
   });
 
+  function cmpCallsText(totalSamples) {
+    var entry = byId("cmpReads").value.trim();
+    var reads = /^[0-9]+$/.test(entry) ? Math.max(1, Math.min(cmpPoolCap(), parseInt(entry, 10))) : cmpReadsDefault();
+    if (!cmpCertaintyOff()) { return "For each sample: " + upToReadsText(reads); }
+    return fixedCallsText(reads) + " for each sample" +
+      (totalSamples > 1 ? ", " + (fixedJudgeCount() * reads * totalSamples) + " calls in all." : ".");
+  }
+
   function drawCompareReview() {
     var dl = empty(byId("cmpReviewSummary"));
     if (!dl) { return; }
@@ -5154,29 +5937,41 @@
       ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ((disabledJudgeList().length ? "Active calibrated pool (" : "Full calibrated pool (") + S.picked.length + " staying judges, ranked by MCpk)") : "No active calibrated judges"],
-      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || String(cmpReadsDefault())) + " reads/sample"]
+      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · " + cmpCallsText(totalSamples)],
+      ["Limits for the whole comparison", limitsText("cmp")]
     ];
+    say("cmpReadsTitle", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
+    say("cmpReadsSrLabel", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
+    say("cmpCallsLine", cmpCallsText(totalSamples));
     rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));
     });
   }
 
-  function runSingleSamplePromise(text, certaintyVal, readsVal) {
+  function runSingleSamplePromise(text, certaintyVal, readsVal, limits) {
     return new Promise(function (resolve, reject) {
+      function fail(words, stopsComparison) {
+        var err = new Error(words);
+        err.stopsComparison = !!stopsComparison;
+        reject(err);
+      }
+      function broken(err) { fail(err && err.message ? err.message : "The sample could not be measured."); }
+      var NO_ANSWER = "This page cannot reach the app. It may have stopped.";
       ensureMockSeverityDefault();
       var body = {
         level: S.level || "L10",
         text: text,
         reads: readsVal
       };
-      if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+      if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; body.pack_from_page = true; }
       if (!S.live) {
         body.judges = S.picked.slice();
         body.judge = S.judge;
         body.severity = severityNumber();
       }
       if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
+      if (byId("cmpSaveRawReplies").checked) { body.save_raw_replies = true; }
 
       if (certaintyVal) { body.certainty = certaintyVal; }
       body.has_target = false;
@@ -5185,24 +5980,49 @@
         body.domain_mode = domain.domain_mode;
         body.domain = domain.domain;
       }
+      Object.assign(body, limits);
+      if (S.live) { body.confirmed_routes = reroutedJudges(); }
 
       call("POST", "/api/run", body).then(function (res) {
+        if (res.status === 0) { fail(NO_ANSWER, true); return; }
         if (res.status !== 200) {
-          reject(new Error(message(res)));
+          fail(message(res), accountWideFailure(res.status, null));
           return;
         }
         var jobId = res.data.job;
         S.cmpActiveJob = jobId;
+        var now = S.cmpProgressCtx || {};
+        var label = now.modelName + ", sample " + now.sampleIndex;
+        var before = S.cmpRuns.filter(function (row) { return row.sample === label; }).length;
+        S.cmpRuns.push({ run: res.data.run_id, sample: label, label: label + (before ? ", run " + (before + 1) : "") });
+        var stopTries = 0;
+        // A short loss of the app is waited out, about 13 seconds. After that the comparison ends with what it has.
+        function askStatus() {
+          return askAgain("/api/status?job=" + encodeURIComponent(jobId), function (text) { say("cmpRunMsg", text); }, 0,
+            function (n) { return n >= (S.cmpCanceled ? 1 : 6); });
+        }
         function check() {
           if (S.cmpCanceled) {
-            call("POST", "/api/cancel", { job: jobId }).then(function () {
-              reject(new Error("Evaluation canceled."));
-            });
+            call("POST", "/api/cancel", { job: jobId }).then(function (stopped) {
+              if (stopped.status === 0 && stopTries < 10) {  // the run goes on until the app hears this
+                stopTries += 1;
+                setTimeout(check, 1000);
+                return;
+              }
+              // A sample that finished just before the stop is kept.
+              return askStatus().then(function (last) {
+                if (last.data && last.data.status === "done" && last.data.report) { resolve(last.data.report); return; }
+                reject(new Error("Evaluation canceled."));
+              });
+            }).catch(broken);
             return;
           }
-          call("GET", "/api/status?job=" + encodeURIComponent(jobId)).then(function (stRes) {
-            if (stRes.status !== 200) {
-              reject(new Error(message(stRes)));
+          askStatus().then(function (stRes) {
+            if (stRes.status === 0) { fail(NO_ANSWER, true); return; }
+            if (stRes.status !== 200 || !stRes.data) {
+              // Nobody reads this run any more, so it must not go on calling judges.
+              call("POST", "/api/cancel", { job: jobId });
+              fail(message(stRes), accountWideFailure(stRes.status, null));
               return;
             }
             var d = stRes.data;
@@ -5210,16 +6030,74 @@
             if (d.status === "running" || d.status === "queued") {
               updateCompareProgress(d, ctx.doneCount || 0, ctx.totalSamples || 1, ctx.modelName, ctx.sampleIndex, ctx.sampleCount);
               setTimeout(check, 120);
-            } else if (d.status === "done" && d.report) {
+            } else if (d.report && (d.status === "done" || (d.status === "failed" && d.report.partial))) {
               resolve(d.report);
             } else {
-              reject(new Error(d.error || "Sample run did not complete."));
+              fail(d.error || "Sample run did not complete.", accountWideFailure(200, d));
             }
+          }).catch(function (err) {
+            call("POST", "/api/cancel", { job: jobId });
+            broken(err);
           });
         }
         check();
-      });
+      }).catch(broken);
     });
+  }
+
+  // The packs of the runs behind a comparison, each named once.
+  function comparisonPacks(models) {
+    var packs = {};
+    models.forEach(function (m) {
+      m.samples.forEach(function (s) { if (s.report) { packs[JSON.stringify(s.report.pack)] = s.report.pack; } });
+    });
+    return Object.keys(packs).map(function (key) { return packs[key]; });
+  }
+
+  // A refused key, a refused account or an empty account would fail every other sample too.
+  function accountWideFailure(httpStatus, snap) {
+    var calls = (snap && snap.iterations) || [];
+    var last = calls.length ? calls[calls.length - 1] : null;
+    return [401, 402, 403].indexOf(httpStatus) !== -1 ||
+      !!(last && !last.ok && ["HTTP_401", "HTTP_402", "HTTP_403"].indexOf(last.error_code) !== -1);
+  }
+
+  // Why a finished run means that no further sample of the comparison can be measured, or null.
+  function comparisonLimitStop(rep) {
+    var stop = (rep && rep.adaptive_stop) || {};
+    if (stop.stop_reason === "RUN_FAILED") {  // its usable reads gave a location; only an account-wide cause ends the rest
+      return accountWideFailure(200, rep) ? stop.error || "The run failed before it finished." : null;
+    }
+    return {
+      DOLLAR_LIMIT_REACHED: "The cost limit was reached.",
+      ELAPSED_TIME_LIMIT_REACHED: "The time limit was reached.",
+      COST_UNKNOWN: "The price of the next call is not in the local cost table.",
+      PROVIDER_CREDIT_EXHAUSTED: "The provider account is out of credit."
+    }[stop.stop_reason] || null;
+  }
+
+  function comparisonPartialNote(partial) {
+    var early = partial.samples_stopped_early;
+    return "Partial comparison. " + (partial.reason ? partial.reason + " " : "") + partial.samples_scored + " scored of " +
+      partial.samples_requested + " requested." +
+      (early ? " " + early + " of the scored samples stopped early, so the range is wider." : "") +
+      (partial.not_measured.length
+        ? " Not measured: " + partial.not_measured.map(function (n) { return n.model + ", sample " + n.sample; }).join("; ") + "."
+        : "");
+  }
+
+  // Candidates with a location, best first. A candidate without one has no rank and is not in the list.
+  function rankComparisonModels(models, useTarget) {
+    return models.filter(function (m) { return m.scoredCount > 0; }).sort(function (a, b) {
+      var share = useTarget ? b.northCount / b.scoredCount - a.northCount / a.scoredCount : 0;
+      return share || b.meanTheta - a.meanTheta;
+    });
+  }
+
+  // What every sample of one comparison must share: the mode, the pack, the judges and the topic setting.
+  function comparisonSetup() {
+    return JSON.stringify([S.live, S.activePackId || null, S.level, disabledJudgeList(),
+      S.live ? null : [S.picked, S.judge, severityNumber()], difConfigCompare() ? difState.selection : null]);
   }
 
   function comparisonCi(certaintyVal) {
@@ -5302,10 +6180,36 @@
     var certVal = byId("cmpCertainty").value;
     applyCmpReadsCap();
     var readsVal = byId("cmpReads").value.trim() || String(cmpReadsDefault());
+    var limits = readLimits("cmp");
+    if (!limits) { say("cmpRunMsg", "Correct the limits for the whole comparison first."); return; }
+    if (!packReady("cmp", "cmpRunBtn", "cmpRunMsg")) { return; }
+    ensureMockSeverityDefault();
+    runComparison({
+      valid: valid, useTarget: useTarget, targetTheta: targetTheta, targetName: targetName, certVal: certVal, readsVal: readsVal,
+      stdSe: useTarget ? standardSeUsed() : 0,
+      stdSource: useTarget ? targetRatingsSource() : null,
+      setup: comparisonSetup(),
+      runs: valid.map(function () { return []; })
+    }, limits);
+  });
+
+  // Measures every sample of the plan that has no location yet. plan.runs keeps one record for each sample, so a
+  // sample that was scored is never lost or paid for twice.
+  function runComparison(plan, limits) {
+    var valid = plan.valid, useTarget = plan.useTarget, targetTheta = plan.targetTheta, certVal = plan.certVal;
+    var stdSe = plan.stdSe;
+    // One budget for every sample: the app counts all of their calls against the same limits.
+    S.cmpBudgetNo = (S.cmpBudgetNo || 0) + 1;
+    limits = Object.assign({}, limits, { budget: "cmp-" + Date.now().toString(36) + "-" + S.cmpBudgetNo });
+    var stopWords = null;
     S.activeCertainty = certVal || null;
 
-    var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    var requested = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
+    var totalSamples = requested - plan.runs.reduce(function (acc, runs) {
+      return acc + runs.filter(function (sr) { return !sr.not_measured; }).length;
+    }, 0);
     S.cmpRunning = true;
+    syncPackSwitch();
     S.cmpCanceled = false;
     S.cmpExpandedModel = null;
     S.cmpExpandedSample = 0;
@@ -5318,22 +6222,37 @@
     byId("cmpProgress").max = Math.max(1, totalSamples);
     byId("cmpProgress").value = 0;
     if (byId("cmpStopRunBtn")) {
-      byId("cmpStopRunBtn").disabled = false;
+      holdButton(byId("cmpStopRunBtn"), false);
       byId("cmpStopRunLabel").textContent = "Stop run";
+      moveFocus(["cmpRunBtn"], "cmpStopRunBtn");
     }
     say("cmpRunMsg", "");
+    S.cmpRuns = plan.records = plan.records || [];  // a second run of missing samples adds to the records of the first
+    byId("cmpEndedRunRecords").hidden = true;
+    startNews("Comparison started. " + totalSamples + (totalSamples === 1 ? " sample" : " samples") + " to measure.");
     updateCompareProgress(null, 0, totalSamples);
 
     var doneCount = 0;
     var modelSummaries = [];
     var chain = Promise.resolve();
-    var stdSe = useTarget ? standardSeUsed() : 0;
 
-    valid.forEach(function (model) {
-      var sampleRuns = [];
+    valid.forEach(function (model, mIdx) {
+      var sampleRuns = plan.runs[mIdx];
       model.samples.forEach(function (sampleText, sIdx) {
+        // A sample that was not measured has a reason and no location.
+        function record(more) {
+          sampleRuns[sIdx] = Object.assign({
+            sampleIndex: sIdx + 1,
+            textPreview: sampleText.slice(0, 120),
+            theta: null,
+            se: null,
+            isPlaceholder: !S.live
+          }, more);
+        }
         chain = chain.then(function () {
-          if (S.cmpCanceled) { throw new Error("Evaluation canceled."); }
+          if (sampleRuns[sIdx] && !sampleRuns[sIdx].not_measured) { return; }
+          if (S.cmpCanceled && !stopWords) { stopWords = "You stopped the comparison."; }
+          if (stopWords) { record({ not_measured: "Not started. " + stopWords }); return; }
           clearCompareLiveTrace();
           S.cmpProgressCtx = {
             doneCount: doneCount,
@@ -5342,19 +6261,24 @@
             sampleIndex: sIdx + 1,
             sampleCount: model.samples.length
           };
-          say("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
-          return runSingleSamplePromise(sampleText, certVal, readsVal).then(function (rep) {
+          sayChanged("cmpProgressText", "Measuring " + model.name + ", sample " + (sIdx + 1) + " of " + model.samples.length);
+          return runSingleSamplePromise(sampleText, certVal, plan.readsVal, limits).then(function (rep) {
+            var loc = extractReportLocation(rep);
+            var limitStop = comparisonLimitStop(rep);
+            if (limitStop) { stopWords = limitStop; }
+            if (typeof loc.theta === "number" && isFinite(loc.theta)) {
+              record({ theta: loc.theta, se: loc.se, isPlaceholder: loc.isPlaceholder, report: rep });
+              if (limitStop || (rep.adaptive_stop || {}).stop_reason === "RUN_FAILED") { sampleRuns[sIdx].stopped_early = true; }
+            } else {
+              record({ report: rep, not_measured: (limitStop ? limitStop + " " : "") + "No location was produced." });
+            }
+          }, function (err) {
+            if (S.cmpCanceled) { record({ not_measured: "Stopped before it finished." }); return; }
+            record({ not_measured: err.message });
+            if (err.stopsComparison) { stopWords = err.message; }
+          }).then(function () {
             doneCount += 1;
             byId("cmpProgress").value = doneCount;
-            var loc = extractReportLocation(rep);
-            sampleRuns.push({
-              sampleIndex: sIdx + 1,
-              textPreview: sampleText.slice(0, 120),
-              theta: loc.theta,
-              se: loc.se,
-              isPlaceholder: loc.isPlaceholder,
-              report: rep
-            });
           });
         });
       });
@@ -5377,7 +6301,7 @@
         }
         var summary = {
           name: model.name,
-          samples: sampleRuns,
+          samples: sampleRuns.slice(),
           scoredCount: scored.length,
           northCount: northCount,
           meanTheta: meanTheta,
@@ -5403,18 +6327,26 @@
     }
 
     chain.then(function () {
-      modelSummaries.sort(function (a, b) {
-        if (useTarget) {
-          var rA = a.scoredCount ? (a.northCount / a.scoredCount) : -1;
-          var rB = b.scoredCount ? (b.northCount / b.scoredCount) : -1;
-          if (rB !== rA) { return rB - rA; }
-        }
-        return (b.meanTheta || -999) - (a.meanTheta || -999);
+      var missing = [];
+      var early = 0;
+      plan.runs.forEach(function (runs, mIdx) {
+        runs.forEach(function (sr) {
+          if (sr.not_measured) { missing.push({ model: valid[mIdx].name, sample: sr.sampleIndex, reason: sr.not_measured }); }
+          if (sr.stopped_early) { early += 1; }
+        });
       });
+      if (missing.length === requested) {
+        throw new Error(stopWords ? stopWords + " No sample was measured." : "No sample was measured. " +
+          missing.map(function (n) { return n.model + ", sample " + n.sample + ": " + n.reason; }).join(" "));
+      }
+      modelSummaries = rankComparisonModels(modelSummaries, useTarget);
+      S.cmpPlan = plan;
       S.cmpResults = {
+        ratings_source: comparisonRatingsSource(modelSummaries, plan.stdSource),
+        packs: comparisonPacks(modelSummaries),
         useTarget: useTarget,
         scale: getScaleDisplay().shortName,
-        targetName: targetName,
+        targetName: plan.targetName,
         targetTheta: targetTheta,
         isPlaceholder: !S.live,
         timestamp: new Date().toISOString(),
@@ -5422,27 +6354,64 @@
         standard_se_used: useTarget ? stdSe : null,
         models: modelSummaries
       };
+      if (missing.length || early) {
+        var partial = {
+          reason: stopWords, samples_scored: requested - missing.length, samples_requested: requested,
+          samples_stopped_early: early, not_measured: missing
+        };
+        S.cmpResults.partial = Object.assign({ statement: comparisonPartialNote(partial) }, partial);
+      }
       S.cmpRunning = false;
       stopCompareClock();
+      syncPackSwitch();
+      resetCompareProgress();
       byId("cmpRunBtn").disabled = false;
       S.cmpStep = 2;
       drawCompareResults();
+      drawCompareRunRecords("cmpRunRecords");
       refresh();
+      if (S.measureMode === "compare") { focusView(stepHeading()); }
+      comparisonNews(S.cmpResults);
     }).catch(function (err) {
       S.cmpRunning = false;
       stopCompareClock();
+      syncPackSwitch();
       byId("cmpRunBtn").disabled = false;
       resetCompareProgress();
+      moveFocus(["cmpStopRunBtn"], "cmpRunBtn");
+      sayChanged("runStatus", "Comparison stopped. No result is reported.");
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
+      drawCompareRunRecords("cmpEndedRunRecords");
     });
-  });
+  }
+
+  function rerunMissingSamples() {
+    var plan = S.cmpPlan;
+    if (S.cmpRunning || !plan) { return; }
+    var why = "";
+    var limits = null;
+    if (!S.keyOk) {
+      toggleKeyDrawer(true);
+      why = "Set a key in the key panel above first.";
+    } else if (plan.setup !== comparisonSetup()) {
+      why = "The mode, the pack, the judges or the topic setting changed after this comparison. Start a new comparison, so that every sample is measured in the same way.";
+    } else {
+      limits = readLimits("cmp");
+      if (!limits) { why = "Correct the limits for the whole comparison under Stopping rules first."; }
+    }
+    if (why) { say("cmpRerunMsg", why); sayChanged("runStatus", why); return; }
+    if (!packReady("cmpRerun", "cmpRerunBtn", "cmpRerunMsg")) { return; }
+    go(1);
+    runComparison(plan, limits);
+    byId("cmpStopRunBtn").focus();
+  }
 
   byId("cmpStopRunBtn").addEventListener("click", function () {
-    S.cmpCanceled = true;
     var btn = byId("cmpStopRunBtn");
+    if (btn && isHeld(btn)) { return; }
+    S.cmpCanceled = true;
     if (btn) {
-      btn.disabled = true;
-      btn.setAttribute("aria-busy", "true");
+      holdButton(btn, true);
       byId("cmpStopRunLabel").textContent = "Stopping...";
     }
     if (S.cmpActiveJob) {
@@ -5610,6 +6579,45 @@
     parent.appendChild(cell);
   }
 
+  function sampleTabWords(smp) {
+    return "Sample " + smp.sampleIndex + (smp.not_measured ? " (not measured)" : " (θ " + fmtNum(smp.theta, 2) + ")");
+  }
+
+  function scoredCell(m, hasTarget) {
+    var missing = m.samples.filter(function (s) { return s.not_measured; }).length;
+    return (hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount)) +
+      (missing ? " (" + missing + " not measured)" : "");
+  }
+
+  // Says what is missing and why, and offers to measure only that.
+  function renderPartialComparison(root, partial) {
+    var box = make("div", null, "notice-inline");
+    box.appendChild(make("p", partial.statement));
+    root.appendChild(box);
+    var n = partial.not_measured.length;
+    if (!n) { return; }
+    var list = make("ul");
+    partial.not_measured.forEach(function (row) {
+      list.appendChild(make("li", row.model + ", sample " + row.sample + ": Not measured. " + row.reason));
+    });
+    box.appendChild(list);
+    box.appendChild(make("p", "Means, ranges and ranks use the scored samples only. Measuring the missing samples keeps the scored ones and makes new judge calls. The limits for the whole comparison start again."));
+    var again = make("button", n === 1 ? "Measure the missing sample" : "Measure the " + n + " missing samples");
+    again.type = "button";
+    again.id = "cmpRerunBtn";
+    again.addEventListener("click", rerunMissingSamples);
+    box.appendChild(again);
+    var msg = make("p");
+    msg.id = "cmpRerunMsg";
+    box.appendChild(msg);
+    var routes = make("div");  // packReady asks here about judges that the pack sends to another model
+    routes.id = "cmpRerunRoutes";
+    routes.setAttribute("role", "group");
+    routes.setAttribute("aria-labelledby", "cmpRerunRoutesText");
+    routes.hidden = true;
+    box.appendChild(routes);
+  }
+
   function drawCompareResults() {
     var root = empty(byId("cmpResultsRoot"));
     var res = S.cmpResults;
@@ -5626,6 +6634,8 @@
     var single = models.length === 1;
     var oneSample = single && models[0].samples && models[0].samples.length === 1;
 
+    renderMockBanner(root, res.ratings_source);
+    if (res.partial) { renderPartialComparison(root, res.partial); }
     if (res.isPlaceholder) {
       var warn = make("div", null, "notice-inline");
       warn.textContent = "PLACEHOLDER COMPARISON: Mock mode uses canned replies and plain means. Connect a live key to run calibrated Rasch LLM evaluations.";
@@ -5767,7 +6777,7 @@
       var tr = make("tr");
       tr.appendChild(make("td", "#" + (idx + 1), "num-col"));
       tr.appendChild(make("td", m.name));
-      tr.appendChild(make("td", hasTarget ? (m.northCount + " / " + m.scoredCount) : String(m.scoredCount), "num-col"));
+      tr.appendChild(make("td", scoredCell(m, hasTarget), "num-col"));
       tr.appendChild(make("td", fmtNum(m.meanTheta, 3) + " ± " + fmtNum(m.pooledSe, 3), "num-col"));
       tr.appendChild(make("td", m.spread !== null ? m.spread.toFixed(3) : "—", "num-col"));
       if (hasTarget) {
@@ -5801,7 +6811,7 @@
       if (expModel.samples.length > 1) {
         var sTabs = make("div", null, "cmp-sample-tabs");
         expModel.samples.forEach(function (smp, sIdx) {
-          var sb = make("button", "Sample " + smp.sampleIndex + " (θ " + fmtNum(smp.theta, 2) + ")", "cmp-sample-tab");
+          var sb = make("button", sampleTabWords(smp), "cmp-sample-tab");
           sb.type = "button";
           sb.setAttribute("aria-pressed", String(S.cmpExpandedSample === sIdx));
           sb.addEventListener("click", function () {
@@ -5814,6 +6824,7 @@
       }
 
       var curSample = expModel.samples[S.cmpExpandedSample] || expModel.samples[0];
+      if (curSample && curSample.not_measured) { drawer.appendChild(make("p", "Not measured. " + curSample.not_measured, "help-copy")); }
       if (curSample && curSample.report) {
         var rep = curSample.report;
         var pMap = buildPanelLookup(rep.panel);
@@ -5826,6 +6837,7 @@
         var jpW = make("div", null, "trace-section");
         renderJudgeProgress(jpW, rep.judge_progress, pMap, rep.iterations, sampleCi, true, rep.pool_total);
         drawer.appendChild(jpW);
+        renderEvidence(drawer, rep);
         var freshW = make("div", null, "pack-freshness");
         renderPackFreshness(freshW, rep.calibration_audit || currentCalibrationAudit());
         drawer.appendChild(freshW);
@@ -5837,7 +6849,7 @@
 
   byId("cmpExportBtn").addEventListener("click", function () {
     if (!S.cmpResults) { return; }
-    var exportCmp = Object.assign({}, S.cmpResults, {
+    var exportCmp = Object.assign(ratingsSourceFields(S.cmpResults.ratings_source), S.cmpResults, {
       calibration_audit: currentCalibrationAudit(),
       unsigned_stamp: (currentCalibrationAudit() && currentCalibrationAudit().unsigned_stamp) || null
     });
@@ -5851,31 +6863,60 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
-  byId("cmpNewRunBtn").addEventListener("click", function () {
-    S.cmpStep = 0;
-    refresh();
-  });
+  byId("cmpNewRunBtn").addEventListener("click", function () { go(0); });
 
   /* ------------------------------------------------------------------
      3-Step Navigation & Readiness (Mode A & Mode B)
      ------------------------------------------------------------------ */
-  function ready() {
-    if (S.measureMode === "compare") {
-      if (S.cmpStep === 0) {
-        var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
-        if (!useTarget) { return getValidCompareModels().length > 0; }
-        var tVal = byId("cmpTargetTheta").value.trim();
-        return tVal !== "" && isFinite(Number(tVal)) && getValidCompareModels().length > 0;
-      }
-      return false;
+  function compareInputsReady() {
+    var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+    if (!useTarget) { return getValidCompareModels().length > 0; }
+    var tVal = byId("cmpTargetTheta").value.trim();
+    return tVal !== "" && isFinite(Number(tVal)) && getValidCompareModels().length > 0;
+  }
+
+  function sampleReady() {
+    if (isPortfolioMode()) { return collectPortfolioTexts().length >= 2; }
+    return byId("ratedText").value.trim().length > 0;
+  }
+
+  // The steps a user can go to now, counted from 0.
+  function stepReachable(idx) {
+    if (idx === 0) { return true; }
+    if (S.measureMode === "compare") { return idx === 1 ? compareInputsReady() : !!S.cmpResults; }
+    return idx === 1 ? sampleReady() : !!S.report;
+  }
+
+  function goToStep(idx) {
+    if (stepReachable(idx)) { go(S.measureMode === "compare" ? idx : idx + 2); }
+  }
+
+  // A reachable step is a button. A step that cannot be opened yet is plain text.
+  function drawStep(li, idx, label, activeIdx) {
+    var btn = li.querySelector("button");
+    if (!stepReachable(idx)) {
+      li.textContent = label;
+      btn = null;
+    } else if (btn) {
+      btn.textContent = label;
+    } else {
+      empty(li);
+      btn = make("button", label);
+      btn.type = "button";
+      btn.addEventListener("click", function () { goToStep(idx); });
+      li.appendChild(btn);
     }
+    li.className = idx === activeIdx ? "on" : (idx < activeIdx ? "done" : "");
+    li.removeAttribute("aria-current");
+    if (btn) { btn.removeAttribute("aria-current"); }
+    if (idx === activeIdx) { (btn || li).setAttribute("aria-current", "step"); }
+  }
+
+  function ready() {
+    if (S.measureMode === "compare") { return S.cmpStep === 0 && compareInputsReady(); }
     if (S.screen === 0) { return S.keyOk; }
     if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && S.picked.length > 0 && severityNumber() !== null); }
-    if (S.screen === 2) {
-      if (isPortfolioMode()) { return collectPortfolioTexts().length >= 2; }
-      return byId("ratedText").value.trim().length > 0;
-    }
-    return false;
+    return S.screen === 2 && sampleReady();
   }
 
   function notReadyWords() {
@@ -5908,22 +6949,20 @@
       ? ["Target & outputs", "Stopping rules", "Compare"]
       : ["Sample", "Stopping rules", "Measurement"];
     Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
-      li.textContent = labels[idx];
-      var on = idx === activeIdx;
-      li.className = on ? "on" : (idx < activeIdx ? "done" : "");
-      if (on) { li.setAttribute("aria-current", "step"); } else { li.removeAttribute("aria-current"); }
+      drawStep(li, idx, labels[idx], activeIdx);
     });
 
     if (S.measureMode === "compare") {
       byId("back").disabled = S.cmpStep === 0 || S.cmpRunning;
       byId("next").hidden = S.cmpStep >= 1;
     } else {
-      byId("back").disabled = S.screen <= 2 || S.screen === 4;
+      byId("back").disabled = S.screen <= 2;
       byId("next").hidden = S.screen >= 3;
     }
     byId("next").disabled = !ready();
     byId("nextWhy").textContent = byId("next").disabled && !byId("next").hidden ? notReadyWords() : "";
     updateContextRail();
+    showTextCheck();
   }
 
   function go(n) {
@@ -5933,6 +6972,7 @@
       if (S.cmpStep === 2) { drawCompareResults(); }
       refresh();
       window.scrollTo(0, 0);
+      focusView(stepHeading());
       return;
     }
     S.screen = Math.max(2, Math.min(4, n));
@@ -5940,22 +6980,8 @@
     if (S.screen === 4) { drawReport(); }
     refresh();
     window.scrollTo(0, 0);
-    var h = document.querySelector('#standardFlow .screen[data-screen="' + S.screen + '"] h1');
-    if (h) { h.tabIndex = -1; h.focus(); }
+    focusView(stepHeading());
   }
-
-  Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
-    li.addEventListener("click", function () {
-      if (S.measureMode === "compare") {
-        if (idx === 0 || (idx === 1 && ready()) || (idx === 2 && S.cmpResults)) { go(idx); }
-      } else {
-        var target = idx + 2;
-        if (target === 2 || (target === 3 && byId("ratedText").value.trim().length > 0) || (target === 4 && S.report)) {
-          go(target);
-        }
-      }
-    });
-  });
 
   byId("next").addEventListener("click", function () {
     if (S.measureMode === "compare") { go(S.cmpStep + 1); } else { go(S.screen + 1); }
@@ -6050,32 +7076,6 @@
   wireFileDropTarget(byId("scalePanel"), function (file) { openPackSheet(file); }, byId("scaleDropHint"));
   wireFileDropTarget(byId("packDropZone"), function (file) { handlePackFileChosen(file); }, null);
 
-  document.addEventListener("keydown", function (ev) {
-    var overlay = byId("packImportOverlay");
-    if (!overlay || overlay.hidden) { return; }
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      closePackSheet();
-      return;
-    }
-    if (ev.key === "Tab") {
-      var focusables = Array.prototype.filter.call(
-        overlay.querySelectorAll('button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"])'),
-        function (node) { return node.offsetParent !== null; }
-      );
-      if (!focusables.length) { return; }
-      var first = focusables[0];
-      var last = focusables[focusables.length - 1];
-      if (ev.shiftKey && document.activeElement === first) {
-        ev.preventDefault();
-        last.focus();
-      } else if (!ev.shiftKey && document.activeElement === last) {
-        ev.preventDefault();
-        first.focus();
-      }
-    }
-  });
-
   function copyText(text) {
     if (!text) { return; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -6165,11 +7165,17 @@
   function renderActiveScore(report) {
     var box = empty(byId("activeScoreResult"));
     if (!box || !report) { return; }
+    renderMockBanner(box, report.ratings_source);
     box.appendChild(make("p", "Pooled location: " + fmtMaybe(report.theta_hat, 4)
       + " · SE " + fmtMaybe(report.se, 4)));
     box.appendChild(make("p", "80% CI " + (report.ci_80 ? (fmtMaybe(report.ci_80[0], 3) + " to " + fmtMaybe(report.ci_80[1], 3)) : "—")
       + " · 95% CI " + (report.ci_95 ? (fmtMaybe(report.ci_95[0], 3) + " to " + fmtMaybe(report.ci_95[1], 3)) : "—")
       + " · 99% CI " + (report.ci_99 ? (fmtMaybe(report.ci_99[0], 3) + " to " + fmtMaybe(report.ci_99[1], 3)) : "—")));
+    var age = report.calibration_age || {};
+    box.appendChild(make("p", "Ratings source: " + (report.ratings_source || "not available")
+      + " · Calibration pack: " + (report.calibration_pack_id || "not available")
+      + " · Calibration age (days): " + (typeof age.age_days === "number" ? age.age_days : "not available"), "help-copy"));
+    ((report.live_run && report.live_run.lines) || []).forEach(function (text) { box.appendChild(make("p", text, "help-copy")); });
     renderBoundarySeR5(box, report);
     var cap = report.capability || {};
     box.appendChild(make("h3", "Process Capability (Taguchi Cpk)"));
@@ -6247,26 +7253,142 @@
       });
     });
   }
-  if (byId("activeScoreBtn")) {
-    byId("activeScoreBtn").addEventListener("click", function () {
-      var lslRaw = byId("activeLsl") ? byId("activeLsl").value : "";
-      var body = {
-        level: S.level || "L10",
-        responses: collectActiveResponses(),
-        import_json: byId("activeImportJson") ? byId("activeImportJson").value : ""
-      };
-      if (lslRaw && lslRaw.trim()) { body.lsl = Number(lslRaw); }
-      call("POST", "/api/active/score", body).then(function (res) {
-        if (res.status !== 200 || !res.data) {
-          say("activeScoreStatus", "Active scoring did not complete.");
-          return;
-        }
-        S.activeScore = res.data;
-        renderActiveScore(res.data);
+  function activeBusy(on) {
+    byId("activeScoreBtn").disabled = on;
+    byId("activeStopBtn").hidden = !on || !S.activeJob;
+    syncPackSwitch();
+    holdButton(byId("activeStopBtn"), false);
+    if (on && S.activeJob) { moveFocus(["activeScoreBtn", "activeConfirmBtn"], "activeStopBtn"); }
+    if (!on) { moveFocus(["activeStopBtn", "activeConfirmBtn"], "activeScoreBtn"); }
+  }
+
+  // The scoring that ended last, with or without a result, is the one whose run record can be saved.
+  function offerActiveRecord(runId) {
+    if (runId) { S.activeRunId = runId; }
+    byId("activeSaveRecordBtn").hidden = !S.activeRunId;
+    say("activeRecordMsg", "");
+  }
+  byId("activeSaveRecordBtn").addEventListener("click", function () {
+    saveRunRecordFile(S.activeRunId, "activeRecordMsg");
+  });
+
+  // The active scoring request as the page stands now, or null when a limit cannot be used.
+  function activeRequest() {
+    var limits = readLimits("active");
+    if (!limits) { return null; }
+    var lslRaw = byId("activeLsl").value.trim();
+    var body = Object.assign({
+      level: S.level || "L10",
+      responses: collectActiveResponses(),
+      import_json: byId("activeImportJson").value
+    }, limits);
+    if (lslRaw) { body.lsl = Number(lslRaw); }
+    if (byId("activeSaveRawReplies").checked) { body.save_raw_replies = true; }
+    if (S.live) { body.confirmed_routes = reroutedJudges(); }
+    return body;
+  }
+
+  // Everything a confirmed number of calls stands for: the mode, the pack in use and the request.
+  function activeRequestKey(body) {
+    return JSON.stringify([!!S.live, S.activePackId || null, body]);
+  }
+
+  function startActiveScore(countedAgain) {
+    byId("activeConfirm").hidden = true;
+    var body = activeRequest();
+    if (!body) { say("activeScoreStatus", "Correct the limits for live scoring first."); return; }
+    if (!packReady("active", "activeScoreBtn", "activeScoreStatus")) { return; }
+    postActiveScore(body, null, countedAgain);
+  }
+
+  // A confirmation covers only the page it was given for. After any change the calls are counted and asked about again.
+  function confirmActiveScore() {
+    var confirmed = S.activeConfirmed;
+    var body = activeRequest();
+    S.activeConfirmed = null;
+    if (confirmed && body && activeRequestKey(body) === confirmed.key) {
+      postActiveScore(body, confirmed.calls);
+    } else {
+      startActiveScore(true);
+    }
+  }
+
+  // The app answers a live request with the number of calls first. It makes them only when that number comes back.
+  function postActiveScore(body, confirmedCalls, countedAgain) {
+    var key = activeRequestKey(body);
+    var sent = confirmedCalls ? Object.assign({}, body, { confirmed_calls: confirmedCalls }) : body;
+    byId("activeConfirm").hidden = true;
+    S.activeJob = null;
+    activeBusy(true);
+    say("activeScoreStatus", "");
+    return call("POST", "/api/active/score", sent).then(function (res) {
+      var data = res.data;
+      if (res.status !== 200 || !data) {
+        activeBusy(false);
+        say("activeScoreStatus", "Active scoring did not start. " + message(res));
+        if (res.status === 0) { loadRuns(); }
+      } else if (data.confirm_calls) {
+        activeBusy(false);
+        S.activeConfirmed = { key: key, calls: data.confirm_calls };
+        say("activeConfirmText", (countedAgain ? "The page changed after the calls were counted, so they were counted again. " : "") +
+          data.calls_note + " A failed call can be sent once more. Your provider bills them." +
+          (data.found ? " " + textCheckWords(data.found, data.tasks) : ""));
+        byId("activeConfirm").hidden = false;
+        focusView(byId("activeConfirmText"));
+      } else if (data.job) {
+        S.activeJob = data.job;
+        activeBusy(true);
+        pollActiveScore(data.job);
+      } else {
+        activeBusy(false);
+        offerActiveRecord(data.run_id);
+        S.activeScore = data;
+        renderActiveScore(data);
         say("activeScoreStatus", "Scored active task responses. Indices stay continuous.");
-      });
+      }
     });
   }
+
+  // A failed status reply is not the end of the run: this asks again for as long as it takes and keeps Stop.
+  function pollActiveScore(job) {
+    askAgain("/api/status?job=" + encodeURIComponent(job), function (text) {
+      say("activeScoreStatus", text && text + " If Stop scoring does not work, stop the app to end the run now.");
+    }).then(function (res) {
+      var d = res.data || {};
+      if (res.status === 200 && (d.status === "queued" || d.status === "running")) {
+        sayChanged("activeScoreStatus", d.calls_made + " of " + d.calls_planned + " calls made, " + d.reads_ok + " usable."
+          + (d.journal && d.journal.problem ? " " + d.journal.problem : ""));
+        setTimeout(function () { pollActiveScore(job); }, 300);
+        return;
+      }
+      S.activeJob = null;
+      activeBusy(false);
+      offerActiveRecord(d.run_id);
+      if (d.report) {
+        S.activeScore = d.report;
+        renderActiveScore(d.report);
+        say("activeScoreStatus", d.report.live_run.note || "Scored active task responses. Indices stay continuous.");
+      } else {
+        say("activeScoreStatus", res.status !== 200 ? message(res) : (d.error || "Active scoring stopped before a usable read."));
+        if (res.status === 404) { loadRuns(); }
+      }
+    });
+  }
+
+  byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });
+  byId("activeConfirmBtn").addEventListener("click", confirmActiveScore);
+  byId("activeConfirmCancelBtn").addEventListener("click", function () {
+    byId("activeConfirm").hidden = true;
+    byId("activeScoreBtn").focus();
+    say("activeScoreStatus", "No judge call was made.");
+  });
+  byId("activeStopBtn").addEventListener("click", function () {
+    if (isHeld(byId("activeStopBtn"))) { return; }
+    holdButton(byId("activeStopBtn"), true);
+    call("POST", "/api/cancel", { job: S.activeJob }).then(function (res) {
+      if (res.status === 0) { holdButton(byId("activeStopBtn"), false); }
+    });
+  });
   function copyActiveScore(kind) {
     var exports = S.activeScore && S.activeScore.exports ? S.activeScore.exports : {};
     copyText(exports[kind] || "");
@@ -6287,6 +7409,7 @@
   loadActivePack();
 
   call("GET", "/api/config").then(function (res) {
+    if (!res.data) { return; }
     S.cfg = res.data;
     S.keys = Array.isArray(S.cfg.keys) ? S.cfg.keys : [];
     applyActivePackTaskCount();
@@ -6298,17 +7421,14 @@
     renderNewMhcPackNotes();
     fillText();
     syncStoppingControls();
+    S.madeUp = !!S.cfg.made_up;
     showKey(S.cfg.key);
     renderProviderKeys();
     drawLevels();
     fetchJudges();
     updateSampleCounter();
     loadPacks(null);
-    if (S.cfg.provider && S.cfg.provider.mock) {
-      switchBackendMode(false);
-    } else {
-      syncModeChrome();
-      refresh();
-    }
+    openFirstView();
+    loadRuns();
   });
 })();

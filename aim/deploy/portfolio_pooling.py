@@ -968,34 +968,6 @@ def score_active_portfolio(pack, raw_reads, seats_by_level=None, data=None, judg
     return attach_boundary_se_r5(out, level=fallback_level)
 
 
-def ratings_from_responses(pack, responses, judges, provider, key="mock"):
-    """Turn per-task performer responses into judge ratings. Offline mock providers only unless a live provider is supplied."""
-    ratings = []
-    tasks = task_order(pack)
-    read_index = 0
-    response_map = responses if isinstance(responses, Mapping) else {}
-    for task in tasks:
-        text = response_map.get(task["task_id"])
-        if not isinstance(text, str) or not text.strip():
-            continue
-        for judge in judges:
-            reply = provider.complete(judge=judge, text=text, key=key, read_index=read_index)
-            read_index += 1
-            category = None
-            if isinstance(reply, str) and reply.strip().isdigit():
-                value = int(reply.strip())
-                if 0 <= value <= 8:
-                    category = value
-            if category is None:
-                continue
-            ratings.append({
-                "task_id": task["task_id"],
-                "judge": judge,
-                "category": category,
-            })
-    return ratings
-
-
 def task_order(pack):
     return list(pack.get("tasks") or [])
 

@@ -1,34 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
+import functools
+import hmac
 import json
 import os
+import re
+import secrets
 import sys
 import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import STUB_VERSION
 from .access import AccessPipe
 from .access import status as access_status
 from .adapter import MockProvider, ProviderError, RoutingProvider, VeniceProvider
 from .brand import BRAND
 from .judges import JUDGE_INFO, LEVELS, OPEN_JUDGES, reachable_open_judges
+from .journal import JournalUnusable, result_from_journal, runs_dir, unfinished_runs
 from .keystore import KeyError_, KeyHolder, KeyStore
 from .labels import LABELS, REFUSALS
 from .redact import redact
 from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, normalize_disabled_judges,
-    order_identities, pack_calibrated_summary, resolve_calibrated_panel, without_disabled,
+    order_identities, pack_calibrated_summary, resolve_calibrated_panel, scored_seatable_identities, without_disabled,
 )
 from .freshness import calibration_audit
 from .runner import (
-    CALL_TIMEOUT_DEFAULT, JobManager, clamp_reads, normalize_certainty,
+    CALL_TIMEOUT_DEFAULT, ENDED, JobManager, clamp_reads, normalize_certainty,
     reads_default_for_cap, reads_max_for_pack,
 )
+from .report_origin import how_chosen
 from .stages import stage_scale
-from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
+from .text_check import flag_responses, flag_texts, lines_found
+from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number, reserved_call_cost
+from aim.deploy import _build
 from aim.deploy import local_packs as LP
 from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
@@ -45,7 +53,25 @@ STATIC_FILES = {
     "/access.js": ("access.js", "text/javascript; charset=utf-8"),
     "/help.js": ("help.js", "text/javascript; charset=utf-8"),
 }
+# The names the log may show. Any other path is logged as "unknown", because a client can put anything in it.
+LOGGED_ROUTES = frozenset(STATIC_FILES) | frozenset((
+    "/api/access/reach", "/api/access/status", "/api/active-pack", "/api/active/elicit", "/api/active/score",
+    "/api/cancel", "/api/config", "/api/cost-estimate", "/api/diagnostics", "/api/jobs", "/api/journal/report",
+    "/api/judges", "/api/key",
+    "/api/key/env", "/api/key/forget", "/api/keys", "/api/keys/env", "/api/keys/forget", "/api/mode", "/api/packs",
+    "/api/packs/install", "/api/packs/remove", "/api/packs/select", "/api/packs/verify", "/api/record", "/api/run",
+    "/api/seats",
+    "/api/seats/check", "/api/seats/example", "/api/seats/limits", "/api/seats/score", "/api/seats/status",
+    "/api/status", "/api/text-check", "/docs/INTENDED_USE.md",
+))
 SEAT_DOCUMENT_TYPE = "application/json"
+# Read from this copy of the repository, so the page opens offline and matches the version in use.
+INTENDED_USE_FILE = STATIC_DIR.parent.parent / "docs" / "INTENDED_USE.md"
+# Every /api route needs this header with the token the app printed when it started, so a program or account on this
+# computer that was not given the address cannot use the app.
+SESSION_HEADER = "X-AIM-Session"
+# Request fields that once named a file for the app to read. A request that has one is refused.
+FILE_PATH_FIELDS = frozenset(("prompt_path", "surfaces_path"))
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 200000
@@ -54,10 +80,14 @@ MAX_PACK_BODY = 32 * 1024 * 1024
 PACK_STORE_LABEL = "~/.aim-deploy/packs"
 PACK_OCTET_STREAM = "application/octet-stream"
 PACK_STATUS_LABELS = ("SIGNED / CURRENT", "SIGNED / UPDATE AVAILABLE", "COMMUNITY / UNSIGNED")
+PACK_FAILED_LABEL = "FAILED VERIFICATION"
+PACK_SAYS = "pack says: "
+PACK_TEXT_KEYS = ("scale_name", "release_label", "publisher")
 PACK_ENTRY_KEYS = (
     "pack_id", "source", "scale_id", "scale_name", "release_label", "calibration_version",
     "levels", "trust", "status_label", "manifest_sha256", "supersedes", "installed_at_utc",
     "active", "removable", "key_id", "valid_until_utc", "calibrated_identities_total",
+    "publisher",
 )
 PACK_HTTP = {
     "PACK_ARCHIVE_UNSAFE": 400,
@@ -80,6 +110,7 @@ PACK_HTTP = {
     "PACK_UNSIGNED_OPT_IN_REQUIRED": 409,
     "PACK_ID_RESERVED": 409,
     "PACK_SHIPPED_NOT_REMOVABLE": 409,
+    "PACK_SWITCH_BLOCKED": 409,
     "PACK_UNKNOWN": 404,
     "BAD_REQUEST": 400,
 }
@@ -103,11 +134,49 @@ PACK_MESSAGES = {
     "PACK_VERIFY_FAILED": "The pack failed verification.",
     "PACK_UNSIGNED_OPT_IN_REQUIRED": "An unsigned pack needs an explicit unsigned opt-in.",
     "PACK_ID_RESERVED": "This pack id is reserved by a shipped pack.",
+    "PACK_SWITCH_BLOCKED": LABELS["pack_switch_held"],
     "PACK_SHIPPED_NOT_REMOVABLE": "A shipped pack cannot be removed.",
     "PACK_UNKNOWN": "That pack was not found.",
     "PACK_ALREADY_INSTALLED": "That pack is already installed.",
     "BAD_REQUEST": "That request couldn't be read.",
 }
+PACK_INSTALLED_FAILED = ("The installed copy of this pack failed verification. Remove it first, then install the "
+                         "pack file again.")
+
+
+# The page posts this text for "Use a made-up key" (MADE_UP_KEY in static/app.js). It is never a provider key.
+MADE_UP_KEY = "made_up_key_not_real"
+
+
+def _pack_judges(pack_id):
+    """Every judge a live run on this pack can call, in level order."""
+    from aim.deploy.live.rating import list_level_identities
+    names = []
+    for level in (int(n) for n in LEVEL_TEXTS):
+        names += scored_seatable_identities(level, pack_id)
+        names += [row["identity"] for row in resolve_calibrated_panel(level, pack_id)]
+        names += list_level_identities(level, pack_id)
+    return list(dict.fromkeys(names))
+
+
+def _rerouted_judges(pack_id, judges=None):
+    """The judges that an unsigned local pack sends to another model than the shipped packs do, as the command line and
+    the MCP server define them."""
+    from aim.deploy.live.rating import load_pack_manifest, load_routes, rerouted_judges
+    if pack_id in LP.shipped_pack_ids():
+        return []
+    rows = rerouted_judges(_pack_judges(pack_id) if judges is None else judges,
+                           load_routes(load_pack_manifest(pack_id)[1]), pack_id)
+    return [{"judge": judge, "model": model, "shipped_model": shipped} for judge, model, shipped in rows]
+
+
+def _require_confirmed_routes(body, pack_id, judges):
+    """Refuse a live run unless confirmed_routes names each rerouted judge with the model it goes to now."""
+    given = body.get("confirmed_routes")
+    seen = {(row.get("judge"), row.get("model")) for row in (given if isinstance(given, list) else [])
+            if isinstance(row, dict) and isinstance(row.get("judge"), str) and isinstance(row.get("model"), str)}
+    if any((row["judge"], row["model"]) not in seen for row in _rerouted_judges(pack_id, judges)):
+        raise ApiError(409, "ROUTES_NOT_CONFIRMED")
 
 
 class ApiError(Exception):
@@ -119,6 +188,12 @@ class ApiError(Exception):
 
 def _no_constants(name):
     raise ValueError("constant")
+
+
+def _pack_failed(item):
+    """True for an installed or offered pack that did not verify. Such a pack is never shown as signed or unsigned."""
+    return (item.get("ok") is False or item.get("trust") == "UNVERIFIED"
+            or item.get("status_label") == PACK_FAILED_LABEL)
 
 
 def _api_trust(trust):
@@ -135,6 +210,21 @@ def _api_status_label(trust, status_label):
     if _api_trust(trust) == "UNSIGNED":
         return "COMMUNITY / UNSIGNED"
     return "SIGNED / CURRENT"
+
+
+def _api_pack_status(item):
+    """The trust, status label and pack-supplied text of one pack. The text of a pack whose signature did not verify
+    here is that pack's own claim, so it follows the words "pack says:"."""
+    if _pack_failed(item):
+        out = {"trust": "UNVERIFIED", "status_label": PACK_FAILED_LABEL}
+    else:
+        out = {"trust": _api_trust(item.get("trust")),
+               "status_label": _api_status_label(item.get("trust"), item.get("status_label"))}
+    own_words = item.get("source") != "shipped" and out["trust"] != "XLNC_SIGNED"
+    for key in PACK_TEXT_KEYS:
+        text = item.get(key)
+        out[key] = PACK_SAYS + text if own_words and isinstance(text, str) and text else text
+    return out
 
 
 def _redact_pack_text(text):
@@ -154,8 +244,9 @@ def _redact_pack_text(text):
 def _api_pack_entry(item):
     src = item if isinstance(item, dict) else {}
     out = {key: src.get(key) for key in PACK_ENTRY_KEYS}
-    out["trust"] = _api_trust(src.get("trust"))
-    out["status_label"] = _api_status_label(src.get("trust"), src.get("status_label"))
+    out.update(_api_pack_status(src))
+    out["ok"] = not _pack_failed(src)
+    out["problems"] = [_redact_pack_text(p) for p in src.get("problems") or []]
     if out.get("source") not in ("shipped", "local"):
         out["source"] = "local" if src.get("source") == "local" else src.get("source")
     return out
@@ -389,6 +480,10 @@ def _requested_pack_id(value):
     return value
 
 
+def _pack_how_chosen(body, requested_pack):
+    return how_chosen(requested_pack, from_page=body.get("pack_from_page") is True)
+
+
 def _parse_run_limits(body):
     certainty = body.get("certainty")
     if certainty in ("", None):
@@ -397,18 +492,15 @@ def _parse_run_limits(body):
         raise ApiError(400, "CERTAINTY_INVALID")
     else:
         certainty = normalize_certainty(certainty)
-    max_dollars = body.get("max_dollars")
-    if max_dollars in ("", None):
-        max_dollars = None
-    else:
-        max_dollars = parse_limit_number(max_dollars, allow_zero=True)
+    # Only an absent limit means no limit. A null or empty one is a limit that was typed and then lost.
+    max_dollars = None
+    if "max_dollars" in body:
+        max_dollars = parse_limit_number(body["max_dollars"], allow_zero=True)
         if max_dollars is None:
             raise ApiError(400, "LIMIT_NOT_NUMBER")
-    max_seconds = body.get("max_seconds")
-    if max_seconds in ("", None):
-        max_seconds = None
-    else:
-        max_seconds = parse_limit_number(max_seconds)
+    max_seconds = None
+    if "max_seconds" in body:
+        max_seconds = parse_limit_number(body["max_seconds"])
         if max_seconds is None:
             raise ApiError(400, "LIMIT_NOT_NUMBER")
     cost_table = body.get("cost_table")
@@ -423,8 +515,13 @@ def _parse_run_limits(body):
             load_cost_table(cost_table)
         except CostTableError:
             raise ApiError(400, "COST_TABLE")
+    # Runs that name the same budget share one dollar and time limit.
+    budget = body.get("budget")
+    if "budget" in body and not (isinstance(budget, str) and re.fullmatch(r"[\w-]{1,64}", budget, re.ASCII)):
+        raise ApiError(400, "BAD_REQUEST")
     return {
         "certainty": certainty,
+        "budget": budget,
         "max_dollars": max_dollars,
         "max_seconds": max_seconds,
         "cost_table": cost_table,
@@ -495,16 +592,39 @@ def _parse_has_target(body):
     raise ApiError(400, "BAD_REQUEST")
 
 
+def _one_at_a_time(method):
+    """A run is started, or the pack is changed, never both at once: a run cannot start between the check for a
+    run in progress and the change of the pack."""
+    @functools.wraps(method)
+    def held(self, body):
+        with self._pack_lock:
+            return method(self, body)
+    return held
+
+
+def new_session_token():
+    return secrets.token_urlsafe(32)
+
+
 class App:
-    """Holds the key, the provider and the jobs. Nothing here writes a file."""
+    """Holds the key, the provider and the jobs. A live run writes one local journal (journal.py). It never holds the
+    key, and the text is kept beside it only when the user asks for that."""
 
     def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
-                 mock_delay=None, call_timeout=None):
+                 mock_delay=None, call_timeout=None, mock_locked=False, session_token=None):
+        # The entry point always sets one. None, for an app built directly in a test, skips the check.
+        self.session_token = session_token
         if keyholder is None:
             self.keys = KeyStore(environ=environ)
         else:
             self.keys = keyholder
         self.provider = provider if provider is not None else MockProvider()
+        if mock_locked and not self.provider.is_mock:
+            raise ValueError("a mock-locked app needs a mock provider")
+        # Set by --mock: this app never leaves the mock provider.
+        self.mock_locked = bool(mock_locked)
+        # True after the made-up key was posted. No key is stored for it.
+        self.made_up = False
         if mock_delay is not None:
             self._mock_delay = mock_delay
         elif getattr(self.provider, "is_mock", False):
@@ -513,9 +633,11 @@ class App:
         else:
             self._mock_delay = 0.0
         self.log_sink = log_sink
+        self._pack_lock = threading.RLock()
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
         timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else call_timeout
-        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout)
+        self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout,
+                               runs_dir=runs_dir)
         # The Judge access screen asks this mapping only which names it has; see access.presence.
         self.environ = os.environ if environ is None else environ
         self.access = access_pipe if access_pipe is not None else AccessPipe()
@@ -539,8 +661,16 @@ class App:
         pack_id = _requested_pack_id(pack_id)
         try:
             _root, resolved = resolve_pack(pack_id)
-        except PackSelectError:
-            raise ApiError(400, "BAD_REQUEST")
+        except PackSelectError as exc:
+            if pack_id is not None or exc.index_error:
+                raise ApiError(400, "BAD_REQUEST")
+            # The local pack in use did not verify. The page opens with the shipped facts so that the pack can be
+            # removed there. A run still resolves the pack in use, so it is refused.
+            resolved = LP.shipped_index()["default"]
+        try:
+            rerouted = _rerouted_judges(resolved)
+        except Exception:
+            rerouted = []  # a pack whose routes cannot be read is refused when a run starts
         scale_id = self._scale_id_for_pack(resolved)
         keys_status = self.keys.keys_status() if hasattr(self.keys, "keys_status") else []
         summary = pack_calibrated_summary(resolved)
@@ -578,7 +708,7 @@ class App:
                 "blocks_runs": False,
             }
         return {
-            "version": STUB_VERSION,
+            "version": _build.build_info()["build_id"],
             "brand": BRAND,
             "key": self.keys.status(),
             "keys": keys_status,
@@ -593,6 +723,8 @@ class App:
             "refusals": {"L12_NOT_COVERED": REFUSALS["L12_NOT_COVERED"], "LEVEL_HELD": REFUSALS["LEVEL_HELD"]},
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
             "live": bool(self.live_mode),
+            "mock_locked": self.mock_locked,
+            "made_up": self.made_up,
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
             "pack_summary": summary,
             "item_count": summary.get("item_count") or 1,
@@ -603,6 +735,11 @@ class App:
             "stage_scale": stage_scale(scale_id),
             "item_bank": _item_bank_config(active_bank, loaded=True),
             "domain_filter": _domain_filter_config(active_bank),
+            # The judges a live run uses at each level when certainty is Off.
+            "fixed_panels": {"L" + n: [row["identity"] for row in resolve_calibrated_panel(int(n), resolved)]
+                             for n in LEVEL_TEXTS},
+            # Judges that an unsigned pack sends to another model. A live run starts only when they are confirmed.
+            "rerouted_judges": rerouted,
             "active_pack": _active_pack_config(),
             "boundary_se_r5": _boundary_se_r5_config(),
             "passive_narrowband_v1_1": _passive_narrowband_v1_1_config(),
@@ -631,6 +768,8 @@ class App:
         return [{"id": "L" + n, "selectable": True} for n in LEVEL_TEXTS]
 
     def require_key(self):
+        if self.made_up and self.provider.is_mock:
+            return
         if hasattr(self.keys, "any_present"):
             if not self.keys.any_present():
                 raise ApiError(400, "NO_KEY")
@@ -680,7 +819,21 @@ class App:
             judges.append({"id": ident, "label": ident, "role": "seat"})
         return {"caption": LABELS["reachable_live"], "judges": judges, "level": int(level_text)}
 
+    def _use_mock(self):
+        self.provider = MockProvider(delay=self._mock_delay)
+        self.live_mode = False
+        self.jobs.set_provider(self.provider)
+
+    def _use_made_up_key(self):
+        """The made-up key stores nothing and puts the app on the mock provider."""
+        self.made_up = True
+        if not self.provider.is_mock:
+            self._use_mock()
+
     def set_key(self, body):
+        if body.get("key") == MADE_UP_KEY:
+            self._use_made_up_key()
+            return dict(self.keys.status(), made_up=True)
         try:
             if isinstance(self.keys, KeyHolder):
                 self.keys.set_session_key(body.get("key"))
@@ -688,6 +841,7 @@ class App:
                 self.keys.set_session_key("venice", body.get("key"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
+        self.made_up = False
         return self.keys.status()
 
     def set_env(self, body):
@@ -698,6 +852,7 @@ class App:
                 self.keys.set_env_name("venice", body.get("name"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
+        self.made_up = False
         return self.keys.status()
 
     def forget(self):
@@ -705,16 +860,25 @@ class App:
             self.keys.forget()
         else:
             self.keys.forget("venice")
+        self.made_up = False
         return self.keys.status()
 
     def set_provider_key(self, body):
         provider = body.get("provider")
+        if body.get("api_key") == MADE_UP_KEY:
+            try:
+                status = self.keys.endpoint_status(provider)
+            except (KeyError_, TypeError):
+                raise ApiError(400, "PROVIDER_UNKNOWN")
+            self._use_made_up_key()
+            return status
         try:
             self.keys.set_session_key(provider, body.get("api_key"), base_url=body.get("base_url"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def set_provider_env(self, body):
@@ -725,6 +889,7 @@ class App:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def forget_provider_key(self, body):
@@ -735,35 +900,79 @@ class App:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        if provider == "venice":
+            self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def set_mode(self, body):
         demo = body.get("demo")
         if demo is True:
-            self.provider = MockProvider(delay=self._mock_delay)
-            self.live_mode = False
+            self._use_mock()
         elif demo is False:
+            if self.mock_locked:
+                raise ApiError(409, "MOCK_ONLY")
             self.provider = RoutingProvider(keystore=self.keys if hasattr(self.keys, "default_provider") else None)
             self.live_mode = True
+            self.made_up = False
+            self.jobs.set_provider(self.provider)
         else:
             raise ApiError(400, "BAD_REQUEST")
-        self.jobs.set_provider(self.provider)
         return {"provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)}, "live": self.live_mode}
 
     def _prompt_pair(self, body):
         prompt = body.get("prompt")
-        path = body.get("prompt_path")
         if isinstance(prompt, str) and prompt.strip():
             from aim.deploy.live.rating import parse_prompt_document
             return parse_prompt_document(prompt)
-        if isinstance(path, str) and path.strip():
-            from aim.deploy.live.rating import load_prompt
-            try:
-                return load_prompt(path)
-            except (OSError, UnicodeDecodeError, ValueError):
-                raise ApiError(400, "PROMPT_MISSING")
         from aim.deploy.live.rating import load_prompt
         return load_prompt(None)
+
+    def cost_estimate(self, body):
+        """Price the judges a run could use from the local cost table. No judge is called and no run is started.
+
+        Each amount is what the cost limit counts for one call, so it includes the one retry of a judge call.
+        """
+        level = str(body.get("level") or "L10").lstrip("Ll")
+        if level not in LEVEL_TEXTS:
+            raise ApiError(400, "LEVEL_UNKNOWN")
+        path = body.get("cost_table")
+        if not isinstance(path, str) or not path:
+            raise ApiError(400, "COST_TABLE")
+        try:
+            table = load_cost_table(path)
+        except CostTableError:
+            raise ApiError(400, "COST_TABLE")
+        try:
+            disabled = normalize_disabled_judges(body.get("disabled_judges"))
+        except ValueError:
+            raise ApiError(400, "DISABLED_JUDGES_INVALID")
+        if self.provider.is_mock:
+            judges = body.get("judges")
+            if not isinstance(judges, list) or not all(isinstance(j, str) for j in judges):
+                raise ApiError(400, "JUDGE_NOT_IN_PACK")
+            models = {ident: ident for ident in without_disabled(judges, disabled)}
+        else:
+            from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
+            requested_pack = _requested_pack_id(body.get("pack"))
+            try:
+                pack_id, manifest, _index = load_pack_manifest(requested_pack)
+                routes = load_routes(manifest)
+            except Exception:
+                raise ApiError(400, "BAD_REQUEST")
+            if body.get("certainty"):  # an adaptive run can move to any scored judge of the pack
+                judges = [ident for n in LEVEL_TEXTS for ident in scored_seatable_identities(int(n), pack_id)]
+            else:
+                judges = [row["identity"] for row in resolve_calibrated_panel(int(level), pack_id)]
+            models = {ident: model_id_for(ident, routes) for ident in without_disabled(judges, disabled)}
+        costs = [reserved_call_cost(table, model) for model in models.values()]
+        known = [cost for cost in costs if cost is not None]
+        return {"judges": len(costs), "missing": len(costs) - len(known),
+                "highest_per_read": max(known) if known else None, "one_read_each": sum(known)}
+
+    def text_check(self, body):
+        """The flagged lines of the texts of a run, for the review step. No judge is called and nothing is kept."""
+        flags = flag_texts(_parse_portfolio_texts(body))
+        return {"text_flags": flags, "found": lines_found(flags)}
 
     def _live_run(self, body):
         self.require_key()
@@ -828,7 +1037,7 @@ class App:
         try:
             pack_id, manifest, _index = load_pack_manifest(requested_pack)
             routes = load_routes(manifest)
-            surfaces = load_surfaces(body.get("surfaces_path"), manifest)
+            surfaces = load_surfaces(None, manifest)
         except Exception:
             raise ApiError(400, "BAD_REQUEST")
         auto_pool = body.get("judges") is None and not (isinstance(body.get("judge"), str) and body.get("judge"))
@@ -845,6 +1054,9 @@ class App:
                             models[ident] = model_id_for(ident, routes)
             except Exception:
                 pass
+        # A run that picks its own panel can move to any judge of the pack that is not turned off.
+        _require_confirmed_routes(body, pack_id, without_disabled(
+            list(dict.fromkeys(list(models) + (_pack_judges(pack_id) if auto_pool else []))), disabled))
         scale_id = self._scale_id_for_pack(pack_id)
         if scale_id != "mhc" or (pack_id and requested_pack and pack_id != requested_pack):
             selected_bank = _run_item_bank(body, pack_id, scale_id=scale_id)
@@ -854,14 +1066,20 @@ class App:
                               scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, **limits)
+                              disabled_judges=disabled, keep_replies=body.get("save_raw_replies") is True,
+                              pack_how_chosen=_pack_how_chosen(body, requested_pack),
+                              journal_text=body.get("journal_text") is True, **limits)
         n = reads * len(judges)
-        note = "%d live reads will be made with your key." % n
+        note = "%d %s x %d %s = %d %s will be made with your key." % (
+            len(judges), "judge" if len(judges) == 1 else "judges", reads, "read" if reads == 1 else "reads",
+            n, "call" if n == 1 else "calls")
         if limits.get("certainty"):
             note = "Adaptive live reads will run with your key until a selected stop rule is true."
-        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "run_id": job.run_id, "reads_requested": reads,
+                     "reads_planned": reads if limits.get("certainty") else n, "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
+    @_one_at_a_time
     def run(self, body):
         requested_pack = _requested_pack_id(body.get("pack"))
         try:
@@ -936,19 +1154,86 @@ class App:
                               auto_pool=not panel_mode, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, **limits)
+                              disabled_judges=disabled, keep_replies=body.get("save_raw_replies") is True,
+                              pack_how_chosen=_pack_how_chosen(body, requested_pack), **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
             note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
-        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "run_id": job.run_id, "reads_requested": reads,
+                     "reads_planned": reads if limits.get("certainty") else n, "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
+
+    @_one_at_a_time
+    def active_score(self, body):
+        """Score active responses. A request that needs live judge calls is answered with the number of calls, and it
+        starts only when it comes back with that number in confirmed_calls. It then runs as a job."""
+        from . import active
+        try:
+            request = active.prepare_request(body)
+        except active.UnknownJudge:
+            raise ApiError(400, "JUDGE_NOT_IN_PACK")
+        tasks, judges = len(request["responses"]), len(request["judges"])
+        calls = 0 if request["ratings"] else tasks * judges
+        if self.provider.is_mock or not calls:
+            return active.score_active_request(body, provider=self.provider, mock=bool(self.provider.is_mock),
+                                               keep=self.jobs.keep_run)
+        self.require_key()
+        _require_confirmed_routes(body, request["data"].pack_id, request["judges"])
+        limits = _parse_run_limits(body)
+        confirmed = body.get("confirmed_calls")
+        if isinstance(confirmed, bool) or confirmed != calls:
+            flags = flag_responses(request["responses"])
+            return {"confirm_calls": calls, "tasks": tasks, "judges": judges, "judge_ids": list(request["judges"]),
+                    "calls_note": "%d %s x %d %s = %d %s will be made with your key." % (
+                        tasks, "task" if tasks == 1 else "tasks", judges, "judge" if judges == 1 else "judges",
+                        calls, "call" if calls == 1 else "calls"),
+                    "text_flags": flags, "found": lines_found(flags)}
+        from aim.deploy.live.rating import load_pack_manifest, load_routes, load_surfaces, model_id_for
+        try:
+            _pack_id, manifest, _index = load_pack_manifest(request["data"].pack_id)
+            routes = load_routes(manifest)
+            surfaces = load_surfaces(None, manifest)
+        except Exception:
+            raise ApiError(400, "BAD_REQUEST")
+        job = self.jobs.start_active(active.ActiveJob(
+            request, prompt=self._prompt_pair({}), surfaces=surfaces,
+            models={ident: model_id_for(ident, routes) for ident in request["judges"]},
+            max_dollars=limits["max_dollars"], max_seconds=limits["max_seconds"], cost_table=limits["cost_table"],
+            keep_replies=body.get("save_raw_replies") is True))
+        return {"job": job.id, "run_id": job.run_id, "calls_planned": calls}
+
+    def run_record(self, run_id):
+        """The run record of a run that has ended, as the bytes of the file."""
+        job = self.jobs.by_run_id(run_id)
+        if job is None:
+            raise ApiError(404, "JOB_NOT_FOUND")
+        if job.status not in ENDED:
+            raise ApiError(409, "RECORD_NOT_READY")
+        try:
+            return job.run_record()
+        except Exception as exc:
+            self.log("run record error: " + type(exc).__name__)
+            raise ApiError(500, "RECORD_FAILED")
 
     def status(self, job_id):
         job = self.jobs.get(job_id)
         if job is None:
             raise ApiError(404, "JOB_NOT_FOUND")
         return job.snapshot()
+
+    def jobs_list(self):
+        """The runs of this app, and the journals of live runs that did not finish. No text and no key."""
+        jobs = self.jobs.listing()
+        going = {row["journal"] for row in jobs if row["status"] in ("queued", "running")}
+        return {"jobs": jobs, "unfinished": [] if self.mock_locked else unfinished_runs(runs_dir(), going)}
+
+    def journal_report(self, body):
+        """The partial result of an earlier run, from the ratings in its journal. No judge is called."""
+        try:
+            return result_from_journal(runs_dir(), body.get("journal"), seat_pipe=self.seats)
+        except JournalUnusable as exc:
+            raise ApiError(409 if exc.code == "JOURNAL_PACK_CHANGED" else 404, exc.code)
 
     def cancel(self, body):
         if not self.jobs.cancel(body.get("job")):
@@ -1007,20 +1292,17 @@ class App:
             "ok": bool(result.get("ok")),
             "pack_id": result.get("pack_id"),
             "scale_id": result.get("scale_id"),
-            "scale_name": result.get("scale_name"),
-            "trust": _api_trust(result.get("trust")),
-            "status_label": _api_status_label(result.get("trust"), result.get("status_label")),
             "key_id": result.get("key_id"),
             "valid_until_utc": result.get("valid_until_utc"),
             "calibrated_identities_total": result.get("calibrated_identities_total"),
             "problems": [_redact_pack_text(p) for p in problems],
             "would_supersede": list(result.get("would_supersede") or result.get("supersedes") or []),
             "requires_unsigned_opt_in": bool(result.get("requires_unsigned_opt_in")),
-            "release_label": result.get("release_label"),
             "calibration_version": result.get("calibration_version"),
             "levels": list(result.get("levels") or []),
             "manifest_sha256": result.get("manifest_sha256"),
         }
+        payload.update(_api_pack_status(result))
         if not payload["ok"]:
             payload["code"] = _code_from_problems(problems, result.get("code") or "PACK_VERIFY_FAILED")
             payload["message"] = PACK_MESSAGES.get(payload["code"], PACK_MESSAGES["PACK_VERIFY_FAILED"])
@@ -1035,6 +1317,8 @@ class App:
         listed = LP.list_packs()
         existing = next((item for item in listed.get("packs") or []
                          if item.get("pack_id") == pack_id and item.get("source") == "local"), None)
+        if existing is not None and _pack_failed(existing):
+            return _pack_error("PACK_VERIFY_FAILED", PACK_INSTALLED_FAILED, problems=existing.get("problems"))
         if existing is not None:
             entry = _api_pack_entry(existing)
             return 200, {
@@ -1058,27 +1342,27 @@ class App:
             return _pack_error(code, problems=preview.get("problems") or [])
         try:
             installed = _with_pack_tempfile(
-                raw, lambda path: LP.install_bundle(path, allow_unsigned=allow_unsigned))
+                raw, lambda path: LP.install_bundle(path, allow_unsigned=allow_unsigned, selection_source="ui"))
         except LP.LocalPackError as exc:
             problems = []
             if ": " in str(exc.message):
                 problems = [part.strip() for part in str(exc.message).split(";") if part.strip()]
             return _pack_error(exc.code, exc.message, problems=problems)
-        return 201, {
+        return 201, dict(_api_pack_status(installed), **{
             "ok": True,
             "pack_id": installed.get("pack_id"),
             "scale_id": installed.get("scale_id"),
-            "scale_name": installed.get("scale_name"),
-            "trust": _api_trust(installed.get("trust")),
-            "status_label": _api_status_label(installed.get("trust"), installed.get("status_label")),
             "key_id": installed.get("key_id"),
             "valid_until_utc": installed.get("valid_until_utc"),
             "calibrated_identities_total": installed.get("calibrated_identities_total"),
             "installed": True,
             "active": False,
-        }
+        })
 
+    @_one_at_a_time
     def packs_select(self, body):
+        if self.jobs.running():
+            return _pack_error("PACK_SWITCH_BLOCKED")
         scale_id = body.get("scale_id")
         pack_id = body.get("pack_id")
         if pack_id == "":
@@ -1086,7 +1370,7 @@ class App:
         if pack_id is not None and not isinstance(pack_id, str):
             return _pack_error("BAD_REQUEST")
         try:
-            LP.select_pack(scale_id, pack_id)
+            LP.select_pack(scale_id, pack_id, selection_source="ui")
         except LP.LocalPackError as exc:
             status = 404 if exc.code == "PACK_UNKNOWN" else None
             return _pack_error(exc.code, exc.message, status=status)
@@ -1101,12 +1385,15 @@ class App:
             }
         return 200, {"ok": True, "scale": scale, "packs": listing["packs"]}
 
+    @_one_at_a_time
     def packs_remove(self, body):
+        if self.jobs.running():
+            return _pack_error("PACK_SWITCH_BLOCKED")
         pack_id = body.get("pack_id")
         if not isinstance(pack_id, str) or not pack_id:
             return _pack_error("BAD_REQUEST")
         try:
-            LP.remove_pack(pack_id)
+            LP.remove_pack(pack_id, selection_source="ui")
         except LP.LocalPackError as exc:
             status = 404 if exc.code == "PACK_UNKNOWN" else None
             return _pack_error(exc.code, exc.message, status=status)
@@ -1125,7 +1412,9 @@ class Handler(BaseHTTPRequestHandler):
         pass  # replaced by our own redacted line in _finish
 
     def _finish(self, status):
-        self.server.app.log("%s %s -> %s" % (self.command, self.path.split("?")[0], status))
+        path = self.path.split("?")[0]
+        route = path if path in LOGGED_ROUTES else "unknown"
+        self.server.app.log("%s %s -> %s" % (self.command, route, status))
 
     def _send(self, status, payload, ctype, extra=None):
         self.send_response(status)
@@ -1158,6 +1447,12 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         return origin in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port)
 
+    def _token_ok(self):
+        token = self.server.app.session_token
+        if token is None or not self.path.startswith("/api/"):
+            return True
+        return hmac.compare_digest(self.headers.get(SESSION_HEADER, "").encode("utf-8"), token.encode("utf-8"))
+
     def _body(self):
         ctype = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if ctype != "application/json":
@@ -1173,7 +1468,7 @@ class Handler(BaseHTTPRequestHandler):
             obj = json.loads(raw.decode("utf-8"), parse_constant=_no_constants)
         except (ValueError, UnicodeDecodeError):
             raise ApiError(400, "BAD_REQUEST")
-        if not isinstance(obj, dict):
+        if not isinstance(obj, dict) or FILE_PATH_FIELDS & set(obj):
             raise ApiError(400, "BAD_REQUEST")
         return obj
 
@@ -1220,7 +1515,8 @@ class Handler(BaseHTTPRequestHandler):
                 _root, pack_id = resolve_pack(None)
             except Exception:
                 pack_id = None
-            age = calibration_age(pack_id)
+            # The order names no pack, so the seat scorer used the selected or the default one.
+            age = dict(calibration_age(pack_id), pack_how_chosen=how_chosen(None))
             doc = dict(doc)
             doc["calibration_age"] = age
             notice = age.get("notice")
@@ -1233,11 +1529,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self._host_ok():
                 return self._error(403, "FORBIDDEN")
+            if not self._token_ok():
+                return self._error(401, "SESSION_TOKEN_REQUIRED")
             path, _, query = self.path.partition("?")
             app = self.server.app
             if path in STATIC_FILES:
                 name, ctype = STATIC_FILES[path]
                 return self._send(200, (STATIC_DIR / name).read_bytes(), ctype)
+            if path == "/docs/INTENDED_USE.md":
+                if not INTENDED_USE_FILE.is_file():
+                    return self._error(404, "NOT_FOUND")
+                return self._send(200, INTENDED_USE_FILE.read_bytes(), "text/plain; charset=utf-8")
             if path == "/api/active-pack":
                 from .active import active_pack_payload, elicitation_config
                 payload = active_pack_payload(include_prompts=True)
@@ -1263,6 +1565,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._json(200, app.status(params.get("job", "")))
+            if path == "/api/jobs":
+                return self._json(200, app.jobs_list())
+            if path == "/api/record":
+                if not self._origin_ok():
+                    return self._error(403, "FORBIDDEN")
+                run_id = parse_qs(query).get("run", [""])[0]
+                payload = app.run_record(run_id)
+                return self._send(200, payload, "application/json; charset=utf-8", {
+                    "Content-Disposition": 'attachment; filename="aim-deploy-run-record-%s.json"' % run_id[:8]})
             if path == "/api/seats":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._seat_answer(app.seat_listing(params))
@@ -1291,6 +1602,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self._host_ok() or not self._origin_ok():
                 return self._error(403, "FORBIDDEN")
+            if not self._token_ok():
+                return self._error(401, "SESSION_TOKEN_REQUIRED")
             app = self.server.app
             path = self.path.split("?")[0]
             routes = {
@@ -1301,6 +1614,10 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/keys/forget": app.forget_provider_key,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
+                "/api/journal/report": app.journal_report,
+                "/api/active/score": app.active_score,
+                "/api/cost-estimate": app.cost_estimate,
+                "/api/text-check": app.text_check,
                 "/api/mode": app.set_mode,
             }
             if path == "/api/key/forget":
@@ -1332,11 +1649,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/packs/remove":
                 status, payload = app.packs_remove(self._body())
                 return self._json(status, payload)
-            if path == "/api/active/score":
-                from .active import score_active_request
-                return self._json(200, score_active_request(
-                    self._body(), provider=app.provider, mock=bool(app.provider.is_mock),
-                ))
             if path == "/api/active/elicit":
                 from .active import elicit_active_responses
                 return self._json(200, elicit_active_responses(

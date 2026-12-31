@@ -24,7 +24,8 @@ from aim.deploy.live.rating import (
 
 class TestParsersAndMapping(unittest.TestCase):
     def test_stage_line_and_half_steps(self):
-        self.assertEqual(parse_stage_order("notes\nSTAGE: 10\nmore"), 10.0)
+        self.assertEqual(parse_stage_order("notes\nSTAGE: 10\n"), 10.0)
+        self.assertIsNone(parse_stage_order("notes\nSTAGE: 10\nmore"))
         self.assertEqual(parse_stage_order("STAGE: 5.5"), 5.5)
         self.assertIsNone(parse_stage_order("no stage here"))
         self.assertIsNone(parse_stage_order("STAGE: 4"))
@@ -40,22 +41,37 @@ class TestParsersAndMapping(unittest.TestCase):
             "STAGE: L12",
             "STAGE: Order 12",
             "**STAGE:** L12",
-            "MHC order 12",
-            "MHC stage: 12",
-            "Order 12",
             "stage: 12",
             "`STAGE:` 12",
             "*STAGE*: 12",
             "**STAGE:** **12**",
             "STAGE:L12",
-            "notes\nSTAGE: 12\nmore",
         )
         for reply in labeled:
             self.assertEqual(parse_stage_order(reply), 12.0, reply)
             self.assertEqual(parse_chat_category(reply), 7, reply)
             self.assertEqual(parse_decision_order(reply), 12.0, reply)
         self.assertEqual(parse_stage_order("STAGE: 5.5"), 5.5)
-        self.assertEqual(parse_stage_order("MHC Order 12.5"), 12.5)
+
+    def test_labels_other_than_stage_are_read_on_the_decisions_surface_only(self):
+        for reply in ("MHC order 12", "MHC stage: 12", "Order 12"):
+            self.assertIsNone(parse_stage_order(reply), reply)
+            self.assertIsNone(parse_chat_category(reply), reply)
+            self.assertEqual(parse_decision_order(reply), 12.0, reply)
+        self.assertIsNone(parse_stage_order("MHC Order 12.5"))
+        self.assertEqual(parse_decision_order("MHC Order 12.5"), 12.5)
+
+    def test_each_decision_choice_is_read_and_only_as_the_whole_choice(self):
+        from aim.deploy.live.mhc_prompt import DECISION_CHOICE_LABELS, HALF_STEP_ORDERS
+        self.assertEqual(len(DECISION_CHOICE_LABELS), 17)
+        for label, order in zip(DECISION_CHOICE_LABELS, HALF_STEP_ORDERS):
+            self.assertEqual(parse_decision_order(label), float(order), label)
+            self.assertEqual(parse_decision_category(label), order_to_category(float(order)), label)
+        for choice in ("MHC order 7-8", "MHC order 8 or 12", "MHC order 10.25", "steps in order 5 times",
+                       "MHC order 8, not MHC order 12", "notes\nMHC order 12\nmore"):
+            self.assertIsNone(parse_decision_order(choice), choice)
+            self.assertIsNone(parse_decision_category(choice), choice)
+            self.assertEqual(classify_unusable_reply(choice), "UNPARSEABLE", choice)
 
     def test_bare_unlabeled_integers_are_rejected(self):
         for reply in ("7", "12", "bare 7 in prose", "the score is 12", "category 7"):
@@ -158,8 +174,13 @@ class TestParsersAndMapping(unittest.TestCase):
         self.assertEqual(other.exception.code, "UNPARSEABLE")
         got_labeled = rate_one(transport=chat_transport("**STAGE:** L12"), **kwargs)
         self.assertEqual(got_labeled["category"], 7)
-        got = rate_one(transport=chat_transport("I cannot skip this. STAGE: 10"), **kwargs)
+        got = rate_one(transport=chat_transport("I cannot skip this.\nSTAGE: 10"), **kwargs)
         self.assertEqual(got["category"], 5)
+        for said in ("STAGE: 7-8", "STAGE: 10.25", "steps in order 5 times", 'It says "STAGE: 13".\nSTAGE: 8',
+                     'It says "STAGE: 13". My reading is MHC order 8.'):
+            with self.assertRaises(LiveError) as unclear:
+                rate_one(transport=chat_transport(said), **kwargs)
+            self.assertEqual(unclear.exception.code, "UNPARSEABLE", said)
 
     def test_order_document_holds_only_schema_level_ratings(self):
         order = build_order(10, [{"identity": "example-judge-1", "category": 5}])

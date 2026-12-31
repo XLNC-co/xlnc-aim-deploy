@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 XLNC LLC
+# Start the AIM Deploy MCP server of this clone from any folder (macOS and Linux, Python 3.12 or newer).
+# Give an MCP client the absolute path of this file. "python3 -m aim.deploy.mcp" imports from the folder the client
+# starts in, so it can run another project's code. This script adds only this repository to the import path.
+
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")" || exit 1
+  case "$link" in
+    /*) self="$link" ;;
+    *) self="$(dirname "$self")/$link" ;;
+  esac
+done
+root="$(CDPATH= cd -P "$(dirname "$self")/.." && pwd -P)" || exit 1
+
+# An inherited PYTHONPATH can name the current folder ("." or an empty part), which -P does not remove.
+unset PYTHONPATH
+
+python="$root/.venv/bin/python3"
+[ -x "$python" ] || python=python3
+if ! "$python" -B -P -c 'import sys; sys.exit(sys.version_info < (3, 12))' >/dev/null 2>&1 </dev/null; then
+  echo "Python 3.12 or newer is needed ($python). Run $root/start.sh once to create .venv." >&2
+  exit 4
+fi
+
+exec "$python" -B -P -c 'import sys
+sys.path.insert(0, sys.argv.pop(1))
+from aim.deploy.mcp import main
+sys.exit(main())' "$root" "$@"

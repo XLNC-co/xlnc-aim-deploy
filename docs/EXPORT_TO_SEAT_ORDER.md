@@ -15,7 +15,7 @@ python3 -B -m aim.deploy.tools.score_order --order ORDER.json
 
 A refusal is a valid result. It is never a 0, a pass, or a fail. Report the refusal as printed, and say the order was not scored.
 
-The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Scoring ratings you already hold needs no key and makes no network call.
+The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Scoring ratings you already hold needs no key and makes no network call. For a computer with no network, and for the conditions a rating must meet, see [OFFLINE_USE.md](OFFLINE_USE.md).
 
 ## Mapping rules that apply to every tool
 
@@ -28,6 +28,8 @@ Map the evaluator name to a seat identity exactly. The identity string must matc
 If the export does not already hold MHC categories, stop. Do not invent categories from another scale.
 
 Optional field `ratings_are`: use `"distinct_items"` only when the ratings are of different items. If you omit it, several ratings of one text by one judge count as repeat calls of one prompt.
+
+Declaring `"ratings_are": "distinct_items"` sets the repeat-call correlation to 0. When a judge gave more than one rating, that lowers the reported standard error. The declaration is yours: the scorer cannot check it. It is recorded in the run record, and `score_order` announces it on standard error with `This order declares distinct items; the repeat-call correlation is set to 0.` Never declare it for repeat calls on one text. See [VERIFY_A_RESULT.md](VERIFY_A_RESULT.md).
 
 ## Langfuse
 

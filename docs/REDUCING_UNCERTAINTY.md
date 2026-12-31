@@ -82,7 +82,7 @@ The standard error at L11 does not include the gap between the FIXED_ROW seat an
 - The correlations are conservative estimates. The correlation between judges is the 0.95 upper bound of the measured residual correlation for each level, and the correlation between repeat calls, 0.974, is a high value. The calibration-error correlation is the measured value for each level. Other texts and other judges can differ.
 - The example splits the ratings evenly. An uneven split gives one judge more weight, and the seat part shrinks less.
 - Several ratings of one text by one judge count as repeat calls of one prompt unless the order declares distinct items.
-- Pickability cutoffs. Three identities stop being pickable from 2026-12-23T00:00:00Z, 2026-12-28T00:00:00Z and 2026-12-29T00:00:00Z. From the last instant the picker can seat 10, 9, 8, 9 and 8 judges at L8 to L12. At L12 the seated judges change on 2026-12-28T00:00:00Z, as the third table shows.
+- Pickability cutoffs. Three identities stopped being pickable on 2026-12-23T00:00:00Z, 2026-12-28T00:00:00Z and 2026-12-29T00:00:00Z. From the last instant the picker can seat 10, 9, 8, 9 and 8 judges at L8 to L12. At L12 the seated judges changed on 2026-12-28T00:00:00Z, as the third table shows.
 - Everything else in docs/CERTAINTY.md still applies: the link terms, the step values, the OVERFIT tag and the FIXED_ROW gap are not in the standard error, so the true uncertainty can be larger.
 
 ## What does not change

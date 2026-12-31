@@ -134,13 +134,18 @@ class SecondPackTests(unittest.TestCase):
         self.assertLess(log.index("## " + NEW), log.index("## " + OLD))
         sums = (self.root / "packs" / NEW / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
         self.assertEqual([line.split("  ")[1] for line in sums],
-                         ["PACK.json", "PUBLISHED_SEVERITY_TABLE.json", "ROUTES_HOSTED.json"])
+                         ["../../data/step_values_cal_2027_01.json", "MANIFEST.json", "PACK.json",
+                          "PUBLISHED_SEVERITY_TABLE.json", "ROUTES_HOSTED.json"])
 
     def test_verify_and_replay_pass_for_every_pack(self):
         for command in ("verify", "replay"):
             status, out, err = _run(self.root, "aim.deploy.tools.packs", command, "--all")
-            self.assertEqual((status, err), (0, ""), out)
-            self.assertTrue(json.loads(out)["ok"])
+            doc = json.loads(out)
+            self.assertEqual(({k: v for k, v in doc["packs"].items() if v}, err), ({}, ""), out)
+            # every pack is consistent, but the index is no longer the released one, so only verify fails
+            self.assertEqual((status, doc["ok"]), (4, False) if command == "verify" else (0, True))
+            if command == "verify":
+                self.assertIs(doc["index_anchor"]["anchor_match"], False)
         replay = json.loads((self.root / "tests" / "replay" / (NEW + ".json")).read_text(encoding="utf-8"))
         old = json.loads((self.root / "tests" / "replay" / "cal_2027_01_l8l12.json").read_text(encoding="utf-8"))
         self.assertEqual([p["order_text"] for p in replay["pairs"]], [p["order_text"] for p in old["pairs"]])
@@ -267,7 +272,8 @@ class SecondPackTests(unittest.TestCase):
         before = (self.root / PI.INDEX_FILE).read_bytes()
         status, out, _err = _run(self.root, "aim.deploy.tools.packs", "status", OLD, "withdrawn")
         self.assertEqual(status, 0)
-        self.assertEqual(json.loads(_run(self.root, "aim.deploy.tools.packs", "verify", "--all")[1])["ok"], True)
+        verified = json.loads(_run(self.root, "aim.deploy.tools.packs", "verify", "--all")[1])
+        self.assertFalse(any(verified["packs"].values()), verified)
         (self.root / PI.INDEX_FILE).write_bytes(before)
 
     def test_refused_arguments_and_unknown_packs(self):

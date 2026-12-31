@@ -195,7 +195,7 @@ applyReadsCap(); updateReadsNote(); updatePackSummaryDisplays();
 assert.strictEqual(byId('reads').value, '418');
 assert.ok(packSummaryLine('L10').includes('19 items (Passive v3.0)'));
 assert.ok(byId('readsNote').textContent.includes('19 items x 22 judges = 418'));
-assert.ok(byId('passiveBankMeta').textContent.includes('19 calibrated'));
+assert.ok(byId('passiveBankMeta').textContent.includes('19 of the 24 admitted items (L8 to L12), active by default.'));
 S.cfg = legacy;
 applyReadsCap(); updatePackSummaryDisplays();
 assert.strictEqual(byId('reads').value, '176');

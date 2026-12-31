@@ -15,7 +15,7 @@ LABELS = {
     "trial": "COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).",
     "unsigned_stamp": "COMMUNITY / UNSIGNED — Not an XLNC credential",
     "upgrade_line": "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co",
-    "helper_multi_item": "Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.",
+    "helper_multi_item": "Multi-item scale (recommended over a single item): scores outputs across several items, which narrows the range. Use the result as one input to a release decision, with its standard error. The bundled pack is COMMUNITY / UNSIGNED.",
     "helper_holistic": "Single-read holistic (fallback without a scale pack): Takes one overall read per output. Use for early prompt prototyping and rough checks before a dimension gates releases.",
     "l12_state": "L12: not measured.",
     "plug_in": "Users plug in their own judge calls and a severity for each judge.",
@@ -34,11 +34,24 @@ LABELS = {
     "sample_label": "sample, not a calibration text",
     "key_screen_note": "This wizard uses made-up replies. It asks for a key only to show where one would go. You do not need a real key here: any text of 8 to 512 printable characters with no spaces is accepted. Only its length and characters are checked. It is not tested with any service and it does not leave this computer. What you enter is held in memory only, is never saved to disk, and is never shown again.",
     "key_screen_note_live": "Paste a Venice API key, or set VENICE_API_KEY before starting the app. The key is held in memory only, is never saved to disk, and is never shown again. Live calls are opt-in BYOK.",
+    "text_check_one": "This text holds lines that look like rating instructions ({count} found). It will be sent unchanged.",
+    "text_check_many": "These texts hold lines that look like rating instructions ({count} found). They will be sent unchanged.",
+    "text_check_failed": "This page could not check for lines that look like rating instructions. What you entered will be sent unchanged.",
     "paste_key_live": "Paste a Venice API key to continue, or switch to mock demo mode.",
     "scoring_placeholder": "PLACEHOLDER SCORE: plain mean of the 0 to 8 categories. This is a placeholder, not a result and not a measurement.",
     "scoring_live": "Calibrated seat score from live ratings. Location and range only.",
     "prompt_help": "Leave the prompt blank to use the built-in Model of Hierarchical Complexity (MHC) scale prompt. A prompt file or pasted prompt overrides that default.",
     "demo_toggle": "Mock demo mode",
+    "partial_result": "Partial result",
+    "no_result": "No result",
+    "pack_line": "Calibration pack: %s (%s)",
+    "pack_switch_held": "A run is in progress, so the calibration pack cannot be changed or removed now. Wait until the run ends, or stop it, then try again.",
+    "read_overall": "How the text was read: one overall prompt. No single item was asked.",
+    "read_by_item": "How the text was read: item by item (%d different items of the item bank %s).",
+    "journal_note": "A live run writes a local journal file in ~/.aim-deploy/runs, or in the folder named by AIM_RUNS_DIR: judges, categories, error codes, times and the sha256 of your text. It never holds your key, and it holds your text only if you ask for that. A mock run writes no journal.",
+    "journal_text": "Also keep my text in a file beside the run journal on this computer",
+    "journal_unfinished": "These live runs did not finish. Each one can still give a partial result from the ratings in its journal. No judge is called. To remove one from this list, delete its file.",
+    "mock_banner": "MADE-UP RATINGS. Demo only. Not a measurement.",
     "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
     "seat_heading": "Seat scorer",
     "seat_no_key": "No key is needed on this panel, and nothing leaves this computer.",
@@ -97,7 +110,7 @@ LABELS = {
 REFUSALS = {
     "NO_KEY": "Set a key first. A made-up key works: this wizard is a mock. The key is never shown.",
     "KEY_INVALID": "That text cannot be used as a key. A key here is 8 to 512 printable characters with no spaces.",
-    "ENV_NAME_INVALID": "That isn't a usable variable name. Use capital letters, digits and underscores, ending in KEY.",
+    "ENV_NAME_INVALID": "That variable name is not one this app accepts here. Use the provider's own variable name, or a name of the form AIM_<NAME>_API_KEY in capital letters, digits and underscores.",
     "ENV_NOT_SET": "No usable key was found in that variable. The variable must be set before this app starts, and must hold 8 to 512 printable characters with no spaces. Nothing was changed.",
     "JUDGE_NOT_IN_PACK": "That judge isn't part of this open pack.",
     "PANEL_NO_ACTIVE_JUDGES": "No calibrated judges are active. Re-enable at least one judge before running.",
@@ -114,18 +127,82 @@ REFUSALS = {
     "READS_NOT_NUMBER": "The number of reads must be a whole number.",
     "BAD_REQUEST": "That request couldn't be read.",
     "FORBIDDEN": "This page only answers to the address it was opened from.",
+    "SESSION_TOKEN_REQUIRED": "This page needs the full address the app printed when it started, with the part after the # sign. Copy that address and open it. If you started the app again, use the newest address.",
+    "MOCK_ONLY": "This app was started with --mock, so it stays in demo mode. To use live judges, stop the app and start it again without --mock.",
     "NOT_FOUND": "Nothing here.",
     "JOB_NOT_FOUND": "That run wasn't found.",
-    "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",
-    "PROMPT_MISSING": "The prompt file could not be read. Leave the prompt blank to use the built-in MHC scale prompt.",
+    "JOURNAL_NOT_USABLE": "No result could be made from that run journal. The file was not changed.",
+    "JOURNAL_PACK_CHANGED": "The calibration of that run is not the one in this copy, so its ratings were not scored again. The journal still holds them.",
+    "LIVE_NOT_BUILT": "This provider cannot make live calls in this version.",
+    "ROUTES_NOT_CONFIRMED": "This unsigned pack sends one or more judges to a different model than the shipped routes do. Check the list of judges and models, confirm it, then run again. No judge call was made.",
+    "PROVIDER_NO_CREDIT": "Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.",
     "RUN_FAILED": "The run stopped before it finished.",
+    "RECORD_NOT_READY": "This run has not ended yet. Save its run record after it has ended.",
+    "RECORD_FAILED": "The run record could not be written. The run and its report are unchanged.",
     "COST_TABLE": "The local cost table could not be read.",
-    "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number.",
+    "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number, such as 300. To run with no limit, turn that limit off.",
     "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.",
-    "INTERNAL": "Something went wrong. Nothing was sent.",
+    "INTERNAL": "Something went wrong. In live mode some calls may already have been made.",
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",
+    "PACK_MISMATCH": "The seat scorer used a different calibration pack than the one this run was started with. No location, standard error or interval is shown. Start a new run.",
     "ACCESS_REFUSED": "The reach command did not accept these rows or this time. Its own line is shown as given.",
     "ACCESS_NOT_STARTED": "The reach command could not be started or returned no document. Nothing was looked up.",
     "PROVIDER_UNKNOWN": "That provider name is not one this app accepts.",
     "BASE_URL_INVALID": "The custom base URL must be HTTPS, with no embedded credentials and no spaces.",
 }
+
+# Plain words for the error codes of failed judge calls. An HTTP code is shown as its number.
+CODE_WORDS = {
+    "TIMED_OUT": "timed out",
+    "NETWORK": "connection lost",
+    "NO_KEY": "no key",
+    "NO_ROUTE": "no route to the judge",
+    "HOST_REFUSED": "host not allowed",
+    "MODEL_REMAP": "a different model answered",
+    "REFUSED": "the judge refused",
+    "EMPTY": "empty reply",
+    "TRUNCATED": "reply cut off",
+    "OFF_SCALE": "rating off the scale",
+    "UNPARSEABLE": "unreadable reply",
+    "SCORING_ERROR": "local scoring error",
+}
+
+
+def code_in_words(code):
+    if code.startswith("HTTP_"):
+        return code.replace("_", " ")
+    return CODE_WORDS.get(code) or code.lower().replace("_", " ")
+
+
+def codes_in_words(counts):
+    """HTTP 503, or HTTP 503: 15, timed out: 3 when the calls failed in more than one way."""
+    if len(counts) == 1:
+        return code_in_words(next(iter(counts)))
+    return ", ".join("%s: %d" % (code_in_words(code), n) for code, n in counts.items())
+
+
+def _location_words(usable, located):
+    reads = "%d %s" % (usable, "read" if usable == 1 else "reads")
+    if not usable:
+        return "There is no usable read, so there is no location."
+    if located:
+        return "This location uses %s, so its range is wider." % reads
+    return "The %s gave no location." % reads.replace(" ", " usable ")
+
+
+def ended_early_words(cause, usable, located, ending=""):
+    """The headline and the whole note of a canceled, failed or interrupted run that has usable reads."""
+    headline = "%s. %s" % (LABELS["partial_result"], cause)
+    return headline, ("%s %s %s" % (headline, _location_words(usable, located), ending)).strip()
+
+
+def failed_calls_words(counts, failed, calls, usable, located, ending=None):
+    """The headline and the whole note of a run that failed judge calls ended early."""
+    headline = "%s. %d of %d judge calls failed (%s)." % (
+        LABELS["partial_result"] if usable else LABELS["no_result"], failed, calls, codes_in_words(counts))
+    body = _location_words(usable, located)
+    if ending is None:
+        outage = any(code.startswith("HTTP_5") or code in ("HTTP_429", "TIMED_OUT", "NETWORK") for code in counts)
+        ending = ("Try again when the provider is back." if outage
+                  else "Fix the cause of the failed calls, then run again.")
+    return headline, "%s %s %s" % (headline, body, ending)

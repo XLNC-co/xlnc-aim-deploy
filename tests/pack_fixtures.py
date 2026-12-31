@@ -105,13 +105,26 @@ def build_tree(root: Path, pack_id: str, mode: str, *, signed: bool, seed: bytes
     scale = {"schema": LP.SCALE_SCHEMA, "pack_id": pack_id, "scale_id": "mhc",
              "scale_name": "Model of Hierarchical Complexity (MHC)", "calibration_label": man["release_label"],
              "calibration_revision": str(man["release_no"]), "supersedes": [SRC], "levels": man["levels"],
-             "engine": "seat_v1", "publisher": "XLNC", "min_app_version": min_app_version}
+             "engine": "seat_v1", "publisher": "XLNC" if signed else "Test publisher",
+             "min_app_version": min_app_version}
     if item_bank is not None:
         scale["item_bank"] = item_bank
     (pdir / "SCALE.json").write_text(dumps(scale), encoding="utf-8")
+    return seal(root, pack_id, seed=seed if signed else None, key_id=key_id, issued=issued, until=until)
+
+
+def seal(root: Path, pack_id: str, *, seed: bytes = None, key_id: str = KEY_ID,
+         issued: str = "2026-12-29T00:00:00Z", until: str = "2027-03-29T00:00:00Z"):
+    """Make the hashes of the tree agree with its files, and sign it when a seed is given."""
+    root = Path(root)
+    pdir = root / "packs" / pack_id
+    man = json.loads((pdir / "MANIFEST.json").read_text(encoding="utf-8"))
+    for entry in man["files"].values():
+        entry["sha256"] = sha(root / entry["path"])
+    (pdir / "MANIFEST.json").write_text(dumps(man), encoding="utf-8")
     sums = LP.canonical_signed_sums(root, pack_id)
     (pdir / "SHA256SUMS").write_bytes(sums)
-    if signed:
+    if seed is not None:
         digest = hashlib.sha256(sums).hexdigest()
         (pdir / "SIGNATURE.json").write_text(dumps({
             "signature_ed25519": sign(seed, digest.encode("ascii")).hex(), "key_id": key_id,

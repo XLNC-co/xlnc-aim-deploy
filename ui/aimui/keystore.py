@@ -3,14 +3,16 @@
 """Key custody. Keys come from environment variables, or are pasted for this
 session. They live only in memory. There is NO file path for a key.
 The browser only ever learns whether a key is present and where it came from."""
+import base64
+import json
 import os
 import re
 import threading
 import ipaddress
-from urllib.parse import urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
 
-_ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,62}KEY$")
 DEFAULT_ENV_NAME = "VENICE_API_KEY"
+TARGET_KEY_KEYS = ("AIM_ACTIVE_TARGET_KEY",)  # the key of an active target; aimui/active.py reads it
 PROVIDER_ORDER = ("venice", "openrouter", "openai", "xai", "custom")
 NON_VENICE_ORDER = ("openrouter", "openai", "xai", "custom")
 
@@ -136,6 +138,17 @@ def host_of_url(url):
         return None
 
 
+def _secret_forms(value):
+    """One secret as it is and as it looks percent-encoded, JSON-escaped and in base64."""
+    raw = value.encode("utf-8", "surrogateescape")
+    percent = {quote(raw, safe=""), quote(raw), quote_plus(raw)}
+    encoded = {base64.b64encode(raw).decode("ascii"), base64.urlsafe_b64encode(raw).decode("ascii")}
+    return ({value}
+            | percent | {re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), p) for p in percent}
+            | {json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1]}
+            | encoded | {e.rstrip("=") for e in encoded})
+
+
 class KeyStore:
     """Memory-only per-provider keys. Never writes a key to disk."""
 
@@ -173,7 +186,10 @@ class KeyStore:
     def set_env_name(self, provider, name=None, base_url=None):
         provider = self._require_provider(provider)
         env_name = PROVIDERS[provider]["env_name"] if name in (None, "") else name
-        if not isinstance(env_name, str) or not _ENV_NAME_RE.match(env_name):
+        # Only the provider's own variable or a name of the AIM form, so no unrelated secret can be bound.
+        from .access import KEY_NAME_PATTERN  # imported here because access.py imports this module
+        if not isinstance(env_name, str) or not (
+                env_name == PROVIDERS[provider]["env_name"] or KEY_NAME_PATTERN.fullmatch(env_name)):
             raise KeyError_("ENV_NAME_INVALID")
         if not looks_like_key(self._environ.get(env_name)):
             raise KeyError_("ENV_NOT_SET")
@@ -264,7 +280,8 @@ class KeyStore:
             return self._slots[provider]["base_url"]
 
     def secrets(self):
-        """Every value the redaction filter must hide."""
+        """Every value the redaction filter must hide, in each encoded form. Longest first, so a key that
+        starts another key never leaves the tail of the longer one in view."""
         out = []
         with self._lock:
             slots = {name: dict(slot) for name, slot in self._slots.items()}
@@ -279,7 +296,12 @@ class KeyStore:
                 extra = self._environ.get(default_name)
                 if extra:
                     out.append(extra)
-        return out
+        for name in TARGET_KEY_KEYS:
+            value = (self._environ.get(name) or "").strip()
+            if value:
+                out.append(value)
+        forms = set().union(*(_secret_forms(value) for value in out))
+        return sorted(forms, key=lambda form: (-len(form), form))
 
     def provider_status(self, provider):
         provider = self._require_provider(provider)

@@ -606,7 +606,7 @@ class TestCheckpointRulings(unittest.TestCase):
             self.assertEqual(report["pool_total"], len(expected))
             self.assertLess(report["pool_total"], 22)
             self.assertGreaterEqual(report["pool_total"], len(start_pool))
-            scored_ids = {row["identity"] for row in report["order"]["ratings"]}
+            scored_ids = {row["judge"] for row in report["order"]["ratings"]}
             seatable = set()
             for seen in seen_levels:
                 seatable.update(scored_seatable_identities(int(seen), pack_id))

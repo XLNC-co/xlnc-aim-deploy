@@ -11,6 +11,7 @@ _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -25,6 +26,7 @@ from aim.deploy.ladder import open_pack_stop_config
 
 TREE = Path(__file__).resolve().parents[1]
 FAKE_KEY = "".join(["cli-", "fake-", "key-", "adapt"])
+UNSCORED_JUDGE = "llama-3.3-70b"  # listed at L10 in the default pack, with no seat standard error
 
 
 def _prompt_file(folder):
@@ -223,6 +225,90 @@ class TestLiveJudgeAdaptive(unittest.TestCase):
         self.assertEqual(stop["stop_reason"], SQ.REASON_READ_CAP)
         self.assertEqual(stop["decision_status"], SQ.NOT_DECIDED_YET)
 
+    def _refused_before_any_call(self, extra, *, judges=None, status=5, code="SCORER_UNAVAILABLE", key=True,
+                                 start="--live"):
+        self.calls = []
+        argv = [start, "--level", "10", "--judges", judges or self.judge, "--text", self.text,
+                "--prompt", self.prompt] + extra
+        with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=self._fake_rate()):
+            got, out, err = self._run(argv, env={"VENICE_API_KEY": FAKE_KEY if key else ""})
+        self.assertEqual(self.calls, [], extra)
+        self.assertEqual(got, status, (extra, err))
+        self.assertIn("No judge was called.", err)
+        self.assertEqual(json.loads(out)["refusal"]["code"], code)
+
+    def test_python_without_numpy_refuses_before_any_call(self):
+        with mock.patch.dict(sys.modules, {"numpy": None}):
+            for extra in (["--se-target", "0.6"], ["--mode", "fast"], ["--reads", "2", "--score"]):
+                self._refused_before_any_call(extra)
+            for extra in (["--score"], ["--mode", "full"]):
+                self._refused_before_any_call(extra, start="--dry-run", key=False)
+
+    def test_judge_with_no_seat_standard_error_refuses_before_any_call(self):
+        both = self.judge + "," + UNSCORED_JUDGE
+        for judges in (UNSCORED_JUDGE, both):
+            for extra in (["--se-target", "0.6"], ["--mode", "full"], ["--score"]):
+                self._refused_before_any_call(extra, judges=judges, status=3, code="SEAT_SE_MISSING")
+            self._refused_before_any_call(["--score"], judges=judges, status=3, code="SEAT_SE_MISSING",
+                                          start="--dry-run")
+
+    def test_dry_run_and_live_agree_for_fixed_reads_without_a_score(self):
+        for judges, modules, words in ((UNSCORED_JUDGE, {}, UNSCORED_JUDGE), (self.judge, {"numpy": None}, "numpy")):
+            argv = ["--level", "10", "--judges", judges, "--text", self.text, "--prompt", self.prompt, "--reads", "2"]
+            with mock.patch.dict(sys.modules, modules), \
+                    mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=self._fake_rate()):
+                self.calls = []
+                status, out, err = self._run(["--dry-run"] + argv)
+                self.assertEqual((status, self.calls), (0, []), err)
+                self.assertIn("dry-run: 2 calls, 0 network calls", out)
+                self.assertIn("live_judge warning: these reads can be collected but not scored: ", err)
+                self.assertIn(words, err)
+                status, out, err = self._run(["--live"] + argv, env={"VENICE_API_KEY": FAKE_KEY})
+                self.assertEqual((status, len(json.loads(out)["ratings"])), (0, 2), err)
+
+    def test_refused_seat_data_refuses_before_any_call(self):
+        from aim.deploy import seat_data
+        with mock.patch("aim.deploy.pack_select.load_seat_data",
+                        side_effect=seat_data.SeatDataRefused("SEAT_DATA_INVALID")):
+            self._refused_before_any_call(["--mode", "fast"], status=4, code="SEAT_DATA_INVALID")
+
+    def test_preflight_does_not_change_the_estimate_or_the_stop(self):
+        status, out, err = self._live(["--se-target", "0.70", "--score"])
+        self.assertEqual(status, 0, err)
+        doc = json.loads(out)
+        self.assertEqual(len(doc["order"]["ratings"]), 2)
+        from aim.deploy.seat_scoring import score_order_document
+        self.assertEqual(doc["score"]["location"], score_order_document(doc["order"])["location"])
+
+    def test_scorer_lost_during_the_run_stops_it_and_keeps_the_ratings(self):
+        from aim.deploy import seat_data, seat_scoring
+        real = seat_scoring.score_order_document
+        lost = seat_scoring.refusal_document("SCORER_UNAVAILABLE")
+
+        def gone_document(order, *, data=None):
+            return lost if len(self.calls) >= 2 else real(order, data=data)
+
+        from aim.deploy import pack_select
+        real_load = pack_select.load_seat_data
+
+        def gone_data(*a, **k):
+            if len(self.calls) >= 2:
+                raise seat_data.SeatDataRefused("SEAT_DATA_INVALID")
+            return real_load(*a, **k)
+
+        for target, fake, status in (("aim.deploy.seat_scoring.score_order_document", gone_document, 5),
+                                     ("aim.deploy.pack_select.load_seat_data", gone_data, 4)):
+            self.calls = []
+            with mock.patch(target, side_effect=fake):
+                got, out, err = self._live(["--mode", "full"])
+            self.assertEqual(got, status, err)
+            self.assertEqual(len(self.calls), 2)
+            self.assertIn("stopped after 2 calls", err)
+            doc = json.loads(out)
+            self.assertEqual(len(doc["order"]["ratings"]), 2)
+            self.assertIsNone(doc["adaptive_stop"])
+            self.assertFalse(doc["score"]["scored"])
+
     def test_canonical_decide_is_used_for_mode(self):
         with mock.patch("aim.deploy.tools.live_judge.rate_one", side_effect=self._fake_rate(5)):
             with mock.patch("aim.deploy.sequential_test.decide_on_reads", wraps=SQ.decide_on_reads) as decide:
@@ -255,7 +341,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
             payload = {"model": seen[-1]["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 9, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {
@@ -275,7 +361,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
 
     def test_mcp_rejects_invalid_mode_and_se_target(self):
         judge = list_level_identities(10)[0]
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             bad_mode = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 10, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {
@@ -301,7 +387,7 @@ class TestMcpAdaptivePassthrough(unittest.TestCase):
             payload = {"model": doc["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1"}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 12, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {

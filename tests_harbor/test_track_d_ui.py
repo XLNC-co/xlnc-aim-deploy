@@ -381,6 +381,34 @@ def test_results_order_mhc_words_label_and_why_both(client):
     assert "standard error" in h
 
 
+EVIDENCE_SCOPE = ("Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration "
+                  "and validation evidence covers AI-generated texts only.")
+
+
+def test_why_note_states_what_the_evidence_covers(client):
+    # the fallback note, used when a summary carries no note of its own
+    fallback = render.render_summary(summary_with_error())
+    assert fallback.count(EVIDENCE_SCOPE) == 1
+    assert "shared by people, AIs and robots" not in fallback
+    # a recorded example carries its own note (a pinned file), so the page adds the sentence beside the level
+    examples = client.get("/api/recorded")[2]["examples"]
+    assert examples
+    for ex in examples:
+        assert EVIDENCE_SCOPE not in ex["summary"]["why_both"] and ex["html"].count(EVIDENCE_SCOPE) == 1
+    # a run with no level makes no such claim, so nothing is added to its own note
+    no_level = dict(summary_with_error(), aim=None, why_both="Its own note.")
+    assert EVIDENCE_SCOPE not in render.render_summary(no_level)
+
+
+def test_live_call_note_is_about_the_harbor_add_on_only(client):
+    page = client.get("/")[3]
+    note = re.search(r'<p class="muted" id="liveJudgeNote">([^<]*)</p>', page).group(1)
+    assert note == ("The Harbor add-on refuses live judge calls today. For live calls use the local app, the CLI or the "
+                    "MCP server. With an OpenAI-compatible endpoint or Venice a run here ends in an error before any call "
+                    "is made. Choose Fake judges to see a result.")
+    assert "AIM Deploy refuses every live judge call" not in page
+
+
 def test_recorded_level_comes_from_the_release_cut_mapping(client):
     from aim.deploy import cut_se as CSE
     cuts = CSE.load_cut_se()

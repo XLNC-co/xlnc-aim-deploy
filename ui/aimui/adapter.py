@@ -4,8 +4,16 @@
 
 The live provider uses aim.deploy.live.venice and aim.deploy.live.rating. The default rating prompt is the built-in MHC scale; a custom prompt may still be supplied
 at runtime. parse_category remains the mock placeholder: a reply counts only if it is a whole number 0 to 8.
+
+A live call may carry a deadline, a time.monotonic() value. Nothing is sent after it, each attempt gets no more than the
+time left, and a call that runs out of time is TIMED_OUT.
+
+A call may also carry a dict, facts. The provider writes in it what is known of the call: the keys of
+aim.deploy.live.rating.PROVENANCE_KEYS, and "reply_text" only when keep_reply is true.
 """
+import re
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -85,7 +93,7 @@ class MockProvider(Provider):
             return list(self._listing)
         return list(self.CANNED.keys())
 
-    def complete(self, *, judge, text, key, read_index):
+    def complete(self, *, judge, text, key, read_index, facts=None, keep_reply=False):
         if not key:
             raise ProviderError("No key was supplied.", code="NO_KEY")
         if judge in self.CANNED:
@@ -93,9 +101,12 @@ class MockProvider(Provider):
         else:
             replies = _panel_mock_replies(judge)
         if self.delay:
-            import time
             time.sleep(self.delay)
         reply = replies[read_index % len(replies)]
+        if facts is not None:
+            from aim.deploy.live.rating import _add_reply
+            facts.update(model_requested=judge, surface="canned replies", attempts=1, warnings=[])
+            _add_reply(facts, reply, key, keep_reply)
         if self.after_read is not None:
             self.after_read(read_index)
         return reply
@@ -105,6 +116,9 @@ def _panel_mock_replies(judge):
     """Deterministic made-up replies for a panel identity that is not one of the three stub judges."""
     seed = sum(ord(ch) for ch in str(judge))
     return [str(((seed + i) % 5) + 3) for i in range(8)]
+
+
+TIMED_OUT_MESSAGE = "The live call timed out."
 
 
 class VeniceProvider(Provider):
@@ -129,7 +143,8 @@ class VeniceProvider(Provider):
                     seen.append(ident)
         return seen
 
-    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
+                 deadline=None, facts=None, keep_reply=False):
         from aim.deploy.live.rating import load_surfaces, rate_one
         from aim.deploy.live.venice import LiveError, redact_key
         if not key:
@@ -140,14 +155,21 @@ class VeniceProvider(Provider):
             pair = load_prompt(None)
         sys_prompt, user_template = pair
         use_surfaces = surfaces if surfaces is not None else (self.surfaces or load_surfaces())
-        use_model = model or self.routes.get(judge) or judge
+        use_model = model_for_provider(judge, "venice", _routes_with(judge, model, self.routes))
+        facts = {} if facts is None else facts
+        facts.update(model_requested=use_model, host=ALLOWED_HOST)  # known also when the call never comes back
         try:
             got = rate_one(
                 identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=use_surfaces, transport=self.transport,
+                user_template=user_template, key=key, surfaces=use_surfaces, keep_reply=keep_reply,
+                transport=self.transport, sleep=sleep, deadline=deadline,
             )
         except LiveError as exc:
+            facts.update(exc.provenance or {})
+            if exc.code in ("TIMEOUT", "LATE"):  # LATE: the reply came after the deadline and is not used
+                raise ProviderError(TIMED_OUT_MESSAGE, code="TIMED_OUT") from None
             raise ProviderError(redact_key(exc.message, key), code=exc.code) from None
+        facts.update(got.get("provenance") or {})
         return str(got["category"])
 
 
@@ -168,16 +190,19 @@ def _route_model_id(identity, routes):
     return None
 
 
+def _routes_with(judge, model, routes):
+    """The routes for one call. A model the caller names wins; the judge identity itself is not a model id."""
+    return {judge: model} if model and model != judge else routes
+
+
 def model_for_provider(identity, provider, routes=None):
-    """Return the model id for a calibrated identity on one provider, or None."""
+    """Return the model id for a calibrated identity on one provider, or None.
+
+    It is the routed id, or else the identity without its @date, as in aim.deploy.live.rating.model_id_for."""
     if not isinstance(identity, str) or not identity:
         return None
-    routed = _route_model_id(identity, routes)
-    if provider == "venice":
-        return routed or identity
-    if provider == "custom":
-        return identity
-    slug = routed or identity
+    from aim.deploy.live.rating import base_identity
+    slug = _route_model_id(identity, routes) or base_identity(identity)
     if provider == "openai" and not str(slug).startswith("gpt"):
         return None
     if provider == "xai" and not str(slug).startswith("grok"):
@@ -223,9 +248,28 @@ def _openai_chat_body(model, sys_prompt, user_prompt):
     }
 
 
+# What a host adds to the name it was asked for when it names the dated version that answered: -2024-08-06, -20240806,
+# -0806 (month and day) or -2408 (year and month).
+_DATED_TAIL = re.compile(r"[-@](20[0-9]{2}-[0-9]{2}-[0-9]{2}|20[0-9]{6}|(0[1-9]|1[0-2])([0-2][0-9]|3[01])"
+                         r"|2[0-9](0[1-9]|1[0-2]))")
+
+
+def _check_returned_model(doc, requested, facts, key):
+    """The check of aim.deploy.live.venice, for hosts that can answer with a longer dated name of the same model. That
+    name is accepted with a warning. A reply without a name has its own warning. Any other name is refused."""
+    from aim.deploy.live.venice import _check_model
+    got = doc.get("model")
+    if isinstance(got, str) and got.startswith(requested) and _DATED_TAIL.fullmatch(got[len(requested):]):
+        facts["warnings"].append("the host answered with a dated model name")
+        return
+    _check_model(doc, requested, key)
+
+
 class OpenAICompatibleProvider(Provider):
-    """HTTPS OpenAI-compatible chat completions for a non-Venice host."""
+    """HTTPS OpenAI-compatible chat completions for a non-Venice host. A 429 or 503 is retried once after the wait that
+    the Venice transport uses. Any other status fails the read with its own code."""
     is_mock = False
+    CALL_SECONDS = 60.0  # the time for one call when the caller sets no deadline
 
     def __init__(self, provider, *, chat_url, allowed_host=None, transport=None, prompt=None,
                  routes=None, keystore=None):
@@ -241,13 +285,70 @@ class OpenAICompatibleProvider(Provider):
     def list_models(self):
         return VeniceProvider().list_models()
 
-    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
-        import json
+    def _send_once(self, url, headers, body, deadline):
+        """One attempt. Returns (status, response_bytes, response_headers)."""
         import ssl
         import urllib.error
         import urllib.request
-        from aim.deploy.live.rating import fill_user, load_prompt, parse_chat_category
-        from aim.deploy.live.venice import LiveError, dumps_body, redact_key
+        from aim.deploy.live.venice import _TimedHTTPS
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError()
+        if self.transport is not None:
+            return self.transport(url, headers, body, left)
+        request = urllib.request.Request(url, data=body, method="POST")
+        for name, value in headers.items():
+            request.add_header(name, value)
+        timed = _TimedHTTPS(left, ssl.create_default_context())  # each read may wait only for the time that is left
+        host = self.allowed_host or urlsplit(url).hostname
+        opener = urllib.request.build_opener(
+            timed,
+            make_refuse_cross_host_redirect(host),
+        )
+        try:
+            with opener.open(request, timeout=left) as resp:
+                if not openai_host_allowed(resp.geturl(), host):
+                    raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
+                return getattr(resp, "status", None) or resp.getcode(), timed.read(resp), {}
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            return exc.code, b"", dict(exc.headers or {})
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise TimeoutError() from None
+            raise
+
+    def _send(self, url, headers, body, deadline, sleep, facts):
+        """The attempts of one call. Returns (status, response_bytes)."""
+        from aim.deploy.live.venice import MAX_ATTEMPTS, WAIT_STATUSES, _wait_before_retry
+        for attempt in range(MAX_ATTEMPTS):
+            facts["attempts"] = attempt + 1
+            try:
+                status, raw, got = self._send_once(url, headers, body, deadline)
+            except ProviderError:
+                raise
+            except TimeoutError:
+                raise ProviderError(TIMED_OUT_MESSAGE, code="TIMED_OUT") from None
+            except Exception:
+                raise ProviderError("The live call could not be completed.", code="NETWORK") from None
+            if int(status) not in WAIT_STATUSES or attempt + 1 == MAX_ATTEMPTS:
+                break
+            # None: the time left does not cover the wait. A sleep that returns True was interrupted by the caller.
+            delay = _wait_before_retry(got, attempt, 0.0, deadline - time.monotonic())
+            if delay is None or (delay and (sleep or time.sleep)(delay)):
+                break
+        return int(status), raw
+
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
+                 deadline=None, facts=None, keep_reply=False):
+        import json
+        from aim.deploy.calibration_age import utc_now
+        from aim.deploy.live.rating import (
+            SURFACE_CHAT, _add_reply, fill_user, load_prompt, parse_chat_category, prompt_kind, prompt_sha256,
+        )
+        from aim.deploy.live.venice import (
+            TERMINAL_STATUSES, LiveError, _chat_content, _reply_facts, _settings_sent, dumps_body,
+        )
 
         if not key:
             raise ProviderError("No key was supplied.", code="NO_KEY")
@@ -255,7 +356,7 @@ class OpenAICompatibleProvider(Provider):
         if not pair:
             pair = load_prompt(None)
         sys_prompt, user_template = pair
-        use_model = model or model_for_provider(judge, self.provider, self.routes)
+        use_model = model_for_provider(judge, self.provider, _routes_with(judge, model, self.routes))
         if not use_model:
             raise ProviderError("This judge has no route on the configured provider.", code="NO_ROUTE")
         url = self.chat_url
@@ -265,40 +366,32 @@ class OpenAICompatibleProvider(Provider):
                 host = urlsplit(url).hostname
             if not openai_host_allowed(url, host):
                 raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
-        body = dumps_body(_openai_chat_body(use_model, sys_prompt, fill_user(user_template, text)))
+        request = _openai_chat_body(use_model, sys_prompt, fill_user(user_template, text))
+        body = dumps_body(request)
+        facts = {} if facts is None else facts
+        facts.update(model_requested=use_model, host=urlsplit(url).hostname, surface=SURFACE_CHAT,
+                     settings=_settings_sent(request), prompt_sha256=prompt_sha256(sys_prompt, user_template),
+                     prompt_kind=prompt_kind(sys_prompt, user_template), attempts=0, warnings=[],
+                     called_utc=utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z"))
         headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
-        try:
-            if self.transport is not None:
-                status, raw, _hdrs = self.transport(url, headers, body, 60)
-            else:
-                request = urllib.request.Request(url, data=body, method="POST")
-                for name, value in headers.items():
-                    request.add_header(name, value)
-                context = ssl.create_default_context()
-                host = self.allowed_host or urlsplit(url).hostname
-                opener = urllib.request.build_opener(
-                    urllib.request.HTTPSHandler(context=context),
-                    make_refuse_cross_host_redirect(host),
-                )
-                with opener.open(request, timeout=60) as resp:
-                    status = getattr(resp, "status", None) or resp.getcode()
-                    raw = resp.read()
-                    final = resp.geturl()
-                    if not openai_host_allowed(final, host):
-                        raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
-        except ProviderError:
-            raise
-        except Exception:
-            raise ProviderError("The live call could not be completed.", code="NETWORK") from None
-        if int(status) != 200:
-            raise ProviderError("The live call failed with status %d." % int(status), code="HTTP_%d" % int(status))
+        if deadline is None:
+            deadline = time.monotonic() + self.CALL_SECONDS
+        status, raw = self._send(url, headers, body, deadline, sleep, facts)
+        if status != 200:
+            verb = "was refused" if status in TERMINAL_STATUSES else "failed"
+            raise ProviderError("The live call %s with status %d." % (verb, status), code="HTTP_%d" % status)
+        if time.monotonic() > deadline:  # the reply came after the deadline and is not used
+            raise ProviderError(TIMED_OUT_MESSAGE, code="TIMED_OUT")
         try:
             doc = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
-            content = doc["choices"][0]["message"]["content"]
+            facts.update(_reply_facts(doc, key))
+            _check_returned_model(doc, use_model, facts, key)
+            content = _chat_content(doc)
+        except LiveError as exc:
+            raise ProviderError(exc.message, code=exc.code) from None
         except Exception:
             raise ProviderError("The live reply could not be parsed.", code="UNPARSEABLE") from None
-        if not isinstance(content, str) or not content.strip():
-            raise ProviderError("The live reply was empty.", code="EMPTY")
+        _add_reply(facts, content, key, keep_reply)
         category = parse_chat_category(content)
         if category is None:
             from aim.deploy.live.rating import classify_unusable_reply, unusable_reply_message
@@ -329,19 +422,20 @@ class RoutingProvider(Provider):
         base = None if self.keystore is None else self.keystore.base_url("custom")
         return chat_url_for("custom", base)
 
-    def route_for(self, judge):
+    def route_for(self, judge, model=None):
         from .keystore import PROVIDERS, host_of_url
+        routes = _routes_with(judge, model, self.routes)
         store = self.keystore
         if store is None:
-            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", routes),
                     "host": ALLOWED_HOST, "non_venice": False}
         chosen = store.default_provider()
         if chosen is None:
             return None
         if chosen == "venice":
-            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", routes),
                     "host": ALLOWED_HOST, "non_venice": False, "key": store.get("venice")}
-        model = model_for_provider(judge, chosen, self.routes)
+        model = model_for_provider(judge, chosen, routes)
         if not model:
             return {"provider": chosen, "model": None, "host": None, "non_venice": True, "skip": True,
                     "key": store.get(chosen)}
@@ -354,8 +448,9 @@ class RoutingProvider(Provider):
         return {"provider": chosen, "model": model, "host": host, "non_venice": True,
                 "url": url, "key": store.get(chosen)}
 
-    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None):
-        route = self.route_for(judge)
+    def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
+                 deadline=None, facts=None, keep_reply=False):
+        route = self.route_for(judge, model)
         self.last_route = route
         if route is None:
             raise ProviderError("No key was supplied.", code="NO_KEY")
@@ -364,7 +459,8 @@ class RoutingProvider(Provider):
         use_key = route.get("key") or key
         if route["provider"] == "venice":
             return self.venice.complete(judge=judge, text=text, key=use_key, read_index=read_index,
-                                        prompt=prompt, model=model or route["model"], surfaces=surfaces)
+                                        prompt=prompt, model=route["model"], surfaces=surfaces,
+                                        sleep=sleep, deadline=deadline, facts=facts, keep_reply=keep_reply)
         host = route.get("host")
         other = OpenAICompatibleProvider(
             route["provider"], chat_url=route.get("url") or "", allowed_host=host,
@@ -372,7 +468,8 @@ class RoutingProvider(Provider):
             keystore=self.keystore,
         )
         return other.complete(judge=judge, text=text, key=use_key, read_index=read_index,
-                              prompt=prompt, model=route["model"], surfaces=surfaces)
+                              prompt=prompt, model=route["model"], surfaces=surfaces, sleep=sleep, deadline=deadline,
+                              facts=facts, keep_reply=keep_reply)
 
 
 def make_provider(live=False, **mock_kwargs):

@@ -78,6 +78,7 @@
         </div>
       </div>
     </div>
+    <p class="previewline" id="demoLockBanner" role="note" hidden><strong>Demo mode: nothing leaves this computer.</strong></p>
     <p class="previewline" id="simPreviewLine" role="note" hidden>
       <svg class="icon notice-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M8 2.25 14 13H2L8 2.25Z"/>
@@ -89,8 +90,16 @@
   </div>
 </header>
 
+<p id="runStatus" class="sr-only" role="status" aria-live="polite"></p>
+
 <main id="workbenchMain" data-view="measure">
   <p id="pageMsg" role="alert"></p>
+  <details id="unfinishedRuns" class="audit-details" hidden>
+    <summary>Live runs that did not finish</summary>
+    <p class="help-copy" data-label="journal_unfinished"></p>
+    <ul id="unfinishedRunList"></ul>
+    <p id="unfinishedRunMsg" aria-live="polite"></p>
+  </details>
   <hgroup class="workbench-meta">
     <p class="meta-header" data-brand="header"></p>
     <p class="meta-banner" data-brand="preview_banner"></p>
@@ -106,7 +115,7 @@
         <h1 id="h1">Calibrated judge pool</h1>
         <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
-      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.
+      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the highest-ranked available judge by MCpk for the current &theta; from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.
         <button type="button" id="tipMcpk" class="help-tip" aria-expanded="false" aria-controls="tipMcpkPanel" aria-label="About judge and item MCpk">?</button>
       </p>
       <div id="tipMcpkPanel" class="help-tip-panel" role="tooltip" hidden>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict on a judge.</div>
@@ -114,6 +123,7 @@
     <div class="form-section">
       <h2 id="poolRegionHeading">MHC region</h2>
       <div id="levelGrid" role="radiogroup" aria-label="Level"></div>
+      <p class="help-copy">From the limits: “A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location is not a level claim.”</p>
     </div>
     <div class="form-section">
       <div class="panel-header-row">
@@ -183,6 +193,7 @@
         <option value="12">L12</option>
       </select>
       <p id="seatChoose" data-label="seat_choose_level"></p>
+      <p class="help-copy">From the limits: “A result holds only if the caller names the right level, and there is no rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set for seat results, so a seat location is not a level claim.”</p>
     </div>
     <div id="seatListMsg" aria-live="polite"></div>
     <div class="table-wrap">
@@ -387,7 +398,7 @@
             </button>
           </div>
           <div id="passiveScalesDetails" class="scale-details" hidden>
-            <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 calibrated L8–L12 items (active by default).</p>
+            <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 of the 24 admitted items (L8 to L12), active by default.</p>
             <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. The canonical 8-item bank remains available as a legacy fallback.</p>
             <p class="help-copy">Exploratory community/unsigned instrument shipped beside the 8-item bank. Not an XLNC credential.</p>
             <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
@@ -399,6 +410,7 @@
             <button type="button" id="activeScalesDetailsBtn" class="scale-details-btn" aria-expanded="false" aria-controls="activeScalesDetails" aria-label="Details: Active Scales">Details</button>
           </div>
           <p class="scale-mode-guidance">Prompt a model, human, or robot with calibrated tasks to test peak capability.</p>
+          <p class="scale-mode-meta">Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration and validation evidence covers AI-generated texts only.</p>
           <div id="activeScaleList" class="scale-list" role="radiogroup" aria-label="Installed active measurement scales">
             <button type="button" id="scaleActiveMhcBtn" class="scale-item" role="radio" aria-checked="false">
               <span class="scale-item-name">MHC Active</span>
@@ -431,8 +443,57 @@
             </div>
             <label for="activeLsl">LSL (business goal lower limit on MHC)</label>
             <input id="activeLsl" type="text" inputmode="decimal" autocomplete="off" placeholder="Uses the selected level cut when blank">
+            <fieldset class="stopping-rules">
+              <legend>Limits for live scoring</legend>
+              <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="activeCostCheck">
+                  <input id="activeCostCheck" type="checkbox" checked>
+                  <span>Cost limit for this scoring (USD)</span>
+                </label>
+                <div class="rule-control">
+                  <div class="dollar-input">
+                    <span class="dollar-prefix" aria-hidden="true">$</span>
+                    <label class="sr-only" for="activeMaxDollars">Maximum dollars for this scoring</label>
+                    <input id="activeMaxDollars" type="text" inputmode="decimal" autocomplete="off" value="5.00" aria-describedby="activeLimitError">
+                  </div>
+                </div>
+                <div class="rule-subrow">
+                  <label for="activeCostTable">Local cost table path (JSON)</label>
+                  <input id="activeCostTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json" aria-describedby="activeLimitError">
+                  <p class="help-copy">A live run with a cost limit needs this table. It holds one fixed amount per judge call for each model. Demo mode bills nothing, so the table is optional there.</p>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="activeTimeCheck">
+                  <input id="activeTimeCheck" type="checkbox" checked>
+                  <span>Time limit for this scoring (minutes)</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="activeMaxMinutes">Maximum minutes for this scoring</label>
+                  <input id="activeMaxMinutes" type="text" inputmode="decimal" autocomplete="off" value="30" class="input-measure" aria-describedby="activeLimitError">
+                </div>
+              </div>
+              </div>
+              <span id="activeLimitError" class="field-error" aria-live="polite"></span>
+            </fieldset>
+            <p class="help-copy" data-label="journal_note"></p>
+            <label class="checkbox-label" for="activeSaveRawReplies">
+              <input id="activeSaveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
+              <button type="button" id="activeStopBtn" hidden>Stop scoring</button>
+            </div>
+            <div id="activeRoutes" role="group" aria-labelledby="activeRoutesText" hidden></div>
+            <div id="activeConfirm" role="group" aria-labelledby="activeConfirmText" hidden>
+              <p id="activeConfirmText"></p>
+              <div class="button-group">
+                <button type="button" id="activeConfirmBtn" class="btn-primary">Make these calls</button>
+                <button type="button" id="activeConfirmCancelBtn">Do not make them</button>
+              </div>
             </div>
             <p id="activeScoreStatus" class="help-copy" aria-live="polite"></p>
             <div id="activeScoreResult" class="active-score-result"></div>
@@ -441,7 +502,9 @@
               <button type="button" id="activeExportScoreHtmlBtn">Copy score HTML</button>
               <button type="button" id="activeExportScoreMdBtn">Copy score Markdown</button>
               <button type="button" id="activeExportScoreTextBtn">Copy score text</button>
+              <button type="button" id="activeSaveRecordBtn" hidden>Save run record</button>
             </div>
+            <p id="activeRecordMsg" aria-live="polite"></p>
           </div>
         </section>
         <div id="scaleDropHint" class="scale-drop-hint" hidden>Drop .aimpack file to verify offline</div>
@@ -451,6 +514,7 @@
           </svg>
           <span>Add scale or calibration pack</span>
         </button>
+        <p id="packSwitchHeld" class="scale-version-meta" role="status" hidden></p>
         <p id="scaleActionMsg" class="field-error" aria-live="polite"></p>
         <div id="scaleCommunityFooter" class="scale-community-footer">
           <div id="packFreshnessBox" class="pack-freshness" aria-live="polite">
@@ -462,7 +526,7 @@
             <button type="button" id="tipPackTrust" class="help-tip" aria-expanded="false" aria-controls="tipPackTrustPanel" aria-label="About signed and unsigned scale packs">?</button>
             <button type="button" id="tipCalAge" class="help-tip" aria-expanded="false" aria-controls="tipCalAgePanel" aria-label="About calibration age">?</button>
           </p>
-          <div id="tipPackTrustPanel" class="help-tip-panel" role="tooltip" hidden>A signed pack has a valid Ed25519 signature checked on this computer. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential. Bundled packs in this repository are unsigned.</div>
+          <div id="tipPackTrustPanel" class="help-tip-panel" role="tooltip" hidden>A signed pack has a valid Ed25519 signature checked on this computer. A signature shows who issued a pack and that it has not changed; it is not proof that its values are accurate. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential. Bundled packs in this repository are unsigned.</div>
           <div id="tipCalAgePanel" class="help-tip-panel" role="tooltip" hidden>A notice that a pack is older than 100 days is an age notice only. Scores still use that pack. The notice is not a finding that the judges drifted.</div>
           <div id="scaleFooterDetails" class="scale-details" hidden>
             <p id="scaleFooterAge" class="help-copy" hidden></p>
@@ -471,7 +535,7 @@
             <p class="help-copy"><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
             <p class="help-copy"><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
             <p class="scale-footnote">Measure one dimension at a time.</p>
-            <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
+            <p class="help-copy scoring-mode-help">Multi-item scale (recommended over a single item): scores outputs across several items, which narrows the range. Use the result as one input to a release decision, with its standard error. The bundled pack is COMMUNITY / UNSIGNED.</p>
             <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output for early prompt prototyping and rough checks before a dimension gates releases.</p>
           </div>
         </div>
@@ -507,7 +571,7 @@
             <button type="button" id="tipMeasureSample" class="help-tip" aria-expanded="false" aria-controls="tipMeasureSamplePanel" aria-label="About measuring a sample">?</button>
           </h1>
           <div id="tipMeasureSamplePanel" class="help-tip-panel" role="tooltip" hidden>Measure what the task requires on MHC using a representative sample of task statements. The result is a location on that ruler, not a pass or fail grade.</div>
-          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when certainty is reached. Disable a judge on the pool screen if you do not want that endpoint called.</p>
+          <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects the highest-ranked available judges by MCpk from the active calibrated pool and stops when the selected stopping rule is met. Disable a judge on the pool screen if you do not want that endpoint called.</p>
 
           <div class="form-section">
             <label for="standardName">Sample or standard name (optional)</label>
@@ -527,7 +591,7 @@
                   <span>Multi-sample portfolio</span>
                 </label>
               </div>
-              <p id="portfolioNote" class="help-copy" hidden>Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.</p>
+              <p id="portfolioNote" class="help-copy" hidden>Pooling 10 to 20 separate samples narrows the interval.</p>
               <p id="portfolioBoundarySeR5Note" class="help-copy" hidden>Multi-sample portfolio 99% CI reporting shows the Cal-2027.01 r5 matched-panel boundary SE beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail se_cut = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
             </fieldset>
             <div id="singleSampleBox">
@@ -593,9 +657,10 @@
         <section class="screen" data-screen="3" aria-labelledby="h3" hidden>
           <h1 id="h3">Stopping rules</h1>
           <dl id="reviewSummary"></dl>
+          <p id="textCheck" class="notice-inline" role="status" hidden></p>
           <fieldset id="stoppingRules" class="stopping-rules">
             <legend>When should AIM stop measuring?</legend>
-            <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are optional safety stops.</p>
+            <p id="stoppingRulesHelp" class="help-copy">Scale certainty is enabled by default so AIM adapts across the panel and stops once the location estimate is tight enough. Cost and time limits are safety stops. The time limit is on until you turn it off.</p>
             <div class="rule-list">
               <div class="rule-row certainty-inline">
                 <label class="checkbox-label rule-toggle" for="stopCertaintyCheck">
@@ -643,45 +708,62 @@
                   <label for="costTable">Local cost table path (JSON)</label>
                   <input id="costTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json">
                   <p class="help-copy">Reads one fixed amount per judge call for each model. A missing model stops the run because the cost is unknown. Mock demo dollar figures are simulated.</p>
+                  <p id="costEstimate" class="help-copy" aria-live="polite"></p>
                 </div>
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopTimeCheck">
-                  <input id="stopTimeCheck" type="checkbox">
+                  <input id="stopTimeCheck" type="checkbox" checked>
                   <span>Time limit</span>
                 </label>
                 <div class="rule-control" id="stopTimeControl" hidden>
                   <label class="sr-only" for="stopTimeSelect">Maximum run time preset</label>
                   <select id="stopTimeSelect">
                     <option value="60">1 min</option>
-                    <option value="300" selected>5 min</option>
+                    <option value="300">5 min</option>
                     <option value="600">10 min</option>
-                    <option value="1800">30 min</option>
+                    <option value="1800" selected>30 min</option>
                     <option value="3600">60 min</option>
                     <option value="custom">Custom seconds…</option>
                   </select>
                   <div id="stopTimeCustomWrap" class="seconds-input" hidden>
                     <label class="sr-only" for="maxSeconds">Maximum elapsed time in seconds</label>
-                    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off" placeholder="300">
+                    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off" placeholder="300" aria-describedby="stopTimeError">
                     <span class="unit-suffix" aria-hidden="true">s</span>
                   </div>
+                  <span id="stopTimeError" class="field-error" aria-live="polite"></span>
                 </div>
               </div>
             </div>
           </fieldset>
           <div class="form-section">
-            <label for="reads">Maximum reads</label>
+            <p id="costSuggest" class="help-copy" hidden>First live run? Turn on the cost limit above to cap what this run can spend. It needs a local cost table.</p>
+            <label id="readsLabel" for="reads">Maximum reads</label>
             <input id="reads" type="text" inputmode="numeric" value="22" autocomplete="off" class="input-measure" max="22">
             <p id="readsNote" class="help-copy"></p>
             <p id="itemBankCaveat" class="help-copy" hidden></p>
+            <div id="journalTextRow" hidden>
+              <p class="help-copy" data-label="journal_note"></p>
+              <label class="checkbox-label" for="journalText">
+                <input id="journalText" type="checkbox">
+                <span data-label="journal_text"></span>
+              </label>
+            </div>
+            <label class="checkbox-label" for="saveRawReplies">
+              <input id="saveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
             </div>
+            <div id="runRoutes" role="group" aria-labelledby="runRoutesText" hidden></div>
             <p id="runKeyNote" class="run-key-note" hidden>Add an API key in Step 1 to run a live measurement.</p>
             <div id="progressBox" hidden>
-              <progress id="progress" value="0" max="4"></progress>
-              <p id="progressText" aria-live="polite"></p>
+              <progress id="progress" value="0" max="4" aria-label="Usable reads"></progress>
+              <p id="progressText"></p>
+              <p id="journalStatus" class="help-copy" aria-live="polite"></p>
               <div id="liveTraceBox" class="trace-live" hidden>
                 <div id="liveTrajectory" class="trace-chart-wrap"></div>
                 <div id="liveJudgeProgress" class="trace-section"></div>
@@ -694,6 +776,8 @@
               </div>
             </div>
             <p id="runMsg" aria-live="polite"></p>
+            <button id="saveEndedRunRecord" type="button" hidden>Save run record</button>
+            <p id="endedRunRecordMsg" aria-live="polite"></p>
           </div>
         </section>
 
@@ -713,7 +797,9 @@
             <button id="saveAsStandardBtn" type="button" class="btn-primary">Save as target standard</button>
             <button id="jumpToCompareBtn" type="button" hidden>Evaluate Performer (LLM, Robot, Human) against this standard →</button>
             <button id="saveReport" type="button">Save this report as a file</button>
+            <button id="saveRunRecord" type="button">Save run record</button>
           </div>
+          <p id="runRecordMsg" aria-live="polite"></p>
           <p id="savedStandardMsg" class="saved-standard-msg" aria-live="polite"></p>
         </section>
       </div>
@@ -724,7 +810,7 @@
           <h1 id="cmpH0">Candidate performer outputs and optional target
             <button type="button" id="tipEvaluatePerformer" class="help-tip" aria-expanded="false" aria-controls="tipEvaluatePerformerPanel" aria-label="About evaluating a performer">?</button>
           </h1>
-          <div id="tipEvaluatePerformerPanel" class="help-tip-panel" role="tooltip" hidden>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file. A comparison is a location difference, not a pass or fail grade.</div>
+          <div id="tipEvaluatePerformerPanel" class="help-tip-panel" role="tooltip" hidden>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file. A comparison is a location difference, not a pass or fail grade. Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration and validation evidence covers AI-generated texts only.</div>
           <p id="cmpIntroHelp" class="help-copy">Measure candidate performers (LLMs, robots, or humans) on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
 
           <fieldset class="target-standard-box">
@@ -772,6 +858,7 @@
         <section class="compare-screen" data-cmp-step="1" aria-labelledby="cmpH1" hidden>
           <h1 id="cmpH1">Stopping rules for LLM evaluation</h1>
           <dl id="cmpReviewSummary" class="review-dl"></dl>
+          <p id="cmpTextCheck" class="notice-inline" role="status" hidden></p>
           <fieldset class="stopping-rules">
             <legend>Per-sample stopping rules</legend>
             <p class="help-copy">AIM measures each candidate sample with the same adaptive item-by-judge measurement as Measure a sample, and applies these stopping rules per sample.</p>
@@ -793,20 +880,63 @@
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="cmpReadsLabel">
-                  <span>Maximum reads per sample</span>
+                  <span id="cmpReadsTitle">Maximum reads per sample</span>
                 </label>
                 <div class="rule-control">
-                  <label class="sr-only" for="cmpReads">Maximum reads per sample</label>
+                  <label id="cmpReadsSrLabel" class="sr-only" for="cmpReads">Maximum reads per sample</label>
                   <input id="cmpReads" type="text" inputmode="numeric" value="" autocomplete="off" class="input-measure">
                   <p id="cmpReadsNote" class="help-copy">Defaults to the full pool of active items times calibrated judges. Type a lower number to limit each sample. With certainty Off, the default is 6 unless you type a number.</p>
+                  <p id="cmpCallsLine" class="help-copy" aria-live="polite"></p>
                 </div>
               </div>
             </div>
           </fieldset>
+          <fieldset class="stopping-rules">
+            <legend>Limits for the whole comparison</legend>
+            <p class="help-copy">All samples share these limits. When one is reached, no more judge calls are made and the samples measured so far are shown.</p>
+            <div class="rule-list">
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpCostCheck">
+                  <input id="cmpCostCheck" type="checkbox" checked>
+                  <span>Cost limit for the whole comparison (USD)</span>
+                </label>
+                <div class="rule-control">
+                  <div class="dollar-input">
+                    <span class="dollar-prefix" aria-hidden="true">$</span>
+                    <label class="sr-only" for="cmpMaxDollars">Maximum dollars for the whole comparison</label>
+                    <input id="cmpMaxDollars" type="text" inputmode="decimal" autocomplete="off" value="5.00" aria-describedby="cmpLimitError">
+                  </div>
+                </div>
+                <div class="rule-subrow">
+                  <label for="cmpCostTable">Local cost table path (JSON)</label>
+                  <input id="cmpCostTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json" aria-describedby="cmpLimitError">
+                  <p class="help-copy">A live run with a cost limit needs this table. It holds one fixed amount per judge call for each model. Demo mode bills nothing, so the table is optional there.</p>
+                </div>
+              </div>
+              <div class="rule-row">
+                <label class="checkbox-label rule-toggle" for="cmpTimeCheck">
+                  <input id="cmpTimeCheck" type="checkbox" checked>
+                  <span>Time limit for the whole comparison (minutes)</span>
+                </label>
+                <div class="rule-control">
+                  <label class="sr-only" for="cmpMaxMinutes">Maximum minutes for the whole comparison</label>
+                  <input id="cmpMaxMinutes" type="text" inputmode="decimal" autocomplete="off" value="60" class="input-measure" aria-describedby="cmpLimitError">
+                </div>
+              </div>
+            </div>
+            <span id="cmpLimitError" class="field-error" aria-live="polite"></span>
+          </fieldset>
           <div class="form-section">
+            <p class="help-copy" data-label="journal_note"></p>
+            <label class="checkbox-label" for="cmpSaveRawReplies">
+              <input id="cmpSaveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
             </div>
+            <div id="cmpRoutes" role="group" aria-labelledby="cmpRoutesText" hidden></div>
             <div id="cmpProgressBox" class="cmp-progress-box" hidden>
               <h2 id="cmpProgressHeading" class="cmp-progress-heading">Evaluation running</h2>
               <div class="run-summary-row">
@@ -822,7 +952,7 @@
                   </button>
                 </div>
               </div>
-              <p id="cmpProgressText" aria-live="polite"></p>
+              <p id="cmpProgressText"></p>
               <progress id="cmpProgress" value="0" max="1" aria-label="Completed samples"></progress>
               <ul id="cmpJudgeChips" class="judge-chips" aria-label="Judges in use for this sample"></ul>
               <div id="cmpLiveTraceBox" class="trace-live" hidden>
@@ -831,6 +961,7 @@
               </div>
             </div>
             <p id="cmpRunMsg" aria-live="polite"></p>
+            <div id="cmpEndedRunRecords" hidden></div>
           </div>
         </section>
 
@@ -841,6 +972,7 @@
             <button id="cmpExportBtn" type="button" class="btn-primary">Export comparison report (JSON)</button>
             <button id="cmpNewRunBtn" type="button">Edit candidates &amp; re-run</button>
           </div>
+          <div id="cmpRunRecords" hidden></div>
         </section>
       </div>
 
@@ -855,165 +987,169 @@
   </div>
 
 
-  <!-- 2-Step Local .aimpack Import Sheet (strictly offline) -->
-  <div id="packImportOverlay" class="pack-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="packSheetTitle" hidden>
-    <div id="packSheetDialog" class="pack-sheet" tabindex="-1">
-      <div class="pack-sheet-head">
-        <div>
-          <p id="packSheetStepKicker" class="pack-sheet-kicker">Step 1 of 2 · Local file verification</p>
-          <h2 id="packSheetTitle" class="pack-sheet-title">Add scale or calibration pack</h2>
-        </div>
-        <button type="button" id="packSheetClose" class="pack-sheet-close" aria-label="Close pack import sheet">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 4l8 8M12 4l-8 8"/>
-          </svg>
-        </button>
-      </div>
-
-      <div id="packStepSelect" class="pack-sheet-body">
-        <div id="packDropZone" class="pack-drop-zone" tabindex="0" role="region" aria-label="Drop a local pack file">
-          <svg class="pack-drop-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 16V4"/>
-            <path d="M7.5 8.5 12 4l4.5 4.5"/>
-            <path d="M4 15.5v2.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-2.5"/>
-          </svg>
-          <p class="pack-drop-title">Drop a local <code>.aimpack</code> file here</p>
-          <p class="pack-drop-sub">Signed XLNC calibration updates or purchased measurement scales.</p>
-          <button type="button" id="packPickBtn" class="btn-primary">Choose local file…</button>
-          <input id="packFileInput" type="file" accept=".aimpack,.zip" hidden>
-        </div>
-        <p class="pack-offline-note">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="7" width="10" height="7" rx="1.5"/>
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
-          </svg>
-          <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
-        </p>
-        <details id="packSheetCalibrationUpdates" class="help-copy">
-          <summary>Free annual snapshot and paid calibration updates</summary>
-          <p><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
-          <p><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
-          <p><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
-        </details>
-      </div>
-
-      <div id="packStepVerify" class="pack-sheet-body" hidden>
-        <div class="pack-file-bar">
-          <div class="pack-file-meta">
-            <span id="packFileName" class="pack-file-name"></span>
-            <span id="packFileSize" class="pack-file-size"></span>
-          </div>
-          <button type="button" id="packChooseAnotherBtn" class="btn-quiet">Choose another file</button>
-        </div>
-
-        <p id="packVerifyLoading" class="pack-verify-loading" aria-live="polite" hidden>Verifying archive integrity and signature on this computer…</p>
-
-        <div id="packVerifyResult" class="pack-verify-result" aria-live="polite"></div>
-
-        <div id="packUnsignedOptInBox" class="pack-optin-box" hidden>
-          <label class="checkbox-label pack-optin-label" for="packUnsignedOptIn">
-            <input id="packUnsignedOptIn" type="checkbox">
-            <span>I understand this pack is unsigned</span>
-          </label>
-        </div>
-
-        <p id="packInstallMsg" class="pack-install-msg" aria-live="polite"></p>
-
-        <div id="packSheetActions" class="pack-sheet-actions">
-          <button type="button" id="packInstallSwitchBtn" class="btn-primary" hidden>Install &amp; switch now</button>
-          <button type="button" id="packInstallOnlyBtn" hidden>Install only</button>
-          <button type="button" id="packInstallUnsignedBtn" class="btn-primary" disabled hidden>Install unsigned pack</button>
-          <button type="button" id="packCancelBtn" class="btn-quiet">Cancel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="helpDrawer" class="help-drawer" role="dialog" aria-modal="true" aria-labelledby="helpDrawerTitle" hidden>
-    <div class="help-drawer-head">
-      <div>
-        <p class="help-drawer-kicker">Offline help</p>
-        <h2 id="helpDrawerTitle">Help</h2>
-      </div>
-      <button type="button" id="helpDrawerClose" class="btn-quiet">Close</button>
-    </div>
-    <div class="help-tabs" role="tablist" aria-label="Help sections">
-      <button type="button" class="help-tab" role="tab" id="helpTabWorkflow" aria-selected="true" aria-controls="helpPanelWorkflow">Workflow</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabReading" aria-selected="false" aria-controls="helpPanelReading">Reading a result</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabJudges" aria-selected="false" aria-controls="helpPanelJudges">Judges</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabPacks" aria-selected="false" aria-controls="helpPanelPacks">Packs</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabPrivacy" aria-selected="false" aria-controls="helpPanelPrivacy">Privacy</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabReadingList" aria-selected="false" aria-controls="helpPanelReadingList">Further reading</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabDiagnostics" aria-selected="false" aria-controls="helpPanelDiagnostics">Diagnostics</button>
-    </div>
-    <div id="helpPanelWorkflow" class="help-panel" role="tabpanel" aria-labelledby="helpTabWorkflow">
-      <p>From the clone, run <code>./start.sh</code>. Open the local URL it prints. For an offline demo, run <code>./start.sh --mock</code>.</p>
-      <p>Three-step workflow:</p>
-      <ol class="help-steps">
-        <li>Measure what the task requires on MHC using a representative sample of task statements.</li>
-        <li>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.</li>
-        <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
-      </ol>
-      <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
-    </div>
-    <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
-      <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>
-      <p>A refusal or an extreme pattern is never reported as 0. Do not turn a location into a pass or fail grade.</p>
-      <p>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</p>
-      <p>The 99%, 95%, and 80% settings are stopping and display settings. They are not verified accuracy claims. A cost or time stop leaves a run undecided.</p>
-    </div>
-    <div id="helpPanelJudges" class="help-panel" role="tabpanel" aria-labelledby="helpTabJudges" hidden>
-      <p>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict.</p>
-      <p>Disabling a judge excludes it from selection and failover for this session. Keep multiple families active to reduce uncertainty and preserve backups.</p>
-      <p>If every staying judge is disabled, the UI says <code>No calibrated judges are active. Re-enable at least one judge before running.</code></p>
-    </div>
-    <div id="helpPanelPacks" class="help-panel" role="tabpanel" aria-labelledby="helpTabPacks" hidden>
-      <p>A signed XLNC pack is verified locally with Ed25519. An unsigned community pack is COMMUNITY / UNSIGNED. It is not a credential.</p>
-      <p>XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates only when useful. A 100-day notice is age only. Scores still use that pack.</p>
-    </div>
-    <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
-      <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
-      <p>MCP: <code>python3 -B -m aim.deploy.mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
-    </div>
-    <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
-      <p>These links open online pages. The help text on this drawer stays on this computer.</p>
-      <ul class="help-links">
-        <li><a href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">AIM Deploy product page (opens online)</a></li>
-        <li><a href="https://xlnc.co/scales-index" target="_blank" rel="noopener noreferrer">Scales index (opens online)</a></li>
-        <li><a href="https://xlnc.co/scale-mhc#mhc-scale-specification" target="_blank" rel="noopener noreferrer">MHC scale specification (opens online)</a></li>
-        <li><a href="https://xlnc.co/faq" target="_blank" rel="noopener noreferrer">FAQ (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process" target="_blank" rel="noopener noreferrer">Measure the task, then the performers, then the process (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure" target="_blank" rel="noopener noreferrer">Benchmaxxing is a measurement failure (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide" target="_blank" rel="noopener noreferrer">Measure, then decide (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift" target="_blank" rel="noopener noreferrer">Did your model improve, or did your judge drift? (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias" target="_blank" rel="noopener noreferrer">Why kappa and agreement scores hide judge bias (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/use-a-judge-only-where-it-was-measured" target="_blank" rel="noopener noreferrer">Use a judge only where it was measured (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/match-evaluation-rigor-to-stakes" target="_blank" rel="noopener noreferrer">Match evaluation rigor to stakes (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse" target="_blank" rel="noopener noreferrer">AIM Deploy with Inspect AI and Langfuse (opens online)</a></li>
-        <li><a href="https://doi.org/10.21449/ijate.1788563" target="_blank" rel="noopener noreferrer">Barney, Wind and Krishna, IJATE 2026 (opens online)</a></li>
-        <li><a href="https://www.preprints.org/manuscript/202611.2752" target="_blank" rel="noopener noreferrer">Thornton, Barney and Fisher, MASEMECS preprint (opens online)</a></li>
-        <li><a href="https://github.com/usnistgov/ai-metrology-submissions/issues/28" target="_blank" rel="noopener noreferrer">NIST AI metrology submission 28, a proposal, not a NIST endorsement (opens online)</a></li>
-        <li><a href="https://doi.org/10.6028/NIST.AI.800-3" target="_blank" rel="noopener noreferrer">NIST AI 800-3 (opens online)</a></li>
-      </ul>
-    </div>
-    <div id="helpPanelDiagnostics" class="help-panel" role="tabpanel" aria-labelledby="helpTabDiagnostics" hidden>
-      <p>Copy a sanitized local diagnostics block for a bug report. Keys are reported as set or not set. Key values are never included. This check makes no network call.</p>
-      <p>You can also run <code>python3 -m aim.deploy.tools.doctor</code> from the clone.</p>
-      <p>If Python 3.12 is missing, run <code>./start.sh --check</code>. If scoring is off, start again with <code>./start.sh</code>. If a live run needs a key, paste one or start with <code>./start.sh --mock</code>.</p>
-      <div class="button-group">
-        <button type="button" id="copyDiagnosticsBtn" class="btn-primary">Copy diagnostics</button>
-      </div>
-      <p id="copyDiagnosticsStatus" class="help-copy" role="status" aria-live="polite"></p>
-      <pre id="diagnosticsBlock" class="diagnostics-block" hidden></pre>
-    </div>
-  </div>
-
   <footer id="pageFooter">
     <p data-brand="trademark_line"></p>
     <button type="button" id="openSeatScorerLink" class="footer-utility-link seat-scorer-entry">Advanced: Score existing ratings</button>
     <p class="help-copy">Score ratings you already hold with no key: use "Advanced: Score existing ratings".</p>
   </footer>
 </main>
+
+<!-- 2-Step Local .aimpack Import Sheet (strictly offline) -->
+<div id="packImportOverlay" class="pack-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="packSheetTitle" hidden>
+  <div id="packSheetDialog" class="pack-sheet" tabindex="-1">
+    <div class="pack-sheet-head">
+      <div>
+        <p id="packSheetStepKicker" class="pack-sheet-kicker">Step 1 of 2 · Local file verification</p>
+        <h2 id="packSheetTitle" class="pack-sheet-title">Add scale or calibration pack</h2>
+      </div>
+      <button type="button" id="packSheetClose" class="pack-sheet-close" aria-label="Close pack import sheet">
+        <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 4l8 8M12 4l-8 8"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="packStepSelect" class="pack-sheet-body">
+      <div id="packDropZone" class="pack-drop-zone" tabindex="0" role="region" aria-label="Drop a local pack file">
+        <svg class="pack-drop-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4"/>
+          <path d="M7.5 8.5 12 4l4.5 4.5"/>
+          <path d="M4 15.5v2.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-2.5"/>
+        </svg>
+        <p class="pack-drop-title">Drop a local <code>.aimpack</code> file here</p>
+        <p class="pack-drop-sub">Signed XLNC calibration updates or purchased measurement scales.</p>
+        <button type="button" id="packPickBtn" class="btn-primary">Choose local file…</button>
+        <input id="packFileInput" type="file" accept=".aimpack,.zip" hidden>
+      </div>
+      <p class="pack-offline-note">
+        <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7" rx="1.5"/>
+          <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+        </svg>
+        <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
+      </p>
+      <details id="packSheetCalibrationUpdates" class="help-copy">
+        <summary>Free annual snapshot and paid calibration updates</summary>
+        <p><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
+        <p><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
+        <p><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
+      </details>
+    </div>
+
+    <div id="packStepVerify" class="pack-sheet-body" hidden>
+      <div class="pack-file-bar">
+        <div class="pack-file-meta">
+          <span id="packFileName" class="pack-file-name"></span>
+          <span id="packFileSize" class="pack-file-size"></span>
+        </div>
+        <button type="button" id="packChooseAnotherBtn" class="btn-quiet">Choose another file</button>
+      </div>
+
+      <p id="packVerifyLoading" class="pack-verify-loading" aria-live="polite" hidden>Verifying archive integrity and signature on this computer…</p>
+
+      <div id="packVerifyResult" class="pack-verify-result" aria-live="polite"></div>
+
+      <div id="packUnsignedOptInBox" class="pack-optin-box" hidden>
+        <label class="checkbox-label pack-optin-label" for="packUnsignedOptIn">
+          <input id="packUnsignedOptIn" type="checkbox">
+          <span>I understand this pack is unsigned</span>
+        </label>
+      </div>
+
+      <p id="packInstallMsg" class="pack-install-msg" aria-live="polite"></p>
+
+      <div id="packSheetActions" class="pack-sheet-actions">
+        <button type="button" id="packInstallSwitchBtn" class="btn-primary" hidden>Install &amp; switch now</button>
+        <button type="button" id="packInstallOnlyBtn" hidden>Install only</button>
+        <button type="button" id="packInstallUnsignedBtn" class="btn-primary" disabled hidden>Install unsigned pack</button>
+        <button type="button" id="packCancelBtn" class="btn-quiet">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="helpDrawerBackdrop" class="help-drawer-backdrop" hidden></div>
+<div id="helpDrawer" class="help-drawer" role="dialog" aria-modal="true" aria-labelledby="helpDrawerTitle" hidden>
+  <div class="help-drawer-head">
+    <div>
+      <p class="help-drawer-kicker">Offline help</p>
+      <h2 id="helpDrawerTitle">Help</h2>
+    </div>
+    <button type="button" id="helpDrawerClose" class="btn-quiet">Close</button>
+  </div>
+  <div class="help-tabs" role="tablist" aria-label="Help sections">
+    <button type="button" class="help-tab" role="tab" id="helpTabWorkflow" aria-selected="true" aria-controls="helpPanelWorkflow">Workflow</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabReading" aria-selected="false" aria-controls="helpPanelReading">Reading a result</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabJudges" aria-selected="false" aria-controls="helpPanelJudges">Judges</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabPacks" aria-selected="false" aria-controls="helpPanelPacks">Packs</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabPrivacy" aria-selected="false" aria-controls="helpPanelPrivacy">Privacy</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabReadingList" aria-selected="false" aria-controls="helpPanelReadingList">Further reading</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabDiagnostics" aria-selected="false" aria-controls="helpPanelDiagnostics">Diagnostics</button>
+  </div>
+  <div id="helpPanelWorkflow" class="help-panel" role="tabpanel" aria-labelledby="helpTabWorkflow">
+    <p>From the clone, run <code>./start.sh</code>. Open the local URL it prints. For an offline demo, run <code>./start.sh --mock</code>.</p>
+    <p>Three-step workflow:</p>
+    <ol class="help-steps">
+      <li>Measure what the task requires on MHC using a representative sample of task statements.</li>
+      <li>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.</li>
+      <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
+    </ol>
+    <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
+    <p><a href="/docs/INTENDED_USE.md" target="_blank" rel="noopener noreferrer">Intended use and uses that are out of scope</a> (opens the page in this copy, offline)</p>
+  </div>
+  <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
+    <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>
+    <p>A refusal or an extreme pattern is never reported as 0. Do not turn a location into a pass or fail grade.</p>
+    <p>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</p>
+    <p>The 99%, 95%, and 80% settings are stopping and display settings. They are not verified accuracy claims. A cost or time stop leaves a run undecided.</p>
+  </div>
+  <div id="helpPanelJudges" class="help-panel" role="tabpanel" aria-labelledby="helpTabJudges" hidden>
+    <p>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict.</p>
+    <p>Disabling a judge excludes it from selection and failover for this session. Keep multiple families active to reduce uncertainty and preserve backups.</p>
+    <p>If every staying judge is disabled, the UI says <code>No calibrated judges are active. Re-enable at least one judge before running.</code></p>
+  </div>
+  <div id="helpPanelPacks" class="help-panel" role="tabpanel" aria-labelledby="helpTabPacks" hidden>
+    <p>A signed XLNC pack is verified locally with Ed25519. An unsigned community pack is COMMUNITY / UNSIGNED. It is not a credential.</p>
+    <p>XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates only when useful. A 100-day notice is age only. Scores still use that pack.</p>
+  </div>
+  <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
+    <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
+    <p data-label="journal_note"></p>
+    <p>MCP: give your client the absolute path of <code>bin/aim-deploy-mcp</code> in this repository. After a pip install, use the installed command <code>aim-deploy-mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
+  </div>
+  <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
+    <p>These links open online pages. The help text on this drawer stays on this computer.</p>
+    <ul class="help-links">
+      <li><a href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">AIM Deploy product page (opens online)</a></li>
+      <li><a href="https://xlnc.co/scales-index" target="_blank" rel="noopener noreferrer">Scales index (opens online)</a></li>
+      <li><a href="https://xlnc.co/scale-mhc#mhc-scale-specification" target="_blank" rel="noopener noreferrer">MHC scale specification (opens online)</a></li>
+      <li><a href="https://xlnc.co/faq" target="_blank" rel="noopener noreferrer">FAQ (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process" target="_blank" rel="noopener noreferrer">Measure the task, then the performers, then the process (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure" target="_blank" rel="noopener noreferrer">Benchmaxxing is a measurement failure (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide" target="_blank" rel="noopener noreferrer">Measure, then decide (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift" target="_blank" rel="noopener noreferrer">Did your model improve, or did your judge drift? (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias" target="_blank" rel="noopener noreferrer">Why kappa and agreement scores hide judge bias (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/use-a-judge-only-where-it-was-measured" target="_blank" rel="noopener noreferrer">Use a judge only where it was measured (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/match-evaluation-rigor-to-stakes" target="_blank" rel="noopener noreferrer">Match evaluation rigor to stakes (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse" target="_blank" rel="noopener noreferrer">AIM Deploy with Inspect AI and Langfuse (opens online)</a></li>
+      <li><a href="https://doi.org/10.21449/ijate.1788563" target="_blank" rel="noopener noreferrer">Barney, Wind and Krishna, IJATE 2026 (opens online)</a></li>
+      <li><a href="https://www.preprints.org/manuscript/202611.2752" target="_blank" rel="noopener noreferrer">Thornton, Barney and Fisher, MASEMECS preprint (opens online)</a></li>
+      <li><a href="https://github.com/usnistgov/ai-metrology-submissions/issues/28" target="_blank" rel="noopener noreferrer">NIST AI metrology submission 28, a proposal, not a NIST endorsement (opens online)</a></li>
+      <li><a href="https://doi.org/10.6028/NIST.AI.800-3" target="_blank" rel="noopener noreferrer">NIST AI 800-3 (opens online)</a></li>
+    </ul>
+  </div>
+  <div id="helpPanelDiagnostics" class="help-panel" role="tabpanel" aria-labelledby="helpTabDiagnostics" hidden>
+    <p>Copy a sanitized local diagnostics block for a bug report. Keys are reported as set or not set. Key values are never included. This check makes no network call.</p>
+    <p>You can also run <code>python3 -m aim.deploy.tools.doctor</code> from the clone.</p>
+    <p>If Python 3.12 is missing, run <code>./start.sh --check</code>. If scoring is off, start again with <code>./start.sh</code>. If a live run needs a key, paste one or start with <code>./start.sh --mock</code>.</p>
+    <div class="button-group">
+      <button type="button" id="copyDiagnosticsBtn" class="btn-primary">Copy diagnostics</button>
+    </div>
+    <p id="copyDiagnosticsStatus" class="help-copy" role="status" aria-live="polite"></p>
+    <pre id="diagnosticsBlock" class="diagnostics-block" hidden></pre>
+  </div>
+</div>
+
 <script src="app.js"></script>
 <script src="seats.js"></script>
 <script src="access.js"></script>

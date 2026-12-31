@@ -8,7 +8,10 @@ score through the calibrated seat scorer.
 import json
 import math
 
-from .seats import score as seat_score
+from .labels import REFUSALS
+from .seats import ENVIRONMENT_KIND, RESULT_KEYS_OF_ONE_DOCUMENT, not_started_body, process_pipe
+
+PACK_MISMATCH = "PACK_MISMATCH"
 
 
 def placeholder_score(categories):
@@ -64,6 +67,11 @@ def _seats_for_reads(level, item_reads, pack_id=None, nearest=False):
     return data, seats, usable
 
 
+def _seat_levels(seats, usable):
+    """The level of the seat used for each judge. With no seat at the scoring level it is another level."""
+    return {raw["judge"]: int(seats[raw["judge"]].level) for raw in usable}
+
+
 def _bank_for_scoring(pack_id=None, bank=None):
     if bank is not None:
         return bank
@@ -82,9 +90,10 @@ def multi_item_score(level, item_reads, pack_id=None, bank=None):
     else:
         data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
-        return {"state": "NO_SCOREABLE_READS", "document": None}
+        return {"state": "NO_SCOREABLE_READS", "document": None, "seat_data": data}
     doc = score_reads(bank, int(level), usable, seats, data.rho_cal_by_level)
-    return {"state": "MULTI_ITEM", "document": doc, "bank": bank}
+    return {"state": "MULTI_ITEM", "document": doc, "bank": bank, "seat_data": data,
+            "seat_levels": _seat_levels(seats, usable)}
 
 
 def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target=None, bank=None):
@@ -99,7 +108,7 @@ def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target
     else:
         data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
-        return {"state": "NO_SCOREABLE_READS", "document": None}
+        return {"state": "NO_SCOREABLE_READS", "document": None, "seat_data": data}
     cuts = load_cut_table()
     doc = score_portfolio(
         bank, int(level), usable, seats, data.rho_cal_by_level, cuts,
@@ -108,7 +117,8 @@ def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target
     state = "PORTFOLIO" if int(n_texts or 1) > 1 else "MULTI_ITEM"
     if not doc.get("scored"):
         state = "OUT_OF_GRID" if doc.get("reason") == "OUT_OF_GRID" else state
-    return {"state": state, "document": doc, "bank": bank}
+    return {"state": state, "document": doc, "bank": bank, "seat_data": data,
+            "seat_levels": _seat_levels(seats, usable)}
 
 
 def active_portfolio_score(ratings, pack_id=None, lsl=None, target=None, fallback_level=10):
@@ -129,14 +139,84 @@ def active_portfolio_score(ratings, pack_id=None, lsl=None, target=None, fallbac
     return {"state": "ACTIVE_PORTFOLIO", "document": doc, "pack": pack}
 
 
-def calibrated_score(level, ratings, seat_pipe=None):
-    """Score a live order with the existing seat scorer pipe. Returns the scorer document or an error object."""
+def score_with_pack(order_text, pack_id, seat_pipe=None):
+    """One order scored with the seats of the named pack: (HTTP status, body).
+
+    Same interpreter rule as SeatPipe.score, with --pack added so the pack selected at this moment is never read.
+    Without a pack id the pipe scores with the selected pack, as before.
+    """
+    pipe = process_pipe() if seat_pipe is None else seat_pipe
+    if not pack_id:
+        return pipe.score(order_text)
+    with pipe._lock:
+        kept = pipe.kept
+    last_environment = None
+    for program in ([kept] if kept is not None else pipe.candidates()):
+        got = pipe.run_child(program, ["--order", "-", "--pack", pack_id], order_text)
+        try:
+            doc = json.loads(got[1].decode("utf-8")) if got is not None else None
+        except (ValueError, UnicodeDecodeError):
+            doc = None
+        if not isinstance(doc, dict) or not all(k in doc for k in RESULT_KEYS_OF_ONE_DOCUMENT):
+            continue
+        refusal = doc.get("refusal")
+        if doc.get("scored") is False and isinstance(refusal, dict) and refusal.get("kind") == ENVIRONMENT_KIND:
+            last_environment = got[1]
+            continue
+        with pipe._lock:
+            pipe.kept = program
+        return 200, got[1]
+    if last_environment is not None:
+        return 200, last_environment
+    return 503, not_started_body()
+
+
+def _pack_version(pack_id):
+    """The calibration_version the scorer writes for this pack, or None when the pack cannot be loaded.
+
+    Some packs have a calibration_version that does not hold the pack id, so the whole string is compared.
+    """
+    from aim.deploy.pack_select import load_seat_data
+    try:
+        return load_seat_data(pack_id=pack_id).calibration_version
+    except Exception:
+        return None
+
+
+def refuse_other_pack(scored, pack_id):
+    """The scored object unchanged, or a PACK_MISMATCH error with no number when another pack scored the order.
+
+    A refusal that names no pack holds no number and passes unchanged.
+    """
+    doc = scored.get("document") if isinstance(scored, dict) else None
+    if not pack_id or not isinstance(doc, dict):
+        return scored
+    used = doc.get("calibration_version")
+    if used is None and not doc.get("scored"):
+        return scored
+    expected = _pack_version(pack_id)
+    if expected is not None and used == expected:
+        return scored
+    return {
+        "state": PACK_MISMATCH,
+        "http_status": scored.get("http_status"),
+        "document": None,
+        "error": {
+            "code": PACK_MISMATCH,
+            "message": REFUSALS[PACK_MISMATCH],
+            "pack_id": pack_id,
+            "pack_calibration_version": expected,
+            "scorer_calibration_version": used,
+        },
+        "order": scored.get("order"),
+    }
+
+
+def calibrated_score(level, ratings, seat_pipe=None, pack_id=None):
+    """Score a live order with the seats of pack_id. Returns the scorer document or an error object."""
     order = order_document(level, ratings)
     raw = json.dumps(order).encode("utf-8")
-    if seat_pipe is None:
-        status, body = seat_score(raw)
-    else:
-        status, body = seat_pipe.score(raw)
+    status, body = score_with_pack(raw, pack_id, seat_pipe)
     try:
         doc = json.loads(body.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, AttributeError):

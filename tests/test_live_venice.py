@@ -5,8 +5,10 @@ import json
 import os
 import threading
 import unittest
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from aim.deploy.live import venice
 from aim.deploy.live.venice import LiveError, chat_complete, decide, dumps_body, host_allowed, redact_key
@@ -108,6 +110,57 @@ class TestChatAndDecisionsBodies(unittest.TestCase):
         self.assertEqual(got["choice"], "MHC order 8")
 
 
+class TestProvenance(unittest.TestCase):
+    """What was asked, what answered and how many attempts it took, for a good and for a failed call."""
+
+    def _call(self, call, *replies):
+        try:
+            return call(MODEL, "SYS", "USER", FAKE_KEY, transport=RecordingTransport(replies),
+                        sleep=lambda _s: None)["provenance"]
+        except LiveError as exc:
+            return {**exc.provenance, "code": exc.code}
+
+    def test_a_chat_reply(self):
+        doc = {"id": "r-1", "system_fingerprint": "fp-1", "model": MODEL,
+               "choices": [{"message": {"content": "STAGE: 10"}}]}
+        self.assertEqual(self._call(chat_complete, (500, b"{}", {}), (200, json.dumps(doc).encode("utf-8"), {})), {
+            "model_requested": MODEL, "model_returned": MODEL, "host": "api.venice.ai",
+            "settings": {"temperature": 1.0, "top_p": 0.9, "max_tokens": 4500,
+                         "venice_parameters": {"include_venice_system_prompt": False}},
+            "response_id": "r-1", "system_fingerprint": "fp-1", "attempts": 2, "warnings": []})
+
+    def test_a_decisions_call_sends_no_sampling_settings(self):
+        got = self._call(decide, decisions_ok("MHC order 10"))
+        self.assertEqual(got["settings"], {"temperature": None, "top_p": None, "max_tokens": None})
+        self.assertEqual((got["response_id"], got["system_fingerprint"], got["attempts"]), (None, None, 1))
+
+    def test_a_missing_model_name_is_null_with_a_warning(self):
+        doc = {"choices": [{"message": {"content": "STAGE: 10"}}]}
+        transport = RecordingTransport([(200, json.dumps(doc).encode("utf-8"), {})])
+        got = chat_complete(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
+        self.assertIsNone(got["model"])
+        self.assertEqual((got["provenance"]["model_returned"], got["provenance"]["warnings"]),
+                         (None, ["model name not returned"]))
+
+    def test_failed_calls_carry_the_facts_too(self):
+        got = self._call(chat_complete, (503, b"{}", {}), (503, b"{}", {}))
+        self.assertEqual((got["code"], got["attempts"], got["model_requested"], got["model_returned"],
+                          got["warnings"]), ("HTTP_503", 2, MODEL, None, []))
+        got = self._call(chat_complete, chat_ok("STAGE: 10", model="another-model"))
+        self.assertEqual((got["code"], got["model_returned"]), ("MODEL_REMAP", "another-model"))
+        # The facts of a first reply do not stand in for those of a second attempt that got no reply.
+        first = json.dumps({"model": MODEL, "id": "r-1"}).encode("utf-8")
+        got = self._call(chat_complete, (200, first, {}), (500, b"{}", {}))
+        self.assertEqual((got["code"], got["attempts"], got["model_returned"], got["response_id"]),
+                         ("HTTP_500", 2, None, None))
+
+    def test_text_from_the_provider_is_redacted_and_bounded(self):
+        doc = {"id": "x" * 5000, "system_fingerprint": FAKE_KEY, "model": MODEL,
+               "choices": [{"message": {"content": "STAGE: 10"}}]}
+        got = self._call(chat_complete, (200, json.dumps(doc).encode("utf-8"), {}))
+        self.assertEqual((len(got["response_id"]), got["system_fingerprint"]), (200, "[redacted]"))
+
+
 class TestRetriesAndGuards(unittest.TestCase):
     def test_401_is_terminal(self):
         transport = RecordingTransport([(401, b"{}", {})])
@@ -117,11 +170,74 @@ class TestRetriesAndGuards(unittest.TestCase):
         self.assertEqual(len(transport.calls), 1)
         self.assertNotIn(FAKE_KEY, str(caught.exception))
 
-    def test_429_retries_once(self):
-        transport = RecordingTransport([(429, b"{}", {}), chat_ok("STAGE: 9")])
-        got = chat_complete(MODEL, "SYS", "USER", FAKE_KEY, transport=transport)
-        self.assertEqual(got["content"], "STAGE: 9")
-        self.assertEqual(len(transport.calls), 2)
+    def _waits(self, replies, call=chat_complete, **kwargs):
+        """(reply or LiveError, number of requests, waits) with an injected sleep."""
+        transport, waits = RecordingTransport(replies), []
+        try:
+            got = call(MODEL, "SYS", "USER", FAKE_KEY, transport=transport, sleep=waits.append, **kwargs)
+        except LiveError as exc:
+            got = exc
+        return got, len(transport.calls), waits
+
+    def test_429_and_503_wait_with_backoff_and_retry_once(self):
+        for status in (429, 503):
+            got, sent, waits = self._waits([(status, b"{}", {}), chat_ok("STAGE: 9")])
+            self.assertEqual((got["content"], sent, len(waits)), ("STAGE: 9", 2, 1))
+            self.assertGreaterEqual(waits[0], venice.BACKOFF_FIRST_SECONDS)
+            self.assertLessEqual(waits[0], 2 * venice.BACKOFF_FIRST_SECONDS)
+        got, sent, waits = self._waits([(429, b"{}", {}), decisions_ok("MHC order 10")], call=decide)
+        self.assertEqual((got["choice"], sent, len(waits)), ("MHC order 10", 2, 1))
+
+    def test_retry_after_in_seconds_is_honored(self):
+        got, sent, waits = self._waits([(429, b"{}", {"Retry-After": "7"}), chat_ok("STAGE: 9")])
+        self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, [7.0]))
+
+    def test_retry_after_as_an_http_date_is_honored(self):
+        now = 1798700000.0
+        with mock.patch("aim.deploy.live.venice.time.time", return_value=now):
+            for ahead, want in ((9, [9.0]), (-30, [])):
+                headers = {"retry-after": formatdate(now + ahead, usegmt=True)}
+                got, sent, waits = self._waits([(503, b"{}", headers), chat_ok("STAGE: 9")])
+                self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, want))
+
+    def test_unreadable_retry_after_falls_back_to_backoff(self):
+        for value in ("soon", "", "nan", "-5"):
+            _got, sent, waits = self._waits([(429, b"{}", {"retry-after": value}), chat_ok("STAGE: 9")])
+            self.assertEqual((sent, len(waits)), (2, 1), value)
+            self.assertLessEqual(waits[0], 2 * venice.BACKOFF_FIRST_SECONDS)
+
+    def test_headers_may_be_a_list_of_pairs_and_anything_else_counts_as_no_header(self):
+        pairs = [("Content-Type", "text/plain"), ("Retry-After", "7")]
+        got, sent, waits = self._waits([(429, b"{}", pairs), chat_ok("STAGE: 9")])
+        self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, [7.0]))
+        for odd in (None, 5, "retry-after: 7", [1, 2], ["retry-after"], object()):
+            got, sent, waits = self._waits([(429, b"{}", odd), chat_ok("STAGE: 9")])
+            self.assertEqual((got["content"], sent, len(waits)), ("STAGE: 9", 2, 1), odd)
+            self.assertLessEqual(waits[0], 2 * venice.BACKOFF_FIRST_SECONDS)
+
+    def test_an_interrupted_wait_is_not_followed_by_a_second_request(self):
+        for call in (chat_complete, decide):
+            transport = RecordingTransport([(429, b"{}", {"retry-after": "7"})])
+            with self.assertRaises(LiveError) as caught:
+                call(MODEL, "SYS", "USER", FAKE_KEY, transport=transport, sleep=lambda _seconds: True)
+            self.assertEqual((caught.exception.code, len(transport.calls)), ("HTTP_429", 1))
+
+    def test_wait_is_capped_and_there_are_still_two_attempts(self):
+        got, sent, waits = self._waits([(429, b"{}", {"retry-after": "9" * 400}), (429, b"{}", {})])
+        self.assertEqual((got.code, sent, waits), ("HTTP_429", venice.MAX_ATTEMPTS, [20.0]))
+        self.assertEqual(venice.MAX_ATTEMPTS, 2)
+
+    def test_no_wait_and_no_retry_past_the_time_left(self):
+        got, sent, waits = self._waits([(429, b"{}", {"retry-after": "7"})], max_wait=5.0)
+        self.assertEqual((got.code, sent, waits), ("HTTP_429", 1, []))
+        got, sent, waits = self._waits([(429, b"{}", {"retry-after": "7"}), chat_ok("STAGE: 9")], max_wait=8.0)
+        self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, [7.0]))
+
+    def test_other_server_errors_retry_without_a_wait_and_402_is_terminal(self):
+        got, sent, waits = self._waits([(500, b"{}", {}), chat_ok("STAGE: 9")])
+        self.assertEqual((got["content"], sent, waits), ("STAGE: 9", 2, []))
+        got, sent, waits = self._waits([(402, b"{}", {"retry-after": "1"})])
+        self.assertEqual((got.code, sent, waits), ("HTTP_402", 1, []))
 
     def test_timeout_retries_once(self):
         transport = RecordingTransport([LiveError("TIMEOUT", "The live call timed out."), chat_ok("STAGE: 9")])

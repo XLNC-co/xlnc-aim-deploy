@@ -5,6 +5,7 @@
   "use strict";
 
   var call = window.aimCall;
+  var dialog = window.aimDialog;
   var TIPS = [
     "tipCertainty", "tipJudgePanel", "tipPackTrust", "tipScaleLocation",
     "tipSessionKeys", "tipMcpk", "tipFailover", "tipPassiveActive", "tipCalAge",
@@ -20,7 +21,6 @@
     ["helpTabReadingList", "helpPanelReadingList"],
     ["helpTabDiagnostics", "helpPanelDiagnostics"]
   ];
-  var lastFocus = null;
   var copyTimer = null;
 
   function byId(id) { return document.getElementById(id); }
@@ -55,31 +55,23 @@
     });
   }
 
-  function drawerOpen() {
-    var drawer = byId("helpDrawer");
-    return drawer && !drawer.hidden;
-  }
-
   function openDrawer() {
     var drawer = byId("helpDrawer");
     var btn = byId("helpDrawerBtn");
     if (!drawer) { return; }
-    lastFocus = document.activeElement;
-    drawer.hidden = false;
-    if (btn) { btn.setAttribute("aria-expanded", "true"); }
     closeTips();
-    var closeBtn = byId("helpDrawerClose");
-    if (closeBtn) { closeBtn.focus(); }
+    byId("helpDrawerBackdrop").hidden = false;
+    if (btn) { btn.setAttribute("aria-expanded", "true"); }
+    dialog.open(drawer, byId("helpDrawerClose"), closeDrawer);
   }
 
   function closeDrawer() {
     var drawer = byId("helpDrawer");
     var btn = byId("helpDrawerBtn");
     if (!drawer) { return; }
-    drawer.hidden = true;
+    byId("helpDrawerBackdrop").hidden = true;
     if (btn) { btn.setAttribute("aria-expanded", "false"); }
-    if (lastFocus && lastFocus.focus) { lastFocus.focus(); }
-    lastFocus = null;
+    dialog.close(drawer);
   }
 
   function setCopyState(label, status) {
@@ -131,14 +123,7 @@
   }
 
   function onKey(ev) {
-    if (ev.key === "Escape") {
-      if (drawerOpen()) {
-        ev.preventDefault();
-        closeDrawer();
-        return;
-      }
-      closeTips();
-    }
+    if (ev.key === "Escape") { closeTips(); }
   }
 
   function onDocClick(ev) {
@@ -153,9 +138,8 @@
     var closeBtn = byId("helpDrawerClose");
     var copyBtn = byId("copyDiagnosticsBtn");
     if (helpBtn) {
-      helpBtn.addEventListener("click", function () {
-        if (drawerOpen()) { closeDrawer(); } else { openDrawer(); }
-      });
+      helpBtn.addEventListener("click", openDrawer);
+      byId("helpDrawerBackdrop").addEventListener("click", closeDrawer);
     }
     if (closeBtn) { closeBtn.addEventListener("click", closeDrawer); }
     if (copyBtn) { copyBtn.addEventListener("click", copyDiagnostics); }

@@ -101,7 +101,8 @@ COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scal
 
 ## Today's limits
 
-- Judges: the fixture tasks use FAKE JUDGES (test data). Live judge calls are refused before any call is made.
+- Judges: the fixture tasks use FAKE JUDGES (test data). The Harbor add-on refuses live
+  judge calls today. For live calls use the local app, the CLI or the MCP server.
 - Level claims are held in this release; the reward is location only, and every gate shows NOT REPORTED.
 - Harbor's `network_mode: no-network` for the verifier needs Docker buildx; the fixture tasks do not use it.
 
@@ -115,7 +116,8 @@ so when other test runs share the machine, run the Harbor suite with its own emp
 
 ## What ships
 
-The add-on's files are listed with their sha256 in `harbor/LAYER_MANIFEST.json`, which the layering step writes. In
+`harbor/LAYER_MANIFEST.json` records the files as they were when the add-on was first layered. Later releases changed
+some of them, so it does not verify the current tree. Use the git tag instead. In
 the add-on's development checkout, `harbor/ADDON_EXCLUDE.txt` (itself development-only) names the files that do not ship, and
 `tests_harbor/test_addon_manifest.py` builds the shipped tree without them and runs the shipped tests there. Both
 that test and `tests_harbor/test_layer_addon.py` skip in a shipped tree.

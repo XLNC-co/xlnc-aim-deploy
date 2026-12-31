@@ -15,16 +15,22 @@ with rho_ij = rho_cal of the level between two estimated seats and 0 for a pair 
 - engine term: the corrected engine variance of each text by default (repeat-call rho_w and judge
   residual rho_b), recomputed from the result's judges (information, n_ratings, family_group). "independence"
   is an explicit opt-in that uses the result's se_engine.
-- rho_cal comes from the pack manifest field rho_cal_by_level (passed as rho_cal table), missing -> RHO_CAL_MISSING.
+- ratings_are of each text (repeat_calls or distinct_items, as in a seat order) sets rho_w. It comes from the run
+  record, when the text is given as one, or from the comparison order. A seat_result.v1 does not say it, so with no
+  value repeat calls are assumed and the output says so.
+- rho_cal is a table typed into the order or passed by the caller; otherwise the rho_cal_by_level field of the pack
+  that resolve_pack finds for the calibration_version of the results. rho_cal_source says which: caller or pack.
+  No value for the level -> RHO_CAL_MISSING, never 0.
 - disclosure cites the measured judge-by-text dependence rho_e.
 """
 from __future__ import annotations
 
 import json
 import math
-from typing import Mapping, Optional
+from typing import Callable, Mapping, Optional
 
 from aim.deploy import rho_cal_se as rc
+from aim.deploy import run_record as rr
 
 ORDER_SCHEMA = "aim.deploy.same_panel_comparison_order.v1"
 RESULT_SCHEMA = "aim.deploy.same_panel_comparison.v1"
@@ -36,6 +42,9 @@ EXIT_REFUSED = 3
 RHO_W_REPEAT_CALLS = 0.974
 RHO_B_CROSS_FAMILY = {8: 0.251, 9: 0.326, 10: 0.146, 11: 0.061, 12: 0.337}
 RHO_B_SAME_FAMILY = 0.295
+
+REPEAT_CALLS, DISTINCT_ITEMS = "repeat_calls", "distinct_items"
+ASSUMED = "assumed"
 
 WEIGHTS_PROPAGATE = "propagate_difference"
 WEIGHTS_STRICT = "strict_weights"
@@ -52,6 +61,12 @@ REFUSALS = {
     "WEIGHTS_MISMATCH": "WEIGHTS_MISMATCH: a seat has a different weight in A and B (strict_weights was asked).",
     "ENGINE_INPUT_MISSING": "ENGINE_INPUT_MISSING: a result lacks the judge information needed for the corrected engine standard error.",
     "RHO_CAL_MISSING": "RHO_CAL_MISSING: no rho_cal is recorded for this level, and the residual seat term needs it.",
+    "PACK_NOT_AVAILABLE": "PACK_NOT_AVAILABLE: the calibration pack of these results is not installed here, or it cannot "
+                          "be read. Install that pack, or state a rho_cal table in the comparison order.",
+    "RATINGS_ARE_MISMATCH": "RATINGS_ARE_MISMATCH: the comparison order and a run record state different ratings_are. "
+                            "Score the ratings again with the right declaration.",
+    "RECORD_CHANGED": "RECORD_CHANGED: record_sha256 of a run record does not match; the record was changed after it "
+                      "was written.",
 }
 
 RHO_E_SOURCE = "measured judge-pair residual correlation, Dec 22, 2026"
@@ -89,9 +104,9 @@ def rho_b_for(level: int, family_a: str, family_b: str) -> float:
     return cross
 
 
-def corrected_engine_variance(level: int, judges: list, ratings_are: str = "repeat_calls") -> float:
+def corrected_engine_variance(level: int, judges: list, ratings_are: str = REPEAT_CALLS) -> float:
     """Corrected engine variance of the seat scorer, from a result's judges."""
-    rho_w = 0.0 if ratings_are == "distinct_items" else RHO_W_REPEAT_CALLS
+    rho_w = 0.0 if ratings_are == DISTINCT_ITEMS else RHO_W_REPEAT_CALLS
     info, counts, fam = {}, {}, {}
     for j in judges:
         if not _num(j.get("information")) or j["information"] <= 0 or type(j.get("n_ratings")) is not int or j["n_ratings"] < 1:
@@ -144,11 +159,66 @@ def _texts(side_doc, side: str) -> list:
     return texts
 
 
+def _stated_ratings_are(order: Mapping) -> dict:
+    """The optional ratings_are of the comparison order: {"a": value, "b": value}, either side may be absent."""
+    stated = order.get("ratings_are", {})
+    if not isinstance(stated, Mapping) or not set(stated) <= {"a", "b"} \
+            or any(v not in (REPEAT_CALLS, DISTINCT_ITEMS) for v in stated.values()):
+        raise CompareRefused("ORDER_MALFORMED", 'ratings_are must be an object with "a", "b" or both, each '
+                             "%s or %s." % (REPEAT_CALLS, DISTINCT_ITEMS))
+    return dict(stated)
+
+
+def _open_text(text, side: str, stated: Optional[str]) -> tuple:
+    """(result, {"value", "source"} of its ratings_are, ratings_source or None) of one text: a result, a run record, or
+    the {"ratings_source", "seat_result"} object that the Seat Scorer page of the local app copies and saves.
+
+    A record that did not declare ratings_are was scored as repeat calls, so its value counts as assumed."""
+    value, source, ratings_source = None, None, None
+    if isinstance(text, Mapping) and text.get("schema") == rr.SCHEMA:
+        if text.get(rr.DIGEST_KEY) != rr.record_digest(text):
+            raise CompareRefused("RECORD_CHANGED", side)
+        value, ratings_source = text.get("ratings_are"), text.get("ratings_source")
+        source = "record" if text.get("ratings_are_declared") is True else ASSUMED
+        if ratings_source not in rr.RATINGS_SOURCES:
+            raise CompareRefused("ORDER_MALFORMED", "%s record ratings_source" % side)
+        text = text.get("result")
+    elif isinstance(text, Mapping) and "seat_result" in text:
+        ratings_source, text = text.get("ratings_source"), text["seat_result"]
+        if ratings_source not in rr.RATINGS_SOURCES:
+            raise CompareRefused("ORDER_MALFORMED", "%s ratings_source beside seat_result" % side)
+    elif isinstance(text, Mapping) and "ratings_are" in text:
+        value, source = text["ratings_are"], "result"
+    if value is not None and value not in (REPEAT_CALLS, DISTINCT_ITEMS):
+        raise CompareRefused("ORDER_MALFORMED", "%s ratings_are" % side)
+    if stated is not None:
+        if value is not None and value != stated:
+            raise CompareRefused("RATINGS_ARE_MISMATCH", side)
+        if source in (None, ASSUMED):
+            value, source = stated, "order"
+    if value is None:
+        value, source = REPEAT_CALLS, ASSUMED
+    return text, {"value": value, "source": source}, ratings_source
+
+
+def _ratings_are_note(kinds: Mapping) -> str:
+    words = []
+    for side in ("a", "b"):
+        said = []
+        for kind in kinds[side]:
+            name = kind["value"].replace("_", " ")
+            said.append("assumed " + name if kind["source"] == ASSUMED else "%s (%s)" % (name, kind["source"]))
+        words.append("%s: %s." % (side.upper(), ", ".join(dict.fromkeys(said))))
+    return "Several ratings by one judge are taken as: " + " ".join(words)
+
+
 def _release_keys(result: Mapping) -> tuple:
     return (result.get("calibration_version"), result.get("pack_id"), result.get("table_sha256"))
 
 
-def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
+def compare(order: Mapping, rho_cal: Optional[Mapping] = None, resolve_pack: Optional[Callable] = None) -> dict:
+    """resolve_pack(calibration_version) gives {"pack_id", "rho_cal"} of the installed pack the results were scored
+    with, or None. Without a typed rho_cal table, None is refused."""
     if not isinstance(order, Mapping) or order.get("schema") != ORDER_SCHEMA or "a" not in order or "b" not in order:
         raise CompareRefused("ORDER_MALFORMED")
     policy = order.get("weights_policy", WEIGHTS_PROPAGATE)
@@ -159,8 +229,13 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
         raise CompareRefused("ORDER_MALFORMED", "engine_se")
     if rho_cal is None:
         rho_cal = order.get("rho_cal")
-    a_texts = _texts(order["a"], "A")
-    b_texts = _texts(order["b"], "B")
+    rho_source = None if rho_cal is None else "caller"
+    stated = _stated_ratings_are(order)
+    a_open = [_open_text(t, "A", stated.get("a")) for t in _texts(order["a"], "A")]
+    b_open = [_open_text(t, "B", stated.get("b")) for t in _texts(order["b"], "B")]
+    a_texts, b_texts = [t for t, _k, _s in a_open], [t for t, _k, _s in b_open]
+    kinds = {"a": [k for _t, k, _s in a_open], "b": [k for _t, k, _s in b_open]}
+    sources = {s for _t, _k, s in a_open + b_open}
     panels = [("A", t, _panel_of(t, "A")) for t in a_texts] + [("B", t, _panel_of(t, "B")) for t in b_texts]
     ref_side, ref_t, ref = panels[0]
     ref_ids = set(ref)
@@ -183,6 +258,15 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
     if weights_differ and policy == WEIGHTS_STRICT:
         raise CompareRefused("WEIGHTS_MISMATCH", "differs in: " + ", ".join(sorted(set(weights_differ))))
     level = ref_t["level_named_by_caller"]
+    pack_id = ref_t.get("pack_id")
+    if resolve_pack is not None:
+        pack = resolve_pack(ref_t["calibration_version"])
+        if pack is not None:
+            pack_id = pack["pack_id"]
+            if rho_source is None:
+                rho_cal, rho_source = pack["rho_cal"], "pack"
+        elif rho_source is None:
+            raise CompareRefused("PACK_NOT_AVAILABLE", "calibration_version %s" % ref_t["calibration_version"])
 
     pa = [p for s, _t, p in panels if s == "A"]
     pb = [p for s, _t, p in panels if s == "B"]
@@ -192,13 +276,13 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
     loc_a = math.fsum(t["location"] for t in a_texts) / m_a
     loc_b = math.fsum(t["location"] for t in b_texts) / m_b
 
-    def engine_var(texts):
+    def engine_var(texts, side):
         if engine_mode == ENGINE_INDEPENDENCE:
             return math.fsum(t["se_engine"] ** 2 for t in texts) / (len(texts) ** 2)
-        return math.fsum(corrected_engine_variance(level, t["judges"], t.get("ratings_are", "repeat_calls"))
-                         for t in texts) / (len(texts) ** 2)
+        return math.fsum(corrected_engine_variance(level, t["judges"], k["value"])
+                         for t, k in zip(texts, kinds[side])) / (len(texts) ** 2)
 
-    var_a, var_b = engine_var(a_texts), engine_var(b_texts)
+    var_a, var_b = engine_var(a_texts, "a"), engine_var(b_texts, "b")
     ids = sorted(ref_ids)
     residual = 0.0
     rho_used = None
@@ -214,13 +298,18 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
     var = var_a + var_b + residual
     se = math.sqrt(var)
     delta = loc_a - loc_b
+    if rr.SOURCE_MOCK in sources:
+        ratings_source = rr.SOURCE_MOCK
+    else:
+        ratings_source = sources.pop() if len(sources) == 1 else None
     return {
+        **({"banner": rr.MOCK_BANNER} if ratings_source == rr.SOURCE_MOCK else {}),
         "schema": RESULT_SCHEMA,
         "compared": True,
         "refusal": None,
         "level_named_by_caller": level,
         "calibration_version": ref_t.get("calibration_version"),
-        "pack_id": ref_t.get("pack_id"),
+        "pack_id": pack_id,
         "table_sha256": ref_t.get("table_sha256"),
         "panel": [{"identity": i, "weight_a": wa[i], "weight_b": wb[i], "seat_se": ref[i]["seat_se"],
                    "role": ref[i]["role"], "family_group": ref[i]["family_group"]} for i in ids],
@@ -231,6 +320,9 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
         "delta": delta,
         "se_delta": se,
         "engine_se_mode": engine_mode,
+        "ratings_are": kinds,
+        "ratings_are_note": _ratings_are_note(kinds),
+        "ratings_source": ratings_source,
         "se_engine_mean_a": math.sqrt(var_a),
         "se_engine_mean_b": math.sqrt(var_b),
         "ci95_low": delta - Z95 * se,
@@ -239,6 +331,7 @@ def compare(order: Mapping, rho_cal: Optional[Mapping] = None) -> dict:
         "seat_residual_variance": residual,
         "weights_policy": policy,
         "rho_cal_used": rho_used,
+        "rho_cal_source": None if rho_used is None else rho_source,
         "rho_e_measured": {"pooled": 0.643, "ci95": [0.502, 0.752], "mode1_stop_rule": "UNCERTIFIED",
                            "cross_family_pair_mean": -0.116, "cross_family_pair_ci95": [-0.294, 0.072],
                            "source": RHO_E_SOURCE},
@@ -252,11 +345,11 @@ def refusal_document(e: CompareRefused) -> dict:
             "exit_status": EXIT_REFUSED}, "delta": None, "se_delta": None}
 
 
-def compare_document(order, rho_cal: Optional[Mapping] = None) -> dict:
+def compare_document(order, rho_cal: Optional[Mapping] = None, resolve_pack: Optional[Callable] = None) -> dict:
     try:
         if isinstance(order, (str, bytes)):
             order = json.loads(order)
-        return compare(order, rho_cal)
+        return compare(order, rho_cal, resolve_pack)
     except CompareRefused as e:
         return refusal_document(e)
     except (ValueError, TypeError):
@@ -270,5 +363,11 @@ def text_lines(doc: Mapping) -> list:
     lines = ["A minus B: %+.3f logits, standard error %.3f, 95%% CI [%+.3f, %+.3f]; %d text(s) of A, %d of B."
              % (doc["delta"], doc["se_delta"], doc["ci95_low"], doc["ci95_high"], doc["n_texts_a"], doc["n_texts_b"]),
              "Engine standard error: %s. Weights policy: %s. Shared seat error cancelled: %s."
-             % (doc["engine_se_mode"], doc["weights_policy"], "yes" if doc["seat_term_cancelled"] else "no")]
+             % (doc["engine_se_mode"], doc["weights_policy"], "yes" if doc["seat_term_cancelled"] else "no"),
+             "rho_cal: not needed." if doc["rho_cal_used"] is None else
+             "rho_cal: %.3f, rho_cal_source: %s." % (doc["rho_cal_used"], doc["rho_cal_source"]),
+             "Calibration pack: %s." % (doc["pack_id"] or "not found here"),
+             doc["ratings_are_note"]]
+    if "banner" in doc:
+        lines.insert(0, doc["banner"])
     return lines + list(doc["disclosures"])

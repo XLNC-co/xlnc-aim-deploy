@@ -87,7 +87,8 @@ class TestLiveJudgeLimits(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def _fake_rate(self, category=5, clock=None, step=0.0):
-        def rate_one(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None):
+        def rate_one(*, identity, model, text, sys_prompt, user_template, key, surfaces, transport=None,
+                     deadline=None):
             self.calls.append(identity)
             if clock is not None and step:
                 clock.advance(step)
@@ -222,6 +223,14 @@ class TestLiveJudgeLimits(unittest.TestCase):
         self.assertEqual(doc["adaptive_stop"]["stop_reason"], live_judge.REASON_DOLLAR_LIMIT)
         self.assertEqual(doc["adaptive_stop"]["decision_status"], SQ.NOT_DECIDED_YET)
 
+    def test_unscorable_judge_with_a_dollar_limit_refuses_before_any_call(self):
+        self.judge = "llama-3.3-70b"
+        status, out, err = self._live(["--mode", "full", "--max-dollars", "10", "--cost-table", self.table])
+        self.assertEqual(status, 3, err)
+        self.assertEqual(self.calls, [])
+        self.assertIn("No judge was called.", err)
+        self.assertEqual(json.loads(out)["refusal"]["code"], "SEAT_SE_MISSING")
+
     def test_help_names_dollar_and_elapsed_limits(self):
         status, out, err = self._run(["--help"])
         self.assertEqual(status, 0)
@@ -254,7 +263,8 @@ class TestMcpLimitPassthrough(unittest.TestCase):
             payload = {"model": seen[-1]["model"], "choices": [{"message": {"content": "STAGE: 10"}}]}
             return 200, json.dumps(payload).encode("utf-8"), {}
 
-        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY}):
+        with mock.patch.dict(os.environ, {"VENICE_API_KEY": FAKE_KEY, "AIM_MCP_LIVE": "1",
+                                          "AIM_MCP_PROMPT_DIR": folder.name}):
             reply = mcp.handle_rpc({
                 "jsonrpc": "2.0", "id": 9, "method": "tools/call",
                 "params": {"name": "aim_live_judge", "arguments": {

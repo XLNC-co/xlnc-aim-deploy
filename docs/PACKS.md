@@ -21,13 +21,28 @@ A pack may publish the optional manifest field `rho_cal_by_level`, an object of 
 `MANIFEST.json` lists the sha256 of every file of its pack, the release of the table to read, the levels, the expected
 counts of records, seats, scored seats, refused seats and identities, the allowed step provenance and the status of any
 retired or deprecated seat. The loader checks each link of that chain and refuses any byte that differs, with the
-refusal `SEAT_DATA_PIN_MISMATCH` or `SEAT_DATA_INVALID`. The sha256 of `packs/INDEX.json` itself is pinned in a
-test (`tests/test_pack_index.py`), not in application code.
+refusal `SEAT_DATA_PIN_MISMATCH` or `SEAT_DATA_INVALID`.
+
+The integrity chain is `packs/INDEX.json` -> `MANIFEST.json` -> file sha256. The release anchor sits outside that chain:
+it is the sha256 of `packs/INDEX.json`, held in `aim/deploy/pack_anchor.py`. `packs verify` and `doctor` compare the
+file on disk with the anchor. For this release they print:
+
+```
+packs/INDEX.json sha256 f29a3aaf37dbcf5421bcf34fd3b8dd8744e527e85ce6878b4948db2b70ca478d: matches the release anchor
+```
+
+If the file differs, the line says `DOES NOT MATCH the release anchor` and names the expected value, and `packs verify`
+fails. So an edit of a shipped pack that also re-hashes its manifest and the index no longer passes `packs verify`.
+
+After you move a copy to an offline computer, run `shasum -a 256 packs/INDEX.json` there and compare the result with the
+digest above, read from this page in the public repository and not from the copy you moved. Someone who can edit the
+copy can also edit the anchor and the page inside it. The shipped packs are unsigned, so the anchor shows change, not
+authorship.
 
 A manifest is never edited after its pack is added. Whether a pack is active, superseded or withdrawn is kept in the
 index, so a change of status changes no byte of the pack.
 
-Bundled packs are COMMUNITY / UNSIGNED unless a `SIGNATURE.json` (or signature fields in `MANIFEST.json`) is present. `packs verify` and `packs ingest` check an Ed25519 signature when one is present, against the XLNC public key (`XLNC_PACK_PUBLIC_KEY`, `--public-key`, or the built-in key slot). A valid signature inside its freshness window is `SIGNED / CURRENT`. A valid signature past `valid_until_utc` is `SIGNED / UPDATE AVAILABLE`. An unsigned pack is `COMMUNITY / UNSIGNED`. An invalid signature is refused. A pack is not a credential.
+Bundled packs are COMMUNITY / UNSIGNED unless a `SIGNATURE.json` is present. `packs verify` and `packs ingest` check an Ed25519 signature when one is present, against the built-in XLNC public key named by the signature's `key_id`. If you supply another key with `XLNC_PACK_PUBLIC_KEY` or `--public-key`, a signature that matches that key is labeled `SIGNED BY A NON-XLNC KEY`, never `SIGNED / CURRENT`. With an XLNC key, a valid signature inside its freshness window is `SIGNED / CURRENT`. A valid XLNC signature past `valid_until_utc` is `SIGNED / UPDATE AVAILABLE`. An unsigned pack is `COMMUNITY / UNSIGNED`. An invalid signature is refused. Signed packs ship only as `.aimpack` files, which you install as [local packs](LOCAL_PACKS.md). A pack is not a credential.
 
 ## Calibration versions
 
@@ -79,20 +94,21 @@ python3 -B -m aim.deploy.tools.packs status PACK_ID active|superseded|withdrawn
 
 The command reads and writes local files only. It makes no network call and reads no key.
 
-- `verify` checks the chain, the expected counts, the parent pack, the changelog section, and that the pack file,
+- `verify` checks the chain, the release anchor, the expected counts, the parent pack, the changelog section, and that the pack file,
   the routes file and the table describe the same seats in MCpk order.
 - `diff` lists the seats added, removed, retired or deprecated, and each seat whose severity, seat standard error,
   MCpk or rank changed.
 - `replay` scores each stored order of a pack's replay file again with that pack and compares the result.
 - `update` writes a candidate folder `packs/NEW_ID/`: a new release of the table, the pack file and the routes
   file to match, and a draft manifest. It changes nothing else.
-- `ingest` fills in the sha256 values, writes `MANIFEST.json` and `SHA256SUMS`, adds the pack to the index and
+- `ingest` fills in the sha256 values, writes `MANIFEST.json` and a `SHA256SUMS` that lists `MANIFEST.json` and
+  every file the manifest names, adds the pack to the index and
   its section to `packs/CHANGELOG.md`, records `tests/replay/NEW_ID.json` from the parent's orders, and runs
   `verify` and `replay` on every pack. With `--make-default` the new pack becomes the default and the old
   default is marked superseded. If any check fails, every file it wrote is put back.
 
-After an ingest, update the one pin in `tests/test_pack_index.py` to the new sha256 of `packs/INDEX.json`, which
-`ingest` prints as `index_sha256`.
+After an ingest, update the release anchor in `aim/deploy/pack_anchor.py`, the pin in `tests/test_pack_index.py` and the
+digest in `docs/PACKS.md` to the new sha256 of `packs/INDEX.json`, which `ingest` prints as `index_sha256`.
 
 ## The severity update
 

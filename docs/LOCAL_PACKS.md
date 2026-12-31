@@ -31,7 +31,7 @@ python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack
 
 Verification checks the archive layout, the v1 manifest, `SCALE.json`, every file hash, and the Ed25519 signature when `SIGNATURE.json` is present. Signatures are checked against the bundled XLNC public keys. The `XLNC_PACK_PUBLIC_KEY` environment variable is ignored for local packs.
 
-A signed pack inside its `valid_until_utc` window is `SIGNED / CURRENT`. A signed pack past that instant is `SIGNED / UPDATE AVAILABLE`. Freshness uses the local clock only.
+A signed pack inside its `valid_until_utc` window is `SIGNED / CURRENT`. A signed pack past that instant is `SIGNED / UPDATE AVAILABLE`. Freshness uses the local clock only. A signature shows who issued a pack and that it has not changed. It is not proof that its values are accurate.
 
 An unsigned pack is `COMMUNITY / UNSIGNED`. Install it only with an explicit opt-in:
 
@@ -40,6 +40,12 @@ python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack --allow-
 ```
 
 A pack id that already ships in `packs/INDEX.json` is refused.
+
+A pack id that is already installed with different content is refused with `PACK_ID_IN_USE`. To replace that pack, add `--replace`. If the replaced pack was selected, its selection is cleared and the command says so, so the new build is not used until you select it.
+
+An unsigned build never replaces a signed one, even with `--replace`. It is refused with `UNSIGNED_REPLACES_SIGNED`. Remove the signed pack first.
+
+A pack is refused with `PACK_VALUES_INVALID` when a seat standard error is not finite or not above 0, or when a severity or a step value is not finite.
 
 `SCALE.json` may set `min_app_version` as three dotted integers. This app is 2.1.0. A pack that asks for a newer app is refused with `PACK_APP_TOO_OLD`. Apps already shipped, including 2.0.0, only check that `min_app_version` is present, so they will install a pack that asks for 2.1.0. State the minimum app version outside the pack until those apps are updated.
 
@@ -56,6 +62,12 @@ python3 -B -m aim.deploy.tools.local_packs store
 ```
 
 `select` switches the active pack for one scale. `--shipped-default` returns that scale to the shipped pack. `remove` moves a local pack into `<store>/.trash/` and, if that pack was active, falls back to the shipped default. Shipped packs cannot be removed.
+
+An installed pack is checked again each time it is listed. A pack that fails that check is listed as `FAILED VERIFICATION` with its problems, whatever label it had when it was installed.
+
+An unsigned pack can send a judge to another model than the shipped packs do. Before a live run, `live_judge` lists each such judge with both models and calls no judge unless you add `--accept-rerouted-judges`. The local UI lists them and asks you to confirm. The MCP tool needs `accept_rerouted_judges`.
+
+Each change of the selected pack adds one line to `selection_history.jsonl` in the store: the UTC time, the source (`cli`, `ui` or `mcp`, or `not stated` for a library call that names none), the action, the scale, and the old and the new pack id (null is the shipped default). The file stays in the local pack store.
 
 Add `--json` to `list`, `verify`, and `install` for machine-readable output.
 

@@ -108,6 +108,8 @@ function getScaleDisplay(){return {fullName:'MHC',shortName:'MHC'};}
 function connectedProviderList(){return [];}
 function stoppingSummaryText(){return 'Scale certainty';}
 function validateCostInput(){return true;}
+function validateTimeInput(){return true;}
+function updateCostEstimate(){}
 function hasAnyLiveKey(){return true;}
 """
 
@@ -138,6 +140,7 @@ class TestDomainDifUi(unittest.TestCase):
         script += "\n".join(js_function(self.js, name) for name in (
             "isPortfolioMode", "splitPortfolioPaste", "collectPortfolioTexts",
             "positiveCount", "readsDimensions", "readsMax", "applyReadsCap", "updateReadsNote",
+            "certaintyOff", "fixedJudgeCount", "fixedCallsText", "upToReadsText", "judgeCountsText",
             "packSummaryInfo", "poolItemSuffix", "judgeCountText", "packSummaryLine",
             "updatePackSummaryDisplays", "updateContextRail", "drawReview",
         ))
@@ -340,7 +343,7 @@ assert.strictEqual(readsMax(),176);
 
         def start(**kwargs):
             captured.update(kwargs)
-            return SimpleNamespace(id="test-live-job", domain_audit=kwargs.get("domain_audit"))
+            return SimpleNamespace(id="test-live-job", run_id="test-run-id", domain_audit=kwargs.get("domain_audit"))
 
         for mode, domain in (("auto", "clinical_protocols"), ("manual", "general")):
             with self.subTest(mode=mode), mock.patch.object(app.jobs, "start", side_effect=start):
@@ -350,6 +353,7 @@ assert.strictEqual(readsMax(),176);
                 }
                 run = app._live_run(body)
                 m, _n = COUNTS[domain]
+                self.assertEqual((run["job"], run["run_id"]), ("test-live-job", "test-run-id"))
                 self.assertEqual(run["domain_mode"], mode)
                 self.assertEqual(run["domain_detected"], "clinical_protocols")
                 self.assertEqual(run["domain_active"], domain)

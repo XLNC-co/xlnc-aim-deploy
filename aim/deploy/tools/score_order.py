@@ -3,6 +3,7 @@ only.
 
 Usage (each flag once):
   python3 -B -m aim.deploy.tools.score_order --order PATH [--format json|text] [--pack PACK_ID] [--strict]
+                                                [--record PATH]
   python3 -B -m aim.deploy.tools.score_order --order PATH --dry-run [--format json|text] [--pack PACK_ID] [--strict]
   python3 -B -m aim.deploy.tools.score_order --list-level L [--pack PACK_ID]
   python3 -B -m aim.deploy.tools.score_order --help
@@ -14,6 +15,18 @@ stale or its age is unknown. Existing refusal exit codes take precedence. The ex
 refusal's exit_status for a refusal (3, 4, 5 or 70), 6 for --strict on a stale or unknown pack, and 64 for refused
 arguments, in which case nothing is printed on standard output and nothing is read. --help and -h print this usage
 and exit 0.
+--record PATH also writes a run record (aim.deploy.run_record.v1) to PATH: run id, times, build, environment, pack and
+its age, input sha256, the order and the result. A file already at PATH is replaced. Standard output does not change.
+Check a record later with python3 -B -m aim.deploy.tools.verify_record PATH. If the record cannot be written after a
+result was printed, one line on standard error says so and the exit status is 70. For an order that declares
+distinct_items, one line on standard error says that the repeat-call correlation is set to 0.
+
+The level of an order is named by the caller. A result holds only if the caller names the right level, and there is no
+rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set
+for seat results, so a seat location is not a level claim. (docs/CERTAINTY.md)
+
+The order of a multi-item export (aim.deploy.multi_item_order.v1) is refused here, because it is scored in another way.
+Check such an export with python3 -B -m aim.deploy.tools.verify_record EXPORT.json.
 
 Calibration updates: Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an
 out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
@@ -30,13 +43,16 @@ result and then exits 6.
 """
 from __future__ import annotations
 
+import json
 import sys
 
 EXIT_SC_ARGS = 64
-_VALUE_FLAGS = ("--order", "--format", "--list-level", "--pack")
+_VALUE_FLAGS = ("--order", "--format", "--list-level", "--pack", "--record")
 _SWITCHES = ("--dry-run", "--strict")
 _HELP_FLAGS = ("--help", "-h")
 _FORMATS = ("json", "text")
+EXIT_RECORD_NOT_WRITTEN = 70
+DISTINCT_ITEMS_LINE = "This order declares distinct items; the repeat-call correlation is set to 0.\n"
 
 
 def _refuse(msg: str) -> int:
@@ -65,7 +81,7 @@ def parse(argv):
         got[a] = argv[i + 1]
         i += 2
     if "--list-level" in got:
-        for other in ("--order", "--dry-run", "--format"):
+        for other in ("--order", "--dry-run", "--format", "--record"):
             if other in got:
                 return None, f"--list-level cannot be combined with {other}"
         if got["--list-level"] not in [str(level) for level in LEVELS]:
@@ -77,6 +93,13 @@ def parse(argv):
     got.setdefault("--format", "json")
     if got["--format"] not in _FORMATS:
         return None, "--format must be json or text"
+    if "--record" in got:
+        if "--dry-run" in got:
+            return None, "--record cannot be combined with --dry-run"
+        from aim.deploy.run_record import path_problem
+        problem = path_problem(got["--record"], inputs=[] if got["--order"] == "-" else [got["--order"]])
+        if problem:
+            return None, problem
     return got, None
 
 
@@ -185,8 +208,48 @@ def _list_level(level: int, pack_id=None):
     return seat_scoring.dumps_document(doc), 0
 
 
+def _say_distinct_items(raw, doc) -> None:
+    """One line on standard error when a declaration of the order changed the reported standard error."""
+    if not (doc.get("scored") or doc.get("would_be_refused") is False):
+        return
+    if json.loads(raw).get("ratings_are") == "distinct_items":
+        sys.stderr.write(DISTINCT_ITEMS_LINE)
+
+
+def _record(path, started, raw, doc, data, pack_id) -> bool:
+    """Write the run record beside the printed result. False, with one line on standard error, when that fails."""
+    try:
+        from aim.deploy import run_record as RR
+        record = RR.build_record(
+            order=raw, result=doc, data=data, pack_id=pack_id, ratings_source=RR.SOURCE_SUPPLIED, started=started,
+            inputs=[] if raw is None else [RR.input_entry(raw, RR.KIND_ORDER)])
+        RR.write_record(path, record)
+        return True
+    except Exception as e:
+        sys.stderr.write("score_order: the run record was not written (%s: %s).\n"
+                         % (type(e).__name__, " ".join(str(e).split())))
+        return False
+
+
+def _name_verify_record(raw, doc) -> None:
+    """A multi-item order stays refused; its "What to do" text also names the command that can check it."""
+    refusal = doc.get("refusal")
+    if not isinstance(refusal, dict) or refusal["code"] != "ORDER_MALFORMED":
+        return
+    from aim.deploy.multi_item_order import is_multi_item_order
+    try:
+        given = json.loads(raw)
+    except (ValueError, RecursionError):
+        return
+    if is_multi_item_order(given) or isinstance(given, dict) and is_multi_item_order(given.get("order")):
+        refusal["remedy"] += (" Or check a multi-item order with python3 -B -m aim.deploy.tools.verify_record and the "
+                              "export that holds it.")
+
+
 def _run(got) -> int:
     from aim.deploy import seat_scoring
+    from aim.deploy.calibration_age import utc_now
+    started, data = utc_now(), None
     pack_id = got.get("--pack")
     if "--list-level" in got:
         out, status = _list_level(got["--list-level"], pack_id)
@@ -197,11 +260,11 @@ def _run(got) -> int:
     if raw is None:
         from aim.deploy import seat_data as sd
         try:
-            version = _load(pack_id).calibration_version
+            data = _load(pack_id)
         except sd.SeatDataRefused as e:
             doc = seat_scoring.refusal_document(e.code, detail=e.detail, file=e.file)
         else:
-            doc = seat_scoring.refusal_document("ORDER_UNREADABLE", calibration_version=version)
+            doc = seat_scoring.refusal_document("ORDER_UNREADABLE", calibration_version=data.calibration_version)
     else:
         from aim.deploy import seat_data as sd
         try:
@@ -211,12 +274,18 @@ def _run(got) -> int:
         else:
             doc = (seat_scoring.check_order_document(raw, data=data) if dry
                    else seat_scoring.score_order_document(raw, data=data))
+            _name_verify_record(raw, doc)
     if got["--format"] == "text":
         _write_text(_check_lines(doc) if dry else _text_lines(doc))
     else:
         sys.stdout.write(seat_scoring.dumps_document(doc))
     status = _check_exit(doc) if dry else seat_scoring.exit_status_of(doc)
-    return _finish(status, got, pack_id)
+    if raw is not None:
+        _say_distinct_items(raw, doc)
+    status = _finish(status, got, pack_id)
+    if "--record" in got and not _record(got["--record"], started, raw, doc, data, pack_id) and status in (0, 6):
+        return EXIT_RECORD_NOT_WRITTEN
+    return status
 
 
 def main(argv=None) -> int:

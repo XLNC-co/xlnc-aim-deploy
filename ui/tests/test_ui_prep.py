@@ -10,6 +10,7 @@ import shutil as _shutil_packs
 _atexit_packs.register(_shutil_packs.rmtree, _AIM_PACKS_EMPTY, True)
 _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,6 +26,7 @@ from aimui.freshness import (  # noqa: E402
     UNSIGNED_STAMP, UPGRADE_LINE, calibration_audit, parse_calibration_date,
     set_now_override,
 )
+from aimui.labels import REFUSALS  # noqa: E402
 from aimui.panel import pack_calibrated_summary  # noqa: E402
 from aimui.runner import max_usable_reads, reads_max_for_pack  # noqa: E402
 from aimui.server import App  # noqa: E402
@@ -34,9 +36,9 @@ APP_JS = ROOT / "static" / "app.js"
 INDEX_HTML = ROOT / "static" / "index.html"
 PACK_CREATED = date(2026, 12, 22)
 HELPER_MULTI = (
-    "Multi-item scale (recommended for release decisions): Scores outputs across "
-    "multiple items on the MHC scale or a local scale pack for release gates, "
-    "model comparisons, and drift tracking."
+    "Multi-item scale (recommended over a single item): scores outputs across several items, "
+    "which narrows the range. Use the result as one input to a release decision, with its "
+    "standard error. The bundled pack is COMMUNITY / UNSIGNED."
 )
 HELPER_HOLISTIC = (
     "Single-read holistic (fallback without a scale pack): Takes one overall read "
@@ -276,7 +278,7 @@ class TestItemsJudgesCap(unittest.TestCase):
             "Prompt a model, human, or robot with calibrated tasks to test peak capability.",
             html,
         )
-        self.assertIn("19 calibrated L8–L12 items", html)
+        self.assertIn("19 of the 24 admitted items (L8 to L12)", html)
         self.assertIn("active by default", html)
         self.assertIn("canonical active pack", html)
         self.assertIn("20 calibrated L8–L12 tasks", html)
@@ -306,7 +308,7 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         src = APP_JS.read_text(encoding="utf-8")
         self.assertIn("Single work sample", html)
         self.assertIn("Multi-sample portfolio", html)
-        self.assertIn("Pooling 10–20 separate samples shrinks uncertainty toward tight 99% confidence.", html)
+        self.assertIn("Pooling 10 to 20 separate samples narrows the interval.", html)
         self.assertIn("id=\"portfolioPaste\"", html)
         self.assertIn("function collectPortfolioTexts(", src)
         self.assertIn("function renderPortfolioSummary(", src)
@@ -401,6 +403,45 @@ class TestPortfolioPoolingUi(unittest.TestCase):
         self.assertEqual(run["reads_requested"], 836)
         self.assertTrue(run["reads_clamped"])
         lv.j("POST", "/api/cancel", {"job": run["job"]})
+
+
+class TestScopeAndRankWording(unittest.TestCase):
+    """RT-E-05, RT-E-19, RT-E-23: performer scope, live-call refusal, item count, MCpk phrase, signature meaning."""
+
+    GUIDANCE = "Prompt a model, human, or robot with calibrated tasks to test peak capability."
+    SCOPE = ("Designed for behavioral residuals (texts) from people, AI systems, or robots; the shipped calibration "
+             "and validation evidence covers AI-generated texts only.")
+
+    def setUp(self):
+        self.html = INDEX_HTML.read_text(encoding="utf-8")
+        self.js = APP_JS.read_text(encoding="utf-8")
+
+    def _panel(self, element_id):
+        start = self.html.index('<div id="%s"' % element_id)
+        return self.html[start:self.html.index("</div>", start)]
+
+    def test_performer_scope_is_under_the_guidance_and_in_the_help(self):
+        self.assertRegex(self.html, re.escape(self.GUIDANCE) + r"</p>\s*<p [^>]*>" + re.escape(self.SCOPE) + "</p>")
+        self.assertIn(self.SCOPE, self._panel("tipEvaluatePerformerPanel"))
+
+    def test_live_refusal_names_the_provider_limit(self):
+        self.assertEqual(REFUSALS["LIVE_NOT_BUILT"], "This provider cannot make live calls in this version.")
+
+    def test_item_count_matches_the_configuration(self):
+        cfg = App(provider=MockProvider(), environ={}).config()
+        phrase = "%d of the %d admitted items (L8 to L12)" % (
+            cfg["item_bank"]["item_count"], cfg["passive_narrowband_v3"]["item_count"])
+        self.assertEqual(phrase, "19 of the 24 admitted items (L8 to L12)")
+        self.assertIn(phrase, self.html)
+
+    def test_judge_choice_is_a_rank_not_an_optimum(self):
+        for text in (self.html, self.js):
+            self.assertIn("the highest-ranked available judge by MCpk", text)
+            self.assertNotRegex(text, r"(?i)optimal judge|optimal by MCpk")
+
+    def test_signature_meaning_is_stated(self):
+        self.assertIn("A signature shows who issued a pack and that it has not changed; "
+                      "it is not proof that its values are accurate.", self._panel("tipPackTrustPanel"))
 
 
 class TestActiveMhcUi(unittest.TestCase):
@@ -621,7 +662,7 @@ class TestNewMhcPackUi(unittest.TestCase):
     def test_ui_surfaces_instrument_level_status_without_changing_existing_copy(self):
         html = INDEX_HTML.read_text(encoding="utf-8")
         src = APP_JS.read_text(encoding="utf-8")
-        self.assertIn("19 calibrated L8–L12 items", html)
+        self.assertIn("19 of the 24 admitted items (L8 to L12)", html)
         self.assertIn("20 calibrated L8–L12 tasks", html)
         self.assertIn("passiveNarrowbandNote", html)
         self.assertIn("activeCatNote", html)
