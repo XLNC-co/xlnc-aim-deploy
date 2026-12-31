@@ -7,8 +7,10 @@ which host. The record is built once, when the run ends, and stays the same howe
 the rated text or a key: a text is named by its sha256 and length. The text of a judge reply is kept only when the user
 asked for it before the run.
 
-A run of one text has a seat order in its record, so aim.deploy.tools.verify_record can score it again. A run whose
-ratings belong to separate items or tasks has none: a seat order has no place for them. Its ratings are in "judges".
+The record of a scored run holds the order that was scored, so aim.deploy.tools.verify_record can score it again: a seat
+order, or the multi-item order (aim.deploy.multi_item_order.v1) of a run whose judges rated single items. The record of
+an active scoring, and of a run by item that has no result, holds none. Its ratings are in "judges", or in
+"run_settings" when they were supplied.
 """
 import json
 import threading
@@ -18,8 +20,8 @@ from .labels import LABELS
 
 # The facts of a judge call that this app refused before anything was sent.
 NOT_SENT = {"attempts": 0, "warnings": ["no request was sent"]}
-NO_SEAT_ORDER = ("The ratings of this run belong to separate items or tasks, so this record holds no seat order and "
-                 "verify_record cannot score them again. Each rating is in judges, with its item and its text.")
+NO_ORDER = ("The ratings of this run belong to separate items or tasks and this record holds no order of them, so "
+            "verify_record cannot score them again. Each rating is in judges, or in run_settings when it was supplied.")
 PARTIAL_NOTE = ("This run ended early. A record of a run that ended early holds no result, also when the report shows a "
                 "partial one.")
 DEMO_NOTE = "A demo run has a placeholder score only. It is not a result of the scorer, so it is not in this record."
@@ -65,9 +67,12 @@ def _plain(document):
 def _judges(run, order):
     """The judge calls of the record, each with its item or task."""
     from aim.deploy import run_record as RR
-    seated = {r["identity"] for r in order["ratings"]} if order else set()
+    from aim.deploy.multi_item_order import is_multi_item_order
+    by_item = is_multi_item_order(order)  # it has every rating of an item, in call order
+    seated = {r["identity"] for r in order["ratings"]} if order and not by_item else set()
     ratings = [{"text_index": c["item_index"], "identity": c["identity"], "read_index": c["read_index"]}
-               for c in run.calls if c["category"] is not None and c["identity"] in seated]
+               for c in run.calls if c["category"] is not None
+               and (c["item_id"] is not None if by_item else c["identity"] in seated)]
     entries = RR.judge_entries(run.calls, ratings, run.keep_replies)
     for entry, call in zip(entries, run.calls):
         if call["item_id"] is not None:
@@ -122,10 +127,11 @@ def passive_record(job):
             stop_reason = score.get("state")
         else:
             status, stop_reason = None, stop_reason or "COMPLETED"  # the scorer's own document gives the status
-        if not by_item:
+        if result is not None or not by_item:
             order = score.get("order")
-    if by_item:
-        warnings.append(NO_SEAT_ORDER)
+    if by_item and (order is None or RR.readable_order(order) is None):
+        order = None
+        warnings.append(NO_ORDER)
     bank, domain = job.item_bank or {}, _job_domain_fields(job)
     return _record(
         job, source=_ratings_source(job), pack_id=job.pack_id, order=order, result=result, status=status,
@@ -147,7 +153,7 @@ def active_record(job):
     from aim.deploy.portfolio_pooling import task_order
     request = job.request
     stopped = job.stop_reason or "COMPLETED"
-    result, status, warnings = None, RR.STATUS_INCOMPLETE, [NO_SEAT_ORDER]
+    result, status, warnings = None, RR.STATUS_INCOMPLETE, [NO_ORDER]
     if job.status == "failed":
         stopped = job.stop_reason or "RUN_FAILED"
         warnings.append(str(job.error))

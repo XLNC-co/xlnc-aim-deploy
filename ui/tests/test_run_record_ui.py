@@ -296,8 +296,55 @@ class TestPassiveRecord(Base):
                          [(r["text_idx"], r["item_id"], r["judge"]) for r in snap["report"]["iterations"]])
         self.assertEqual({j["text_index"] for j in record["judges"]}, {0, 1})
         self.assertEqual(record["result"], snap["report"]["score"]["document"])
-        self.assertIsNone(record["order"])
-        self.assertEqual(self.verify(self.raw)[0], 2)
+        self.assert_scored_again(record, snap)
+
+    def test_an_adaptive_run_records_its_order_and_verifies(self):
+        lv = self.app(Host(fail=lambda n: 400 if n == 2 else None))
+        snap = self.passive(lv, judges=None, reads=4, certainty="95%")
+        self.assertEqual(snap["status"], "done", snap)
+        record = self.record(lv, snap["run_id"])
+        self.assertEqual((record["status"], record["result"]), ("COMPLETE", snap["report"]["score"]["document"]))
+        self.assertIn("HTTP_400", [j["error_code"] for j in record["judges"]])
+        self.assert_scored_again(record, snap)
+
+    def assert_scored_again(self, record, snap):
+        """The record holds the order of the report, names the rating of each call, and an edit is found."""
+        order = record["order"]
+        self.assertEqual(order, snap["report"]["score"]["order"])
+        self.assertEqual(order["schema"], "aim.deploy.multi_item_order.v1")
+        self.assertEqual((record["level"], record["ratings_are"]), (order["level"], None))
+        self.assertFalse([w for w in record["warnings"] if "verify_record" in w])
+        rated = [j for j in record["judges"] if j["category"] is not None]
+        self.assertEqual([j["rating_index"] for j in rated], list(range(len(order["ratings"]))))
+        self.assertTrue(all(j["rating_index"] is None for j in record["judges"] if j["category"] is None))
+        for judge in rated:
+            rating = order["ratings"][judge["rating_index"]]
+            self.assertEqual((judge["identity"], judge["item_id"], judge["category"], judge["text_index"]),
+                             (rating["judge"], rating["item_id"], rating["category"], rating["text_idx"]))
+        status, said = self.verify(self.raw)
+        self.assertEqual(status, 0, said)
+        self.assertIn("MATCH", said)
+        for made_consistent in (False, True):
+            edited = json.loads(self.raw)
+            edited["order"]["ratings"][0]["category"] = 0
+            if made_consistent:
+                edited["order_sha256"] = RR.sha256_of(edited["order"])
+                edited["record_sha256"] = RR.record_digest(edited)
+            status, said = self.verify(json.dumps(edited).encode("ascii"))
+            self.assertEqual(status, 1, said)
+            self.assertIn("MISMATCH", said)
+
+    def test_an_adaptive_run_without_a_result_says_that_it_holds_no_order(self):
+        for host in (Host(fail=lambda n: 402 if n > 2 else None), None):
+            lv = self.app(host)
+            body = {"judges": None, "reads": 4} if host else test_stub.good_run(reads=4)
+            snap = self.passive(lv, **dict(body, certainty="95%"))
+            record = self.record(lv, snap["run_id"])
+            self.assertEqual((record["result"], record["order"]), (None, None))
+            self.assertEqual(len([w for w in record["warnings"] if "verify_record cannot" in w]), 1)
+            self.assertEqual({j["rating_index"] for j in record["judges"]}, {None})
+            self.assertTrue(all(j["item_id"] for j in record["judges"]))
+            self.assertEqual(self.verify(self.raw)[0], 2)
 
 
 class TestActiveRecord(Base):
@@ -319,6 +366,8 @@ class TestActiveRecord(Base):
         self.assertEqual(record["result"], snap["report"]["active"])
         self.assertEqual({i["task_id"]: i["input_sha256"] for i in record["inputs"]},
                          {t: sha(TEXT + t) for t in self.tasks})
+        self.assertIsNone(record["order"])
+        self.assertEqual(len([w for w in record["warnings"] if "verify_record cannot" in w]), 1)
         self.assertEqual(len(record["judges"]), len(snap["report"]["ratings"]))
         for judge, rating in zip(record["judges"], snap["report"]["ratings"]):
             self.assertEqual((judge["item_id"], judge["identity"], judge["category"]),

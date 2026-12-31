@@ -67,6 +67,8 @@ An installed pack is checked again each time it is listed. A pack that fails tha
 
 An unsigned pack can send a judge to another model than the shipped packs do. Before a live run, `live_judge` lists each such judge with both models and calls no judge unless you add `--accept-rerouted-judges`. The local UI lists them and asks you to confirm. The MCP tool needs `accept_rerouted_judges`.
 
+Each change of the selected pack adds one line to `selection_history.jsonl` in the store: the UTC time, the source (`cli`, `ui` or `mcp`, or `not stated` for a library call that names none), the action, the scale, and the old and the new pack id (null is the shipped default). The file stays in the local pack store.
+
 Add `--json` to `list`, `verify`, and `install` for machine-readable output.
 
 ## Scoring and listing

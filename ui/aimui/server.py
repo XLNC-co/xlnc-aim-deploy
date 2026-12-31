@@ -1342,7 +1342,7 @@ class App:
             return _pack_error(code, problems=preview.get("problems") or [])
         try:
             installed = _with_pack_tempfile(
-                raw, lambda path: LP.install_bundle(path, allow_unsigned=allow_unsigned))
+                raw, lambda path: LP.install_bundle(path, allow_unsigned=allow_unsigned, selection_source="ui"))
         except LP.LocalPackError as exc:
             problems = []
             if ": " in str(exc.message):
@@ -1370,7 +1370,7 @@ class App:
         if pack_id is not None and not isinstance(pack_id, str):
             return _pack_error("BAD_REQUEST")
         try:
-            LP.select_pack(scale_id, pack_id)
+            LP.select_pack(scale_id, pack_id, selection_source="ui")
         except LP.LocalPackError as exc:
             status = 404 if exc.code == "PACK_UNKNOWN" else None
             return _pack_error(exc.code, exc.message, status=status)
@@ -1393,7 +1393,7 @@ class App:
         if not isinstance(pack_id, str) or not pack_id:
             return _pack_error("BAD_REQUEST")
         try:
-            LP.remove_pack(pack_id)
+            LP.remove_pack(pack_id, selection_source="ui")
         except LP.LocalPackError as exc:
             status = 404 if exc.code == "PACK_UNKNOWN" else None
             return _pack_error(exc.code, exc.message, status=status)

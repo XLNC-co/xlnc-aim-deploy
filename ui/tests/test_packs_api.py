@@ -569,6 +569,23 @@ class PacksApiTest(unittest.TestCase):
         self.assertEqual({k.lower(): v for k, v in dict(head).items()}["content-type"], "text/plain; charset=utf-8")
         self.assertEqual(self.lv.req("GET", "/docs/../README.md")[0], 404)
 
+    def test_the_selection_history_names_the_app_as_the_source(self):
+        signed = self._fixture().zip_bytes()
+        with mock.patch.object(LP, "install_bundle", wraps=LP.install_bundle) as install:
+            self.assertEqual(self._octet("POST", "/api/packs/install", signed)[0], 201)
+        self.assertEqual(install.call_args.kwargs.get("selection_source"), "ui")
+        for path, body in (("/api/packs/select", {"scale_id": "mhc", "pack_id": LOCAL_ID}),
+                           ("/api/packs/select", {"scale_id": "mhc", "pack_id": None}),
+                           ("/api/packs/select", {"scale_id": "mhc", "pack_id": LOCAL_ID}),
+                           ("/api/packs/remove", {"pack_id": LOCAL_ID})):
+            st, doc = self._json("POST", path, body)
+            self.assertEqual(st, 200, doc)
+        lines = [json.loads(line) for line in
+                 (self.store / "selection_history.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(row["source"], row["action"], row["old_pack_id"], row["new_pack_id"]) for row in lines],
+                         [("ui", "select", None, LOCAL_ID), ("ui", "select", LOCAL_ID, None),
+                          ("ui", "select", None, LOCAL_ID), ("ui", "remove", LOCAL_ID, None)])
+
     def test_foreign_host_and_origin_rejected_and_no_leaks(self):
         signed = self._fixture().zip_bytes()
         for method, path in PACK_ROUTES:

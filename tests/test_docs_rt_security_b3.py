@@ -85,7 +85,15 @@ class SecurityDocsTests(unittest.TestCase):
         self.assertIn("(VERIFY_A_RESULT.md#multi-item-exports)", read(QUICK))
         self.assert_all(section(VERIFY, "Multi-item exports"), (
             "python3 -B -m aim.deploy.tools.verify_record EXPORT.json", "`ORDER_MALFORMED`",
-            "Every export says how the pack was chosen", "`PACK_SWITCH_BLOCKED`"))
+            "Every export says how the pack was chosen", "`PACK_SWITCH_BLOCKED`",
+            "The run record of such a run holds the same order"))
+
+    def test_the_selection_history_is_named(self):
+        from aim.deploy import local_packs as LP
+        text = section("docs/LOCAL_PACKS.md", "Select a scale and roll back")
+        self.assert_all(text, ("`%s`" % LP.HISTORY_NAME, "the UTC time", "the old and the new pack id",
+                               "stays in the local pack store"))
+        self.assert_all(text, ["`%s`" % source for source in LP.SELECTION_SOURCES])
 
     def test_words(self):
         for name in (SECURITY, QUICK, VERIFY):

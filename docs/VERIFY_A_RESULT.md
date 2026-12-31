@@ -79,6 +79,8 @@ In an adaptive or portfolio run of the local app, judges rate the text on single
 python3 -B -m aim.deploy.tools.verify_record EXPORT.json
 ```
 
+The run record of such a run holds the same order, so `verify_record` checks it too. A record of a demo run, or of a run that ended early, holds no result, so the answer is `CANNOT CHECK`.
+
 The three answers are the same as above. An export has no digest of its own, so the answer covers its order and its result, and no other part of the file. `score_order` refuses the order block with `ORDER_MALFORMED`.
 
 Every export says how the pack was chosen: named for the run, selected, or the default. The local app refuses to switch the pack while a run is in progress (`PACK_SWITCH_BLOCKED`).
