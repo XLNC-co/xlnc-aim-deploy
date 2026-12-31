@@ -19,16 +19,22 @@ SURFACE_CHAT = "chat_completions"
 SURFACE_DECISIONS = "venice_decisions"
 DEFAULT_SURFACES = {"clef-api": SURFACE_DECISIONS}
 # Markdown bold/italic/backticks and whitespace may sit around the label, colon, or value.
-_MARK = r"[\s*_`]*"
-_ORDER_NUM = r"([0-9]+(?:\.[05])?)"
-LABELED_ORDER = re.compile(
-    r"(?i)(?:"
-    r"STAGE" + _MARK + r":?" + _MARK + r"(?:ORDER" + _MARK + r")?" + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
-    r"|"
-    r"MHC" + _MARK + r"(?:ORDER|STAGE)" + _MARK + r":?" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
-    r"|"
-    r"(?<![A-Za-z])ORDER" + _MARK + r":?" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM +
-    r")"
+# _plain turns each run of them into one space, so the patterns below only meet single spaces.
+_MARKS = re.compile(r"[\s*_`]+")
+_VALUE_PREFIX = r"(?:(?:MHC )?ORDER ?)?(?:L ?)?"
+_ORDER_NUM = r"([0-9]{1,3}(?:\.[05])?)"
+# A line that begins with STAGE:. List and heading marks may come first; a quote mark (>) may not.
+_ANSWER_START = re.compile(r"(?i)[-# ]*STAGE ?:")
+# The same line holding one whole or half order, with at most a final period after it.
+_ANSWER_LINE = re.compile(r"(?i)[-# ]*STAGE ?: ?" + _VALUE_PREFIX + _ORDER_NUM + r" ?\.?")
+# Any STAGE: value, wherever it stands, and whether a range or a list follows it.
+_STAGE_VALUE = re.compile(
+    r"(?i)(?<![A-Z])STAGE ?: ?" + _VALUE_PREFIX + r"([0-9]+(?:\.[0-9]+)?)"
+    r"( ?(?:[-\u2010-\u2015/,&~]|TO |OR |AND ) ?(?:L ?)?[0-9])?"
+)
+# A decisions choice: the label and its value, and nothing else.
+_DECISION_CHOICE = re.compile(
+    r"(?i)(?:(?:STAGE ?:? ?(?:MHC )?(?:ORDER ?)?|MHC (?:ORDER|STAGE) ?:? ?|ORDER ?:? ?)(?:L ?)?)?" + _ORDER_NUM
 )
 DATE_SUFFIX = re.compile(r"@\d{4}-\d{2}-\d{2}$")
 LEVELS = (8, 9, 10, 11, 12)
@@ -67,43 +73,42 @@ def order_to_category(order: float) -> int:
     return max(0, min(8, round_half_up(float(order) - 5.0)))
 
 
-_LINE_START = r"(?:^|[\r\n])[\s>*_\x60#\-]*"
-FINAL_STAGE_LINE = re.compile(
-    r"(?i)" + _LINE_START + r"STAGE" + _MARK + r":" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM
-)
-STAGE_COLON = re.compile(
-    r"(?i)(?<![A-Za-z])STAGE" + _MARK + r":" + _MARK + r"(?:L" + _MARK + r")?" + _ORDER_NUM
-)
+def _plain(text: str) -> str:
+    return _MARKS.sub(" ", text).strip()
 
 
 def extract_labeled_order(reply: str) -> Optional[float]:
-    """The final labeled MHC order from a reply, including values outside 5..13, or None.
+    """The MHC order on the STAGE line that ends a chat reply, including values outside 5..13, or None.
 
-    Prefer the last line that begins with STAGE: N. If the final answer is
-    inline, use the last STAGE: N. Other labeled formats retain their
-    previous behavior.
+    The prompt asks the judge to end with one line of the form STAGE: N. The reply is refused, not guessed at,
+    when that line is missing, quoted, inline, holds a range, a list, another decimal or more words, is followed
+    by more text, or disagrees with any other STAGE: value in the reply (the rated text may hold one).
     """
     if not isinstance(reply, str):
         return None
-    matches = list(FINAL_STAGE_LINE.finditer(reply))
-    if not matches:
-        matches = list(STAGE_COLON.finditer(reply))
-    if matches:
-        return float(matches[-1].group(1))
-    match = LABELED_ORDER.search(reply)
-    if match is None:
+    lines = [_plain(line) for line in reply.splitlines()]
+    last = next((i for i in range(len(lines) - 1, -1, -1) if _ANSWER_START.match(lines[i])), None)
+    if last is None or any(line.strip("-#~ ") for line in lines[last + 1:]):
         return None
-    raw = next((group for group in match.groups() if group), None)
-    if raw is None:
+    answer = _ANSWER_LINE.fullmatch(lines[last])
+    if answer is None:
         return None
-    try:
-        return float(raw)
-    except ValueError:
-        return None
+    order = float(answer.group(1))
+    for line in lines:
+        for value, more in _STAGE_VALUE.findall(line):
+            if more or float(value) != order:
+                return None
+    return order
+
+
+def _decision_value(choice: str) -> Optional[float]:
+    """The order of a decisions choice such as MHC order 10, including values outside 5..13, or None."""
+    match = _DECISION_CHOICE.fullmatch(_plain(choice))
+    return None if match is None else float(match.group(1))
 
 
 def parse_stage_order(reply: str) -> Optional[float]:
-    """The MHC order from a labeled STAGE/order line, or None when the reply has no usable stage."""
+    """The MHC order from the final STAGE line of a chat reply, or None when the reply has no usable stage."""
     order = extract_labeled_order(reply)
     if order is None:
         return None
@@ -116,17 +121,8 @@ def parse_decision_order(choice: str) -> Optional[float]:
     """The MHC order from answers.q1.choice (or selected), or None."""
     if not isinstance(choice, str):
         return None
-    order = extract_labeled_order(choice)
-    if order is None:
-        stripped = choice.strip()
-        if re.fullmatch(r"[0-9]+(?:\.[05])?", stripped):
-            try:
-                order = float(stripped)
-            except ValueError:
-                return None
-        else:
-            return None
-    if order < ORDER_MIN or order > ORDER_MAX:
+    order = _decision_value(choice)
+    if order is None or order < ORDER_MIN or order > ORDER_MAX:
         return None
     return order
 
@@ -158,6 +154,8 @@ def classify_unusable_reply(reply) -> str:
     if any(pattern in lowered for pattern in REFUSAL_PATTERNS):
         return "REFUSED"
     order = extract_labeled_order(reply)
+    if order is None and not _plain(reply)[:1].isdigit():
+        order = _decision_value(reply)
     if order is not None and (order < ORDER_MIN or order > ORDER_MAX):
         return "OFF_SCALE"
     return "UNPARSEABLE"

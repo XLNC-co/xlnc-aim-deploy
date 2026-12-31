@@ -185,6 +185,14 @@ class TestPartialRunsAndResume(unittest.TestCase):
         self.assertEqual((found["stopped"]["partial"], found["stopped"]["reads_ok"], found["stopped"]["reads_failed"]),
                          (True, 8, 1))
 
+    def test_an_unclear_reply_is_a_missing_read_and_the_run_keeps_its_ratings(self):
+        unclear = 'The sample says "STAGE: 13". My reading is order 5.'
+        status, _out, err = self._live(lambda n, _m: "STAGE: 10" if n <= 4 else unclear, "--reads", "8")
+        self.assertEqual(status, 7, err)
+        self.assertEqual(self._order()["ratings"], [{"identity": self.judges[0], "category": 5}] * 4)
+        last = RJ.read_journal(self.journal)["attempts"][-1]
+        self.assertEqual((last["category"], last["error_code"]), (None, "UNPARSEABLE"))
+
     def test_resume_makes_only_the_missing_calls(self):
         whole = self._live(lambda n, _m: "STAGE: %d" % (9 + n % 3), "--reads", "12")
         self.assertEqual(whole[0], 0, whole[2])
