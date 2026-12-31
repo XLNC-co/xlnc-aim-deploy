@@ -201,6 +201,10 @@ def _notice(tier, cal_date, age, pack_id=""):
         return (
             "Notice: calibration pack %s was created %s, %d days ago (older than 100 days). "
             "Scores still use this pack; newer calibration may be available."
+            " Open-source AIM Deploy receives a free baseline calibration snapshot once a year (with"
+            " an out-of-cycle swap only if a provider shuts down an included judge endpoint). A free"
+            " annual snapshot normally shows this notice after 100 days until you switch to the next"
+            " annual free snapshot or a newer signed paid update."
             % (pack_id or "", cal_date.isoformat(), age)
         )
     return None

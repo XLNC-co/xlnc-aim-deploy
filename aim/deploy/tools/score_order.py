@@ -14,6 +14,19 @@ stale or its age is unknown. Existing refusal exit codes take precedence. The ex
 refusal's exit_status for a refusal (3, 4, 5 or 70), 6 for --strict on a stale or unknown pack, and 64 for refused
 arguments, in which case nothing is printed on standard output and nothing is read. --help and -h print this usage
 and exit 0.
+
+Calibration updates: Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an
+out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
+The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year.
+It covers signed public judge calibration packs for the Model of Hierarchical Complexity (MHC) scale. For this
+subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or
+cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled,
+and XLNC sends a renewal reminder email 30 days before renewal. The 100-day calibration-age notice applies to every
+pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100
+days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day
+101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does
+not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full
+result and then exits 6.
 """
 from __future__ import annotations
 

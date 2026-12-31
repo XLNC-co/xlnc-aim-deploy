@@ -456,6 +456,7 @@
           <div id="packFreshnessBox" class="pack-freshness" aria-live="polite">
             <p class="unsigned-stamp">COMMUNITY / UNSIGNED · Not an XLNC credential.</p>
           </div>
+          <p id="calibrationUpdateSummary" class="help-copy">Free open source: one baseline calibration snapshot a year. Select Details for the update policy and the 100-day notice.</p>
           <p class="help-tip-row">
             <span>Signed and unsigned packs</span>
             <button type="button" id="tipPackTrust" class="help-tip" aria-expanded="false" aria-controls="tipPackTrustPanel" aria-label="About signed and unsigned scale packs">?</button>
@@ -466,6 +467,9 @@
           <div id="scaleFooterDetails" class="scale-details" hidden>
             <p id="scaleFooterAge" class="help-copy" hidden></p>
             <p class="help-copy">Bundled community packs are unsigned and not XLNC credentials. For signed packs, visit xlnc.co/aim-deploy or contact matt@xlnc.co.</p>
+            <p class="help-copy"><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
+            <p class="help-copy"><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
+            <p class="help-copy"><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
             <p class="scale-footnote">Measure one dimension at a time.</p>
             <p class="help-copy scoring-mode-help">Multi-item scale (recommended for release decisions): Scores outputs across multiple items on the MHC scale or a local scale pack for release gates, model comparisons, and drift tracking.</p>
             <p class="help-copy scoring-mode-help">Single-read holistic (fallback without a scale pack): Takes one overall read per output for early prompt prototyping and rough checks before a dimension gates releases.</p>
@@ -885,6 +889,12 @@
           </svg>
           <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
         </p>
+        <details id="packSheetCalibrationUpdates" class="help-copy">
+          <summary>Free annual snapshot and paid calibration updates</summary>
+          <p><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
+          <p><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
+          <p><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
+        </details>
       </div>
 
       <div id="packStepVerify" class="pack-sheet-body" hidden>

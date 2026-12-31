@@ -10,8 +10,9 @@ XLNC (xlnc.co) is the AI measurement and evaluation company founded by Matt Barn
 
 AIM Deploy runs locally only. XLNC offers no hosted AIM.
 
-- AIM Deploy Open Source US$0 (Apache-2.0).
+- AIM Deploy Open Source US$0 (Apache-2.0). Includes a free baseline calibration snapshot once a year. An out-of-cycle swap occurs only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
 - Annual Public LLM Judge Calibration Updates US$3,600 per organization per year. At launch, this subscription covers signed public judge calibration packs for the Model of Hierarchical Complexity (MHC) scale. More scales are added later as they ship. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.
+  - For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful.
 - Custom / Proprietary LLM Judge Calibration US$15,000 per proprietary model per year (2 runs/yr, US$22,500+ if a new connector is needed).
 - Custom Scale Development starting at US$45,000 per scale (one-time, fixed quote).
 
@@ -66,7 +67,14 @@ The MHC scale is one of many scales. A production team often needs a scale for i
 
 A judge's severity is a property of the judge as it was read: the model version, the rating prompt and the sampling settings. When a provider updates an endpoint, the judge behind the same model name can change. XLNC has observed judge severity drift after provider endpoint updates. New judges also appear that are better, faster or cheaper. Each one needs its own severity before its ratings can go on the same scale. For either reason, a production team needs calibration updates that keep its scores comparable over time.
 
-The four bundled packs are community packs, unsigned unless a `SIGNATURE.json` is present. XLNC provides ongoing calibration updates, signed with Ed25519. At launch, Annual Public LLM Judge Calibration Updates covers signed public judge calibration packs for the MHC scale. More scales are added later as they ship. Each result in this repository carries the line `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
+The four bundled packs are community packs, unsigned unless a `SIGNATURE.json` is present. Paid Annual Public LLM Judge Calibration Updates provides signed calibration updates using Ed25519. At launch, Annual Public LLM Judge Calibration Updates covers signed public judge calibration packs for the MHC scale. More scales are added later as they ship. Each result in this repository carries the line `COMMUNITY / UNSIGNED. Signed, maintained calibration updates and additional scales are available from XLNC (https://xlnc.co/aim-deploy / matt@xlnc.co).`
+
+### Free annual snapshot and paid calibration updates
+
+- **Free open source:** Open-source AIM Deploy receives a **free baseline calibration snapshot once a year**. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
+- **Paid updates:** The separate paid subscription, **Annual Public LLM Judge Calibration Updates**, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.
+
+The **100-day calibration-age notice** applies to every pack, free or paid. A pack is stale when its manifest `created` date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and `--strict` still prints the full result and then exits 6.
 
 ## Live judge calls
 
@@ -117,7 +125,7 @@ Score the default pack from the command line with the `.venv` Python. Activate `
 .venv/bin/python3 -B -m aim.deploy.tools.score_order --order data/seat_orders/order_l10.json --format text
 ```
 
-When a pack's manifest `created` date is more than 100 days old, or that date is missing, the scorer still prints the full result and writes a notice on standard error. `--strict` keeps that result and then exits 6. See [docs/PACKS.md](docs/PACKS.md).
+When a pack's manifest `created` date is more than 100 days old, or that date is missing, the scorer still prints the full result and writes a notice on standard error. `--strict` keeps that result and then exits 6. See [docs/PACKS.md](docs/PACKS.md). A free baseline snapshot is released once a year, so this notice is expected from day 101 until you switch to the next annual free snapshot or a newer signed paid update. It does not mean that another free snapshot is due. See [Free annual snapshot and paid calibration updates](#free-annual-snapshot-and-paid-calibration-updates).
 
 ## Trust & Rigor
 

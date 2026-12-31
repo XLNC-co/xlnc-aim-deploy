@@ -43,8 +43,10 @@ HELPER_HOLISTIC = (
     "per output for early prompt prototyping and rough checks before a "
     "dimension gates releases."
 )
+ANNUAL_NOTICE = "Open-source AIM Deploy receives a free baseline calibration snapshot once a year (with an out-of-cycle swap only if a provider shuts down an included judge endpoint). A free annual snapshot normally shows this notice after 100 days until you switch to the next annual free snapshot or a newer signed paid update."
 STALE = ("Notice: calibration pack cal_2027_01_b9offset_only_r5 was created {date}, {n} days ago "
-         "(older than 100 days). Scores still use this pack; newer calibration may be available.")
+         "(older than 100 days). Scores still use this pack; newer calibration may be available. "
+         + ANNUAL_NOTICE)
 
 
 def _utc(day):
@@ -696,3 +698,90 @@ class TestActiveHybridV3Ui(unittest.TestCase):
         self.assertIn("not a credential", hv.get("qa_disclosure") or "")
         self.assertIn("COMMUNITY / UNSIGNED", hv.get("unsigned_note") or "")
 
+
+
+class TestAnnualSnapshotHelp(ClockMixin, unittest.TestCase):
+    def assert_policy(self, text):
+        for phrase in (
+            "Open-source AIM Deploy receives a free baseline calibration snapshot once a year.",
+            "XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint",
+            "Annual Public LLM Judge Calibration Updates",
+            "US$3,600 per organization per year",
+            "signed public judge calibration packs for the MHC scale",
+            "checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper",
+            "renews automatically every year until canceled",
+            "renewal reminder email 30 days before renewal",
+            "from day 101",
+            "does not mean that another free snapshot is due",
+        ):
+            self.assertIn(phrase, text)
+
+    def test_sidebar_and_import_help(self):
+        from html.parser import HTMLParser
+
+        class Sections(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.parts = {"scaleFooterDetails": [], "packSheetCalibrationUpdates": [], "calibrationUpdateSummary": []}
+
+            def handle_starttag(self, tag, attrs):
+                if tag in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"):
+                    return
+                self.stack.append((tag, dict(attrs).get("id")))
+
+            def handle_endtag(self, tag):
+                for i in range(len(self.stack) - 1, -1, -1):
+                    if self.stack[i][0] == tag:
+                        del self.stack[i:]
+                        break
+
+            def handle_data(self, data):
+                ids = {ident for _, ident in self.stack}
+                for key in self.parts:
+                    if key in ids:
+                        self.parts[key].append(data)
+
+        parser = Sections()
+        parser.feed(INDEX_HTML.read_text(encoding="utf-8"))
+        for key in ("scaleFooterDetails", "packSheetCalibrationUpdates"):
+            self.assert_policy(" ".join(parser.parts[key]))
+        self.assertIn("one baseline calibration snapshot a year", " ".join(parser.parts["calibrationUpdateSummary"]))
+
+    def test_stale_freshness_view_renders_help(self):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        src = APP_JS.read_text(encoding="utf-8")
+        start = src.index("  function appendCalibrationUpdateHelp(")
+        end = src.index("  function showSampleColumn(", start)
+        set_now_override(_utc(PACK_CREATED + timedelta(days=100)))
+        current = calibration_audit()
+        set_now_override(_utc(PACK_CREATED + timedelta(days=101)))
+        stale = calibration_audit()
+        script = """
+const assert = require('assert');
+function make(tag, text, cls) {
+  return {tag: tag, text: text || '', cls: cls || '', children: [],
+    appendChild(child) { this.children.push(child); return child; },
+    setAttribute() {}};
+}
+function empty(node) {node.children = []; return node;}
+function text(node) {return [node.text || ''].concat((node.children || []).map(text)).join(' ');}
+var UNSIGNED_STAMP = 'COMMUNITY / UNSIGNED';
+var UPGRADE_LINE = '';
+""" + src[start:end] + "\nvar current = " + json.dumps(current) + ";\nvar stale = " + json.dumps(stale) + ";" + """
+var box = make('div');
+renderPackFreshness(box, current);
+assert.strictEqual(box.children.filter(function(n){return n.tag === 'details';}).length, 0);
+renderPackFreshness(box, stale);
+var help = box.children.filter(function(n){return n.tag === 'details';});
+assert.strictEqual(help.length, 1);
+console.log(text(help[0]));
+"""
+        result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_policy(result.stdout)

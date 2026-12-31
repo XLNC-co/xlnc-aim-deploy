@@ -3979,6 +3979,20 @@
     }
   }
 
+  function appendCalibrationUpdateHelp(container) {
+    var details = make("details", null, "help-copy calibration-update-help");
+    details.appendChild(make("summary", "Free annual snapshot and paid calibration updates"));
+    var paragraphs = [
+      "Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.",
+      "Paid updates: The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.",
+      "The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.",
+    ];
+    paragraphs.forEach(function (text) {
+      details.appendChild(make("p", text));
+    });
+    container.appendChild(details);
+  }
+
   function renderPackFreshness(container, audit) {
     if (!container) { return; }
     if (container.id === "packFreshnessBox") {
@@ -4001,6 +4015,9 @@
     }
     if (audit.upgrade_line || audit.unsigned_stamp || audit.signature_status === "UNSIGNED") {
       container.appendChild(make("p", audit.upgrade_line || UPGRADE_LINE, "upgrade-line"));
+    }
+    if (audit.freshness_notice && audit.freshness_tier !== "unknown") {
+      appendCalibrationUpdateHelp(container);
     }
   }
 
