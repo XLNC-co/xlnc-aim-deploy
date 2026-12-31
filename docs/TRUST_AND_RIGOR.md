@@ -1,6 +1,6 @@
-# Trust and rigor of the sealed v3.0 banks on the Model of Hierarchical Complexity (MHC) scale
+# Trust and rigor of the published, hash-pinned v3.0 banks on the Model of Hierarchical Complexity (MHC) scale
 
-This page describes the two sealed banks, dated Dec 26, 2026, on the Model of Hierarchical Complexity (MHC) scale: the Passive MHC v3.0 narrow-band bank (`data/mhc_passive_narrowband_v3.json`) and the Active MHC v3.0 Two-Tier Family-Scaled Hybrid bank (`data/mhc_active_hybrid_v3.json`). Both are Apache-2.0. Patent pending.
+This page describes the two published, hash-pinned banks, dated Dec 26, 2026, on the Model of Hierarchical Complexity (MHC) scale: the Passive MHC v3.0 narrow-band bank (`data/mhc_passive_narrowband_v3.json`) and the Active MHC v3.0 Two-Tier Family-Scaled Hybrid bank (`data/mhc_active_hybrid_v3.json`). Both are Apache-2.0. Patent pending. The published bank prompts are public, so a model may have seen them in training. Use private hold-out items where that matters.
 
 The figures below describe each bank as an instrument on the MHC scale. They are not a level claim, and neither bank is a credential. [docs/MHC_SCALE.md](MHC_SCALE.md) explains the levels of the MHC scale, and [docs/CERTAINTY.md](CERTAINTY.md) gives the limits of the Cal-2027.01 seat results.
 
@@ -8,8 +8,8 @@ The figures below describe each bank as an instrument on the MHC scale. They are
 
 The passive bank measures where a job-task text sits on the MHC scale. It holds 24 admitted items: 21 narrow-band items and 3 universal equating anchors. The narrow-band items span the boundaries 7|8 through 12|13 and fill 17 of the 36 boundary-by-facet cells.
 
-- **Adaptive calls.** On 276 texts, a two-stage adaptive procedure with disjoint judges used 12.0 mean calls per text at the 99 percent stopping setting, against 64 calls per text for the fully crossed baseline. That is a call reduction of 81.2 percent, with a mean absolute error of 0.268 logits against the full placement.
-- **Blind back-translation audit.** Three blind raters audited 11 items. Their mean boundary agreement with the intended boundary was a quadratic weighted kappa of 0.9173, and their mean inter-rater boundary agreement was 0.8441. Facet agreement (Fleiss kappa) was 1.0000, and agreement on the computer-science primitive was 1.0000. Agreement on the occupational code was 0.1111, and 8 of the 11 audited items passed the two-of-three rule.
+- **Calls per text.** On 276 texts, a two-stage design used 12 calls per text against 64 for the fully crossed baseline, 81.2 percent fewer. No text stopped after stage 1, so the saving comes from the shorter design and not from early stopping. Against the 64-call placement from the same bank, the mean absolute difference was 0.268 logits. That is agreement with the longer version of the same instrument, not accuracy against an outside standard. These figures are for the 99 percent setting, and the two stages used disjoint judges. At the 95 percent setting the mean was 11.95 calls, and no text stopped after stage 1 there either.
+- **Back-translation audit.** Three LLM raters that did not see the intended boundary audited 11 of the 24 items. They are also judges in XLNC's calibrations, so this is not an independent or human expert review. Their mean boundary agreement with the intended boundary was a quadratic weighted kappa of 0.9173, and their mean inter-rater boundary agreement was 0.8441. Facet agreement (Fleiss kappa) was 1.0000, and agreement on the computer-science primitive was 1.0000. Agreement on the occupational code was 0.1111, and 8 of the 11 audited items passed the two-of-three rule. The data file stores this audit under the key `blind_sme_backtranslation_summary`. The raters were not human subject matter experts; the key name stays until the next bank version.
 - **Format check.** Format differential item functioning passed for 16 of 16 tested items.
 - **Construct-irrelevant variance.** The three-factor audit passed for 48 of 48 item-by-factor checks: 16 items on each of jargon density, length and stylistic polish.
 - **Domain routing.** Across 52 item-by-domain checks on four domains, 9 passed, 30 were disclosed and 13 were routed around for that domain. Dual MCpk uses this result: an item with a disclosed negative Item MCpk margin for a domain is routed around that domain.
@@ -27,7 +27,7 @@ The active bank probes a candidate model on the MHC scale. The shipped pack hold
 
 ## Precision of the Passive MHC v3.0 bank
 
-Single-text precision is the precision of one text (M = 1). A batch of several texts is more precise, because each added text adds information. The table gives the 99 percent combined confidence-interval half-widths, by number of judges (J) and number of item reads (K), with two sets of boundary standard errors. The r5 columns are as sealed in the bank. The Oct 25 columns combine the bank's sealed reading standard errors with the Oct 25 cut standard errors, and are given to two decimals.
+Single-text precision is the precision of one text (M = 1). A batch of several texts is more precise, because each added text adds information. The table gives the 99 percent combined confidence-interval half-widths, by number of judges (J) and number of item reads (K), with two sets of boundary standard errors. The r5 columns are as published in the bank. The Oct 25 columns combine the bank's published reading standard errors with the Oct 25 cut standard errors, and are given to two decimals.
 
 These half-widths use the r5 boundary standard errors (`data/mhc_boundary_se_r5_v1.json`), an exploratory candidate set that is awaiting approval. With the Oct 25, 2026 cut standard errors that the Oct 25 cuts use (`data/cut_se_cert_r2.json`), the one-text half-widths with 4 judges and 16 item reads are +/-1.85, 1.72, 1.45, 1.26 and 1.65 at L8 to L12.
 
@@ -71,6 +71,7 @@ The stage-order caveat applies here too. The stage-order check reached a correla
 - **Category order.** 16 of 24 passive items have disordered category steps.
 - **Passive local dependence.** Within one judge, the mean residual correlation between items is 0.18 and the largest is 0.64, so 16 item reads by that judge carry the information of about 4.4 independent reads.
 - **Active local dependence.** The active bank's largest within-stage residual correlation is 0.5743, against the mean of 0.0656 given above.
+- **Figures without a standard error.** These bank summary figures on this page are published without a standard error: 87.5 percent, 81.2 percent, 0.268 logits, 0.3297 logits and the kappa of 0.9173. Every measured location carries its standard error and its calibration date.
 
 ## Admission rule and Dual MCpk
 
