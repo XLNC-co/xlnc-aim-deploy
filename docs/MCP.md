@@ -8,6 +8,16 @@ python3 -B -m aim.deploy.mcp
 
 The server reads and writes MCP messages on standard input and standard output. It makes no network call of its own except when `aim_live_judge` is called, and that tool is off unless the operator starts the server with `AIM_MCP_LIVE=1` and `VENICE_API_KEY` set. See [Limits on live calls](#limits-on-live-calls).
 
+## Set up any client
+
+Any MCP client that can start a local server over standard input and standard output can use AIM Deploy. It needs three settings:
+
+1. **Transport.** Choose stdio, which some clients call a local or command server. There is no server address to enter.
+2. **Command.** Use the server command at the top of this page. If the client has separate fields for the command and its arguments, put the first word in the command field and the rest, if any, in the arguments. Clients often start a server from another folder, so give any program or folder by its absolute path.
+3. **Environment.** Leave it empty for offline scoring. Set `AIM_MCP_LIVE=1` and `VENICE_API_KEY` only when you want live calls.
+
+Restart the client, then ask it to list its tools. `aim_list_seats` and `aim_score_order` need no key. Many clients keep these settings in a JSON file with an `mcpServers` object. The sections at the end of this page show that entry for some named clients.
+
 ## Tools
 
 - `aim_list_seats`: list the calibrated seat identities for one MHC level (L8 to L12) from a calibration pack. Use this when you need the exact seat identity strings for a level before scoring ratings or calling live judges. Input `level` is 8 to 12 or L8 to L12; optional `pack` selects a pack id and otherwise uses the selected pack, or the shipped default when none is selected. Returns `pack_id`, `level`, the seat identity list, `pack_status`, and `pack_notice`. Bundled packs are COMMUNITY / UNSIGNED and are not a credential. A refusal is a valid result and is never a 0 or a pass/fail flag.

@@ -31,7 +31,7 @@ python3 -B -m aim.deploy.tools.local_packs install path/to/pack.aimpack
 
 Verification checks the archive layout, the v1 manifest, `SCALE.json`, every file hash, and the Ed25519 signature when `SIGNATURE.json` is present. Signatures are checked against the bundled XLNC public keys. The `XLNC_PACK_PUBLIC_KEY` environment variable is ignored for local packs.
 
-A signed pack inside its `valid_until_utc` window is `SIGNED / CURRENT`. A signed pack past that instant is `SIGNED / UPDATE AVAILABLE`. Freshness uses the local clock only.
+A signed pack inside its `valid_until_utc` window is `SIGNED / CURRENT`. A signed pack past that instant is `SIGNED / UPDATE AVAILABLE`. Freshness uses the local clock only. A signature shows who issued a pack and that it has not changed. It is not proof that its values are accurate.
 
 An unsigned pack is `COMMUNITY / UNSIGNED`. Install it only with an explicit opt-in:
 

@@ -6,7 +6,7 @@ XLNC has observed that an instrument's severity can change when the provider upd
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.0.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
@@ -67,7 +67,9 @@ python3 -B -m aim.deploy.tools.live_judge --dry-run --level 10 --judges JUDGE --
 python3 -B -m aim.deploy.tools.live_judge --live --level 10 --judges JUDGE --text TEXT.txt --out ORDER.json
 ```
 
-`--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
+`--dry-run` checks the inputs, the pack and the routes, builds the requests, and prints the exact call count with zero network calls. `--max-calls N` refuses before any request when the planned call count is above N. `--disable-judges a,b` leaves those identities out of `--judges` and never calls them. If every named judge is disabled, the command refuses. `--out` writes a seat order, which the seat scorer can then score. The key is read from `VENICE_API_KEY`. Without `--prompt`, the built-in MHC scale prompt is used.
+
+In the local UI, open the calibrated judge pool and turn a staying judge off when you do not want that endpoint called. Disabled judges stay off for the session, drop out of adaptive selection and failover, and are never called.
 
 Patent pending. A U.S. provisional patent application was filed on November 23, 2026, on systems and methods for credentialed, cost-aware measurement with machine-learning judge models.
 
@@ -78,6 +80,18 @@ XLNC, AIM and AIM Deploy are trademarks of XLNC LLC. See TRADEMARK.md.
 [![XLNC-co/xlnc-aim-deploy MCP server](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy/badges/score.svg)](https://glama.ai/mcp/servers/XLNC-co/xlnc-aim-deploy)
 
 `server.json`, `glama.json`, and `Dockerfile` support MCP directory indexing and containerized stdio execution.
+
+## Trust & Rigor
+
+This repository ships two published, hash-pinned banks, dated Dec 26, 2026, on the Model of Hierarchical Complexity (MHC) scale: the Passive MHC v3.0 narrow-band bank (24 admitted items spanning the boundaries 7|8 through 12|13) and the Active MHC v3.0 Two-Tier Family-Scaled Hybrid bank. Both are Apache-2.0. Patent pending. The published bank prompts are public, so a model may have seen them in training. Use private hold-out items where that matters.
+
+- **Passive MHC v3.0.** On 276 texts, a two-stage design used 12 calls per text against 64 for the fully crossed baseline, 81.2 percent fewer. No text stopped after stage 1, so the saving comes from the shorter design and not from early stopping. Against the 64-call placement from the same bank, the mean absolute difference was 0.268 logits. That is agreement with the longer version of the same instrument, not accuracy against an outside standard. Format checks passed for 16 of 16 items, and the three-factor construct-irrelevant variance audit passed for 48 of 48 checks.
+- **Active MHC v3.0 Hybrid.** The 15-item strict audited hybrid set (5 Tier 1 anchors and 10 Tier 2 probes) used 6.5 mean probes, with a root mean square error of 0.3297 against the full-bank location and a mean total standard error of 0.1916. In a replay, it agreed with the full-bank placement on the side of the cut for 87.5 percent of performers. This is agreement with the same bank, not accuracy against an outside standard. The number of performers and a standard error for this figure are not published.
+- **Admission and Dual MCpk.** An item with an infit or outfit mean square above 1.50 is rejected; a mean square below 0.50 is acceptable. Dual MCpk keeps Judge MCpk and Item MCpk as separate ranking indices for judges and items.
+- **Precision.** For one text, the passive 99 percent half-width with 4 judges and 16 item reads is +/-0.8425 to +/-0.9278 at L8 to L10, +/-1.0246 at L11 and +/-1.5823 at L12. These half-widths use the r5 boundary standard errors (`data/mhc_boundary_se_r5_v1.json`), an exploratory candidate set that is awaiting approval. With the Oct 25, 2026 cut standard errors that the Oct 25 cuts use (`data/cut_se_cert_r2.json`), the one-text half-widths with 4 judges and 16 item reads are +/-1.85, 1.72, 1.45, 1.26 and 1.65 at L8 to L12. In the active single-session replay, whose intervals use the same r5 set, the interval cleared the nearest boundary for 40.0 percent of performers at 95 percent and 5.0 percent at 99 percent. The active stage-order check did not reach its threshold, and L8 in the strict set is covered by the Tier 1 anchors.
+- **Stop rule.** The stop rule uses rho_e 0.5, a fixed setting. The default pack reports a measured pooled rho_e of 0.643 (95% CI 0.502 to 0.752, Dec 22, 2026), which is higher. The stop rule stays UNCERTIFIED.
+
+Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of the MHC scale are explained in [docs/MHC_SCALE.md](docs/MHC_SCALE.md), and the limits of the Cal-2027.01 seat results are in [docs/CERTAINTY.md](docs/CERTAINTY.md).
 
 ## Get started
 
@@ -359,6 +373,7 @@ Each refusal has a code, a kind and a plain message. The kinds are `order` (the 
 - 3: the order was refused. The refusal code and a plain reason were printed. Nothing was scored.
 - 4: a data file was refused (changed, missing or mixed). Nothing was scored.
 - 5: the engine could not be loaded, for example because numpy is missing. Nothing was scored.
+- 6: `--strict` was set and the pack is stale or its age is unknown. The full result was printed.
 - 64: the arguments were refused. Nothing was read.
 - 70: the scorer stopped on a failed internal check or an unexpected error. Nothing was scored.
 

@@ -11,7 +11,7 @@ This page explains how AIM Deploy measures a scale. It is not a how-to. For a fi
 - **Location.** Where a text sits on the named scale, in logits.
 - **Standard error (SE).** Uncertainty about that location. It is not a pass or fail grade.
 - **Range.** Location with its uncertainty. A range is not a hard bound.
-- **Pack.** A calibration file set. A signed XLNC pack is verified locally with Ed25519. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
+- **Pack.** A calibration file set. A signed XLNC pack is verified locally with Ed25519. A signature shows who issued a pack and that it has not changed. It is not proof that its values are accurate. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 ## Why a Rasch ruler beats a raw pass rate
 
