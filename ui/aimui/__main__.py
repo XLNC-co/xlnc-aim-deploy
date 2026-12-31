@@ -2,7 +2,7 @@
 # Copyright 2026 XLNC LLC
 """Start the stub: python3 -B -m aimui [--port N] [--mock-delay SECONDS] [--live] [--mock]
 There is no host option. The server binds 127.0.0.1 only.
-Live mode is the default. Pass --mock for offline demo mode. --live is accepted and keeps live mode."""
+Live mode is the default. Pass --mock for offline demo mode, which stays mock until the app stops. --live is accepted and keeps live mode."""
 import argparse
 import errno
 import sys
@@ -13,7 +13,9 @@ from .server import App, make_server
 DEFAULT_PORT = 8765
 LAST_PORT = 8785
 DESCRIPTION = "XLNC AIM Deploy local app (early preview)"
-START_LINE = "XLNC AIM Deploy local app. Open http://127.0.0.1:%d/ (nothing is sent anywhere)"
+START_LINE_MOCK = "XLNC AIM Deploy local app. Open http://127.0.0.1:%d/ Demo mode: nothing leaves this computer."
+START_LINE_LIVE = ("XLNC AIM Deploy local app. Open http://127.0.0.1:%d/ Live mode: when you start a run, the text you "
+                   "enter is sent to the judge provider you choose, using your key.")
 PORT_MOVED = "Port %d is in use, so this app started on port %d. Open the address shown on the next line."
 PORT_TAKEN = "Port %d is in use. Start the app again with another port, for example --port %d."
 
@@ -52,7 +54,7 @@ def main(argv=None):
         app.live_mode = True
         app.jobs.set_provider(app.provider)
     else:
-        app = App(provider=MockProvider(delay=args.mock_delay), mock_delay=args.mock_delay)
+        app = App(provider=MockProvider(delay=args.mock_delay), mock_delay=args.mock_delay, mock_locked=True)
     if args.port is not None:
         server = _bind(args.port, app)
         if server is None:
@@ -70,7 +72,7 @@ def main(argv=None):
             return 1
         if server.server_address[1] != DEFAULT_PORT:
             sys.stdout.write(PORT_MOVED % (DEFAULT_PORT, server.server_address[1]) + "\n")
-    sys.stdout.write(START_LINE % server.server_address[1] + "\n")
+    sys.stdout.write((START_LINE_LIVE if use_live else START_LINE_MOCK) % server.server_address[1] + "\n")
     sys.stdout.flush()
     try:
         server.serve_forever()

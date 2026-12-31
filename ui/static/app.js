@@ -967,7 +967,12 @@
   /* ------------------------------------------------------------------
      Top-bar 3-Tab View Switcher, Live/Simulation Mode & API Key Setup
      ------------------------------------------------------------------ */
+  // True for a server started with --mock. Such a server refuses live mode.
+  function mockLocked() { return !!(S.cfg && S.cfg.mock_locked); }
+
   function syncModeChrome() {
+    var demoLine = byId("demoLockBanner");
+    if (demoLine) { demoLine.hidden = !mockLocked(); }
     var isSim = S.view === "simulation";
     var isMeasure = S.view === "measure";
     var preview = byId("simPreviewLine");
@@ -990,14 +995,18 @@
   }
 
   function switchBackendMode(demoFlag) {
-    var wantLive = !demoFlag;
-    S.live = wantLive;
+    if (mockLocked()) { demoFlag = true; }
+    S.live = !demoFlag;
     syncModeChrome();
     return call("POST", "/api/mode", { demo: !!demoFlag }).then(function (res) {
       if (res.status === 200 && res.data) {
         S.live = !res.data.provider.mock;
         if (S.cfg) { S.cfg.provider = res.data.provider; fillText(); }
+        if (S.live && S.madeUp) {
+          return syncKeysFromServer(false).then(function () { showKey(S.cfg.key); });
+        }
       } else {
+        S.live = !!(S.cfg && S.cfg.provider && !S.cfg.provider.mock);
         syncModeChrome();
       }
       updateContextRail();
@@ -1006,6 +1015,7 @@
   }
 
   function setView(viewName) {
+    if (viewName === "measure" && mockLocked()) { viewName = "simulation"; }
     S.view = viewName;
     var mainEl = byId("workbenchMain");
     if (mainEl) { mainEl.setAttribute("data-view", viewName); }
@@ -1030,6 +1040,18 @@
       syncModeChrome();
     }
     window.scrollTo(0, 0);
+  }
+
+  // The first view of a page load. The server says whether it is locked to mock and whether the key is made up.
+  function openFirstView() {
+    if (mockLocked() || S.madeUp) {
+      setView("simulation");
+    } else if (S.cfg.provider && S.cfg.provider.mock) {
+      setView("measure");
+    } else {
+      syncModeChrome();
+      refresh();
+    }
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
@@ -1140,7 +1162,8 @@
     var alertMark = byId("keyPillAlert");
     var savedBar = byId("keySavedBar");
     var savedLbl = byId("keySavedLabel");
-    var hasLiveKey = hasAnyLiveKey();
+    var locked = mockLocked();
+    var hasLiveKey = hasAnyLiveKey() && !locked;
     var banner = byId("keyStepBanner");
     var runNote = byId("runKeyNote");
     var runBtn = byId("runBtn");
@@ -1155,7 +1178,7 @@
       }
     }
     if (btn && lbl) {
-      btn.hidden = hasLiveKey;
+      btn.hidden = hasLiveKey || locked;
       if (S.madeUp && S.keyOk) {
         btn.className = "key-pill is-set";
         lbl.textContent = "Simulation key";
@@ -1231,7 +1254,7 @@
       if (S.cfg) { S.cfg.keys = keysArr; }
     }
     var any = connectedProviderList().length > 0;
-    S.keyOk = any || !!(S.cfg && S.cfg.key && S.cfg.key.key_present);
+    S.keyOk = any || S.madeUp || !!(S.cfg && S.cfg.key && S.cfg.key.key_present);
     var venice = findProviderSpec("venice");
     if (venice && venice.key_present) {
       S.keySource = venice.source;
@@ -1272,9 +1295,15 @@
           S.cfg.key = res.data.key;
           S.cfg.keys = res.data.keys || [];
         }
+        S.madeUp = !!res.data.made_up;
         applyKeysUpdate(res.data.keys || [], collapseOnSave);
       }
     });
+  }
+
+  // The server answers a made-up key with demo mode, so the page goes there too.
+  function showDemoIfMadeUp() {
+    if (S.madeUp && S.view !== "simulation") { setView("simulation"); }
   }
 
   function forgetProviderById(providerId) {
@@ -1282,7 +1311,6 @@
       if (res.status === 200) {
         S.judges = [];
         S.judge = null;
-        if (providerId === "venice") { S.madeUp = false; }
         syncKeysFromServer(false).then(function () {
           var spec = findProviderSpec(providerId);
           var lbl = spec ? spec.label : providerId;
@@ -1309,7 +1337,6 @@
     if (spec.supports_base_url && spec.base_url) { payload.base_url = spec.base_url; }
     call("POST", "/api/keys/env", payload).then(function (res) {
       if (res.status === 200) {
-        S.madeUp = false;
         syncKeysFromServer(true);
       } else {
         say("keyStatus", message(res));
@@ -1408,9 +1435,8 @@
       call("POST", "/api/keys", payload).then(function (res) {
         typed = "";
         if (res.status === 200) {
-          S.madeUp = false;
           say("providerEditorStatus", "");
-          syncKeysFromServer(true);
+          syncKeysFromServer(true).then(showDemoIfMadeUp);
         } else {
           say("providerEditorStatus", message(res));
         }
@@ -1432,9 +1458,8 @@
       }
       call("POST", "/api/keys/env", payload).then(function (res) {
         if (res.status === 200) {
-          S.madeUp = false;
           say("providerEditorStatus", "");
-          syncKeysFromServer(true);
+          syncKeysFromServer(true).then(showDemoIfMadeUp);
         } else {
           say("providerEditorStatus", message(res));
         }
@@ -2165,27 +2190,28 @@
   }
 
   function keyWords(st) {
+    if (S.madeUp) { return "Made-up key set (this session)"; }
     if (!st.key_present) {
       return "No key set";
     }
     if (st.source === "env") {
       return S.live ? ("Key found in the variable " + st.env_name + ".") : ("Key found in the variable " + st.env_name + ". This mock wizard sends it nowhere and does not test it.");
     }
-    return S.madeUp ? "Made-up key set (this session)" : "Key held in memory (not tested)";
+    return "Key held in memory (not tested)";
   }
   function showKey(st) {
-    S.keyOk = !!st.key_present;
+    S.keyOk = !!st.key_present || S.madeUp;
     S.keySource = st.key_present ? st.source : null;
     S.keyEnvName = st.key_present ? st.env_name : null;
     var out = byId("keyStatus");
     out.textContent = keyWords(st);
-    out.className = st.key_present ? "ok" : "";
+    out.className = S.keyOk ? "ok" : "";
     if (st.key_present && !S.madeUp) {
       byId("keyPaste").value = "";
       S.keyDrawerDismissed = true;
       var drawer = byId("keyDrawer");
       if (drawer) { drawer.hidden = true; }
-    } else if (!st.key_present && S.view === "measure") {
+    } else if (!S.keyOk && S.view === "measure") {
       S.keyDrawerDismissed = false;
     }
     updateKeyPill();
@@ -2206,7 +2232,7 @@
   }
   byId("envCheck").addEventListener("click", function () {
     call("POST", "/api/key/env", { name: byId("envName").value }).then(function (res) {
-      if (res.status === 200) { showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyUse").addEventListener("click", function () {
@@ -2215,13 +2241,13 @@
     box.value = "";
     call("POST", "/api/key", { key: typed }).then(function (res) {
       typed = "";
-      if (res.status === 200) { S.madeUp = false; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); showDemoIfMadeUp(); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyMadeUp").addEventListener("click", function () {
     byId("keyPaste").value = "";
     call("POST", "/api/key", { key: MADE_UP_KEY }).then(function (res) {
-      if (res.status === 200) { S.madeUp = true; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
+      if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); } else { byId("keyStatus").textContent = message(res); byId("keyStatus").className = ""; refresh(); }
     });
   });
   byId("keyForget").addEventListener("click", function () {
@@ -6299,17 +6325,13 @@
     renderNewMhcPackNotes();
     fillText();
     syncStoppingControls();
+    S.madeUp = !!S.cfg.made_up;
     showKey(S.cfg.key);
     renderProviderKeys();
     drawLevels();
     fetchJudges();
     updateSampleCounter();
     loadPacks(null);
-    if (S.cfg.provider && S.cfg.provider.mock) {
-      switchBackendMode(false);
-    } else {
-      syncModeChrome();
-      refresh();
-    }
+    openFirstView();
   });
 })();

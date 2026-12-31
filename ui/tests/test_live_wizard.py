@@ -11,10 +11,12 @@ _os_packs.environ["AIM_PACKS_DIR"] = _AIM_PACKS_EMPTY
 import http.client
 import json
 import os
+import re
 import selectors
 import socket
 import subprocess
 import sys
+import shutil
 import tempfile
 import threading
 import unittest
@@ -30,6 +32,7 @@ import test_stub  # noqa: E402
 from aimui.adapter import MockProvider, ProviderError, VeniceProvider  # noqa: E402
 from aimui.keystore import KeyHolder  # noqa: E402
 from aimui.panel import pack_calibrated_summary  # noqa: E402
+from aimui.labels import REFUSALS  # noqa: E402
 from aimui.server import App  # noqa: E402
 
 APP_JS = ROOT / "static" / "app.js"
@@ -303,6 +306,165 @@ class TestLiveWizardFlow(unittest.TestCase):
         self.assertEqual(err["error"]["code"], "NO_KEY")
         blob = json.dumps(err)
         self.assertNotIn(FAKE_KEY, blob)
+
+
+DEMO_SENTENCE = "Demo mode: nothing leaves this computer."
+PAGE_HARNESS = """
+var posts = [], shown = {};
+var S = { cfg: %s, view: "measure", live: true, madeUp: false, keys: [] };
+S.madeUp = !!S.cfg.made_up;
+var window = { scrollTo: function () {} };
+var document = { querySelectorAll: function () { return []; } };
+function byId(id) { shown[id] = shown[id] || { setAttribute: function () {} }; return shown[id]; }
+function call(method, path, body) {
+  posts.push([method, path, body]);
+  if (path === "/api/config") { return Promise.resolve({ status: 200, data: { key: {}, keys: [], made_up: false } }); }
+  if (S.cfg.mock_locked && body.demo === false) { return Promise.resolve({ status: 409, data: {} }); }
+  return Promise.resolve({ status: 200, data: { provider: { name: "x", mock: body.demo }, live: !body.demo } });
+}
+function renderProviderKeys() {} function drawLevels() {} function drawJudges() {} function applyKeysUpdate() {}
+function updatePackSummaryDisplays() {} function updateContextRail() {} function refresh() {} function fillText() {}
+function syncKeyDrawerVisibility() {} function showKey() {}
+%s
+openFirstView();
+setTimeout(function () {
+  var first = S.view;
+  setView("measure");
+  setTimeout(function () {
+    console.log(JSON.stringify({ first: first, then: S.view, live: S.live, madeUp: S.madeUp, posts: posts,
+      demoLineHidden: shown.demoLockBanner.hidden }));
+  }, 5);
+}, 5);
+"""
+
+
+def _js_function(src, name):
+    start = src.index("function " + name + "(")
+    depth = 0
+    for i in range(src.index("{", start), len(src)):
+        depth += {"{": 1, "}": -1}.get(src[i], 0)
+        if depth == 0:
+            return src[start:i + 1]
+    raise AssertionError(name)
+
+
+def _made_up_key():
+    return re.search(r'var MADE_UP_KEY = "([^"]*)";', APP_JS.read_text(encoding="utf-8")).group(1)
+
+
+class TestMockLock(unittest.TestCase):
+    """A server started with --mock stays mock, and the made-up key is never a provider key."""
+
+    def live(self, app):
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        return lv
+
+    def test_mock_locked_server_refuses_live_mode(self):
+        app = App(provider=MockProvider(), environ={"VENICE_API_KEY": FAKE_KEY}, mock_locked=True)
+        lv = self.live(app)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertIs(cfg["mock_locked"], True)
+        st, err = lv.j("POST", "/api/mode", {"demo": False})
+        self.assertEqual(st, 409)
+        self.assertEqual(err["error"], {"code": "MOCK_ONLY", "message": REFUSALS["MOCK_ONLY"]})
+        self.assertTrue(app.provider.is_mock)
+        self.assertTrue(app.jobs._provider.is_mock)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertTrue(cfg["provider"]["mock"])
+        self.assertFalse(cfg["live"])
+        st, demo = lv.j("POST", "/api/mode", {"demo": True})
+        self.assertEqual((st, demo["live"]), (200, False))
+        st, err = lv.j("POST", "/api/mode", {"demo": "yes"})
+        self.assertEqual((st, err["error"]["code"]), (400, "BAD_REQUEST"))
+
+    def test_mock_locked_app_refuses_a_live_provider(self):
+        with self.assertRaises(ValueError):
+            App(provider=VeniceProvider(transport=chat_transport), environ={}, mock_locked=True)
+
+    def test_only_the_mock_flag_locks_the_server(self):
+        for args, locked in (([], False), (["--live"], False), (["--mock"], True)):
+            st, cfg, _raw = _config_from_child(args)
+            self.assertEqual(st, 200)
+            self.assertIs(cfg["mock_locked"], locked, args)
+
+    def test_made_up_key_is_never_stored_and_keeps_the_mock(self):
+        made_up = _made_up_key()
+        for path, body in (("/api/key", {"key": made_up}), ("/api/keys", {"provider": "venice", "api_key": made_up}),
+                           ("/api/keys", {"provider": "openrouter", "api_key": made_up})):
+            # Even a server in live mode goes to the mock provider: a made-up key can never reach a provider.
+            for provider in (MockProvider(), VeniceProvider(transport=chat_transport)):
+                app = App(provider=provider, environ={})
+                lv = self.live(app)
+                st, _answer = lv.j("POST", path, body)
+                self.assertEqual(st, 200)
+                self.assertTrue(app.provider.is_mock)
+                self.assertTrue(app.jobs._provider.is_mock)
+                self.assertFalse(app.keys.any_present())
+                self.assertEqual(app.keys.secrets(), [])
+                st, cfg = lv.j("GET", "/api/config")
+                self.assertIs(cfg["made_up"], True)
+                self.assertTrue(cfg["provider"]["mock"])
+                self.assertFalse(cfg["live"])
+                self.assertFalse(cfg["key"]["key_present"])
+                self.assertEqual(cfg["connected_count"], 0)
+
+    def test_made_up_state_ends_with_a_real_key_forget_or_live_mode(self):
+        made_up = _made_up_key()
+        for path, body in (("/api/key", {"key": FAKE_KEY}), ("/api/keys", {"provider": "openrouter", "api_key": FAKE_KEY}),
+                           ("/api/key/forget", {}), ("/api/keys/forget", {"provider": "venice"}),
+                           ("/api/mode", {"demo": False})):
+            lv = self.live(App(environ={}))
+            lv.j("POST", "/api/key", {"key": made_up})
+            st, _ = lv.j("POST", path, body)
+            self.assertEqual(st, 200, path)
+            st, cfg = lv.j("GET", "/api/config")
+            self.assertIs(cfg["made_up"], False, path)
+        # After the switch to live the app asks for a real key.
+        st, err = lv.j("GET", "/api/judges?level=10")
+        self.assertEqual((st, err["error"]["code"]), (400, "NO_KEY"))
+
+    def test_page_shows_the_demo_line_and_takes_made_up_state_from_the_server(self):
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        self.assertEqual(html.count('id="demoLockBanner"'), 1)
+        self.assertIn(">" + DEMO_SENTENCE + "<", html[html.index('id="demoLockBanner"'):html.index("</header>")])
+        src = APP_JS.read_text(encoding="utf-8")
+        self.assertNotIn("S.madeUp = true", src)
+        load = src[src.rindex('call("GET", "/api/config")'):]
+        self.assertNotIn("switchBackendMode(false)", load)
+        self.assertIn("S.madeUp = !!S.cfg.made_up;", load)
+        self.assertIn("openFirstView();", load)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_page_views_for_locked_made_up_and_live_servers(self):
+        src = APP_JS.read_text(encoding="utf-8")
+        code = "\n".join(_js_function(src, name) for name in (
+            "mockLocked", "syncModeChrome", "switchBackendMode", "setView", "syncKeysFromServer", "openFirstView"))
+
+        def walk(cfg):
+            out = subprocess.run(["node", "-e", PAGE_HARNESS % (json.dumps(cfg), code)],
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            got = json.loads(out.stdout)
+            got["modes"] = [p[2]["demo"] for p in got["posts"] if p[1] == "/api/mode"]
+            return got
+
+        mock = {"name": "mock", "mock": True}
+        locked = walk({"provider": mock, "mock_locked": True, "made_up": False})
+        self.assertEqual((locked["first"], locked["then"]), ("simulation", "simulation"))
+        self.assertNotIn(False, locked["modes"])
+        self.assertFalse(locked["live"])
+        self.assertFalse(locked["demoLineHidden"])
+
+        made_up = walk({"provider": mock, "mock_locked": False, "made_up": True})
+        self.assertEqual((made_up["first"], made_up["then"]), ("simulation", "measure"))
+        self.assertEqual(made_up["modes"], [True, False])
+        self.assertFalse(made_up["madeUp"])
+        self.assertTrue(made_up["demoLineHidden"])
+
+        live = walk({"provider": {"name": "venice", "mock": False}, "mock_locked": False, "made_up": False})
+        self.assertEqual((live["first"], live["then"]), ("measure", "measure"))
+        self.assertTrue(live["live"])
 
 
 def _write_table(folder, prices):

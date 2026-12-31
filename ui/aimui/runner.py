@@ -55,6 +55,8 @@ NON_VENICE_NOTE = (
     "This judge was calibrated on Venice.ai and routed through another host. "
     "The location is not a Venice-hosted reading."
 )
+# What a mock run hands the mock provider in place of a key. It is never sent anywhere.
+MOCK_KEY = "mock"
 
 
 def normalize_certainty(value):
@@ -563,7 +565,13 @@ class JobManager:
             raise box["error"]
         return "ok", box.get("value")
 
+    def _mock_only(self, job):
+        """True for a mock run on the mock provider. It needs no key, so it is not handed one."""
+        return not job.live and bool(getattr(self._provider, "is_mock", False))
+
     def _route_key(self, job, identity):
+        if self._mock_only(job):
+            return None, MOCK_KEY
         keys = self._keys
         if hasattr(self._provider, "route_for"):
             route = self._provider.route_for(identity)
@@ -1341,8 +1349,8 @@ class JobManager:
     def _run_mode_a(self, job, text):
         from aim.deploy.live.call_limits import load_cost_table
 
-        key = None
-        if hasattr(self._keys, "get"):
+        key = MOCK_KEY if self._mock_only(job) else None
+        if key is None and hasattr(self._keys, "get"):
             try:
                 key = self._keys.get()
             except TypeError:
@@ -1506,8 +1514,8 @@ class JobManager:
 
         judges = job.judges if job.live else [job.judge]
         job.judges = list(judges)
-        key = None
-        if hasattr(self._keys, "get"):
+        key = MOCK_KEY if self._mock_only(job) else None
+        if key is None and hasattr(self._keys, "get"):
             try:
                 key = self._keys.get()
             except TypeError:

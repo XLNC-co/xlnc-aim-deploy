@@ -50,7 +50,8 @@ PLANNED = {
     "port_moved": "Port 8765 is in use, so this app started on port 8766. Open the address shown on the next line.",
     "app_gone": "This page cannot reach the app. It may have stopped. Start it again, then reload this page.",
     "port_taken": "Port 9000 is in use. Start the app again with another port, for example --port 9001.",
-    "start_line": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/ (nothing is sent anywhere)",
+    "start_line": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/ Live mode: when you start a run, the text you enter is sent to the judge provider you choose, using your key.",
+    "start_line_mock": "XLNC AIM Deploy local app. Open http://127.0.0.1:8765/ Demo mode: nothing leaves this computer.",
     "description": "XLNC AIM Deploy local app (early preview)",
     "key_heading": "Mock wizard: the key is not used",
     "key_note": "This wizard uses made-up replies. It asks for a key only to show where one would go. You do not need a real key here: any text of 8 to 512 printable characters with no spaces is accepted. Only its length and characters are checked. It is not tested with any service and it does not leave this computer. What you enter is held in memory only, is never saved to disk, and is never shown again.",
@@ -78,6 +79,7 @@ EXAMPLE_VALUES = {
     "port_moved": ("8765", "8766"),
     "port_taken": ("9000", "9001"),
     "start_line": ("8765",),
+    "start_line_mock": ("8765",),
     "calls_note": ("4",),
     "reads_note": ("4", "40"),
     "run_canceled": ("2",),
@@ -384,8 +386,8 @@ class TestWizardText(unittest.TestCase):
         src = APP_JS.read_text(encoding="utf-8")
         made = _handler(src, "keyMadeUp")
         self.assertIn('call("POST", "/api/key", { key: MADE_UP_KEY })', made)
-        self.assertIn("if (res.status === 200) { S.madeUp = true; showKey(res.data); }", made)
-        self.assertIn("if (res.status === 200) { S.madeUp = false; showKey(res.data); }", _handler(src, "keyUse"))
+        self.assertIn("if (res.status === 200) { S.madeUp = !!res.data.made_up; showKey(res.data); }", made)
+        self.assertIn("S.madeUp = !!res.data.made_up; showKey(res.data);", _handler(src, "keyUse"))
         use = _handler(src, "keyUse")
         self.assertIn('var box = byId("keyPaste");\n    var typed = box.value;\n    box.value = "";',
                       use[:use.index("call(")])
@@ -401,11 +403,12 @@ class TestWizardText(unittest.TestCase):
             if code == 400:
                 self.assertEqual(answer["error"]["message"], PLANNED["key_unusable"], length)
         words = _block(src, src.index("function keyWords(st)"))
-        self.assertIn('return S.madeUp ? "%s" : "%s";' % (PLANNED["made_up_set"], PLANNED["key_in_memory"]), words)
+        self.assertIn('if (S.madeUp) { return "%s"; }' % PLANNED["made_up_set"], words)
+        self.assertIn('return "%s";' % PLANNED["key_in_memory"], words)
         lv = self.live(App(environ={}))
         st, status = lv.j("POST", "/api/key", {"key": made_up})
         self.assertEqual(st, 200)
-        self.assertEqual(status["source"], "session")
+        self.assertEqual((status["key_present"], status["source"], status["made_up"]), (False, None, True))
         st, run = lv.j("POST", "/api/run", _good_run())
         self.assertEqual(st, 200)
         snap = lv.wait(run["job"])
@@ -419,7 +422,7 @@ class TestWizardText(unittest.TestCase):
                 continue
             if made_up.encode("utf-8") in path.read_bytes():
                 holders.append(path.relative_to(tree).as_posix())
-        self.assertEqual(holders, ["ui/static/app.js"])
+        self.assertEqual(sorted(holders), ["ui/aimui/server.py", "ui/static/app.js"])
 
     def test_mock_run_opens_no_socket(self):
         calls = []
@@ -473,7 +476,7 @@ class TestWizardText(unittest.TestCase):
                       _block(src, src.index("function showKey(st)")))
         lv = self.live(App(environ={name: ENV_VALUE}))
         st, status = lv.j("POST", "/api/key", {"key": _made_up_text()})
-        self.assertEqual((st, status["source"]), (200, "session"))
+        self.assertEqual((st, status["source"], status["made_up"]), (200, "env", True))
         st, status = lv.j("POST", "/api/key/forget", {})
         self.assertEqual((st, status), (200, {"key_present": True, "source": "env", "env_name": name}))
         self.assertNotIn(ENV_VALUE.encode("utf-8"), b"".join(lv.bodies))
@@ -534,7 +537,8 @@ class TestWizardText(unittest.TestCase):
     def test_wizard_sentences_equal_the_planned_text(self):
         self.assertEqual(start.PORT_MOVED % (start.DEFAULT_PORT, 8770), _fill("port_moved", ("8765", "8770")))
         self.assertEqual(start.PORT_TAKEN % (9100, 9101), _fill("port_taken", ("9100", "9101")))
-        self.assertEqual(start.START_LINE % 8780, _fill("start_line", ("8780",)))
+        self.assertEqual(start.START_LINE_LIVE % 8780, _fill("start_line", ("8780",)))
+        self.assertEqual(start.START_LINE_MOCK % 8780, _fill("start_line_mock", ("8780",)))
         self.assertEqual(start.DESCRIPTION, PLANNED["description"])
         self.assertEqual(start.build_parser().description, PLANNED["description"])
         self.assertEqual(labels.LABELS["key_screen_note"], PLANNED["key_note"])

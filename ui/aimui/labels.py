@@ -114,6 +114,7 @@ REFUSALS = {
     "READS_NOT_NUMBER": "The number of reads must be a whole number.",
     "BAD_REQUEST": "That request couldn't be read.",
     "FORBIDDEN": "This page only answers to the address it was opened from.",
+    "MOCK_ONLY": "This app was started with --mock, so it stays in demo mode. To use live judges, stop the app and start it again without --mock.",
     "NOT_FOUND": "Nothing here.",
     "JOB_NOT_FOUND": "That run wasn't found.",
     "LIVE_NOT_BUILT": "Live provider calls are not built in this stub.",

@@ -110,6 +110,10 @@ PACK_MESSAGES = {
 }
 
 
+# The page posts this text for "Use a made-up key" (MADE_UP_KEY in static/app.js). It is never a provider key.
+MADE_UP_KEY = "made_up_key_not_real"
+
+
 class ApiError(Exception):
     def __init__(self, status, code):
         super().__init__(code)
@@ -499,12 +503,18 @@ class App:
     """Holds the key, the provider and the jobs. Nothing here writes a file."""
 
     def __init__(self, provider=None, keyholder=None, environ=None, log_sink=None, seat_pipe=None, access_pipe=None,
-                 mock_delay=None, call_timeout=None):
+                 mock_delay=None, call_timeout=None, mock_locked=False):
         if keyholder is None:
             self.keys = KeyStore(environ=environ)
         else:
             self.keys = keyholder
         self.provider = provider if provider is not None else MockProvider()
+        if mock_locked and not self.provider.is_mock:
+            raise ValueError("a mock-locked app needs a mock provider")
+        # Set by --mock: this app never leaves the mock provider.
+        self.mock_locked = bool(mock_locked)
+        # True after the made-up key was posted. No key is stored for it.
+        self.made_up = False
         if mock_delay is not None:
             self._mock_delay = mock_delay
         elif getattr(self.provider, "is_mock", False):
@@ -593,6 +603,8 @@ class App:
             "refusals": {"L12_NOT_COVERED": REFUSALS["L12_NOT_COVERED"], "LEVEL_HELD": REFUSALS["LEVEL_HELD"]},
             "provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)},
             "live": bool(self.live_mode),
+            "mock_locked": self.mock_locked,
+            "made_up": self.made_up,
             "pack_levels": [int(n) for n in LEVEL_TEXTS],
             "pack_summary": summary,
             "item_count": summary.get("item_count") or 1,
@@ -631,6 +643,8 @@ class App:
         return [{"id": "L" + n, "selectable": True} for n in LEVEL_TEXTS]
 
     def require_key(self):
+        if self.made_up and self.provider.is_mock:
+            return
         if hasattr(self.keys, "any_present"):
             if not self.keys.any_present():
                 raise ApiError(400, "NO_KEY")
@@ -680,7 +694,21 @@ class App:
             judges.append({"id": ident, "label": ident, "role": "seat"})
         return {"caption": LABELS["reachable_live"], "judges": judges, "level": int(level_text)}
 
+    def _use_mock(self):
+        self.provider = MockProvider(delay=self._mock_delay)
+        self.live_mode = False
+        self.jobs.set_provider(self.provider)
+
+    def _use_made_up_key(self):
+        """The made-up key stores nothing and puts the app on the mock provider."""
+        self.made_up = True
+        if not self.provider.is_mock:
+            self._use_mock()
+
     def set_key(self, body):
+        if body.get("key") == MADE_UP_KEY:
+            self._use_made_up_key()
+            return dict(self.keys.status(), made_up=True)
         try:
             if isinstance(self.keys, KeyHolder):
                 self.keys.set_session_key(body.get("key"))
@@ -688,6 +716,7 @@ class App:
                 self.keys.set_session_key("venice", body.get("key"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
+        self.made_up = False
         return self.keys.status()
 
     def set_env(self, body):
@@ -698,6 +727,7 @@ class App:
                 self.keys.set_env_name("venice", body.get("name"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
+        self.made_up = False
         return self.keys.status()
 
     def forget(self):
@@ -705,16 +735,25 @@ class App:
             self.keys.forget()
         else:
             self.keys.forget("venice")
+        self.made_up = False
         return self.keys.status()
 
     def set_provider_key(self, body):
         provider = body.get("provider")
+        if body.get("api_key") == MADE_UP_KEY:
+            try:
+                status = self.keys.endpoint_status(provider)
+            except (KeyError_, TypeError):
+                raise ApiError(400, "PROVIDER_UNKNOWN")
+            self._use_made_up_key()
+            return status
         try:
             self.keys.set_session_key(provider, body.get("api_key"), base_url=body.get("base_url"))
         except KeyError_ as e:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def set_provider_env(self, body):
@@ -725,6 +764,7 @@ class App:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def forget_provider_key(self, body):
@@ -735,19 +775,23 @@ class App:
             raise ApiError(400, e.code)
         except TypeError:
             raise ApiError(400, "BAD_REQUEST")
+        if provider == "venice":
+            self.made_up = False
         return self.keys.endpoint_status(provider)
 
     def set_mode(self, body):
         demo = body.get("demo")
         if demo is True:
-            self.provider = MockProvider(delay=self._mock_delay)
-            self.live_mode = False
+            self._use_mock()
         elif demo is False:
+            if self.mock_locked:
+                raise ApiError(409, "MOCK_ONLY")
             self.provider = RoutingProvider(keystore=self.keys if hasattr(self.keys, "default_provider") else None)
             self.live_mode = True
+            self.made_up = False
+            self.jobs.set_provider(self.provider)
         else:
             raise ApiError(400, "BAD_REQUEST")
-        self.jobs.set_provider(self.provider)
         return {"provider": {"name": self.provider.name, "mock": bool(self.provider.is_mock)}, "live": self.live_mode}
 
     def _prompt_pair(self, body):
