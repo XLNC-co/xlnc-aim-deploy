@@ -316,6 +316,7 @@ function call(method, url, body) {
   return Promise.resolve(answers.length ? answers.shift() : { status: 200, data: {} });
 }
 function message(res) { return res.data && res.data.error ? res.data.error.message : 'err'; }
+function moveFocus() {} function focusView() {}
 """
 
 
@@ -391,7 +392,7 @@ function getValidCompareModels() { return [{ name: 'A', samples: ['1', '2'] }, {
 const runs = [];
 let reports = [];
 function runSingleSamplePromise(text, cert, reads, sent) { runs.push([text, sent]); return Promise.resolve(reports.shift()); }
-""" + self.extract("comparisonLimitStop", "comparisonLimitNote") + self.handler("cmpRunBtn") + r"""
+""" + self.extract("holdButton", "comparisonLimitStop", "comparisonLimitNote") + self.handler("cmpRunBtn") + r"""
 const tick = () => new Promise(r => setTimeout(r, 5));
 const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_LIMIT_REACHED' } });
 (async () => {
@@ -437,7 +438,7 @@ const drawn = [];
 function readLimits() { return { max_seconds: 60 }; }
 function collectActiveResponses() { return { t: 'x' }; }
 function renderActiveScore(r) { drawn.push(r); }
-""" + self.extract("activeBusy", "startActiveScore", "postActiveScore", "pollActiveScore") + r"""
+""" + self.extract("holdButton", "activeBusy", "startActiveScore", "postActiveScore", "pollActiveScore") + r"""
 const tick = () => new Promise(r => setTimeout(r, 20));
 (async () => {
   byId('activeConfirm').hidden = true;

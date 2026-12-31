@@ -28,8 +28,9 @@ import test_stop_wording  # noqa: E402
 import test_mock_label  # noqa: E402
 import test_spend_limits  # noqa: E402
 import test_age_notice_style  # noqa: E402
+import test_keyboard_dialogs  # noqa: E402
 
-TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable, test_help_diagnostics, test_stop_wording, test_mock_label, test_spend_limits, test_age_notice_style)
+TEST_MODULES = (test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable, test_help_diagnostics, test_stop_wording, test_mock_label, test_spend_limits, test_age_notice_style, test_keyboard_dialogs)
 
 
 def main():

@@ -55,7 +55,7 @@
     packSheetFile: null,
     packSheetBuffer: null,
     packSheetVerify: null,
-    packSheetReturnFocus: null,
+    viewOpener: null,
     scaleMode: "passive",
     activePack: null,
     activeScore: null
@@ -115,6 +115,92 @@
     });
   }
   window.aimCall = call;
+
+  /* ------------------------------------------------------------------
+     Keyboard focus and modal dialogs (shared with help.js)
+     ------------------------------------------------------------------ */
+  function focusView(heading) {
+    if (!heading) { return; }
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+
+  function stepHeading() {
+    return document.querySelector(S.measureMode === "compare"
+      ? '#compareFlow .compare-screen[data-cmp-step="' + S.cmpStep + '"] h1'
+      : '#standardFlow .screen[data-screen="' + S.screen + '"] h1');
+  }
+
+  function viewHeading() {
+    var own = { panel: "h1", seats: "seatHeading", access: "accessHeading" }[S.view];
+    return own ? byId(own) : stepHeading();
+  }
+
+  // Moves focus on when it sits on a control that is about to go, or on nothing. Any other focus stays.
+  function moveFocus(fromIds, toId) {
+    var was = document.activeElement;
+    if (was && was !== document.body && fromIds.indexOf(was.id) === -1) { return; }
+    var to = byId(toId);
+    if (to) { to.focus(); }
+  }
+
+  // Redraws a list and puts focus back on the matching control, or on the one its data-focus-else names.
+  function redrawKeepingFocus(box, draw) {
+    var was = document.activeElement;
+    var keys = box && was && was.id && box.contains(was) ? [was.id, was.getAttribute("data-focus-else")] : [];
+    draw();
+    keys.some(function (id) {
+      var node = id ? byId(id) : null;
+      if (node) { node.focus(); }
+      return !!node && document.activeElement === node;
+    });
+  }
+
+  // A stop button that is already working keeps focus, so it is not disabled.
+  function holdButton(btn, on) {
+    ["aria-disabled", "aria-busy"].forEach(function (name) {
+      if (on) { btn.setAttribute(name, "true"); } else { btn.removeAttribute(name); }
+    });
+  }
+  function isHeld(btn) { return btn.getAttribute("aria-disabled") === "true"; }
+
+  // Both dialogs sit outside these three parts. inert keeps focus and screen readers in the open dialog.
+  var DIALOG_BACKGROUND = ["topbar", "workbenchMain", "pageFooter"];
+  var openedDialog = null;
+
+  function setBackgroundInert(on) {
+    DIALOG_BACKGROUND.forEach(function (id) {
+      var part = byId(id);
+      if (on) { part.setAttribute("inert", ""); } else { part.removeAttribute("inert"); }
+    });
+  }
+
+  function openDialog(node, first, close) {
+    if (openedDialog) { return; }
+    openedDialog = { node: node, close: close, returnTo: document.activeElement };
+    node.hidden = false;
+    setBackgroundInert(true);
+    first.focus();
+  }
+
+  function closeDialog(node) {
+    if (!openedDialog || openedDialog.node !== node) { return; }
+    var returnTo = openedDialog.returnTo;
+    openedDialog = null;
+    node.hidden = true;
+    setBackgroundInert(false);
+    if (!returnTo || returnTo === document.body) { return; }
+    returnTo.focus();
+    if (document.activeElement !== returnTo) { focusView(viewHeading()); }
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape" && openedDialog) {
+      ev.preventDefault();
+      openedDialog.close();
+    }
+  });
+  window.aimDialog = { open: openDialog, close: closeDialog };
 
   function callBinary(method, path, buffer, extraHeaders) {
     return call(method, path, buffer, extraHeaders);
@@ -565,6 +651,10 @@
   }
 
   function renderScaleSwitcher() {
+    redrawKeepingFocus(byId("scaleList"), drawScaleList);
+  }
+
+  function drawScaleList() {
     var list = empty(byId("scaleList"));
     if (!list) { return; }
     var scales = (S.packsData && Array.isArray(S.packsData.scales) && S.packsData.scales.length)
@@ -590,7 +680,7 @@
       btn.type = "button";
       btn.setAttribute("role", "radio");
       btn.setAttribute("aria-checked", isSelected ? "true" : "false");
-      if (sc.scale_id === "mhc") { btn.id = "scaleMhcBtn"; }
+      btn.id = sc.scale_id === "mhc" ? "scaleMhcBtn" : "scaleBtn:" + sc.scale_id;
       btn.appendChild(make("span", shortScaleName(sc.scale_id, sc.scale_name), "scale-item-name"));
       var pillEl = make("span", null, pill.cls);
       pillEl.appendChild(make("span", pill.shortText + " ·"));
@@ -608,6 +698,7 @@
       if (scalePacks.length > 1 || scalePacks.some(function (p) { return p.removable; })) {
         var det = make("details", null, "scale-versions");
         var sum = make("summary", scalePacks.length > 1 ? ("Versions (" + scalePacks.length + ")") : "Manage pack", "scale-versions-summary");
+        sum.id = "packVersions:" + sc.scale_id;
         det.appendChild(sum);
         var vList = make("div", null, "scale-version-list");
 
@@ -633,6 +724,8 @@
             if (!isCurrent) {
               var useBtn = make("button", "Use", "scale-version-btn");
               useBtn.type = "button";
+              useBtn.id = "packUse:" + pk.pack_id;
+              useBtn.setAttribute("data-focus-else", sum.id);
               useBtn.addEventListener("click", function () {
                 selectScaleAndPack(sc.scale_id, pk.pack_id);
               });
@@ -641,6 +734,8 @@
             if (pk.removable) {
               var rmBtn = make("button", "Remove", "scale-version-btn scale-version-btn--danger");
               rmBtn.type = "button";
+              rmBtn.id = "packRemove:" + pk.pack_id;
+              rmBtn.setAttribute("data-focus-else", scalePacks.length > 2 ? sum.id : btn.id);
               rmBtn.addEventListener("click", function () {
                 removeLocalPack(pk.pack_id);
               });
@@ -772,26 +867,14 @@
   }
 
   function openPackSheet(fileToVerify) {
-    S.packSheetReturnFocus = document.activeElement;
     resetPackSheetToStepOne();
-    var overlay = byId("packImportOverlay");
-    if (overlay) { overlay.hidden = false; }
-    if (fileToVerify) {
-      handlePackFileChosen(fileToVerify);
-    } else {
-      var closeBtn = byId("packSheetClose");
-      if (closeBtn) { closeBtn.focus(); }
-    }
+    openDialog(byId("packImportOverlay"), byId("packSheetClose"), closePackSheet);
+    if (fileToVerify) { handlePackFileChosen(fileToVerify); }
   }
 
   function closePackSheet() {
-    var overlay = byId("packImportOverlay");
-    if (overlay) { overlay.hidden = true; }
     resetPackSheetToStepOne();
-    if (S.packSheetReturnFocus && typeof S.packSheetReturnFocus.focus === "function") {
-      S.packSheetReturnFocus.focus();
-    }
-    S.packSheetReturnFocus = null;
+    closeDialog(byId("packImportOverlay"));
   }
 
   function renderPackMetaList(container, items) {
@@ -906,6 +989,7 @@
     var s2 = byId("packStepVerify");
     if (s1) { s1.hidden = true; }
     if (s2) { s2.hidden = false; }
+    byId("packSheetDialog").focus();
     say("packFileName", file.name || "local.aimpack");
     say("packFileSize", formatFileBytes(file.size));
     say("packInstallMsg", "");
@@ -936,6 +1020,7 @@
     var bSw = byId("packInstallSwitchBtn");
     var bOnly = byId("packInstallOnlyBtn");
     var bUns = byId("packInstallUnsignedBtn");
+    byId("packSheetDialog").focus();
     if (bSw) { bSw.disabled = true; }
     if (bOnly) { bOnly.disabled = true; }
     if (bUns) { bUns.disabled = true; }
@@ -1014,7 +1099,8 @@
     });
   }
 
-  function setView(viewName) {
+  // Focus goes to the heading of the new view, except where the caller places it.
+  function setView(viewName, keepFocus) {
     if (viewName === "measure" && mockLocked()) { viewName = "simulation"; }
     S.view = viewName;
     var mainEl = byId("workbenchMain");
@@ -1040,14 +1126,28 @@
       syncModeChrome();
     }
     window.scrollTo(0, 0);
+    if (!keepFocus) { focusView(viewHeading()); }
+  }
+
+  // Back returns focus to the control that opened the view.
+  function openView(viewName, opener) {
+    S.viewOpener = opener;
+    setView(viewName);
+  }
+
+  function closeView() {
+    var opener = S.viewOpener;
+    S.viewOpener = null;
+    setView("measure");
+    if (opener) { opener.focus(); }
   }
 
   // The first view of a page load. The server says whether it is locked to mock and whether the key is made up.
   function openFirstView() {
     if (mockLocked() || S.madeUp) {
-      setView("simulation");
+      setView("simulation", true);
     } else if (S.cfg.provider && S.cfg.provider.mock) {
-      setView("measure");
+      setView("measure", true);
     } else {
       syncModeChrome();
       refresh();
@@ -1055,7 +1155,10 @@
   }
 
   Array.prototype.forEach.call(document.querySelectorAll(".nav-tab"), function (btn) {
-    btn.addEventListener("click", function () { setView(btn.getAttribute("data-view-target")); });
+    btn.addEventListener("click", function () {
+      S.viewOpener = null;
+      setView(btn.getAttribute("data-view-target"));
+    });
   });
 
   function connectedProviderList() {
@@ -1119,12 +1222,12 @@
   }
 
   byId("keyDrawerBtn").addEventListener("click", function () {
-    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure", true); }
     toggleKeyDrawer(true);
   });
   byId("keyDrawerClose").addEventListener("click", function () { toggleKeyDrawer(false); });
   byId("keyReplaceBtn").addEventListener("click", function () {
-    if (S.view !== "measure" && S.view !== "access") { setView("measure"); }
+    if (S.view !== "measure" && S.view !== "access") { setView("measure", true); }
     toggleKeyDrawer(true);
   });
   byId("keyForgetQuickBtn").addEventListener("click", function () {
@@ -1142,7 +1245,7 @@
       toggleKeyDrawer(true);
     });
   }
-  byId("inspectPanelBtn").addEventListener("click", function () { setView("panel"); });
+  byId("inspectPanelBtn").addEventListener("click", function () { openView("panel", this); });
   if (byId("panelReenableAll")) {
     byId("panelReenableAll").addEventListener("click", function () {
       S.disabledJudges = {};
@@ -1150,11 +1253,12 @@
       drawJudges();
       updatePackSummaryDisplays();
       refresh();
+      focusView(byId("judgeCaption"));
     });
   }
-  byId("panelBackBtn").addEventListener("click", function () { setView("measure"); });
-  byId("openSeatScorerLink").addEventListener("click", function () { setView("seats"); });
-  byId("seatBackBtn").addEventListener("click", function () { setView("measure"); });
+  byId("panelBackBtn").addEventListener("click", closeView);
+  byId("openSeatScorerLink").addEventListener("click", function () { openView("seats", this); });
+  byId("seatBackBtn").addEventListener("click", closeView);
 
   function updateKeyPill() {
     var btn = byId("keyDrawerBtn");
@@ -2387,10 +2491,15 @@
   }
 
   function drawLevels() {
+    redrawKeepingFocus(byId("levelGrid"), drawLevelGrid);
+  }
+
+  function drawLevelGrid() {
     var box = empty(byId("levelGrid"));
     if (!box || !S.cfg) { return; }
     S.cfg.levels.forEach(function (lv) {
       var btn = choice(lv.id, lv.selectable ? "" : S.cfg.refusals.L12_NOT_COVERED, S.level === lv.id, !lv.selectable);
+      btn.id = "level:" + lv.id;
       if (lv.selectable) {
         btn.addEventListener("click", function () {
           S.level = lv.id;
@@ -2559,6 +2668,10 @@
   }
 
   function drawJudges() {
+    redrawKeepingFocus(byId("judgeGrid"), drawJudgeGrid);
+  }
+
+  function drawJudgeGrid() {
     var box = empty(byId("judgeGrid"));
     if (!box) { return; }
     var rows = S.panelSeats.length ? S.panelSeats : S.judges.map(function (j, idx) {
@@ -2630,6 +2743,7 @@
         enableRow.appendChild(make("span", disabled ? "Disabled" : "Enabled", "judge-state-badge " + (disabled ? "is-off" : "is-on")));
         var sw = make("button", null, "judge-enable-switch");
         sw.type = "button";
+        sw.id = "judgeSwitch:" + row.identity;
         sw.setAttribute("role", "switch");
         sw.setAttribute("aria-checked", disabled ? "false" : "true");
         sw.setAttribute("aria-label", (disabled ? "Re-enable " : "Disable ") + row.identity);
@@ -4578,10 +4692,11 @@
     var bar = byId("runStopBar");
     var btn = byId("stopRunBtn");
     if (!bar || !btn) { return; }
+    var opening = running && bar.hidden;
     bar.hidden = !running;
+    if (opening) { moveFocus(["runBtn"], "stopRunBtn"); }
     if (!running) {
-      btn.disabled = false;
-      btn.removeAttribute("aria-busy");
+      holdButton(btn, false);
       byId("stopRunLabel").textContent = "Stop run";
     }
   }
@@ -4619,10 +4734,7 @@
     var box = byId("cmpProgressBox");
     if (box) { box.hidden = true; }
     var btn = byId("cmpStopRunBtn");
-    if (btn) {
-      btn.disabled = false;
-      btn.removeAttribute("aria-busy");
-    }
+    if (btn) { holdButton(btn, false); }
     if (byId("cmpStopRunLabel")) { byId("cmpStopRunLabel").textContent = "Stop run"; }
     clearCompareLiveTrace();
   }
@@ -4716,6 +4828,7 @@
         byId("runBtn").disabled = S.live && !hasAnyLiveKey();
         byId("cancelBtn").hidden = true;
         setRunStopState(false);
+        moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
         return;
       }
@@ -4751,7 +4864,10 @@
       if (d.status === "done" && d.report) {
         S.report = d.report;
         go(4);
-      } else if (d.status === "canceled") {
+        return;
+      }
+      moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
+      if (d.status === "canceled") {
         byId("runMsg").textContent = "Run canceled after " + d.calls_made + (S.live ? " live reads." : " mock reads. Nothing left this computer.");
       } else {
         byId("runMsg").textContent = d.error || S.cfg.refusals.RUN_FAILED;
@@ -4826,6 +4942,7 @@
         byId("cancelBtn").hidden = true;
         setRunStopState(false);
         byId("progressBox").hidden = true;
+        moveFocus(["cancelBtn"], "runBtn");
         byId("runMsg").textContent = message(res);
         return;
       }
@@ -4841,18 +4958,16 @@
   });
 
   function cancelCurrentRun() {
-    if (!S.job) { return; }
-    var job = S.job;
     var btn = byId("stopRunBtn");
+    if (!S.job || (btn && isHeld(btn))) { return; }
+    var job = S.job;
     if (btn && !byId("runStopBar").hidden) {
-      btn.disabled = true;
-      btn.setAttribute("aria-busy", "true");
+      holdButton(btn, true);
       byId("stopRunLabel").textContent = "Stopping...";
     }
     return call("POST", "/api/cancel", { job: job }).then(function (res) {
       if (S.job === job && res && res.status >= 400 && btn) {
-        btn.disabled = false;
-        btn.removeAttribute("aria-busy");
+        holdButton(btn, false);
         byId("stopRunLabel").textContent = "Stop run";
       }
       poll();
@@ -5082,6 +5197,7 @@
     if (S.savedStandards.length > 0) {
       applySavedStandard(S.savedStandards[0]);
     }
+    focusView(stepHeading());
   });
 
   byId("saveReport").addEventListener("click", function () {
@@ -5171,6 +5287,10 @@
   }
 
   function renderCompareModels() {
+    redrawKeepingFocus(byId("cmpModelsList"), drawCompareModels);
+  }
+
+  function drawCompareModels() {
     var list = empty(byId("cmpModelsList"));
     if (!list) { return; }
     S.cmpModels.forEach(function (model, mIdx) {
@@ -5197,6 +5317,7 @@
       var actions = make("div", null, "button-group");
       var addSampleBtn = make("button", "+ Add output", "btn-quiet");
       addSampleBtn.type = "button";
+      addSampleBtn.id = "cmpAddSample:" + mIdx;
       addSampleBtn.addEventListener("click", function () {
         S.cmpModels[mIdx].samples.push("");
         renderCompareModels();
@@ -5210,6 +5331,7 @@
         rmModelBtn.addEventListener("click", function () {
           S.cmpModels.splice(mIdx, 1);
           renderCompareModels();
+          byId("cmpAddModel").focus();
           refresh();
         });
         actions.appendChild(rmModelBtn);
@@ -5231,6 +5353,7 @@
           rmS.addEventListener("click", function () {
             S.cmpModels[mIdx].samples.splice(sIdx, 1);
             renderCompareModels();
+            byId("cmpAddSample:" + mIdx).focus();
             refresh();
           });
           sHead.appendChild(rmS);
@@ -5594,8 +5717,9 @@
     byId("cmpProgress").max = Math.max(1, totalSamples);
     byId("cmpProgress").value = 0;
     if (byId("cmpStopRunBtn")) {
-      byId("cmpStopRunBtn").disabled = false;
+      holdButton(byId("cmpStopRunBtn"), false);
       byId("cmpStopRunLabel").textContent = "Stop run";
+      moveFocus(["cmpRunBtn"], "cmpStopRunBtn");
     }
     say("cmpRunMsg", "");
     updateCompareProgress(null, 0, totalSamples);
@@ -5718,21 +5842,23 @@
       S.cmpStep = 2;
       drawCompareResults();
       refresh();
+      if (S.measureMode === "compare") { focusView(stepHeading()); }
     }).catch(function (err) {
       S.cmpRunning = false;
       stopCompareClock();
       byId("cmpRunBtn").disabled = false;
       resetCompareProgress();
+      moveFocus(["cmpStopRunBtn"], "cmpRunBtn");
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
     });
   });
 
   byId("cmpStopRunBtn").addEventListener("click", function () {
-    S.cmpCanceled = true;
     var btn = byId("cmpStopRunBtn");
+    if (btn && isHeld(btn)) { return; }
+    S.cmpCanceled = true;
     if (btn) {
-      btn.disabled = true;
-      btn.setAttribute("aria-busy", "true");
+      holdButton(btn, true);
       byId("cmpStopRunLabel").textContent = "Stopping...";
     }
     if (S.cmpActiveJob) {
@@ -6143,31 +6269,60 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
-  byId("cmpNewRunBtn").addEventListener("click", function () {
-    S.cmpStep = 0;
-    refresh();
-  });
+  byId("cmpNewRunBtn").addEventListener("click", function () { go(0); });
 
   /* ------------------------------------------------------------------
      3-Step Navigation & Readiness (Mode A & Mode B)
      ------------------------------------------------------------------ */
-  function ready() {
-    if (S.measureMode === "compare") {
-      if (S.cmpStep === 0) {
-        var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
-        if (!useTarget) { return getValidCompareModels().length > 0; }
-        var tVal = byId("cmpTargetTheta").value.trim();
-        return tVal !== "" && isFinite(Number(tVal)) && getValidCompareModels().length > 0;
-      }
-      return false;
+  function compareInputsReady() {
+    var useTarget = !byId("cmpUseTarget") || byId("cmpUseTarget").checked;
+    if (!useTarget) { return getValidCompareModels().length > 0; }
+    var tVal = byId("cmpTargetTheta").value.trim();
+    return tVal !== "" && isFinite(Number(tVal)) && getValidCompareModels().length > 0;
+  }
+
+  function sampleReady() {
+    if (isPortfolioMode()) { return collectPortfolioTexts().length >= 2; }
+    return byId("ratedText").value.trim().length > 0;
+  }
+
+  // The steps a user can go to now, counted from 0.
+  function stepReachable(idx) {
+    if (idx === 0) { return true; }
+    if (S.measureMode === "compare") { return idx === 1 ? compareInputsReady() : !!S.cmpResults; }
+    return idx === 1 ? sampleReady() : !!S.report;
+  }
+
+  function goToStep(idx) {
+    if (stepReachable(idx)) { go(S.measureMode === "compare" ? idx : idx + 2); }
+  }
+
+  // A reachable step is a button. A step that cannot be opened yet is plain text.
+  function drawStep(li, idx, label, activeIdx) {
+    var btn = li.querySelector("button");
+    if (!stepReachable(idx)) {
+      li.textContent = label;
+      btn = null;
+    } else if (btn) {
+      btn.textContent = label;
+    } else {
+      empty(li);
+      btn = make("button", label);
+      btn.type = "button";
+      btn.addEventListener("click", function () { goToStep(idx); });
+      li.appendChild(btn);
     }
+    li.className = idx === activeIdx ? "on" : (idx < activeIdx ? "done" : "");
+    li.removeAttribute("aria-current");
+    if (btn) { btn.removeAttribute("aria-current"); }
+    if (idx === activeIdx) { (btn || li).setAttribute("aria-current", "step"); }
+  }
+
+  function ready() {
+    if (S.measureMode === "compare") { return S.cmpStep === 0 && compareInputsReady(); }
     if (S.screen === 0) { return S.keyOk; }
     if (S.screen === 1) { return S.live ? (!!S.level && S.picked.length > 0) : (!!S.level && S.picked.length > 0 && severityNumber() !== null); }
-    if (S.screen === 2) {
-      if (isPortfolioMode()) { return collectPortfolioTexts().length >= 2; }
-      return byId("ratedText").value.trim().length > 0;
-    }
-    return false;
+    return S.screen === 2 && sampleReady();
   }
 
   function notReadyWords() {
@@ -6200,17 +6355,14 @@
       ? ["Target & outputs", "Stopping rules", "Compare"]
       : ["Sample", "Stopping rules", "Measurement"];
     Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
-      li.textContent = labels[idx];
-      var on = idx === activeIdx;
-      li.className = on ? "on" : (idx < activeIdx ? "done" : "");
-      if (on) { li.setAttribute("aria-current", "step"); } else { li.removeAttribute("aria-current"); }
+      drawStep(li, idx, labels[idx], activeIdx);
     });
 
     if (S.measureMode === "compare") {
       byId("back").disabled = S.cmpStep === 0 || S.cmpRunning;
       byId("next").hidden = S.cmpStep >= 1;
     } else {
-      byId("back").disabled = S.screen <= 2 || S.screen === 4;
+      byId("back").disabled = S.screen <= 2;
       byId("next").hidden = S.screen >= 3;
     }
     byId("next").disabled = !ready();
@@ -6225,6 +6377,7 @@
       if (S.cmpStep === 2) { drawCompareResults(); }
       refresh();
       window.scrollTo(0, 0);
+      focusView(stepHeading());
       return;
     }
     S.screen = Math.max(2, Math.min(4, n));
@@ -6232,22 +6385,8 @@
     if (S.screen === 4) { drawReport(); }
     refresh();
     window.scrollTo(0, 0);
-    var h = document.querySelector('#standardFlow .screen[data-screen="' + S.screen + '"] h1');
-    if (h) { h.tabIndex = -1; h.focus(); }
+    focusView(stepHeading());
   }
-
-  Array.prototype.forEach.call(document.querySelectorAll("#steps li"), function (li, idx) {
-    li.addEventListener("click", function () {
-      if (S.measureMode === "compare") {
-        if (idx === 0 || (idx === 1 && ready()) || (idx === 2 && S.cmpResults)) { go(idx); }
-      } else {
-        var target = idx + 2;
-        if (target === 2 || (target === 3 && byId("ratedText").value.trim().length > 0) || (target === 4 && S.report)) {
-          go(target);
-        }
-      }
-    });
-  });
 
   byId("next").addEventListener("click", function () {
     if (S.measureMode === "compare") { go(S.cmpStep + 1); } else { go(S.screen + 1); }
@@ -6341,32 +6480,6 @@
 
   wireFileDropTarget(byId("scalePanel"), function (file) { openPackSheet(file); }, byId("scaleDropHint"));
   wireFileDropTarget(byId("packDropZone"), function (file) { handlePackFileChosen(file); }, null);
-
-  document.addEventListener("keydown", function (ev) {
-    var overlay = byId("packImportOverlay");
-    if (!overlay || overlay.hidden) { return; }
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      closePackSheet();
-      return;
-    }
-    if (ev.key === "Tab") {
-      var focusables = Array.prototype.filter.call(
-        overlay.querySelectorAll('button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"])'),
-        function (node) { return node.offsetParent !== null; }
-      );
-      if (!focusables.length) { return; }
-      var first = focusables[0];
-      var last = focusables[focusables.length - 1];
-      if (ev.shiftKey && document.activeElement === first) {
-        ev.preventDefault();
-        last.focus();
-      } else if (!ev.shiftKey && document.activeElement === last) {
-        ev.preventDefault();
-        first.focus();
-      }
-    }
-  });
 
   function copyText(text) {
     if (!text) { return; }
@@ -6548,7 +6661,9 @@
   function activeBusy(on) {
     byId("activeScoreBtn").disabled = on;
     byId("activeStopBtn").hidden = !on || !S.activeJob;
-    byId("activeStopBtn").disabled = false;
+    holdButton(byId("activeStopBtn"), false);
+    if (on && S.activeJob) { moveFocus(["activeScoreBtn", "activeConfirmBtn"], "activeStopBtn"); }
+    if (!on) { moveFocus(["activeStopBtn", "activeConfirmBtn"], "activeScoreBtn"); }
   }
 
   function startActiveScore() {
@@ -6581,6 +6696,7 @@
         S.activeConfirmed = Object.assign({}, body, { confirmed_calls: data.confirm_calls });
         say("activeConfirmText", data.calls_note + " A failed call can be sent once more. Your provider bills them.");
         byId("activeConfirm").hidden = false;
+        focusView(byId("activeConfirmText"));
       } else if (data.job) {
         S.activeJob = data.job;
         activeBusy(true);
@@ -6618,10 +6734,12 @@
   byId("activeConfirmBtn").addEventListener("click", function () { postActiveScore(S.activeConfirmed); });
   byId("activeConfirmCancelBtn").addEventListener("click", function () {
     byId("activeConfirm").hidden = true;
+    byId("activeScoreBtn").focus();
     say("activeScoreStatus", "No judge call was made.");
   });
   byId("activeStopBtn").addEventListener("click", function () {
-    byId("activeStopBtn").disabled = true;
+    if (isHeld(byId("activeStopBtn"))) { return; }
+    holdButton(byId("activeStopBtn"), true);
     call("POST", "/api/cancel", { job: S.activeJob });
   });
   function copyActiveScore(kind) {

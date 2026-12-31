@@ -534,16 +534,16 @@ assert.strictEqual(comparisonShortWords('Measured location is above the target s
         script = DOM + r"""
 ['cmpProgressBox','cmpStopRunBtn','cmpStopRunLabel','cmpLiveTraceBox','cmpLiveTrajectory','cmpLiveJudgeProgress','cmpJudgeChips'].forEach(id => add(id));
 byId('cmpProgressBox').hidden = false;
-byId('cmpStopRunBtn').disabled = true;
+byId('cmpStopRunBtn').setAttribute('aria-disabled', 'true');
 byId('cmpStopRunBtn').setAttribute('aria-busy', 'true');
 byId('cmpStopRunLabel').textContent = 'Stopping...';
 byId('cmpLiveTraceBox').hidden = false;
 """
-        script += self.extract("clearCompareLiveTrace", "resetCompareProgress")
+        script += self.extract("holdButton", "clearCompareLiveTrace", "resetCompareProgress")
         script += r"""
 resetCompareProgress();
 assert.strictEqual(byId('cmpProgressBox').hidden, true);
-assert.strictEqual(byId('cmpStopRunBtn').disabled, false);
+assert.strictEqual(byId('cmpStopRunBtn').getAttribute('aria-disabled'), null);
 assert.strictEqual(byId('cmpStopRunBtn').getAttribute('aria-busy'), null);
 assert.strictEqual(byId('cmpStopRunLabel').textContent, 'Stop run');
 assert.strictEqual(byId('cmpLiveTraceBox').hidden, true);

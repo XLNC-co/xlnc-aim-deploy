@@ -937,165 +937,167 @@
   </div>
 
 
-  <!-- 2-Step Local .aimpack Import Sheet (strictly offline) -->
-  <div id="packImportOverlay" class="pack-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="packSheetTitle" hidden>
-    <div id="packSheetDialog" class="pack-sheet" tabindex="-1">
-      <div class="pack-sheet-head">
-        <div>
-          <p id="packSheetStepKicker" class="pack-sheet-kicker">Step 1 of 2 · Local file verification</p>
-          <h2 id="packSheetTitle" class="pack-sheet-title">Add scale or calibration pack</h2>
-        </div>
-        <button type="button" id="packSheetClose" class="pack-sheet-close" aria-label="Close pack import sheet">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 4l8 8M12 4l-8 8"/>
-          </svg>
-        </button>
-      </div>
-
-      <div id="packStepSelect" class="pack-sheet-body">
-        <div id="packDropZone" class="pack-drop-zone" tabindex="0" role="region" aria-label="Drop a local pack file">
-          <svg class="pack-drop-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 16V4"/>
-            <path d="M7.5 8.5 12 4l4.5 4.5"/>
-            <path d="M4 15.5v2.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-2.5"/>
-          </svg>
-          <p class="pack-drop-title">Drop a local <code>.aimpack</code> file here</p>
-          <p class="pack-drop-sub">Signed XLNC calibration updates or purchased measurement scales.</p>
-          <button type="button" id="packPickBtn" class="btn-primary">Choose local file…</button>
-          <input id="packFileInput" type="file" accept=".aimpack,.zip" hidden>
-        </div>
-        <p class="pack-offline-note">
-          <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="7" width="10" height="7" rx="1.5"/>
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
-          </svg>
-          <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
-        </p>
-        <details id="packSheetCalibrationUpdates" class="help-copy">
-          <summary>Free annual snapshot and paid calibration updates</summary>
-          <p><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
-          <p><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
-          <p><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
-        </details>
-      </div>
-
-      <div id="packStepVerify" class="pack-sheet-body" hidden>
-        <div class="pack-file-bar">
-          <div class="pack-file-meta">
-            <span id="packFileName" class="pack-file-name"></span>
-            <span id="packFileSize" class="pack-file-size"></span>
-          </div>
-          <button type="button" id="packChooseAnotherBtn" class="btn-quiet">Choose another file</button>
-        </div>
-
-        <p id="packVerifyLoading" class="pack-verify-loading" aria-live="polite" hidden>Verifying archive integrity and signature on this computer…</p>
-
-        <div id="packVerifyResult" class="pack-verify-result" aria-live="polite"></div>
-
-        <div id="packUnsignedOptInBox" class="pack-optin-box" hidden>
-          <label class="checkbox-label pack-optin-label" for="packUnsignedOptIn">
-            <input id="packUnsignedOptIn" type="checkbox">
-            <span>I understand this pack is unsigned</span>
-          </label>
-        </div>
-
-        <p id="packInstallMsg" class="pack-install-msg" aria-live="polite"></p>
-
-        <div id="packSheetActions" class="pack-sheet-actions">
-          <button type="button" id="packInstallSwitchBtn" class="btn-primary" hidden>Install &amp; switch now</button>
-          <button type="button" id="packInstallOnlyBtn" hidden>Install only</button>
-          <button type="button" id="packInstallUnsignedBtn" class="btn-primary" disabled hidden>Install unsigned pack</button>
-          <button type="button" id="packCancelBtn" class="btn-quiet">Cancel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="helpDrawer" class="help-drawer" role="dialog" aria-modal="true" aria-labelledby="helpDrawerTitle" hidden>
-    <div class="help-drawer-head">
-      <div>
-        <p class="help-drawer-kicker">Offline help</p>
-        <h2 id="helpDrawerTitle">Help</h2>
-      </div>
-      <button type="button" id="helpDrawerClose" class="btn-quiet">Close</button>
-    </div>
-    <div class="help-tabs" role="tablist" aria-label="Help sections">
-      <button type="button" class="help-tab" role="tab" id="helpTabWorkflow" aria-selected="true" aria-controls="helpPanelWorkflow">Workflow</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabReading" aria-selected="false" aria-controls="helpPanelReading">Reading a result</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabJudges" aria-selected="false" aria-controls="helpPanelJudges">Judges</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabPacks" aria-selected="false" aria-controls="helpPanelPacks">Packs</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabPrivacy" aria-selected="false" aria-controls="helpPanelPrivacy">Privacy</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabReadingList" aria-selected="false" aria-controls="helpPanelReadingList">Further reading</button>
-      <button type="button" class="help-tab" role="tab" id="helpTabDiagnostics" aria-selected="false" aria-controls="helpPanelDiagnostics">Diagnostics</button>
-    </div>
-    <div id="helpPanelWorkflow" class="help-panel" role="tabpanel" aria-labelledby="helpTabWorkflow">
-      <p>From the clone, run <code>./start.sh</code>. Open the local URL it prints. For an offline demo, run <code>./start.sh --mock</code>.</p>
-      <p>Three-step workflow:</p>
-      <ol class="help-steps">
-        <li>Measure what the task requires on MHC using a representative sample of task statements.</li>
-        <li>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.</li>
-        <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
-      </ol>
-      <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
-    </div>
-    <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
-      <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>
-      <p>A refusal or an extreme pattern is never reported as 0. Do not turn a location into a pass or fail grade.</p>
-      <p>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</p>
-      <p>The 99%, 95%, and 80% settings are stopping and display settings. They are not verified accuracy claims. A cost or time stop leaves a run undecided.</p>
-    </div>
-    <div id="helpPanelJudges" class="help-panel" role="tabpanel" aria-labelledby="helpTabJudges" hidden>
-      <p>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict.</p>
-      <p>Disabling a judge excludes it from selection and failover for this session. Keep multiple families active to reduce uncertainty and preserve backups.</p>
-      <p>If every staying judge is disabled, the UI says <code>No calibrated judges are active. Re-enable at least one judge before running.</code></p>
-    </div>
-    <div id="helpPanelPacks" class="help-panel" role="tabpanel" aria-labelledby="helpTabPacks" hidden>
-      <p>A signed XLNC pack is verified locally with Ed25519. An unsigned community pack is COMMUNITY / UNSIGNED. It is not a credential.</p>
-      <p>XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates only when useful. A 100-day notice is age only. Scores still use that pack.</p>
-    </div>
-    <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
-      <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
-      <p>MCP: <code>python3 -B -m aim.deploy.mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
-    </div>
-    <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
-      <p>These links open online pages. The help text on this drawer stays on this computer.</p>
-      <ul class="help-links">
-        <li><a href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">AIM Deploy product page (opens online)</a></li>
-        <li><a href="https://xlnc.co/scales-index" target="_blank" rel="noopener noreferrer">Scales index (opens online)</a></li>
-        <li><a href="https://xlnc.co/scale-mhc#mhc-scale-specification" target="_blank" rel="noopener noreferrer">MHC scale specification (opens online)</a></li>
-        <li><a href="https://xlnc.co/faq" target="_blank" rel="noopener noreferrer">FAQ (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process" target="_blank" rel="noopener noreferrer">Measure the task, then the performers, then the process (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure" target="_blank" rel="noopener noreferrer">Benchmaxxing is a measurement failure (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide" target="_blank" rel="noopener noreferrer">Measure, then decide (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift" target="_blank" rel="noopener noreferrer">Did your model improve, or did your judge drift? (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias" target="_blank" rel="noopener noreferrer">Why kappa and agreement scores hide judge bias (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/use-a-judge-only-where-it-was-measured" target="_blank" rel="noopener noreferrer">Use a judge only where it was measured (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/match-evaluation-rigor-to-stakes" target="_blank" rel="noopener noreferrer">Match evaluation rigor to stakes (opens online)</a></li>
-        <li><a href="https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse" target="_blank" rel="noopener noreferrer">AIM Deploy with Inspect AI and Langfuse (opens online)</a></li>
-        <li><a href="https://doi.org/10.21449/ijate.1788563" target="_blank" rel="noopener noreferrer">Barney, Wind and Krishna, IJATE 2026 (opens online)</a></li>
-        <li><a href="https://www.preprints.org/manuscript/202611.2752" target="_blank" rel="noopener noreferrer">Thornton, Barney and Fisher, MASEMECS preprint (opens online)</a></li>
-        <li><a href="https://github.com/usnistgov/ai-metrology-submissions/issues/28" target="_blank" rel="noopener noreferrer">NIST AI metrology submission 28, a proposal, not a NIST endorsement (opens online)</a></li>
-        <li><a href="https://doi.org/10.6028/NIST.AI.800-3" target="_blank" rel="noopener noreferrer">NIST AI 800-3 (opens online)</a></li>
-      </ul>
-    </div>
-    <div id="helpPanelDiagnostics" class="help-panel" role="tabpanel" aria-labelledby="helpTabDiagnostics" hidden>
-      <p>Copy a sanitized local diagnostics block for a bug report. Keys are reported as set or not set. Key values are never included. This check makes no network call.</p>
-      <p>You can also run <code>python3 -m aim.deploy.tools.doctor</code> from the clone.</p>
-      <p>If Python 3.12 is missing, run <code>./start.sh --check</code>. If scoring is off, start again with <code>./start.sh</code>. If a live run needs a key, paste one or start with <code>./start.sh --mock</code>.</p>
-      <div class="button-group">
-        <button type="button" id="copyDiagnosticsBtn" class="btn-primary">Copy diagnostics</button>
-      </div>
-      <p id="copyDiagnosticsStatus" class="help-copy" role="status" aria-live="polite"></p>
-      <pre id="diagnosticsBlock" class="diagnostics-block" hidden></pre>
-    </div>
-  </div>
-
   <footer id="pageFooter">
     <p data-brand="trademark_line"></p>
     <button type="button" id="openSeatScorerLink" class="footer-utility-link seat-scorer-entry">Advanced: Score existing ratings</button>
     <p class="help-copy">Score ratings you already hold with no key: use "Advanced: Score existing ratings".</p>
   </footer>
 </main>
+
+<!-- 2-Step Local .aimpack Import Sheet (strictly offline) -->
+<div id="packImportOverlay" class="pack-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="packSheetTitle" hidden>
+  <div id="packSheetDialog" class="pack-sheet" tabindex="-1">
+    <div class="pack-sheet-head">
+      <div>
+        <p id="packSheetStepKicker" class="pack-sheet-kicker">Step 1 of 2 · Local file verification</p>
+        <h2 id="packSheetTitle" class="pack-sheet-title">Add scale or calibration pack</h2>
+      </div>
+      <button type="button" id="packSheetClose" class="pack-sheet-close" aria-label="Close pack import sheet">
+        <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 4l8 8M12 4l-8 8"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="packStepSelect" class="pack-sheet-body">
+      <div id="packDropZone" class="pack-drop-zone" tabindex="0" role="region" aria-label="Drop a local pack file">
+        <svg class="pack-drop-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4"/>
+          <path d="M7.5 8.5 12 4l4.5 4.5"/>
+          <path d="M4 15.5v2.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-2.5"/>
+        </svg>
+        <p class="pack-drop-title">Drop a local <code>.aimpack</code> file here</p>
+        <p class="pack-drop-sub">Signed XLNC calibration updates or purchased measurement scales.</p>
+        <button type="button" id="packPickBtn" class="btn-primary">Choose local file…</button>
+        <input id="packFileInput" type="file" accept=".aimpack,.zip" hidden>
+      </div>
+      <p class="pack-offline-note">
+        <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="7" width="10" height="7" rx="1.5"/>
+          <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
+        </svg>
+        <span>Offline local file only. Verified on this computer — nothing is sent off your machine.</span>
+      </p>
+      <details id="packSheetCalibrationUpdates" class="help-copy">
+        <summary>Free annual snapshot and paid calibration updates</summary>
+        <p><strong>Free open source:</strong> Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.</p>
+        <p><strong>Paid updates:</strong> The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year. It covers signed public judge calibration packs for the MHC scale. For this subscription, XLNC checks monthly for quiet provider drift and weekly for new models that are better, faster, or cheaper, and updates the calibration only when useful. The subscription renews automatically every year until canceled, and XLNC sends a renewal reminder email 30 days before renewal.</p>
+        <p><strong>100-day calibration-age notice:</strong> The 100-day calibration-age notice applies to every pack, free or paid. A pack is stale when its manifest created date is more than 100 UTC calendar days old; exactly 100 days is not stale. Because the free baseline snapshot is released once a year, it is normal to see this notice from day 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full result and then exits 6.</p>
+      </details>
+    </div>
+
+    <div id="packStepVerify" class="pack-sheet-body" hidden>
+      <div class="pack-file-bar">
+        <div class="pack-file-meta">
+          <span id="packFileName" class="pack-file-name"></span>
+          <span id="packFileSize" class="pack-file-size"></span>
+        </div>
+        <button type="button" id="packChooseAnotherBtn" class="btn-quiet">Choose another file</button>
+      </div>
+
+      <p id="packVerifyLoading" class="pack-verify-loading" aria-live="polite" hidden>Verifying archive integrity and signature on this computer…</p>
+
+      <div id="packVerifyResult" class="pack-verify-result" aria-live="polite"></div>
+
+      <div id="packUnsignedOptInBox" class="pack-optin-box" hidden>
+        <label class="checkbox-label pack-optin-label" for="packUnsignedOptIn">
+          <input id="packUnsignedOptIn" type="checkbox">
+          <span>I understand this pack is unsigned</span>
+        </label>
+      </div>
+
+      <p id="packInstallMsg" class="pack-install-msg" aria-live="polite"></p>
+
+      <div id="packSheetActions" class="pack-sheet-actions">
+        <button type="button" id="packInstallSwitchBtn" class="btn-primary" hidden>Install &amp; switch now</button>
+        <button type="button" id="packInstallOnlyBtn" hidden>Install only</button>
+        <button type="button" id="packInstallUnsignedBtn" class="btn-primary" disabled hidden>Install unsigned pack</button>
+        <button type="button" id="packCancelBtn" class="btn-quiet">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="helpDrawerBackdrop" class="help-drawer-backdrop" hidden></div>
+<div id="helpDrawer" class="help-drawer" role="dialog" aria-modal="true" aria-labelledby="helpDrawerTitle" hidden>
+  <div class="help-drawer-head">
+    <div>
+      <p class="help-drawer-kicker">Offline help</p>
+      <h2 id="helpDrawerTitle">Help</h2>
+    </div>
+    <button type="button" id="helpDrawerClose" class="btn-quiet">Close</button>
+  </div>
+  <div class="help-tabs" role="tablist" aria-label="Help sections">
+    <button type="button" class="help-tab" role="tab" id="helpTabWorkflow" aria-selected="true" aria-controls="helpPanelWorkflow">Workflow</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabReading" aria-selected="false" aria-controls="helpPanelReading">Reading a result</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabJudges" aria-selected="false" aria-controls="helpPanelJudges">Judges</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabPacks" aria-selected="false" aria-controls="helpPanelPacks">Packs</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabPrivacy" aria-selected="false" aria-controls="helpPanelPrivacy">Privacy</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabReadingList" aria-selected="false" aria-controls="helpPanelReadingList">Further reading</button>
+    <button type="button" class="help-tab" role="tab" id="helpTabDiagnostics" aria-selected="false" aria-controls="helpPanelDiagnostics">Diagnostics</button>
+  </div>
+  <div id="helpPanelWorkflow" class="help-panel" role="tabpanel" aria-labelledby="helpTabWorkflow">
+    <p>From the clone, run <code>./start.sh</code>. Open the local URL it prints. For an offline demo, run <code>./start.sh --mock</code>.</p>
+    <p>Three-step workflow:</p>
+    <ol class="help-steps">
+      <li>Measure what the task requires on MHC using a representative sample of task statements.</li>
+      <li>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.</li>
+      <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
+    </ol>
+    <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
+  </div>
+  <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
+    <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>
+    <p>A refusal or an extreme pattern is never reported as 0. Do not turn a location into a pass or fail grade.</p>
+    <p>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</p>
+    <p>The 99%, 95%, and 80% settings are stopping and display settings. They are not verified accuracy claims. A cost or time stop leaves a run undecided.</p>
+  </div>
+  <div id="helpPanelJudges" class="help-panel" role="tabpanel" aria-labelledby="helpTabJudges" hidden>
+    <p>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict.</p>
+    <p>Disabling a judge excludes it from selection and failover for this session. Keep multiple families active to reduce uncertainty and preserve backups.</p>
+    <p>If every staying judge is disabled, the UI says <code>No calibrated judges are active. Re-enable at least one judge before running.</code></p>
+  </div>
+  <div id="helpPanelPacks" class="help-panel" role="tabpanel" aria-labelledby="helpTabPacks" hidden>
+    <p>A signed XLNC pack is verified locally with Ed25519. An unsigned community pack is COMMUNITY / UNSIGNED. It is not a credential.</p>
+    <p>XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates only when useful. A 100-day notice is age only. Scores still use that pack.</p>
+  </div>
+  <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
+    <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
+    <p>MCP: <code>python3 -B -m aim.deploy.mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
+  </div>
+  <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
+    <p>These links open online pages. The help text on this drawer stays on this computer.</p>
+    <ul class="help-links">
+      <li><a href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">AIM Deploy product page (opens online)</a></li>
+      <li><a href="https://xlnc.co/scales-index" target="_blank" rel="noopener noreferrer">Scales index (opens online)</a></li>
+      <li><a href="https://xlnc.co/scale-mhc#mhc-scale-specification" target="_blank" rel="noopener noreferrer">MHC scale specification (opens online)</a></li>
+      <li><a href="https://xlnc.co/faq" target="_blank" rel="noopener noreferrer">FAQ (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process" target="_blank" rel="noopener noreferrer">Measure the task, then the performers, then the process (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure" target="_blank" rel="noopener noreferrer">Benchmaxxing is a measurement failure (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide" target="_blank" rel="noopener noreferrer">Measure, then decide (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift" target="_blank" rel="noopener noreferrer">Did your model improve, or did your judge drift? (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias" target="_blank" rel="noopener noreferrer">Why kappa and agreement scores hide judge bias (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/use-a-judge-only-where-it-was-measured" target="_blank" rel="noopener noreferrer">Use a judge only where it was measured (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/match-evaluation-rigor-to-stakes" target="_blank" rel="noopener noreferrer">Match evaluation rigor to stakes (opens online)</a></li>
+      <li><a href="https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse" target="_blank" rel="noopener noreferrer">AIM Deploy with Inspect AI and Langfuse (opens online)</a></li>
+      <li><a href="https://doi.org/10.21449/ijate.1788563" target="_blank" rel="noopener noreferrer">Barney, Wind and Krishna, IJATE 2026 (opens online)</a></li>
+      <li><a href="https://www.preprints.org/manuscript/202611.2752" target="_blank" rel="noopener noreferrer">Thornton, Barney and Fisher, MASEMECS preprint (opens online)</a></li>
+      <li><a href="https://github.com/usnistgov/ai-metrology-submissions/issues/28" target="_blank" rel="noopener noreferrer">NIST AI metrology submission 28, a proposal, not a NIST endorsement (opens online)</a></li>
+      <li><a href="https://doi.org/10.6028/NIST.AI.800-3" target="_blank" rel="noopener noreferrer">NIST AI 800-3 (opens online)</a></li>
+    </ul>
+  </div>
+  <div id="helpPanelDiagnostics" class="help-panel" role="tabpanel" aria-labelledby="helpTabDiagnostics" hidden>
+    <p>Copy a sanitized local diagnostics block for a bug report. Keys are reported as set or not set. Key values are never included. This check makes no network call.</p>
+    <p>You can also run <code>python3 -m aim.deploy.tools.doctor</code> from the clone.</p>
+    <p>If Python 3.12 is missing, run <code>./start.sh --check</code>. If scoring is off, start again with <code>./start.sh</code>. If a live run needs a key, paste one or start with <code>./start.sh --mock</code>.</p>
+    <div class="button-group">
+      <button type="button" id="copyDiagnosticsBtn" class="btn-primary">Copy diagnostics</button>
+    </div>
+    <p id="copyDiagnosticsStatus" class="help-copy" role="status" aria-live="polite"></p>
+    <pre id="diagnosticsBlock" class="diagnostics-block" hidden></pre>
+  </div>
+</div>
+
 <script src="app.js"></script>
 <script src="seats.js"></script>
 <script src="access.js"></script>

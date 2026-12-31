@@ -325,7 +325,7 @@ function call(method, path, body) {
 }
 function renderProviderKeys() {} function drawLevels() {} function drawJudges() {} function applyKeysUpdate() {}
 function updatePackSummaryDisplays() {} function updateContextRail() {} function refresh() {} function fillText() {}
-function syncKeyDrawerVisibility() {} function showKey() {}
+function syncKeyDrawerVisibility() {} function showKey() {} function focusView() {} function viewHeading() {}
 %s
 openFirstView();
 setTimeout(function () {
