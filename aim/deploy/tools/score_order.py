@@ -21,6 +21,13 @@ Check a record later with python3 -B -m aim.deploy.tools.verify_record PATH. If 
 result was printed, one line on standard error says so and the exit status is 70. For an order that declares
 distinct_items, one line on standard error says that the repeat-call correlation is set to 0.
 
+The level of an order is named by the caller. A result holds only if the caller names the right level, and there is no
+rule for a text whose level is not known; the cut values in this repository belong to the Oct 25 pack and were not set
+for seat results, so a seat location is not a level claim. (docs/CERTAINTY.md)
+
+The order of a multi-item export (aim.deploy.multi_item_order.v1) is refused here, because it is scored in another way.
+Check such an export with python3 -B -m aim.deploy.tools.verify_record EXPORT.json.
+
 Calibration updates: Open-source AIM Deploy receives a free baseline calibration snapshot once a year. XLNC makes an
 out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box.
 The separate paid subscription, Annual Public LLM Judge Calibration Updates, costs US$3,600 per organization per year.
@@ -224,6 +231,21 @@ def _record(path, started, raw, doc, data, pack_id) -> bool:
         return False
 
 
+def _name_verify_record(raw, doc) -> None:
+    """A multi-item order stays refused; its "What to do" text also names the command that can check it."""
+    refusal = doc.get("refusal")
+    if not isinstance(refusal, dict) or refusal["code"] != "ORDER_MALFORMED":
+        return
+    from aim.deploy.multi_item_order import is_multi_item_order
+    try:
+        given = json.loads(raw)
+    except (ValueError, RecursionError):
+        return
+    if is_multi_item_order(given) or isinstance(given, dict) and is_multi_item_order(given.get("order")):
+        refusal["remedy"] += (" Or check a multi-item order with python3 -B -m aim.deploy.tools.verify_record and the "
+                              "export that holds it.")
+
+
 def _run(got) -> int:
     from aim.deploy import seat_scoring
     from aim.deploy.calibration_age import utc_now
@@ -252,6 +274,7 @@ def _run(got) -> int:
         else:
             doc = (seat_scoring.check_order_document(raw, data=data) if dry
                    else seat_scoring.score_order_document(raw, data=data))
+            _name_verify_record(raw, doc)
     if got["--format"] == "text":
         _write_text(_check_lines(doc) if dry else _text_lines(doc))
     else:

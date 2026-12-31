@@ -81,6 +81,9 @@ def check_item_bank(scale: Mapping, repo_root: Optional[Path] = None) -> None:
 REGISTRY_SCHEMA = "aim.deploy.local_pack_registry.v1"
 SCALE_SCHEMA = "aim.deploy.pack_scale.v1"
 INDEX_LOCAL_NAME = "packs/INDEX.local.json"
+HISTORY_NAME = "selection_history.jsonl"
+SELECTION_SOURCES = ("cli", "ui", "mcp")
+SOURCE_NOT_STATED = "not stated"
 DEFAULT_SCALE_ID = "mhc"
 DEFAULT_SCALE_NAME = "Model of Hierarchical Complexity (MHC)"
 ENGINE_SEAT_V1 = "seat_v1"
@@ -892,6 +895,36 @@ def _atomic_write_registry(store: Path, doc: Mapping) -> None:
     os.replace(str(tmp), str(path))
 
 
+def _write_selection(store: Path, doc: Mapping, before: Mapping, action: str, source: Optional[str]) -> None:
+    """Write the registry, and one line in the selection history of the store for each selection it changes.
+
+    A line holds the UTC time, the source, the action, the scale, and the old and new pack id (null: the shipped
+    default). The caller holds the store lock. When the history cannot be written, the selection is not changed."""
+    if source is not None and source not in SELECTION_SOURCES:
+        raise ValueError("selection_source must be one of " + ", ".join(SELECTION_SOURCES))
+    old, new = dict(before.get("active_by_scale") or {}), doc["active_by_scale"]
+    lines = [json.dumps({"time_utc": _utc_stamp(), "source": source or SOURCE_NOT_STATED, "action": action,
+                         "scale_id": scale_id, "old_pack_id": old.get(scale_id), "new_pack_id": new.get(scale_id)})
+             for scale_id in sorted(set(old) | set(new)) if old.get(scale_id) != new.get(scale_id)]
+    if not lines:
+        _atomic_write_registry(store, doc)
+        return
+    path = Path(store) / HISTORY_NAME
+    try:
+        fd = os.open(str(path), os.O_CREAT | os.O_RDWR | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    except OSError:
+        raise LocalPackError("PACK_REGISTRY_INVALID", "%s in the pack store cannot be written, so the selection was "
+                             "not changed." % HISTORY_NAME) from None
+    with os.fdopen(fd, "ab", buffering=0) as history:
+        size = os.fstat(history.fileno()).st_size
+        try:
+            history.write(("\n".join(lines) + "\n").encode("ascii"))
+            _atomic_write_registry(store, doc)
+        except BaseException:
+            os.ftruncate(history.fileno(), size)
+            raise
+
+
 def _install_root(store: Path, pack_id: str, manifest_sha256: str) -> Path:
     return Path(store) / pack_id / manifest_sha256[:16]
 
@@ -1002,7 +1035,8 @@ def verify_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Optiona
 
 def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Optional[Mapping[str, str]] = None,
                    store: Optional[Path] = None, repo_root: Optional[Path] = None,
-                   now: Optional[datetime] = None, replace: bool = False) -> dict:
+                   now: Optional[datetime] = None, replace: bool = False,
+                   selection_source: Optional[str] = None) -> dict:
     """Install a pack. It is never selected by this: a build that replaces another one is not active afterwards."""
     store_path = store_dir(store)
     source = Path(source)
@@ -1066,7 +1100,7 @@ def install_bundle(source, *, allow_unsigned: bool = False, trusted_keys: Option
                 "active_by_scale": active_by_scale,
                 "removed": list(registry_before.get("removed") or []),
             }
-            _atomic_write_registry(store_path, new_reg)
+            _write_selection(store_path, new_reg, registry_before, "replace", selection_source)
             out = dict(result)
             out["installed_at_utc"] = installed_at
             out["active"] = active
@@ -1218,7 +1252,8 @@ def list_packs(*, store: Optional[Path] = None, repo_root: Optional[Path] = None
 
 
 def select_pack(scale_id: str, pack_id: Optional[str], *, store: Optional[Path] = None,
-                repo_root: Optional[Path] = None, trusted_keys: Optional[Mapping[str, str]] = None) -> dict:
+                repo_root: Optional[Path] = None, trusted_keys: Optional[Mapping[str, str]] = None,
+                selection_source: Optional[str] = None) -> dict:
     if not isinstance(scale_id, str) or not _SCALE_ID.match(scale_id):
         raise LocalPackError("PACK_SCALE_INVALID", "scale_id is invalid.")
     store_path = store_dir(store)
@@ -1249,11 +1284,12 @@ def select_pack(scale_id: str, pack_id: Optional[str], *, store: Optional[Path] 
             "active_by_scale": active,
             "removed": list(registry.get("removed") or []),
         }
-        _atomic_write_registry(store_path, new_reg)
+        _write_selection(store_path, new_reg, registry, "select", selection_source)
         return {"ok": True, "scale_id": scale_id, "pack_id": pack_id, "active_by_scale": active}
 
 
-def remove_pack(pack_id: str, *, store: Optional[Path] = None, repo_root: Optional[Path] = None) -> dict:
+def remove_pack(pack_id: str, *, store: Optional[Path] = None, repo_root: Optional[Path] = None,
+                selection_source: Optional[str] = None) -> dict:
     repo = shipped_repo_root() if repo_root is None else Path(repo_root)
     if pack_id in shipped_pack_ids(repo):
         raise LocalPackError("PACK_SHIPPED_NOT_REMOVABLE", "A shipped pack cannot be removed from the local store.")
@@ -1285,7 +1321,12 @@ def remove_pack(pack_id: str, *, store: Optional[Path] = None, repo_root: Option
             "active_by_scale": active,
             "removed": removed,
         }
-        _atomic_write_registry(store_path, new_reg)
+        try:
+            _write_selection(store_path, new_reg, registry, "remove", selection_source)
+        except Exception:
+            if dest.exists():
+                os.replace(str(dest), str(entry["root"]))  # still listed, so its folder goes back
+            raise
         return {"ok": True, "pack_id": pack_id, "trash": str(dest), "fell_back_to_shipped": fell_back}
 
 

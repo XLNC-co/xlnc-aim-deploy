@@ -4,6 +4,7 @@
 
 Usage (local files only; no network, no key):
   python3 -B -m aim.deploy.tools.verify_record RECORD.json
+  python3 -B -m aim.deploy.tools.verify_record EXPORT.json
   python3 -B -m aim.deploy.tools.verify_record --help
 
 The command checks the record's sha256 values, checks that the calibration pack installed here is the pack of the
@@ -15,6 +16,11 @@ record (same manifest sha256), scores the seat order in the record again, and co
   CANNOT CHECK  exit 2   the check could not be made; the reason is given
 
 Exit 64: the arguments were refused.
+
+EXPORT.json is a report export of the local app whose order is a multi-item order (aim.deploy.multi_item_order.v1).
+Its ratings are scored again with the multi-item calculation of the app, the pack and the item bank it names, and are
+compared with the result in the export. An export has no sha256 of its own, so the answer covers its order and its
+result (with the location, standard error and portfolio figures it repeats) and no other part of the file.
 
 MATCH says that these ratings give this result with this pack. It does not say that the ratings are true, who made the
 record, or who holds it: the sha256 values are not a signature. A result is a location and a range, not a pass or a
@@ -84,13 +90,100 @@ def _as_recorded(data, recorded_status):
             ["The pack was %s at the time of the run and is %s now." % (recorded_status, now)])
 
 
+def _seat_data(pack_id, manifest_sha256, of: str = "record") -> tuple:
+    """(seat data, None) of the pack the document names, or (None, reason)."""
+    from aim.deploy import seat_data as sd
+    from aim.deploy.pack_select import load_seat_data
+    try:
+        data = load_seat_data(pack_id=pack_id)
+    except sd.SeatDataRefused as exc:
+        if exc.code == "PACK_UNKNOWN":
+            return None, "the calibration pack %s is not installed here" % _shown(pack_id)
+        return None, "the calibration pack %s could not be read (%s)" % (_shown(pack_id), exc.code)
+    if data.manifest_sha256 != manifest_sha256:
+        return None, ("the pack %s installed here is not the pack of the %s: its manifest sha256 differs"
+                      % (_shown(pack_id), of))
+    return data, None
+
+
+def _as_floats(value):
+    """The value with whole numbers as floats: a browser writes 1.0 as 1."""
+    if isinstance(value, dict):
+        return {key: _as_floats(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_as_floats(item) for item in value]
+    return float(value) if isinstance(value, int) and not isinstance(value, bool) else value
+
+
+def _not_the_same(found, notes=()) -> tuple:
+    more = len(found) - MAX_DIFFERENCES
+    return EXIT_MISMATCH, (["scoring the order again gives another result"] + found[:MAX_DIFFERENCES]
+                           + (["and %d more" % more] if more > 0 else []) + list(notes))
+
+
+def _rescore_multi_item(order, result) -> tuple:
+    """(differences, None) between the recorded and the new result of a multi-item order, or (None, reason)."""
+    from aim.deploy import multi_item_order as MO
+    wrong = MO.problem(order)
+    if wrong:
+        return None, "the file does not hold a readable multi-item order: " + wrong
+    if not isinstance(result, dict):
+        return None, "the file holds no result to compare; give the whole export"
+    data, reason = _seat_data(order["pack_id"], order["manifest_sha256"], "order")
+    if data is None:
+        return None, reason
+    try:
+        again = MO.rescore(order, data, result)
+    except MO.CannotRescore as exc:
+        return None, str(exc)
+    return differences(_as_floats(result), _as_floats(again)), None
+
+
+def _repeated_figures(report, score, document) -> list:
+    """Differences between the result document of an export and the places of the export that repeat it."""
+    found = []
+    for key, name in (("location", "location"), ("standard_error", "se")):
+        if score.get(key) is not None:
+            found += differences(_as_floats(document.get(name)), _as_floats(score[key]), "score." + key)
+    portfolio = report.get("portfolio")
+    if isinstance(portfolio, dict):
+        for key in sorted(set(portfolio) & set(document)):
+            found += differences(_as_floats(document[key]), _as_floats(portfolio[key]), "portfolio." + key)
+    return found
+
+
+def _check_export(report) -> tuple:
+    """The check of a report export, or of a bare order, that holds a multi-item order."""
+    from aim.deploy.multi_item_order import is_multi_item_order
+    order = report if is_multi_item_order(report) else report["order"]
+    score = report.get("score") if isinstance(report.get("score"), dict) else {}
+    document = score.get("document")
+    found, reason = _rescore_multi_item(order, document)
+    if found is None:
+        return EXIT_CANNOT, [reason]
+    if found:
+        return _not_the_same(found)
+    if report.get("pack_id") not in (None, order["pack_id"]):
+        found.append("pack_id: the export says %s, its order says %s"
+                     % (_shown(report["pack_id"]), _shown(order["pack_id"])))
+    if score.get("order") not in (None, order):
+        found.append("the export holds two orders that differ")
+    found += _repeated_figures(report, score, document)
+    if found:
+        return EXIT_MISMATCH, ["the parts of the export disagree"] + found[:MAX_DIFFERENCES]
+    return EXIT_MATCH, ["scoring the multi-item order again gives the same result",
+                        "The export has no sha256 of its own: only its order and its result were checked."]
+
+
 def _check(record) -> tuple:
     from aim.deploy import _build
     from aim.deploy import run_record as RR
-    from aim.deploy import seat_data as sd
     from aim.deploy import seat_scoring
-    from aim.deploy.pack_select import load_seat_data
+    from aim.deploy.multi_item_order import is_multi_item_order
 
+    if isinstance(record, dict) and record.get("schema") != RR.SCHEMA and (
+            is_multi_item_order(record) or is_multi_item_order(record.get("order"))):
+        return _check_export(record)
     if not isinstance(record, dict) or record.get("schema") != RR.SCHEMA:
         return EXIT_CANNOT, ["the file is not an %s document" % RR.SCHEMA]
     if record.get(RR.DIGEST_KEY) != RR.record_digest(record):
@@ -105,34 +198,36 @@ def _check(record) -> tuple:
     if result is None:
         return EXIT_CANNOT, ["the ratings were not scored in this run, so the record holds no result to compare"]
     stated = {"level": record["level"], "ratings_are": record["ratings_are"]}
-    given = {"level": order["level"],
-             "ratings_are": order.get("ratings_are", seat_scoring.RATINGS_ARE_REPEAT_CALLS)}
+    multi_item = is_multi_item_order(order)
+    given = {"level": order["level"], "ratings_are": None if multi_item
+             else order.get("ratings_are", seat_scoring.RATINGS_ARE_REPEAT_CALLS)}
+    if multi_item:
+        stated.update({key: pack[key] for key in ("pack_id", "manifest_sha256")})
+        given.update({key: order[key] for key in ("pack_id", "manifest_sha256")})
     found = differences(stated, given, "record")
     if found:
         return EXIT_MISMATCH, ["the record and the order in it disagree"] + found
     if (result.get("refusal") or {}).get("code") in _NOT_SCORED_HERE or pack["manifest_sha256"] is None:
         return EXIT_CANNOT, ["the run stopped before the order could be scored"]
-    try:
-        data = load_seat_data(pack_id=pack["pack_id"])
-    except sd.SeatDataRefused as exc:
-        if exc.code == "PACK_UNKNOWN":
-            return EXIT_CANNOT, ["the calibration pack %s is not installed here" % _shown(pack["pack_id"])]
-        return EXIT_CANNOT, ["the calibration pack %s could not be read (%s)" % (_shown(pack["pack_id"]), exc.code)]
-    if data.manifest_sha256 != pack["manifest_sha256"]:
-        return EXIT_CANNOT, ["the pack %s installed here is not the pack of the record: its manifest sha256 differs"
-                             % _shown(pack["pack_id"])]
+    data, reason = _seat_data(pack["pack_id"], pack["manifest_sha256"])
+    if data is None:
+        return EXIT_CANNOT, [reason]
     data, notes = _as_recorded(data, pack["signature_status"])
     here = _build.build_info()["build_id"]
     if record["build"]["build_id"] != here:
         notes.append("The record was made by build %s; this is build %s." % (_shown(record["build"]["build_id"]), here))
+    if multi_item:
+        found, reason = _rescore_multi_item(order, result)
+        if found is None:
+            return EXIT_CANNOT, [reason] + notes
+        return (_not_the_same(found, notes) if found else
+                (EXIT_MATCH, ["the record matches its own digest, and scoring its order again gives the same result"] + notes))
     again = json.loads(seat_scoring.dumps_document(seat_scoring.score_order_document(order, data=data)))
     if (again["refusal"] or {}).get("code") in _NOT_SCORED_HERE:
         return EXIT_CANNOT, ["the scorer could not run here: " + again["refusal"]["message"]] + notes
     found = differences(result, again)
     if found:
-        more = len(found) - MAX_DIFFERENCES
-        return EXIT_MISMATCH, (["scoring the order again gives another result"] + found[:MAX_DIFFERENCES]
-                               + (["and %d more" % more] if more > 0 else []) + notes)
+        return _not_the_same(found, notes)
     return EXIT_MATCH, ["the record matches its own digest, and scoring its order again gives the same result"] + notes
 
 

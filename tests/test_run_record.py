@@ -171,6 +171,18 @@ class ScoreOrderRecordTests(RecordCase):
         self.assertEqual((pack["pack_id"], pack["how_chosen"]), ("test_recal_r1", "selected pack"))
         self.assertEqual((pack["index_sha256"], pack["anchor_match"]), (None, None))
 
+    def test_how_chosen_is_that_of_the_pack_that_scored(self):
+        # The selection can change between the scoring and the record; the record speaks of the pack it names.
+        root = self.tmp / "fx"
+        build_tree(root, "test_recal_r1", "recal", signed=False)
+        LP.install_bundle(root, allow_unsigned=True, store=self.store)
+        shipped = pack_select.load_seat_data()
+        LP.select_pack("mhc", "test_recal_r1", store=self.store)
+        selected = pack_select.load_seat_data()
+        self.assertEqual(RR.pack_fields(shipped, None, CA.utc_now())[0]["how_chosen"], "shipped default")
+        LP.select_pack("mhc", None, store=self.store)
+        self.assertEqual(RR.pack_fields(selected, None, CA.utc_now())[0]["how_chosen"], "selected pack")
+
     def test_signed_pack_records_its_key_id(self):
         seed, pub = new_seed()
         root = self.tmp / "fx"

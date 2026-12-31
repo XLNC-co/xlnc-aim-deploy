@@ -20,6 +20,10 @@ In a run that called judges, each text has text_flags: its lines that read like 
 to the judge, as [{"code", "line"}] (aim/deploy/live/text_precheck.py), empty when none was found. A flag is a note
 for the reader: the text was sent unchanged, and no rating or location depends on it.
 
+"level_source" is "named by caller": nothing here finds the level of a text. "how_chosen" says how the pack was chosen:
+"named by caller" (--pack), "selected pack" (the selection of the local pack store) or "shipped default". The order of a
+multi-item result (aim.deploy.multi_item_order.v1) is stored too; its ratings_are is null.
+
 A live run has one entry in "judges" per judge call, in call order, failed calls included: the judge, text_index (which
 input), read_index, rating_index (which rating of the order, or null), category, error_code and the facts of the call
 (aim.deploy.live.rating.PROVENANCE_KEYS). A judge reply can quote the text, so it is stored as its sha256 only;
@@ -112,8 +116,9 @@ def environment() -> dict:
     return {"python": platform.python_version(), "numpy": numpy_version, "platform": platform.platform()}
 
 
-def how_chosen(pack_id: Optional[str]) -> str:
-    """How the pack was chosen, from the pack id the caller named (None when the caller named none)."""
+def how_chosen(pack_id: Optional[str], used: Optional[str] = None) -> str:
+    """How the pack was chosen, from the pack id the caller named (None when the caller named none). used is the pack
+    that scored: when the selection was changed after the scoring, the answer is still that of the pack used."""
     if pack_id is not None:
         return CHOSEN_NAMED
     from aim.deploy import local_packs as LP
@@ -121,6 +126,9 @@ def how_chosen(pack_id: Optional[str]) -> str:
         active = (LP.read_registry(LP.store_dir()).get("active_by_scale") or {}).get(LP.DEFAULT_SCALE_ID)
     except LP.LocalPackError:
         return "unknown"
+    if used is not None and used != active:
+        from aim.deploy.pack_index import default_pack_id
+        return CHOSEN_DEFAULT if used == default_pack_id(LP.shipped_repo_root()) else CHOSEN_SELECTED
     return CHOSEN_SELECTED if active else CHOSEN_DEFAULT
 
 
@@ -149,7 +157,7 @@ def pack_fields(data, pack_id: Optional[str], started: datetime) -> tuple:
     return ({"pack_id": data.pack_id, "manifest_sha256": data.manifest_sha256,
              "signature_status": data.pack_commercial_status,
              "key_id": _key_id(data.pack_id, root, pack_dir) if signed else None,
-             "how_chosen": how_chosen(pack_id),
+             "how_chosen": how_chosen(pack_id, data.pack_id),
              "index_sha256": anchor.get("index_sha256"), "anchor_match": anchor.get("anchor_match")},
             {"created": age["created"], "age_days": age["age_days"], "notice": age["notice"]})
 
@@ -159,8 +167,10 @@ def _number(value) -> bool:
 
 
 def readable_order(raw) -> Optional[dict]:
-    """The seat order in raw (bytes, text or a mapping) when it has the seat order shape, else None."""
-    from aim.deploy import seat_scoring
+    """The order in raw (bytes, text or a mapping) when it has the seat order or multi-item order shape, else None."""
+    from aim.deploy import multi_item_order, seat_scoring
+    if multi_item_order.is_multi_item_order(raw):
+        return None if multi_item_order.problem(raw) else json.loads(json.dumps(raw))
     try:
         if isinstance(raw, Mapping):
             raw = json.dumps(raw, allow_nan=False)
@@ -253,6 +263,7 @@ def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[st
     """One run record. order is the seat order that was scored (bytes, text or a mapping) or None; result is the
     scorer's document, stored unchanged; started and finished come from calibration_age.utc_now."""
     from aim.deploy import engine_loader
+    from aim.deploy.multi_item_order import is_multi_item_order
     from aim.deploy.seat_scoring import RATINGS_ARE_REPEAT_CALLS
     if ratings_source not in RATINGS_SOURCES:
         raise ValueError("ratings_source must be mock, live or supplied")
@@ -282,7 +293,8 @@ def build_record(*, order, result: Optional[Mapping], data, pack_id: Optional[st
         "inputs": [dict(entry) for entry in inputs],
         "level": None if kept is None else kept["level"],
         "level_source": LEVEL_SOURCE,
-        "ratings_are": None if kept is None else kept.get("ratings_are", RATINGS_ARE_REPEAT_CALLS),
+        "ratings_are": (None if kept is None or is_multi_item_order(kept)
+                        else kept.get("ratings_are", RATINGS_ARE_REPEAT_CALLS)),
         "ratings_are_declared": kept is not None and "ratings_are" in kept,
         "order": kept,
         "order_sha256": None if kept is None else sha256_of(kept),
