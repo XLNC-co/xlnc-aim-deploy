@@ -47,6 +47,7 @@ packages = ["xlnc_aim_deploy"]
 "README.md" = "aim_deploy_tree/README.md"
 "TRADEMARK.md" = "aim_deploy_tree/TRADEMARK.md"
 "glama.json" = "aim_deploy_tree/glama.json"
+"requirements.lock" = "aim_deploy_tree/requirements.lock"
 "requirements.txt" = "aim_deploy_tree/requirements.txt"
 "server.json" = "aim_deploy_tree/server.json"
 "aim_deploy_tree.pth" = "aim_deploy_tree.pth"
@@ -74,6 +75,7 @@ include = [
   "/PYPI_README.md",
   "/TRADEMARK.md",
   "/glama.json",
+  "/requirements.lock",
   "/requirements.txt",
   "/server.json",
   "/pyproject.toml",
