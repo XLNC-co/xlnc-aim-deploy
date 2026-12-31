@@ -1543,6 +1543,19 @@
     return true;
   }
 
+  function timeLimitUsable(raw) {
+    return /^[0-9]+(\.[0-9]+)?$/.test(raw) && isFinite(Number(raw)) && Number(raw) > 0;
+  }
+
+  function validateTimeInput() {
+    var timeCheck = byId("stopTimeCheck");
+    var timeSel = byId("stopTimeSelect");
+    var ok = !timeCheck || !timeCheck.checked || !timeSel || timeSel.value !== "custom" ||
+      timeLimitUsable(byId("maxSeconds").value.trim());
+    say("stopTimeError", ok ? "" : "Enter a positive number of seconds, such as 300.");
+    return ok;
+  }
+
   function syncStoppingControls() {
     var certCheck = byId("stopCertaintyCheck");
     var certSel = byId("certainty");
@@ -1593,6 +1606,7 @@
         timeWrap.hidden = true;
         timeInput.value = timeSel.value;
       }
+      validateTimeInput();
     }
     updateContextRail();
   }
@@ -1611,9 +1625,9 @@
       parts.push("$" + maxD + " max");
     }
     var maxS = byId("maxSeconds") ? byId("maxSeconds").value.trim() : "";
-    if (byId("stopTimeCheck") && byId("stopTimeCheck").checked && maxS) {
+    if (byId("stopTimeCheck") && byId("stopTimeCheck").checked && timeLimitUsable(maxS)) {
       var secs = Number(maxS);
-      if (isFinite(secs) && secs >= 60 && secs % 60 === 0) {
+      if (secs >= 60 && secs % 60 === 0) {
         parts.push(String(secs / 60) + " min max");
       } else {
         parts.push(maxS + " s max");
@@ -2059,6 +2073,45 @@
     return 100 * nTexts;
   }
 
+  // With certainty Off, the reads number is what each judge makes. The total is judges x reads.
+  function certaintyOff() {
+    var sel = byId("certainty");
+    return !!sel && sel.value === "";
+  }
+
+  function fixedJudgeCount() {
+    var panel = S.live && S.cfg && S.cfg.fixed_panels ? S.cfg.fixed_panels[S.level || "L10"] : null;
+    if (!Array.isArray(panel)) { return S.picked ? S.picked.length : 0; }
+    return panel.filter(function (id) { return !(S.disabledJudges && S.disabledJudges[id]); }).length;
+  }
+
+  function fixedCallsText(reads) {
+    var judges = fixedJudgeCount();
+    var calls = judges * reads;
+    return judges + (judges === 1 ? " judge x " : " judges x ") + reads + (reads === 1 ? " read = " : " reads = ") +
+      calls + (calls === 1 ? " call" : " calls");
+  }
+
+  function upToReadsText(reads) {
+    return "Up to " + reads + (reads === 1 ? " read" : " reads") +
+      ". The run stops earlier if the selected stopping rule is met.";
+  }
+
+  // Says why the count for the pack, the count for the level and the count for the run can differ.
+  function judgeCountsText() {
+    var level = S.level || "L10";
+    var summary = S.cfg && S.cfg.pack_summary;
+    var total = readsDimensions().judges;
+    var atLevel = summary && summary.by_level && summary.by_level[level] ? summary.by_level[level].staying : null;
+    if (total === null || !positiveCount(atLevel)) { return ""; }
+    var text = " The " + total + " judges are all the calibrated judges in this pack. " + atLevel +
+      " of them are staying judges at " + level + ".";
+    if (S.live && certaintyOff()) {
+      text += " With certainty Off, this run uses " + fixedJudgeCount() + " of those, at most one from each judge family.";
+    }
+    return text;
+  }
+
   function applyReadsCap() {
     var cap = readsMax();
     var input = byId("reads");
@@ -2080,15 +2133,20 @@
     var judges = dims.judges !== null ? dims.judges : readsMax();
     var nTexts = isPortfolioMode() ? Math.max(portfolioSampleCount(), 1) : 1;
     var itemWord = typeof difCurrent === "function" && difCurrent() ? " active items" : " items";
+    var maxWords = certaintyOff() ? "Max reads per judge: " : "Max reads: ";
     var capLine = nTexts > 1
-      ? ("Max reads: " + nTexts + " samples x " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".")
-      : ("Max reads: " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".");
+      ? (maxWords + nTexts + " samples x " + items + itemWord + " x " + judges + " judges = " + readsMax() + ".")
+      : (maxWords + items + itemWord + " x " + judges + " judges = " + readsMax() + ".");
     byId("readsNote").textContent = S.live
       ? ("Failed or timed-out calls do not count toward the usable-reads cap. " + capLine)
       : ("Default " + readsMax() + ", up to " + readsMax() + ". Mock reads that fail are shown and counted toward the cap.");
     if (!S.live) {
       byId("readsNote").textContent = byId("readsNote").textContent + " " + capLine;
     }
+    byId("readsNote").textContent = (certaintyOff() ? "Each judge makes this many reads. " : "") +
+      byId("readsNote").textContent + judgeCountsText();
+    var label = byId("readsLabel");
+    if (label) { label.textContent = certaintyOff() ? "Reads per judge" : "Maximum reads"; }
   }
 
   function fillText() {
@@ -2741,10 +2799,48 @@
   });
   byId("stopCostCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
   byId("stopCostSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
-  byId("maxDollars").addEventListener("input", function () { validateCostInput(); updateContextRail(); });
+  byId("maxDollars").addEventListener("input", function () { drawReview(); });
+  byId("costTable").addEventListener("change", function () { S.costPriceKey = null; drawReview(); });
   byId("stopTimeCheck").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
   byId("stopTimeSelect").addEventListener("change", function () { syncStoppingControls(); drawReview(); });
-  byId("maxSeconds").addEventListener("input", function () { updateContextRail(); });
+  byId("maxSeconds").addEventListener("input", function () { drawReview(); });
+
+  function costEstimateText(prices, reads) {
+    if (prices.missing) {
+      return "Cost unknown: " + prices.missing + " of " + prices.judges + " judges are missing from this cost table.";
+    }
+    if (!prices.judges) { return ""; }
+    var total = reads * (certaintyOff() ? prices.one_read_each : prices.highest_per_read);
+    return (S.live ? "Estimated cost: up to $" : "Simulated cost: up to $") + total.toFixed(2) + " for " +
+      (certaintyOff() ? fixedCallsText(reads) : ("up to " + reads + " reads at the highest price in the pool")) +
+      ". Each call is counted with one retry, as the cost limit counts it. Failed calls can add to this.";
+  }
+
+  // This app reads the prices from the local table. Nothing leaves this computer.
+  function updateCostEstimate(reads) {
+    var path = byId("costTable").value.trim();
+    if (!byId("stopCostCheck").checked || !path) { say("costEstimate", ""); return; }
+    var body = {
+      cost_table: path, level: S.level || "L10", certainty: byId("certainty").value,
+      judges: S.picked.slice(), disabled_judges: disabledJudgeList()
+    };
+    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+    var key = JSON.stringify([S.live, body]);
+    S.costReads = reads;
+    if (key === S.costPriceKey) {
+      if (S.costPrices) { say("costEstimate", costEstimateText(S.costPrices, reads)); }
+      return;
+    }
+    S.costPriceKey = key;
+    S.costPrices = null;
+    say("costEstimate", "");
+    call("POST", "/api/cost-estimate", body).then(function (res) {
+      if (S.costPriceKey !== key) { return; }
+      if (res.status !== 200) { S.costPriceKey = null; say("costEstimate", message(res)); return; }
+      S.costPrices = res.data;
+      say("costEstimate", costEstimateText(res.data, S.costReads));
+    });
+  }
 
   function drawReview() {
     var dl = empty(byId("reviewSummary"));
@@ -2763,18 +2859,25 @@
       dl.appendChild(make("dd", pair[1]));
     });
     if (typeof difAppendSummary === "function") { difAppendSummary(dl, "review"); }
+    updateReadsNote();
+    var costSuggest = byId("costSuggest");
+    if (costSuggest) { costSuggest.hidden = !S.live || !!S.liveRunStarted || byId("stopCostCheck").checked; }
 
     var entry = byId("reads").value.trim();
     if (entry !== "" && !/^[0-9]+$/.test(entry)) { byId("runMsg").textContent = ""; return; }
     var n = entry === "" ? readsMax() : parseInt(entry, 10);
     var capped = Math.max(1, Math.min(readsMax(), n));
-    var callsLine = S.live
-      ? (String(capped) + " live reads will be requested across the calibrated panel.")
-      : (String(capped) + " mock reads will be made. Nothing leaves this computer and nothing is billed.");
+    var callsLine = certaintyOff() ? fixedCallsText(capped) + "." : upToReadsText(capped);
+    if (!S.live && certaintyOff()) {
+      callsLine += " " + String(capped * fixedJudgeCount()) + " mock reads will be made. Nothing leaves this computer and nothing is billed.";
+    } else if (!S.live) {
+      callsLine += " These are mock reads. Nothing leaves this computer and nothing is billed.";
+    }
+    updateCostEstimate(capped);
     byId("runMsg").textContent = callsLine;
     var coverageWarn = panelDisableWarning();
     if (coverageWarn.blocking) { byId("runMsg").textContent = coverageWarn.text; }
-    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput() || coverageWarn.blocking || S.picked.length === 0;
+    byId("runBtn").disabled = (S.live && !hasAnyLiveKey()) || !validateCostInput() || !validateTimeInput() || coverageWarn.blocking || S.picked.length === 0;
     updateContextRail();
   }
   byId("reads").addEventListener("input", function () {
@@ -3007,7 +3110,7 @@
     var certLevel = ciSpec(sr.certainty).level;
     var budgetOn = sr.max_dollars !== null && sr.max_dollars !== undefined;
     var timeOn = sr.max_seconds !== null && sr.max_seconds !== undefined;
-    var readsCap = sr.reads_requested || (rep && rep.reads ? rep.reads.requested : null);
+    var readsCap = (rep && rep.reads ? rep.reads.requested : null) || sr.reads_requested;
     var calls = st.calls_made;
     if (calls === undefined || calls === null) { calls = rep && rep.reads ? rep.reads.calls_made : null; }
     var usableOk = rep && rep.reads && rep.reads.ok !== undefined ? rep.reads.ok : null;
@@ -4567,7 +4670,7 @@
       }
       S.pollErrors = 0;
       var d = res.data;
-      var reqCap = Math.max(1, d.reads_requested || 4);
+      var reqCap = Math.max(1, d.reads_planned || d.reads_requested || 4);
       var okCount = d.reads_ok || 0;
       var failCount = d.calls_failed !== undefined ? d.calls_failed : (d.reads_failed || 0);
       byId("progress").max = reqCap;
@@ -4615,7 +4718,7 @@
       byId("runMsg").textContent = panelDisableWarning().text || "No calibrated judges are active. Re-enable at least one judge before running.";
       return;
     }
-    if (!validateCostInput()) { return; }
+    if (!validateCostInput() || !validateTimeInput()) { return; }
     ensureMockSeverityDefault();
     var reads = byId("reads").value.trim();
     var portfolioTexts = isPortfolioMode() ? collectPortfolioTexts() : [];
@@ -4676,8 +4779,9 @@
         return;
       }
       S.job = res.data.job;
+      S.liveRunStarted = S.liveRunStarted || S.live;
       setRunStopState(res.data.status ? res.data.status === "running" : true);
-      byId("progress").max = res.data.reads_requested || 4;
+      byId("progress").max = res.data.reads_planned || res.data.reads_requested || 4;
       byId("progress").value = 0;
       byId("progressText").textContent = "Starting adaptive calibrated panel measurement…";
       stopPolling();
@@ -4868,7 +4972,9 @@
     var rd = make("div");
     var rFailed = r.reads.calls_failed !== undefined ? r.reads.calls_failed : (r.reads.failed || 0);
     var usableLine = r.reads.ok + " / " + r.reads.requested + " usable reads"
-      + (r.reads.clamped ? (" (capped at " + r.reads.cap + ")") : "")
+      + (r.reads.per_judge ? (" (" + r.reads.judges_planned + (r.reads.judges_planned === 1 ? " judge x " : " judges x ")
+        + r.reads.per_judge + (r.reads.per_judge === 1 ? " read)" : " reads)")) : "")
+      + (r.reads.clamped ? (" (capped at " + r.reads.cap + (r.reads.per_judge ? " per judge)" : ")")) : "")
       + (rFailed > 0 ? (" · " + rFailed + " failed/timed out (excluded from cap)") : "")
       + " · " + r.reads.calls_made + (r.reads.attempts_cap ? (" / " + r.reads.attempts_cap) : "") + " total attempts.";
     line(rd, usableLine, "reads-summary-line");
@@ -5220,6 +5326,14 @@
     }
   });
 
+  function cmpCallsText(totalSamples) {
+    var entry = byId("cmpReads").value.trim();
+    var reads = /^[0-9]+$/.test(entry) ? Math.max(1, Math.min(cmpPoolCap(), parseInt(entry, 10))) : cmpReadsDefault();
+    if (!cmpCertaintyOff()) { return "For each sample: " + upToReadsText(reads); }
+    return fixedCallsText(reads) + " for each sample" +
+      (totalSamples > 1 ? ", " + (fixedJudgeCount() * reads * totalSamples) + " calls in all." : ".");
+  }
+
   function drawCompareReview() {
     var dl = empty(byId("cmpReviewSummary"));
     if (!dl) { return; }
@@ -5235,8 +5349,11 @@
       ["Candidate performers", valid.map(function (m) { return m.name + " (" + m.samples.length + ")"; }).join(", ")],
       ["Total samples", String(totalSamples) + " sequential measurements"],
       ["Adaptive pool", S.picked.length ? ((disabledJudgeList().length ? "Active calibrated pool (" : "Full calibrated pool (") + S.picked.length + " staying judges, ranked by MCpk)") : "No active calibrated judges"],
-      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · cap " + (byId("cmpReads").value.trim() || String(cmpReadsDefault())) + " reads/sample"]
+      ["Stopping rule", (certVal ? (ciSpec(certVal).level + " " + getScaleDisplay().shortName + " certainty") : "Fixed reads") + " · " + cmpCallsText(totalSamples)]
     ];
+    say("cmpReadsTitle", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
+    say("cmpReadsSrLabel", certVal ? "Maximum reads per sample" : "Reads per judge for each sample");
+    say("cmpCallsLine", cmpCallsText(totalSamples));
     rows.forEach(function (pair) {
       dl.appendChild(make("dt", pair[0]));
       dl.appendChild(make("dd", pair[1]));

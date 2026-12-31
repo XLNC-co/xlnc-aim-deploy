@@ -163,6 +163,9 @@ class Job:
         self.models = models or {}
         self.surfaces = surfaces
         self.certainty = certainty
+        # With certainty Off each judge makes reads_requested reads. Fixed here, because failover can add judges.
+        self.judges_planned = len(self.judges)
+        self.reads_planned = reads if certainty else reads * self.judges_planned
         self.max_dollars = max_dollars
         self.max_seconds = max_seconds
         self.cost_table = cost_table
@@ -244,6 +247,7 @@ class Job:
                 "job": self.id,
                 "status": self.status,
                 "reads_requested": self.reads_requested,
+                "reads_planned": self.reads_planned,
                 "reads_clamped": self.reads_clamped,
                 "calls_made": self.calls_made,
                 "calls_failed": self.calls_failed,
@@ -2013,6 +2017,14 @@ def _ratings_source(job):
     return "live" if job.live and not getattr(job.provider, "is_mock", False) else "mock"
 
 
+def _planned_reads(job):
+    """The usable reads the whole run asked for, and how that total was made when certainty was Off."""
+    out = {"requested": job.reads_planned}
+    if not job.certainty:
+        out.update(per_judge=job.reads_requested, judges_planned=job.judges_planned)
+    return out
+
+
 def build_report(job, seat_pipe=None):
     from .freshness import ratings_source_fields
     source = ratings_source_fields(_ratings_source(job))
@@ -2085,7 +2097,7 @@ def build_report(job, seat_pipe=None):
             "severity_entered": job.severity,
             "severity_sign": "Live seat scoring uses the calibrated seats. No caller severity is applied.",
             "reads": {
-                "requested": job.reads_requested,
+                **_planned_reads(job),
                 "clamped": job.reads_clamped,
                 "calls_made": job.calls_made,
                 "ok": job.reads_ok,
@@ -2125,7 +2137,7 @@ def build_report(job, seat_pipe=None):
         "severity_entered": job.severity,
         "severity_sign": "Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.",
         "reads": {
-            "requested": job.reads_requested,
+            **_planned_reads(job),
             "clamped": job.reads_clamped,
             "calls_made": job.calls_made,
             "ok": job.reads_ok,

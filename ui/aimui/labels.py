@@ -125,7 +125,7 @@ REFUSALS = {
     "PROVIDER_NO_CREDIT": "Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.",
     "RUN_FAILED": "The run stopped before it finished.",
     "COST_TABLE": "The local cost table could not be read.",
-    "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number.",
+    "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number, such as 300. To run with no limit, turn that limit off.",
     "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.",
     "INTERNAL": "Something went wrong. Nothing was sent.",
     "SCORER_NOT_STARTED": "The seat scorer could not be started or returned no document. Nothing was scored. If AIM_UI_SCORER_PYTHON is set, check that it names a working Python.",

@@ -20,7 +20,7 @@ from .labels import LABELS, REFUSALS
 from .redact import redact
 from .panel import (
     empty_meta, metadata_for_identities, mock_allowed_identities, normalize_disabled_judges,
-    order_identities, pack_calibrated_summary, resolve_calibrated_panel, without_disabled,
+    order_identities, pack_calibrated_summary, resolve_calibrated_panel, scored_seatable_identities, without_disabled,
 )
 from .freshness import calibration_audit
 from .runner import (
@@ -28,7 +28,7 @@ from .runner import (
     reads_default_for_cap, reads_max_for_pack,
 )
 from .stages import stage_scale
-from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number
+from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number, reserved_call_cost
 from aim.deploy import local_packs as LP
 from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
@@ -401,18 +401,15 @@ def _parse_run_limits(body):
         raise ApiError(400, "CERTAINTY_INVALID")
     else:
         certainty = normalize_certainty(certainty)
-    max_dollars = body.get("max_dollars")
-    if max_dollars in ("", None):
-        max_dollars = None
-    else:
-        max_dollars = parse_limit_number(max_dollars, allow_zero=True)
+    # Only an absent limit means no limit. A null or empty one is a limit that was typed and then lost.
+    max_dollars = None
+    if "max_dollars" in body:
+        max_dollars = parse_limit_number(body["max_dollars"], allow_zero=True)
         if max_dollars is None:
             raise ApiError(400, "LIMIT_NOT_NUMBER")
-    max_seconds = body.get("max_seconds")
-    if max_seconds in ("", None):
-        max_seconds = None
-    else:
-        max_seconds = parse_limit_number(max_seconds)
+    max_seconds = None
+    if "max_seconds" in body:
+        max_seconds = parse_limit_number(body["max_seconds"])
         if max_seconds is None:
             raise ApiError(400, "LIMIT_NOT_NUMBER")
     cost_table = body.get("cost_table")
@@ -615,6 +612,9 @@ class App:
             "stage_scale": stage_scale(scale_id),
             "item_bank": _item_bank_config(active_bank, loaded=True),
             "domain_filter": _domain_filter_config(active_bank),
+            # The judges a live run uses at each level when certainty is Off.
+            "fixed_panels": {"L" + n: [row["identity"] for row in resolve_calibrated_panel(int(n), resolved)]
+                             for n in LEVEL_TEXTS},
             "active_pack": _active_pack_config(),
             "boundary_se_r5": _boundary_se_r5_config(),
             "passive_narrowband_v1_1": _passive_narrowband_v1_1_config(),
@@ -809,6 +809,48 @@ class App:
         from aim.deploy.live.rating import load_prompt
         return load_prompt(None)
 
+    def cost_estimate(self, body):
+        """Price the judges a run could use from the local cost table. No judge is called and no run is started.
+
+        Each amount is what the cost limit counts for one call, so it includes the one retry of a judge call.
+        """
+        level = str(body.get("level") or "L10").lstrip("Ll")
+        if level not in LEVEL_TEXTS:
+            raise ApiError(400, "LEVEL_UNKNOWN")
+        path = body.get("cost_table")
+        if not isinstance(path, str) or not path:
+            raise ApiError(400, "COST_TABLE")
+        try:
+            table = load_cost_table(path)
+        except CostTableError:
+            raise ApiError(400, "COST_TABLE")
+        try:
+            disabled = normalize_disabled_judges(body.get("disabled_judges"))
+        except ValueError:
+            raise ApiError(400, "DISABLED_JUDGES_INVALID")
+        if self.provider.is_mock:
+            judges = body.get("judges")
+            if not isinstance(judges, list) or not all(isinstance(j, str) for j in judges):
+                raise ApiError(400, "JUDGE_NOT_IN_PACK")
+            models = {ident: ident for ident in without_disabled(judges, disabled)}
+        else:
+            from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
+            requested_pack = _requested_pack_id(body.get("pack"))
+            try:
+                pack_id, manifest, _index = load_pack_manifest(requested_pack)
+                routes = load_routes(manifest)
+            except Exception:
+                raise ApiError(400, "BAD_REQUEST")
+            if body.get("certainty"):  # an adaptive run can move to any scored judge of the pack
+                judges = [ident for n in LEVEL_TEXTS for ident in scored_seatable_identities(int(n), pack_id)]
+            else:
+                judges = [row["identity"] for row in resolve_calibrated_panel(int(level), pack_id)]
+            models = {ident: model_id_for(ident, routes) for ident in without_disabled(judges, disabled)}
+        costs = [reserved_call_cost(table, model) for model in models.values()]
+        known = [cost for cost in costs if cost is not None]
+        return {"judges": len(costs), "missing": len(costs) - len(known),
+                "highest_per_read": max(known) if known else None, "one_read_each": sum(known)}
+
     def _live_run(self, body):
         self.require_key()
         level = body.get("level")
@@ -900,10 +942,13 @@ class App:
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
                               disabled_judges=disabled, **limits)
         n = reads * len(judges)
-        note = "%d live reads will be made with your key." % n
+        note = "%d %s x %d %s = %d %s will be made with your key." % (
+            len(judges), "judge" if len(judges) == 1 else "judges", reads, "read" if reads == 1 else "reads",
+            n, "call" if n == 1 else "calls")
         if limits.get("certainty"):
             note = "Adaptive live reads will run with your key until a selected stop rule is true."
-        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "reads_requested": reads, "reads_planned": reads if limits.get("certainty") else n,
+                     "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
     def run(self, body):
@@ -985,7 +1030,8 @@ class App:
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
             note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
-        return dict({"job": job.id, "reads_requested": reads, "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "reads_requested": reads, "reads_planned": reads if limits.get("certainty") else n,
+                     "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
     def status(self, job_id):
@@ -1345,6 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/keys/forget": app.forget_provider_key,
                 "/api/run": app.run,
                 "/api/cancel": app.cancel,
+                "/api/cost-estimate": app.cost_estimate,
                 "/api/mode": app.set_mode,
             }
             if path == "/api/key/forget":

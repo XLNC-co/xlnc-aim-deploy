@@ -644,6 +644,7 @@
                   <label for="costTable">Local cost table path (JSON)</label>
                   <input id="costTable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/cost-table.json">
                   <p class="help-copy">Reads one fixed amount per judge call for each model. A missing model stops the run because the cost is unknown. Mock demo dollar figures are simulated.</p>
+                  <p id="costEstimate" class="help-copy" aria-live="polite"></p>
                 </div>
               </div>
               <div class="rule-row">
@@ -663,15 +664,17 @@
                   </select>
                   <div id="stopTimeCustomWrap" class="seconds-input" hidden>
                     <label class="sr-only" for="maxSeconds">Maximum elapsed time in seconds</label>
-                    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off" placeholder="300">
+                    <input id="maxSeconds" type="text" inputmode="decimal" autocomplete="off" placeholder="300" aria-describedby="stopTimeError">
                     <span class="unit-suffix" aria-hidden="true">s</span>
                   </div>
+                  <span id="stopTimeError" class="field-error" aria-live="polite"></span>
                 </div>
               </div>
             </div>
           </fieldset>
           <div class="form-section">
-            <label for="reads">Maximum reads</label>
+            <p id="costSuggest" class="help-copy" hidden>First live run? Turn on the cost limit above to cap what this run can spend. It needs a local cost table.</p>
+            <label id="readsLabel" for="reads">Maximum reads</label>
             <input id="reads" type="text" inputmode="numeric" value="22" autocomplete="off" class="input-measure" max="22">
             <p id="readsNote" class="help-copy"></p>
             <p id="itemBankCaveat" class="help-copy" hidden></p>
@@ -794,12 +797,13 @@
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="cmpReadsLabel">
-                  <span>Maximum reads per sample</span>
+                  <span id="cmpReadsTitle">Maximum reads per sample</span>
                 </label>
                 <div class="rule-control">
-                  <label class="sr-only" for="cmpReads">Maximum reads per sample</label>
+                  <label id="cmpReadsSrLabel" class="sr-only" for="cmpReads">Maximum reads per sample</label>
                   <input id="cmpReads" type="text" inputmode="numeric" value="" autocomplete="off" class="input-measure">
                   <p id="cmpReadsNote" class="help-copy">Defaults to the full pool of active items times calibrated judges. Type a lower number to limit each sample. With certainty Off, the default is 6 unless you type a number.</p>
+                  <p id="cmpCallsLine" class="help-copy" aria-live="polite"></p>
                 </div>
               </div>
             </div>

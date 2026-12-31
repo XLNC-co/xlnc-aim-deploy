@@ -108,6 +108,8 @@ function getScaleDisplay(){return {fullName:'MHC',shortName:'MHC'};}
 function connectedProviderList(){return [];}
 function stoppingSummaryText(){return 'Scale certainty';}
 function validateCostInput(){return true;}
+function validateTimeInput(){return true;}
+function updateCostEstimate(){}
 function hasAnyLiveKey(){return true;}
 """
 
@@ -138,6 +140,7 @@ class TestDomainDifUi(unittest.TestCase):
         script += "\n".join(js_function(self.js, name) for name in (
             "isPortfolioMode", "splitPortfolioPaste", "collectPortfolioTexts",
             "positiveCount", "readsDimensions", "readsMax", "applyReadsCap", "updateReadsNote",
+            "certaintyOff", "fixedJudgeCount", "fixedCallsText", "upToReadsText", "judgeCountsText",
             "packSummaryInfo", "poolItemSuffix", "judgeCountText", "packSummaryLine",
             "updatePackSummaryDisplays", "updateContextRail", "drawReview",
         ))

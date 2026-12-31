@@ -719,5 +719,234 @@ class TestUiLimitSettings(unittest.TestCase):
         self.assertAlmostEqual(stop["dollars_counted"], reserved * 2)
 
 
+COUNT_FUNCTIONS = (
+    "validateCostInput", "timeLimitUsable", "validateTimeInput", "syncStoppingControls", "stoppingSummaryText",
+    "certaintyOff", "fixedJudgeCount", "fixedCallsText", "upToReadsText", "judgeCountsText", "positiveCount",
+    "readsDimensions", "readsMax", "applyReadsCap", "updateReadsNote", "costEstimateText", "updateCostEstimate",
+    "drawReview", "cmpCertaintyOff", "cmpReadsManual", "cmpReadsDefault", "cmpCallsText", "drawCompareReview",
+)
+COUNT_HARNESS = r"""
+const assert = require('assert');
+const nodes = {}, posts = [];
+function node(value) {
+  return { value: value || '', checked: false, hidden: false, disabled: false, textContent: '', attrs: {}, rows: [],
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    appendChild(c) { this.rows.push(c.textContent); } };
+}
+function byId(id) { return nodes[id] || (nodes[id] = node()); }
+function make(tag, text) { const n = node(); n.textContent = String(text); return n; }
+function empty(n) { n.rows = []; return n; }
+function say(id, text) { byId(id).textContent = text || ''; }
+const S = { cfg: CFG, live: true, level: 'L10', picked: PICKED, disabledJudges: {}, measureMode: 'standard' };
+function isJudgeDisabled(id) { return !!S.disabledJudges[id]; }
+function disabledJudgeList() { return Object.keys(S.disabledJudges); }
+function isPortfolioMode() { return false; }
+function portfolioSampleCount() { return 1; }
+function getScaleDisplay() { return { fullName: 'MHC', shortName: 'MHC' }; }
+function ciSpec(v) { return { level: v }; }
+function panelDisableWarning() { return { text: '', blocking: false }; }
+function hasAnyLiveKey() { return true; }
+function updateContextRail() {}
+function cmpPoolCap() { return 418; }
+let compareModels = [{ name: 'A', samples: ['one', 'two'] }];
+function getValidCompareModels() { return compareModels; }
+function message(res) { return res.data.error.message; }
+let prices = { status: 200, data: { judges: 9, missing: 0, highest_per_read: 0.5, one_read_each: 1.8 } };
+function call(method, path, body) { posts.push([method, path, body]); return Promise.resolve(prices); }
+byId('certainty').value = '95%'; byId('stopCertaintyCheck').checked = true; byId('cmpCertainty').value = '95%';
+"""
+
+
+class TestCallCountsAndLimits(unittest.TestCase):
+    """The page and the report give the true number of calls (RT-B-13, RT-D-14). A limit is never lost (RT-B-04)."""
+
+    def live(self, app):
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        return lv
+
+    def live_app(self):
+        holder = KeyHolder(environ={})
+        holder.set_session_key(FAKE_KEY)
+        self.calls = []
+
+        def transport(url, headers, body, timeout):
+            self.calls.append(json.loads(body.decode("utf-8"))["model"])
+            reply = decisions_transport if url.endswith("/decisions") else chat_transport
+            return reply(url, headers, body, timeout)
+
+        return self.live(App(provider=VeniceProvider(transport=transport), keyholder=holder, environ={}))
+
+    def mock_app(self):
+        lv = self.live(App(provider=MockProvider(), environ={}))
+        lv.j("POST", "/api/key", {"key": test_stub.SENTINEL})
+        return lv
+
+    def page(self, body):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        st, cfg = self.live_app().j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(cfg["fixed_panels"]["L10"]), 9)
+        # 15 staying judges at L10. The first nine are the ones a run with certainty Off uses.
+        picked = cfg["fixed_panels"]["L10"] + ["other-%d" % i for i in range(6)]
+        src = APP_JS.read_text(encoding="utf-8")
+        script = COUNT_HARNESS.replace("CFG", json.dumps(cfg)).replace("PICKED", json.dumps(picked))
+        script += "\n".join(_js_function(src, name) for name in COUNT_FUNCTIONS) + "\n" + body
+        out = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_server_refuses_a_null_or_empty_limit(self):
+        lv = self.mock_app()
+        for name in ("max_seconds", "max_dollars"):
+            for value in (None, "", "5 min", "1,000"):
+                st, err = lv.j("POST", "/api/run", test_stub.good_run(reads=1, **{name: value}))
+                self.assertEqual((st, err.get("error")), (400, {
+                    "code": "LIMIT_NOT_NUMBER", "message": REFUSALS["LIMIT_NOT_NUMBER"]}), (name, value))
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(reads=1))
+        self.assertEqual(st, 200, run)
+        self.assertEqual(lv.wait(run["job"])["status"], "done")
+
+    def test_live_report_denominator_is_judges_times_reads(self):
+        lv = self.live_app()
+        st, run = lv.j("POST", "/api/run", {"level": "L10", "text": "A short text.", "reads": 6, "has_target": False})
+        self.assertEqual(st, 200, run)
+        self.assertEqual(run["reads_planned"], 54)
+        self.assertEqual(run["calls_note"], "9 judges x 6 reads = 54 calls will be made with your key.")
+        snap = lv.wait(run["job"])
+        self.assertEqual(snap["status"], "done", snap["error"])
+        self.assertEqual(len(self.calls), 54)  # the number of calls is unchanged by this fix
+        self.assertEqual(snap["reads_requested"], 6)
+        self.assertEqual(snap["reads_planned"], 54)
+        reads = snap["report"]["reads"]
+        self.assertEqual((reads["requested"], reads["per_judge"], reads["judges_planned"]), (54, 6, 9))
+        self.assertEqual(reads["ok"], 54)
+
+    def test_mock_panel_and_adaptive_denominators(self):
+        lv = self.mock_app()
+        panel = ["mistral-small-3-2-24b-instruct"] + lv.j("GET", "/api/config")[1]["fixed_panels"]["L10"][:1]
+        self.assertEqual(len(set(panel)), 2)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(judges=panel, reads=2))
+        self.assertEqual(st, 200, run)
+        self.assertEqual(lv.wait(run["job"])["report"]["reads"]["requested"], 4)
+        st, run = lv.j("POST", "/api/run", test_stub.good_run(judges=panel, reads=5, certainty="95%"))
+        reads = lv.wait(run["job"])["report"]["reads"]
+        self.assertEqual(reads["requested"], 5)
+        self.assertNotIn("per_judge", reads)
+
+    def test_review_line_gives_the_total_before_the_run(self):
+        self.page(r"""
+applyReadsCap(); drawReview();
+assert.strictEqual(byId('runMsg').textContent, 'Up to 418 reads. The run stops earlier if the selected stopping rule is met.');
+assert.strictEqual(byId('readsLabel').textContent, 'Maximum reads');
+assert.ok(byId('readsNote').textContent.includes('19 items x 22 judges = 418') ||
+          byId('readsNote').textContent.includes('24 items x 22 judges = 528'), byId('readsNote').textContent);
+assert.ok(byId('readsNote').textContent.includes('The 22 judges are all the calibrated judges in this pack. 15 of them are staying judges at L10.'),
+  byId('readsNote').textContent);
+byId('stopCertaintyCheck').checked = false; syncStoppingControls();
+byId('reads').value = '6'; byId('reads').setAttribute('data-reads-manual', '1');
+drawReview();
+assert.strictEqual(byId('runMsg').textContent, '9 judges x 6 reads = 54 calls.');
+assert.strictEqual(byId('readsLabel').textContent, 'Reads per judge');
+assert.ok(byId('readsNote').textContent.includes('this run uses 9 of those'), byId('readsNote').textContent);
+S.disabledJudges[S.cfg.fixed_panels.L10[0]] = true; drawReview();
+assert.strictEqual(byId('runMsg').textContent, '8 judges x 6 reads = 48 calls.');
+S.disabledJudges = {}; S.live = false; S.picked = ['a', 'b']; drawReview();
+assert.strictEqual(byId('runMsg').textContent, '2 judges x 6 reads = 12 calls. ' +
+  '12 mock reads will be made. Nothing leaves this computer and nothing is billed.');
+""")
+
+    def test_compare_screen_gives_the_same_sentence(self):
+        self.page(r"""
+byId('cmpReads').value = '418'; drawCompareReview();
+assert.strictEqual(byId('cmpCallsLine').textContent,
+  'For each sample: Up to 418 reads. The run stops earlier if the selected stopping rule is met.');
+assert.strictEqual(byId('cmpReadsTitle').textContent, 'Maximum reads per sample');
+byId('cmpCertainty').value = ''; byId('cmpReads').value = String(cmpReadsDefault()); drawCompareReview();
+assert.strictEqual(byId('cmpCallsLine').textContent, '9 judges x 6 reads = 54 calls for each sample, 108 calls in all.');
+assert.strictEqual(byId('cmpReadsTitle').textContent, 'Reads per judge for each sample');
+assert.ok(byId('cmpReviewSummary').rows.some(t => t.includes('9 judges x 6 reads = 54 calls')));
+""")
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        for name in ("readsLabel", "cmpReadsTitle", "cmpReadsSrLabel", "cmpCallsLine", "stopTimeError", "costEstimate", "costSuggest"):
+            self.assertEqual(html.count('id="%s"' % name), 1, name)
+
+    def test_custom_time_limit_is_checked_before_a_run(self):
+        self.page(r"""
+byId('stopTimeCheck').checked = true; byId('stopTimeSelect').value = 'custom';
+for (const bad of ['', '5 min', '1,000', '0', '-5', '1e3', '9'.repeat(400)]) {
+  byId('maxSeconds').value = bad; syncStoppingControls(); drawReview();
+  assert.strictEqual(validateTimeInput(), false, bad);
+  assert.strictEqual(byId('stopTimeError').textContent, 'Enter a positive number of seconds, such as 300.');
+  assert.strictEqual(byId('runBtn').disabled, true, bad);
+  assert.ok(!stoppingSummaryText().includes('max'), stoppingSummaryText());
+}
+for (const good of ['300', '0.5']) {
+  byId('maxSeconds').value = good; drawReview();
+  assert.strictEqual(byId('runBtn').disabled, false, good);
+  assert.strictEqual(byId('stopTimeError').textContent, '');
+}
+byId('maxSeconds').value = '5 min'; byId('stopTimeCheck').checked = false; syncStoppingControls(); drawReview();
+assert.strictEqual(byId('runBtn').disabled, false);
+""")
+        src = APP_JS.read_text(encoding="utf-8")
+        start = src.index('byId("runBtn").addEventListener("click"')
+        handler = src[start:src.index('call("POST", "/api/run", body)', start)]
+        self.assertIn("if (!validateCostInput() || !validateTimeInput()) { return; }", handler)
+
+    def test_first_live_run_suggests_a_cost_limit_and_estimates_the_cost(self):
+        self.page(r"""
+applyReadsCap(); byId('reads').value = '10'; byId('reads').setAttribute('data-reads-manual', '1');
+drawReview();
+assert.strictEqual(byId('costSuggest').hidden, false);
+assert.strictEqual(posts.length, 0);
+S.liveRunStarted = true; drawReview();
+assert.strictEqual(byId('costSuggest').hidden, true);
+S.liveRunStarted = false; byId('stopCostCheck').checked = true; byId('stopCostSelect').value = '5';
+byId('costTable').value = '/made/up/table.json'; drawReview();
+assert.strictEqual(byId('costSuggest').hidden, true);
+const tick = () => new Promise(r => setTimeout(r, 1));
+(async () => {
+  await tick();
+  assert.ok(byId('costEstimate').textContent.startsWith('Estimated cost: up to $5.00 for up to 10 reads'), byId('costEstimate').textContent);
+  drawReview(); assert.strictEqual(posts.length, 1);
+  byId('stopCertaintyCheck').checked = false; syncStoppingControls(); byId('reads').value = '6'; drawReview(); await tick();
+  assert.ok(byId('costEstimate').textContent.startsWith('Estimated cost: up to $10.80 for 9 judges x 6 reads = 54 calls.'), byId('costEstimate').textContent);
+  prices = { status: 200, data: { judges: 9, missing: 2, highest_per_read: 0.5, one_read_each: 1.8 } };
+  byId('costTable').value = '/other.json'; drawReview(); await tick();
+  assert.strictEqual(byId('costEstimate').textContent, 'Cost unknown: 2 of 9 judges are missing from this cost table.');
+  prices = { status: 400, data: { error: { message: 'The local cost table could not be read.' } } };
+  byId('costTable').value = '/bad.json'; drawReview(); await tick();
+  assert.strictEqual(byId('costEstimate').textContent, 'The local cost table could not be read.');
+})().catch(e => { console.error(e); process.exit(1); });
+""")
+
+    def test_cost_estimate_endpoint_prices_the_run_without_a_call(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        lv = self.live_app()
+        st, run = lv.j("POST", "/api/run", {"level": "L10", "text": "A short text.", "reads": 1})
+        lv.wait(run["job"])
+        models = sorted(set(self.calls))
+        self.assertEqual(len(models), 9)
+        del self.calls[:]
+        table = _write_table(folder.name, {model: MADE_UP_USD_PER_CALL for model in models})
+        st, got = lv.j("POST", "/api/cost-estimate", {"level": "L10", "cost_table": table})
+        self.assertEqual(st, 200, got)
+        self.assertEqual((got["judges"], got["missing"]), (9, 0))
+        self.assertAlmostEqual(got["highest_per_read"], MADE_UP_USD_PER_CALL * 2)
+        self.assertAlmostEqual(got["one_read_each"], MADE_UP_USD_PER_CALL * 2 * 9)
+        st, got = lv.j("POST", "/api/cost-estimate", {"level": "L10", "cost_table": table, "certainty": "95%"})
+        self.assertEqual(got["judges"] - got["missing"], 9)
+        self.assertGreater(got["missing"], 0)
+        for body, code in (({"cost_table": folder.name + "/none.json"}, "COST_TABLE"), ({}, "COST_TABLE"),
+                           ({"level": "L99", "cost_table": table}, "LEVEL_UNKNOWN"),
+                           ({"cost_table": table, "disabled_judges": 3}, "DISABLED_JUDGES_INVALID")):
+            st, err = lv.j("POST", "/api/cost-estimate", body)
+            self.assertEqual((st, err["error"]["code"]), (400, code))
+        self.assertEqual(self.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
