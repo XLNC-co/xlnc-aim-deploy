@@ -140,7 +140,7 @@ class VeniceProvider(Provider):
             pair = load_prompt(None)
         sys_prompt, user_template = pair
         use_surfaces = surfaces if surfaces is not None else (self.surfaces or load_surfaces())
-        use_model = model or self.routes.get(judge) or judge
+        use_model = model_for_provider(judge, "venice", _routes_with(judge, model, self.routes))
         try:
             got = rate_one(
                 identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
@@ -169,16 +169,19 @@ def _route_model_id(identity, routes):
     return None
 
 
+def _routes_with(judge, model, routes):
+    """The routes for one call. A model the caller names wins; the judge identity itself is not a model id."""
+    return {judge: model} if model and model != judge else routes
+
+
 def model_for_provider(identity, provider, routes=None):
-    """Return the model id for a calibrated identity on one provider, or None."""
+    """Return the model id for a calibrated identity on one provider, or None.
+
+    It is the routed id, or else the identity without its @date, as in aim.deploy.live.rating.model_id_for."""
     if not isinstance(identity, str) or not identity:
         return None
-    routed = _route_model_id(identity, routes)
-    if provider == "venice":
-        return routed or identity
-    if provider == "custom":
-        return identity
-    slug = routed or identity
+    from aim.deploy.live.rating import base_identity
+    slug = _route_model_id(identity, routes) or base_identity(identity)
     if provider == "openai" and not str(slug).startswith("gpt"):
         return None
     if provider == "xai" and not str(slug).startswith("grok"):
@@ -256,7 +259,7 @@ class OpenAICompatibleProvider(Provider):
         if not pair:
             pair = load_prompt(None)
         sys_prompt, user_template = pair
-        use_model = model or model_for_provider(judge, self.provider, self.routes)
+        use_model = model_for_provider(judge, self.provider, _routes_with(judge, model, self.routes))
         if not use_model:
             raise ProviderError("This judge has no route on the configured provider.", code="NO_ROUTE")
         url = self.chat_url
@@ -330,19 +333,20 @@ class RoutingProvider(Provider):
         base = None if self.keystore is None else self.keystore.base_url("custom")
         return chat_url_for("custom", base)
 
-    def route_for(self, judge):
+    def route_for(self, judge, model=None):
         from .keystore import PROVIDERS, host_of_url
+        routes = _routes_with(judge, model, self.routes)
         store = self.keystore
         if store is None:
-            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", routes),
                     "host": ALLOWED_HOST, "non_venice": False}
         chosen = store.default_provider()
         if chosen is None:
             return None
         if chosen == "venice":
-            return {"provider": "venice", "model": model_for_provider(judge, "venice", self.routes),
+            return {"provider": "venice", "model": model_for_provider(judge, "venice", routes),
                     "host": ALLOWED_HOST, "non_venice": False, "key": store.get("venice")}
-        model = model_for_provider(judge, chosen, self.routes)
+        model = model_for_provider(judge, chosen, routes)
         if not model:
             return {"provider": chosen, "model": None, "host": None, "non_venice": True, "skip": True,
                     "key": store.get(chosen)}
@@ -356,7 +360,7 @@ class RoutingProvider(Provider):
                 "url": url, "key": store.get(chosen)}
 
     def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None):
-        route = self.route_for(judge)
+        route = self.route_for(judge, model)
         self.last_route = route
         if route is None:
             raise ProviderError("No key was supplied.", code="NO_KEY")
@@ -365,7 +369,7 @@ class RoutingProvider(Provider):
         use_key = route.get("key") or key
         if route["provider"] == "venice":
             return self.venice.complete(judge=judge, text=text, key=use_key, read_index=read_index,
-                                        prompt=prompt, model=model or route["model"], surfaces=surfaces,
+                                        prompt=prompt, model=route["model"], surfaces=surfaces,
                                         sleep=sleep)
         host = route.get("host")
         other = OpenAICompatibleProvider(

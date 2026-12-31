@@ -40,6 +40,9 @@ class LiveFake(MockProvider):
     name = "live-fake"
     is_mock = False
 
+    def complete(self, *, model=None, **kwargs):
+        return super().complete(**kwargs)
+
 
 def first_key(text):
     return next(iter(json.loads(text)))

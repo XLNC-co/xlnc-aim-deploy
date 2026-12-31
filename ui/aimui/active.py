@@ -383,6 +383,14 @@ def prepare_request(body, *, pack_id=None) -> dict:
             "ratings": ratings, "judges": judges, "data": data, "pack_how_chosen": how_chosen(pack_id)}
 
 
+def _routed_models(request):
+    """{judge: model id} from the routes of the calibration pack, as a passive run sends them."""
+    from aim.deploy.live.rating import load_pack_manifest, load_routes, model_id_for
+    _pack_id, manifest, _index = load_pack_manifest(request["data"].pack_id)
+    routes = load_routes(manifest)
+    return {judge: model_id_for(judge, routes) for judge in request["judges"]}
+
+
 def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dict:
     """Score in one step. The server uses this in demo mode and for ratings that are given; live judge calls go
     through ActiveJob in the job manager, which adds the limits and Stop."""
@@ -396,8 +404,9 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dic
             source = "mock"
             ratings = _mock_rate(responses, judges, provider=provider if getattr(provider, "is_mock", False) else MockProvider())
         elif provider is not None and responses:
-            job = ActiveJob(request)
-            job.run(lambda judge, text, i: provider.complete(judge=judge, text=text, key="live", read_index=i))
+            job = ActiveJob(request, models=_routed_models(request))
+            job.run(lambda judge, text, i: provider.complete(judge=judge, text=text, key="live", read_index=i,
+                                                             model=job.models[judge]))
             ratings = job.ratings
     return active_report(request, ratings, source)
 
