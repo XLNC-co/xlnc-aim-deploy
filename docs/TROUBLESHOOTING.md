@@ -2,6 +2,8 @@
 
 Each item names the symptom, a likely cause, and a fix. Commands run from the clone unless a step says otherwise. AIM Deploy adds no telemetry, so keep the exact error text when you report a bug. See [SUPPORT.md](../SUPPORT.md).
 
+To collect a sanitized local diagnostics block, run `python3 -m aim.deploy.tools.doctor` from the clone, or open **? Help** in the local UI and click **Copy diagnostics**. Both report judge provider keys as set or not set. Neither prints a key value.
+
 ## Python, operating system, and numpy
 
 **Symptom.** `./start.sh` prints `This app runs on macOS and Linux only.` and exits 3.
@@ -194,4 +196,58 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 **Cause.** Every rating is in the lowest category, every rating is in the highest category, or the location lies outside the scoring grid.
 
-**Fix.** Score a mixed set of ratings. Nothing is reported for an extreme pattern or an out-of-grid location.
+**Fix.** Score a mixed set of ratings. Nothing is reported for an extreme pattern or an out-of-grid location. A refusal is not a 0.
+
+## Disabled judges
+
+**Symptom.** The local UI says `No calibrated judges are active. Re-enable at least one judge before running.` A run is refused.
+
+**Cause.** Every staying judge on the calibrated pool screen is disabled for this session.
+
+**Fix.** Re-enable at least one judge, or click **Re-enable all judges**. Disabled judges stay off for this session and are never called.
+
+**Symptom.** Live judge CLI refuses with `every named judge is disabled. Re-enable at least one judge.` or `--disable-judges needs at least one identity`.
+
+**Cause.** `--disable-judges` left no named judge to call, or the flag had an empty list.
+
+**Fix.** Pass at least one identity to disable, and leave at least one named judge enabled. Disabled judges are never called.
+
+## Unexpected results
+
+**Symptom.** A later run of the same model name sits at a different location, or the standard error notice says the pack is older than 100 days.
+
+**Cause.** A provider update can change the judge behind the same model name. A 100-day notice is pack age only. Scores still use that pack. XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates signed packs only when useful.
+
+**Fix.** Read the location and SE. Do not treat a location change as a performer change until the instrument is checked. For a signed update, see [SUPPORT.md](../SUPPORT.md). Run `python3 -m aim.deploy.tools.doctor` and keep the pack id.
+
+**Symptom.** The range looks wide.
+
+**Cause.** Standard error measures uncertainty about the location. Few ratings, one judge, or a thin item set leave a wider range. The range is not a hard bound.
+
+**Fix.** Add judges from other family groups, or collect more distinct items. See [REDUCING_UNCERTAINTY.md](REDUCING_UNCERTAINTY.md). Do not read a wide range as a 0 or as a pass or fail grade.
+
+**Symptom.** Same-panel comparison refuses with `LEVEL_MISMATCH`, `RELEASE_MISMATCH`, or `PANEL_SEATS_MISMATCH`.
+
+**Cause.** The two results were not scored at the same level, under the same calibration release, or by the same set of seats.
+
+**Fix.** Score both targets at one level, with one pack, and with the same seats. See [SAME_PANEL_COMPARISON.md](SAME_PANEL_COMPARISON.md).
+
+**Symptom.** A mock demo result does not match a live result.
+
+**Cause.** Mock mode uses a placeholder score and a mock provider. Live mode scores with the calibrated seats and calls the provider you chose.
+
+**Fix.** Use mock mode only as a demo. Use live mode, or score ratings you already hold, when you need a measurement.
+
+## MCP, Harbor, and pack rollback
+
+**Symptom.** MCP `aim_score_order` or Harbor scoring refuses a pack or an order.
+
+**Cause.** The selected pack, the level, or the identity strings do not match. MCP starts with `python3 -B -m aim.deploy.mcp`. Harbor uses the add-on in `harbor/MODULE.md`.
+
+**Fix.** List seats for that level. Use a listed pack id. Keep the exact refusal text.
+
+**Symptom.** A local pack should no longer be active.
+
+**Cause.** A local pack stays selected until you change it.
+
+**Fix.** Run `python3 -B -m aim.deploy.tools.local_packs select --shipped-default --scale mhc` to return to the shipped pack, or `python3 -B -m aim.deploy.tools.local_packs remove PACK_ID` to move a local pack aside. Shipped packs cannot be removed. See [LOCAL_PACKS.md](LOCAL_PACKS.md).

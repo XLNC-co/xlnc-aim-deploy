@@ -8,6 +8,8 @@ body:
       value: |
         AIM Deploy is local-first and adds no telemetry. Include your environment and the exact error output.
 
+        From the clone, run `python3 -m aim.deploy.tools.doctor` and paste the block below. In the local UI, open **? Help** and click **Copy diagnostics**. Both reports list keys as set or not set. Remove any remaining private data before you paste.
+
         Usage questions and ideas belong in [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions). Security reports go privately to `matt@xlnc.co` or the Security tab. See [SUPPORT.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/SUPPORT.md).
   - type: input
     id: os
@@ -65,7 +67,7 @@ body:
     id: error
     attributes:
       label: Exact error message or log snippet
-      description: Paste the error text. Remove API keys and private data first.
+      description: Paste the error text, and the doctor or Copy diagnostics block if you have it. Remove API keys and private data first.
       render: shell
     validations:
       required: true

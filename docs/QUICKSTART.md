@@ -32,6 +32,10 @@ From the clone, with `.venv` Python:
 
 The command prints a location, a standard error, and a range for the example ratings. A seat result is a location and a range. It is not a level claim. The bundled packs are COMMUNITY / UNSIGNED. They are not a credential.
 
+## Read your result
+
+Read the location and the standard error on the named scale. The range is not a hard bound. A refusal is not a 0. Measurement and a later decision are separate. See [CONCEPTS.md](CONCEPTS.md).
+
 ## 3. Score the same ratings in the local UI
 
 1. Open the URL that `./start.sh` printed.
@@ -41,9 +45,24 @@ The command prints a location, a standard error, and a range for the example rat
 
 This panel needs no key. If the page says scoring is off, start the app again with `./start.sh` so `AIM_UI_SCORER_PYTHON` points at a Python that has numpy.
 
+## Measure your own task and compare performers
+
+This path uses the main UI. Live reads need a key. For an offline demo, start with `./start.sh --mock`.
+
+1. Measure what the task requires on MHC. Paste a representative sample of task statements, or a work sample, and run Measure a sample.
+2. Save that location as a target standard if you want a comparison point. Then open Evaluate Performer and measure candidate performers on the same ruler.
+3. Check each other quality standard on its own scale. Only MHC ships ready to run here.
+
+On the calibrated judge pool screen, turn a judge off if you do not want that endpoint called. From the live judge CLI, pass `--disable-judges` with the identities to leave out. A disabled judge is never called.
+
 ## Next steps
 
+- Concepts: [CONCEPTS.md](CONCEPTS.md)
 - Setup or runtime errors: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
 - Where to ask, report a bug, or request pack updates: [SUPPORT.md](../SUPPORT.md)
 - Limits of a seat result: [CERTAINTY.md](CERTAINTY.md)
-- Packs: [PACKS.md](PACKS.md)
+- Packs: [PACKS.md](PACKS.md) and [LOCAL_PACKS.md](LOCAL_PACKS.md)
+- MCP: [MCP.md](MCP.md)
+- Harbor: [../harbor/MODULE.md](../harbor/MODULE.md)
+- Inspect AI: [../aim_inspect/README.md](../aim_inspect/README.md)
+- Same-panel comparison: [SAME_PANEL_COMPARISON.md](SAME_PANEL_COMPARISON.md)

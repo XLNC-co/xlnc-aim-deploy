@@ -509,7 +509,7 @@ class TestProviderAndHeaders(Base):
         for bad in ("/../aimui/keystore.py", "/aimui/keystore.py", "/%2e%2e/gate.sh", "/gate.sh"):
             st, hd, body = lv.req("GET", bad)
             self.assertEqual(st, 404, bad)
-        for good in ("/styles.css", "/wizard.css", "/app.js", "/seats.js", "/access.js"):
+        for good in ("/styles.css", "/wizard.css", "/app.js", "/seats.js", "/access.js", "/help.js"):
             self.assertEqual(lv.req("GET", good)[0], 200)
 
     def test_env_name_rules(self):

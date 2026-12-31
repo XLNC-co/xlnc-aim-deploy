@@ -62,6 +62,7 @@
         </button>
       </nav>
       <div class="key-topbar-controls">
+        <button type="button" id="helpDrawerBtn" class="help-pill" aria-expanded="false" aria-controls="helpDrawer">? Help</button>
         <button type="button" id="keyDrawerBtn" class="key-pill" aria-expanded="false" aria-controls="keyDrawer">
           <span class="key-pill-dot" aria-hidden="true"></span>
           <span id="keyPillAlert" class="key-pill-alert" aria-hidden="true" hidden>!</span>
@@ -105,7 +106,10 @@
         <h1 id="h1">Calibrated judge pool</h1>
         <span id="poolScalePill" class="scale-pill">Active: Model of Hierarchical Complexity (MHC)</span>
       </div>
-      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.</p>
+      <p id="poolBrowseHelp" class="help-copy">AIM adaptively selects the optimal judge for the current &theta; from the active calibrated pool by MCpk. Turn a judge off if you do not want that endpoint called. Browse by MHC region below to inspect how the pool ranks.
+        <button type="button" id="tipMcpk" class="help-tip" aria-expanded="false" aria-controls="tipMcpkPanel" aria-label="About judge and item MCpk">?</button>
+      </p>
+      <div id="tipMcpkPanel" class="help-tip-panel" role="tooltip" hidden>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict on a judge.</div>
     </div>
     <div class="form-section">
       <h2 id="poolRegionHeading">MHC region</h2>
@@ -114,7 +118,12 @@
     <div class="form-section">
       <div class="panel-header-row">
         <div>
-          <h2 id="judgeCaption">Calibrated judge pool</h2>
+          <h2 id="judgeCaption">Calibrated judge pool
+            <button type="button" id="tipJudgePanel" class="help-tip" aria-expanded="false" aria-controls="tipJudgePanelPanel" aria-label="About disabling a judge">?</button>
+            <button type="button" id="tipFailover" class="help-tip" aria-expanded="false" aria-controls="tipFailoverPanel" aria-label="About judge-panel failover">?</button>
+          </h2>
+          <div id="tipJudgePanelPanel" class="help-tip-panel" role="tooltip" hidden>A disabled judge stays off for this session, is left out of adaptive selection and failover, and is never called. Re-enable restores the pool. Keep more than one family active so a run still has a backup.</div>
+          <div id="tipFailoverPanel" class="help-tip-panel" role="tooltip" hidden>If a judge cannot be queried, AIM tries another active calibrated judge. A disabled judge is never used as a replacement. With one active judge left, failover has no replacement. A one-judge result is not a precision claim.</div>
           <p id="panelMeta" class="help-copy" aria-live="polite"></p>
           <p id="panelCoverage" class="help-copy" aria-live="polite"></p>
         </div>
@@ -266,6 +275,11 @@
       <div>
         <p class="key-step-kicker">Step 1 · One-time setup</p>
         <h1 id="h0">Mock wizard: the key is not used</h1>
+        <p class="help-tip-row">
+          <span>Session-only keys</span>
+          <button type="button" id="tipSessionKeys" class="help-tip" aria-expanded="false" aria-controls="tipSessionKeysPanel" aria-label="About session-only keys">?</button>
+        </p>
+        <div id="tipSessionKeysPanel" class="help-tip-panel" role="tooltip" hidden>A key is held in session memory only. It is never saved to disk and never shown again. Offline scoring sends nothing off this computer. A live run sends text only to the provider you chose.</div>
       </div>
       <button type="button" id="keyDrawerClose" class="btn-quiet">Hide</button>
     </div>
@@ -359,7 +373,10 @@
         </div>
         <section id="passiveScalesSection" class="scale-mode-section" aria-labelledby="passiveScalesHeading">
           <div class="scale-section-head">
-            <h3 id="passiveScalesHeading" class="scale-mode-heading">Passive Scales</h3>
+            <h3 id="passiveScalesHeading" class="scale-mode-heading">Passive Scales
+              <button type="button" id="tipPassiveActive" class="help-tip" aria-expanded="false" aria-controls="tipPassiveActivePanel" aria-label="About passive and active scales">?</button>
+            </h3>
+            <div id="tipPassiveActivePanel" class="help-tip-panel" role="tooltip" hidden>Passive scales score existing outputs. Active scales prompt a performer with calibrated tasks. Only the Model of Hierarchical Complexity (MHC) scale ships ready to run in AIM Deploy.</div>
             <button type="button" id="passiveScalesDetailsBtn" class="scale-details-btn" aria-expanded="false" aria-controls="passiveScalesDetails" aria-label="Details: Passive Scales">Details</button>
           </div>
           <p class="scale-mode-guidance">Score existing outputs to set standards or monitor production.</p>
@@ -439,6 +456,13 @@
           <div id="packFreshnessBox" class="pack-freshness" aria-live="polite">
             <p class="unsigned-stamp">COMMUNITY / UNSIGNED · Not an XLNC credential.</p>
           </div>
+          <p class="help-tip-row">
+            <span>Signed and unsigned packs</span>
+            <button type="button" id="tipPackTrust" class="help-tip" aria-expanded="false" aria-controls="tipPackTrustPanel" aria-label="About signed and unsigned scale packs">?</button>
+            <button type="button" id="tipCalAge" class="help-tip" aria-expanded="false" aria-controls="tipCalAgePanel" aria-label="About calibration age">?</button>
+          </p>
+          <div id="tipPackTrustPanel" class="help-tip-panel" role="tooltip" hidden>A signed pack has a valid Ed25519 signature checked on this computer. An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential. Bundled packs in this repository are unsigned.</div>
+          <div id="tipCalAgePanel" class="help-tip-panel" role="tooltip" hidden>A notice that a pack is older than 100 days is an age notice only. Scores still use that pack. The notice is not a finding that the judges drifted.</div>
           <div id="scaleFooterDetails" class="scale-details" hidden>
             <p id="scaleFooterAge" class="help-copy" hidden></p>
             <p class="help-copy">Bundled community packs are unsigned and not XLNC credentials. For signed packs, visit xlnc.co/aim-deploy or contact matt@xlnc.co.</p>
@@ -475,7 +499,10 @@
       <!-- Mode A: Measure a sample (3 steps: data-screen 2, 3, 4) -->
       <div id="standardFlow">
         <section class="screen" data-screen="2" aria-labelledby="h2">
-          <h1 id="h2">Measure a work sample on MHC</h1>
+          <h1 id="h2">Measure a work sample on MHC
+            <button type="button" id="tipMeasureSample" class="help-tip" aria-expanded="false" aria-controls="tipMeasureSamplePanel" aria-label="About measuring a sample">?</button>
+          </h1>
+          <div id="tipMeasureSamplePanel" class="help-tip-panel" role="tooltip" hidden>Measure what the task requires on MHC using a representative sample of task statements. The result is a location on that ruler, not a pass or fail grade.</div>
           <p class="help-copy">Paste or upload a work sample to locate on the active scale. AIM adaptively selects optimal judges from the active calibrated pool by MCpk and stops when certainty is reached. Disable a judge on the pool screen if you do not want that endpoint called.</p>
 
           <div class="form-section">
@@ -508,6 +535,8 @@
               <div id="domainDif" class="dif-control" hidden>
                 <div class="dif-row">
                   <label id="domainDifLabel" for="domainSelect" class="dif-label">Domain (DIF filter)</label>
+                  <button type="button" id="tipDomainDif" class="help-tip" aria-expanded="false" aria-controls="tipDomainDifPanel" aria-label="About the domain DIF filter">?</button>
+                  <div id="tipDomainDifPanel" class="help-tip-panel" role="tooltip" hidden>The domain filter limits which calibrated items are used for this sample. Auto-detect chooses a domain from the text. A manual choice stays until you reset it to auto.</div>
                   <span class="dif-select-wrap">
                     <select id="domainSelect" title="auto" aria-describedby="domainDifSummary">
                       <option value="auto" title="auto" selected>Auto-detect</option>
@@ -579,12 +608,16 @@
                   </select>
                 </div>
                 <span id="certaintyLabel">certainty about the location on MHC</span>
+                <button type="button" id="tipCertainty" class="help-tip" aria-expanded="false" aria-controls="tipCertaintyPanel" aria-label="About adaptive certainty">?</button>
+                <div id="tipCertaintyPanel" class="help-tip-panel" role="tooltip" hidden>The 99%, 95%, and 80% settings are stopping and display settings for uncertainty about the location. They are not verified accuracy claims. A cost or time stop leaves the run undecided.</div>
               </div>
               <div class="rule-row">
                 <label class="checkbox-label rule-toggle" for="stopCostCheck">
                   <input id="stopCostCheck" type="checkbox">
                   <span>Cost limit (USD)</span>
                 </label>
+                <button type="button" id="tipCostTime" class="help-tip" aria-expanded="false" aria-controls="tipCostTimePanel" aria-label="About cost and time limits">?</button>
+                <div id="tipCostTimePanel" class="help-tip-panel" role="tooltip" hidden>Cost and time limits are optional safety stops. They stop the run before the next call. They are not a certainty decision, and a stopped run stays not decided yet.</div>
                 <div class="rule-control" id="stopCostControl" hidden>
                   <label class="sr-only" for="stopCostSelect">Maximum cost preset in US dollars</label>
                   <select id="stopCostSelect">
@@ -661,7 +694,16 @@
         </section>
 
         <section class="screen" data-screen="4" aria-labelledby="h4" hidden>
-          <h1 id="h4">MHC measurement</h1>
+          <h1 id="h4">MHC measurement
+            <button type="button" id="tipScaleLocation" class="help-tip" aria-expanded="false" aria-controls="tipScaleLocationPanel" aria-label="About reading a scale location">?</button>
+            <button type="button" id="tipSeRange" class="help-tip" aria-expanded="false" aria-controls="tipSeRangePanel" aria-label="About standard error and range">?</button>
+            <button type="button" id="tipLikelyStage" class="help-tip" aria-expanded="false" aria-controls="tipLikelyStagePanel" aria-label="About Likely MHC Stage">?</button>
+            <button type="button" id="tipSaveStandard" class="help-tip" aria-expanded="false" aria-controls="tipSaveStandardPanel" aria-label="About saving a target standard">?</button>
+          </h1>
+          <div id="tipScaleLocationPanel" class="help-tip-panel" role="tooltip" hidden>A result is a location and a range on the named scale. Measurement and a later decision are separate. A refusal or extreme pattern is never reported as 0.</div>
+          <div id="tipSeRangePanel" class="help-tip-panel" role="tooltip" hidden>Standard error measures uncertainty about the location on the ruler. The range is location plus or minus a multiple of that standard error. It is not a hard bound.</div>
+          <div id="tipLikelyStagePanel" class="help-tip-panel" role="tooltip" hidden>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</div>
+          <div id="tipSaveStandardPanel" class="help-tip-panel" role="tooltip" hidden>Save as target standard keeps this sample location in session memory so Evaluate Performer can compare later candidates on the same ruler.</div>
           <div id="report"></div>
           <div class="results-actions">
             <button id="saveAsStandardBtn" type="button" class="btn-primary">Save as target standard</button>
@@ -675,7 +717,10 @@
       <!-- Mode B: Evaluate Performer (LLM, Robot, Human) against a target MHC standard (3 steps) -->
       <div id="compareFlow" hidden>
         <section class="compare-screen" data-cmp-step="0" aria-labelledby="cmpH0">
-          <h1 id="cmpH0">Candidate performer outputs and optional target</h1>
+          <h1 id="cmpH0">Candidate performer outputs and optional target
+            <button type="button" id="tipEvaluatePerformer" class="help-tip" aria-expanded="false" aria-controls="tipEvaluatePerformerPanel" aria-label="About evaluating a performer">?</button>
+          </h1>
+          <div id="tipEvaluatePerformerPanel" class="help-tip-panel" role="tooltip" hidden>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file. A comparison is a location difference, not a pass or fail grade.</div>
           <p id="cmpIntroHelp" class="help-copy">Measure candidate performers (LLMs, robots, or humans) on MHC using the full adaptive judge pool. Compare against a target standard, or uncheck the target to compare raw scale locations.</p>
 
           <fieldset class="target-standard-box">
@@ -874,6 +919,85 @@
     </div>
   </div>
 
+  <div id="helpDrawer" class="help-drawer" role="dialog" aria-modal="true" aria-labelledby="helpDrawerTitle" hidden>
+    <div class="help-drawer-head">
+      <div>
+        <p class="help-drawer-kicker">Offline help</p>
+        <h2 id="helpDrawerTitle">Help</h2>
+      </div>
+      <button type="button" id="helpDrawerClose" class="btn-quiet">Close</button>
+    </div>
+    <div class="help-tabs" role="tablist" aria-label="Help sections">
+      <button type="button" class="help-tab" role="tab" id="helpTabWorkflow" aria-selected="true" aria-controls="helpPanelWorkflow">Workflow</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabReading" aria-selected="false" aria-controls="helpPanelReading">Reading a result</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabJudges" aria-selected="false" aria-controls="helpPanelJudges">Judges</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabPacks" aria-selected="false" aria-controls="helpPanelPacks">Packs</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabPrivacy" aria-selected="false" aria-controls="helpPanelPrivacy">Privacy</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabReadingList" aria-selected="false" aria-controls="helpPanelReadingList">Further reading</button>
+      <button type="button" class="help-tab" role="tab" id="helpTabDiagnostics" aria-selected="false" aria-controls="helpPanelDiagnostics">Diagnostics</button>
+    </div>
+    <div id="helpPanelWorkflow" class="help-panel" role="tabpanel" aria-labelledby="helpTabWorkflow">
+      <p>From the clone, run <code>./start.sh</code>. Open the local URL it prints. For an offline demo, run <code>./start.sh --mock</code>.</p>
+      <p>Three-step workflow:</p>
+      <ol class="help-steps">
+        <li>Measure what the task requires on MHC using a representative sample of task statements.</li>
+        <li>Compare performers on the same ruler: LLMs, prompts, people, or robots whose performance can be recorded in a file.</li>
+        <li>Check each other quality standard, such as accuracy, hallucination, or persuasion, on its own scale, then weigh capability, cost, speed, and volume.</li>
+      </ol>
+      <p>Only MHC ships ready to run in AIM Deploy. To score ratings you already hold, with no key, click Advanced: Score existing ratings.</p>
+    </div>
+    <div id="helpPanelReading" class="help-panel" role="tabpanel" aria-labelledby="helpTabReading" hidden>
+      <p>A result is a location plus a standard error on the named scale, with a range. The range is not a hard bound. Measurement and a later decision are separate.</p>
+      <p>A refusal or an extreme pattern is never reported as 0. Do not turn a location into a pass or fail grade.</p>
+      <p>Likely MHC Stage is a display-only indicator from the Oct 25, 2026 linked cuts. It is not a level claim.</p>
+      <p>The 99%, 95%, and 80% settings are stopping and display settings. They are not verified accuracy claims. A cost or time stop leaves a run undecided.</p>
+    </div>
+    <div id="helpPanelJudges" class="help-panel" role="tabpanel" aria-labelledby="helpTabJudges" hidden>
+      <p>Judge MCpk orders judges. Item MCpk orders items after Rasch fit admission: MnSq above 1.50 is rejected, and MnSq below 0.50 is acceptable. A negative Judge MCpk is not a verdict.</p>
+      <p>Disabling a judge excludes it from selection and failover for this session. Keep multiple families active to reduce uncertainty and preserve backups.</p>
+      <p>If every staying judge is disabled, the UI says <code>No calibrated judges are active. Re-enable at least one judge before running.</code></p>
+    </div>
+    <div id="helpPanelPacks" class="help-panel" role="tabpanel" aria-labelledby="helpTabPacks" hidden>
+      <p>A signed XLNC pack is verified locally with Ed25519. An unsigned community pack is COMMUNITY / UNSIGNED. It is not a credential.</p>
+      <p>XLNC checks monthly for quiet unreported drift and weekly for better, faster, or cheaper models, and updates only when useful. A 100-day notice is age only. Scores still use that pack.</p>
+    </div>
+    <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
+      <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
+      <p>MCP: <code>python3 -B -m aim.deploy.mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
+    </div>
+    <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
+      <p>These links open online pages. The help text on this drawer stays on this computer.</p>
+      <ul class="help-links">
+        <li><a href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">AIM Deploy product page (opens online)</a></li>
+        <li><a href="https://xlnc.co/scales-index" target="_blank" rel="noopener noreferrer">Scales index (opens online)</a></li>
+        <li><a href="https://xlnc.co/scale-mhc#mhc-scale-specification" target="_blank" rel="noopener noreferrer">MHC scale specification (opens online)</a></li>
+        <li><a href="https://xlnc.co/faq" target="_blank" rel="noopener noreferrer">FAQ (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process" target="_blank" rel="noopener noreferrer">Measure the task, then the performers, then the process (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure" target="_blank" rel="noopener noreferrer">Benchmaxxing is a measurement failure (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide" target="_blank" rel="noopener noreferrer">Measure, then decide (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift" target="_blank" rel="noopener noreferrer">Did your model improve, or did your judge drift? (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias" target="_blank" rel="noopener noreferrer">Why kappa and agreement scores hide judge bias (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/use-a-judge-only-where-it-was-measured" target="_blank" rel="noopener noreferrer">Use a judge only where it was measured (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/match-evaluation-rigor-to-stakes" target="_blank" rel="noopener noreferrer">Match evaluation rigor to stakes (opens online)</a></li>
+        <li><a href="https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse" target="_blank" rel="noopener noreferrer">AIM Deploy with Inspect AI and Langfuse (opens online)</a></li>
+        <li><a href="https://doi.org/10.21449/ijate.1788563" target="_blank" rel="noopener noreferrer">Barney, Wind and Krishna, IJATE 2026 (opens online)</a></li>
+        <li><a href="https://www.preprints.org/manuscript/202611.2752" target="_blank" rel="noopener noreferrer">Thornton, Barney and Fisher, MASEMECS preprint (opens online)</a></li>
+        <li><a href="https://github.com/usnistgov/ai-metrology-submissions/issues/28" target="_blank" rel="noopener noreferrer">NIST AI metrology submission 28, a proposal, not a NIST endorsement (opens online)</a></li>
+        <li><a href="https://doi.org/10.6028/NIST.AI.800-3" target="_blank" rel="noopener noreferrer">NIST AI 800-3 (opens online)</a></li>
+      </ul>
+    </div>
+    <div id="helpPanelDiagnostics" class="help-panel" role="tabpanel" aria-labelledby="helpTabDiagnostics" hidden>
+      <p>Copy a sanitized local diagnostics block for a bug report. Keys are reported as set or not set. Key values are never included. This check makes no network call.</p>
+      <p>You can also run <code>python3 -m aim.deploy.tools.doctor</code> from the clone.</p>
+      <p>If Python 3.12 is missing, run <code>./start.sh --check</code>. If scoring is off, start again with <code>./start.sh</code>. If a live run needs a key, paste one or start with <code>./start.sh --mock</code>.</p>
+      <div class="button-group">
+        <button type="button" id="copyDiagnosticsBtn" class="btn-primary">Copy diagnostics</button>
+      </div>
+      <p id="copyDiagnosticsStatus" class="help-copy" role="status" aria-live="polite"></p>
+      <pre id="diagnosticsBlock" class="diagnostics-block" hidden></pre>
+    </div>
+  </div>
+
   <footer id="pageFooter">
     <p data-brand="trademark_line"></p>
     <button type="button" id="openSeatScorerLink" class="footer-utility-link seat-scorer-entry">Advanced: Score existing ratings</button>
@@ -883,5 +1007,6 @@
 <script src="app.js"></script>
 <script src="seats.js"></script>
 <script src="access.js"></script>
+<script src="help.js"></script>
 </body>
 </html>
