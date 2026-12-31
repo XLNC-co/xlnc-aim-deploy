@@ -399,6 +399,7 @@ let click = null; const drawn = [];
 byId('cmpRunBtn').addEventListener = (name, fn) => { click = fn; };
 let limits = { max_dollars: 5, cost_table: '/t.json', max_seconds: 60 };
 function readLimits() { return limits; }
+function syncPackSwitch() {} function comparisonPacks() { return []; }
 function toggleKeyDrawer() {} function applyCmpReadsCap() {} function updateCompareElapsed() {}
 function packReady() { return true; } function updateCompareProgress() {} function clearCompareLiveTrace() {} function resetCompareProgress() {}
 function refresh() {} function panelDisableWarning() { return {}; } function cmpReadsDefault() { return 6; }
@@ -456,6 +457,7 @@ const drawn = [];
 function readLimits() { return { max_seconds: 60 }; }
 function collectActiveResponses() { return { t: 'x' }; }
 function packReady() { return true; } function reroutedJudges() { return []; }
+function syncPackSwitch() {}
 function renderActiveScore(r) { drawn.push(r); }
 """ + self.extract(*self.ACTIVE) + r"""
 const tick = () => new Promise(r => setTimeout(r, 20));
@@ -493,6 +495,7 @@ const drawn = [];
 function readLimits() { return limits; }
 function collectActiveResponses() { return Object.assign({}, responses); }
 function packReady() { return true; } function reroutedJudges() { return routes; }
+function syncPackSwitch() {}
 function renderActiveScore(r) { drawn.push(r); }
 const tick = ms => new Promise(r => setTimeout(r, ms || 20));
 const scorePosts = () => posts.filter(p => p[0] === '/api/active/score').map(p => p[1]);

@@ -70,6 +70,8 @@ On the calibrated judge pool screen, each staying judge has an Enabled/Disabled 
 
 Each report has an `evidence` block. It counts the reads attempted, usable and used in the score, gives a reason for each read that was left out, and names the judges that were turned off, each failover, and the seat used for each judge. When a judge has no seat at the scoring level, a multi-item score uses its seat from the nearest level, and the report says so, for example `seat from L11 used at L10`. The page and the text, Markdown and HTML exports show the same sentences.
 
+Each export says which calibration pack was used and how it was chosen (`named by caller`, `selected pack` or `shipped default`), and how the text was read: with one overall prompt, or item by item. A live report that was read item by item holds its ratings as an `aim.deploy.multi_item_order.v1` order, which `score_order` does not accept, with the units, the calibration version and the sha256 of each data file. While a run is in progress the app refuses to switch or remove a pack (`PACK_SWITCH_BLOCKED`, HTTP 409). Another program on this computer, such as the command line, can still change the selection; a run keeps the pack it started with.
+
 ## Severity sign
 
 Positive means a harsh judge. The scorer takes the negative of this value; this preview's placeholder score does not use severities.

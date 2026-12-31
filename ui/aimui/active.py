@@ -25,6 +25,7 @@ from aim.deploy.pack_select import load_seat_data
 from .adapter import MockProvider, ProviderError, classify_unusable_reply, parse_category
 from .freshness import UNSIGNED_STAMP, _escape, ratings_source_fields, ratings_source_lines, with_mock_banner
 from .labels import LABELS, REFUSALS, codes_in_words
+from .report_origin import how_chosen, pack_lines
 from .runner import JUDGES_UNAVAILABLE, PROVIDER_CREDIT_EXHAUSTED, _ui_limit_stop, _ui_reserved
 
 
@@ -370,7 +371,7 @@ def prepare_request(body, *, pack_id=None) -> dict:
     ratings.extend(_normalize_ratings(imported_ratings, pack))
     judges, data = _default_judges(level_num, pack_id=pack_id, requested=body.get("judges"))
     return {"pack": pack, "level": level_num, "lsl": lsl, "target": target, "responses": responses,
-            "ratings": ratings, "judges": judges, "data": data}
+            "ratings": ratings, "judges": judges, "data": data, "pack_how_chosen": how_chosen(pack_id)}
 
 
 def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dict:
@@ -408,6 +409,7 @@ def active_report(request, ratings, source, live_run=None) -> dict:
         "pack_sha256": pack.get("sha256"),
         "task_pack_sha256": pack.get("sha256"),
         "calibration_pack_id": data.pack_id,
+        "pack": {"pack_id": data.pack_id, "how_chosen": request["pack_how_chosen"]},
         "calibration_manifest_sha256": data.manifest_sha256,
         "calibration_age": _calibration_age(data.pack_id),
         "license": pack.get("license"),
@@ -449,7 +451,7 @@ def active_exports(report) -> dict:
         *(report.get("live_run") or {}).get("lines", ()),
         "Scale: %s" % report.get("scale_id"),
         "Task pack SHA256: %s" % report.get("task_pack_sha256"),
-        "Calibration pack: %s" % report.get("calibration_pack_id"),
+        *pack_lines(report),
         "Calibration pack manifest SHA256: %s" % report.get("calibration_manifest_sha256"),
         "Calibration age (days): %s" % ("not available" if age.get("age_days") is None else age.get("age_days")),
         UNSIGNED_STAMP,

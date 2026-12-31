@@ -90,9 +90,10 @@ def multi_item_score(level, item_reads, pack_id=None, bank=None):
     else:
         data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
-        return {"state": "NO_SCOREABLE_READS", "document": None}
+        return {"state": "NO_SCOREABLE_READS", "document": None, "seat_data": data}
     doc = score_reads(bank, int(level), usable, seats, data.rho_cal_by_level)
-    return {"state": "MULTI_ITEM", "document": doc, "bank": bank, "seat_levels": _seat_levels(seats, usable)}
+    return {"state": "MULTI_ITEM", "document": doc, "bank": bank, "seat_data": data,
+            "seat_levels": _seat_levels(seats, usable)}
 
 
 def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target=None, bank=None):
@@ -107,7 +108,7 @@ def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target
     else:
         data, seats, usable = _seats_for_reads(level, item_reads, pack_id)
     if not usable:
-        return {"state": "NO_SCOREABLE_READS", "document": None}
+        return {"state": "NO_SCOREABLE_READS", "document": None, "seat_data": data}
     cuts = load_cut_table()
     doc = score_portfolio(
         bank, int(level), usable, seats, data.rho_cal_by_level, cuts,
@@ -116,7 +117,8 @@ def portfolio_score(level, item_reads, pack_id=None, n_texts=1, lsl=None, target
     state = "PORTFOLIO" if int(n_texts or 1) > 1 else "MULTI_ITEM"
     if not doc.get("scored"):
         state = "OUT_OF_GRID" if doc.get("reason") == "OUT_OF_GRID" else state
-    return {"state": state, "document": doc, "bank": bank, "seat_levels": _seat_levels(seats, usable)}
+    return {"state": state, "document": doc, "bank": bank, "seat_data": data,
+            "seat_levels": _seat_levels(seats, usable)}
 
 
 def active_portfolio_score(ratings, pack_id=None, lsl=None, target=None, fallback_level=10):

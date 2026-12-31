@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 XLNC LLC
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
+import functools
 import json
 import os
 import re
 import sys
 import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -28,6 +30,7 @@ from .runner import (
     CALL_TIMEOUT_DEFAULT, JobManager, clamp_reads, normalize_certainty,
     reads_default_for_cap, reads_max_for_pack,
 )
+from .report_origin import how_chosen
 from .stages import stage_scale
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number, reserved_call_cost
 from aim.deploy import local_packs as LP
@@ -87,6 +90,7 @@ PACK_HTTP = {
     "PACK_UNSIGNED_OPT_IN_REQUIRED": 409,
     "PACK_ID_RESERVED": 409,
     "PACK_SHIPPED_NOT_REMOVABLE": 409,
+    "PACK_SWITCH_BLOCKED": 409,
     "PACK_UNKNOWN": 404,
     "BAD_REQUEST": 400,
 }
@@ -110,6 +114,7 @@ PACK_MESSAGES = {
     "PACK_VERIFY_FAILED": "The pack failed verification.",
     "PACK_UNSIGNED_OPT_IN_REQUIRED": "An unsigned pack needs an explicit unsigned opt-in.",
     "PACK_ID_RESERVED": "This pack id is reserved by a shipped pack.",
+    "PACK_SWITCH_BLOCKED": LABELS["pack_switch_held"],
     "PACK_SHIPPED_NOT_REMOVABLE": "A shipped pack cannot be removed.",
     "PACK_UNKNOWN": "That pack was not found.",
     "PACK_ALREADY_INSTALLED": "That pack is already installed.",
@@ -455,6 +460,10 @@ def _requested_pack_id(value):
     return value
 
 
+def _pack_how_chosen(body, requested_pack):
+    return how_chosen(requested_pack, from_page=body.get("pack_from_page") is True)
+
+
 def _parse_run_limits(body):
     certainty = body.get("certainty")
     if certainty in ("", None):
@@ -563,6 +572,16 @@ def _parse_has_target(body):
     raise ApiError(400, "BAD_REQUEST")
 
 
+def _one_at_a_time(method):
+    """A run is started, or the pack is changed, never both at once: a run cannot start between the check for a
+    run in progress and the change of the pack."""
+    @functools.wraps(method)
+    def held(self, body):
+        with self._pack_lock:
+            return method(self, body)
+    return held
+
+
 class App:
     """Holds the key, the provider and the jobs. Nothing here writes a file."""
 
@@ -587,6 +606,7 @@ class App:
         else:
             self._mock_delay = 0.0
         self.log_sink = log_sink
+        self._pack_lock = threading.RLock()
         self.seats = seat_pipe if seat_pipe is not None else process_pipe()
         timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else call_timeout
         self.jobs = JobManager(self.provider, self.keys, self.redact, seat_pipe=self.seats, call_timeout=timeout)
@@ -1020,7 +1040,8 @@ class App:
                               scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, **limits)
+                              disabled_judges=disabled, pack_how_chosen=_pack_how_chosen(body, requested_pack),
+                              **limits)
         n = reads * len(judges)
         note = "%d %s x %d %s = %d %s will be made with your key." % (
             len(judges), "judge" if len(judges) == 1 else "judges", reads, "read" if reads == 1 else "reads",
@@ -1031,6 +1052,7 @@ class App:
                      "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
+    @_one_at_a_time
     def run(self, body):
         requested_pack = _requested_pack_id(body.get("pack"))
         try:
@@ -1105,7 +1127,8 @@ class App:
                               auto_pool=not panel_mode, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, **limits)
+                              disabled_judges=disabled, pack_how_chosen=_pack_how_chosen(body, requested_pack),
+                              **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
@@ -1114,6 +1137,7 @@ class App:
                      "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
+    @_one_at_a_time
     def active_score(self, body):
         """Score active responses. A request that needs live judge calls is answered with the number of calls, and it
         starts only when it comes back with that number in confirmed_calls. It then runs as a job."""
@@ -1278,7 +1302,10 @@ class App:
             "active": False,
         })
 
+    @_one_at_a_time
     def packs_select(self, body):
+        if self.jobs.running():
+            return _pack_error("PACK_SWITCH_BLOCKED")
         scale_id = body.get("scale_id")
         pack_id = body.get("pack_id")
         if pack_id == "":
@@ -1301,7 +1328,10 @@ class App:
             }
         return 200, {"ok": True, "scale": scale, "packs": listing["packs"]}
 
+    @_one_at_a_time
     def packs_remove(self, body):
+        if self.jobs.running():
+            return _pack_error("PACK_SWITCH_BLOCKED")
         pack_id = body.get("pack_id")
         if not isinstance(pack_id, str) or not pack_id:
             return _pack_error("BAD_REQUEST")
@@ -1420,7 +1450,8 @@ class Handler(BaseHTTPRequestHandler):
                 _root, pack_id = resolve_pack(None)
             except Exception:
                 pack_id = None
-            age = calibration_age(pack_id)
+            # The order names no pack, so the seat scorer used the selected or the default one.
+            age = dict(calibration_age(pack_id), pack_how_chosen=how_chosen(None))
             doc = dict(doc)
             doc["calibration_age"] = age
             notice = age.get("notice")

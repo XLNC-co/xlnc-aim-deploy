@@ -618,6 +618,7 @@ Node.prototype.click = function () { (this.listeners.click || []).forEach(f => f
 function focusView(n) { focused.push(n.id); }
 function removeLocalPack(id, again) { made.push([id, again]); }
 function selectScaleAndPack() {} function setScaleMode() {}
+let packButtons = []; function syncPackSwitch() {}
 let trust = 'UNSIGNED';
 function getScaleDisplay() { return { trust: trust }; }
 function getActivePackObj() { return S.packsData.packs[0]; }

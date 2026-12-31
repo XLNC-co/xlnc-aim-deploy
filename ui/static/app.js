@@ -677,9 +677,29 @@
     redrawKeepingFocus(byId("scaleList"), drawScaleList);
   }
 
+  // Every button that would change or remove the pack. drawScaleList fills it.
+  var packButtons = [];
+
+  function runInProgress() {
+    return !byId("cancelBtn").hidden || S.cmpRunning || !!S.activeJob;
+  }
+
+  // The app refuses a pack change during a run, so the buttons say so first.
+  function syncPackSwitch() {
+    var held = runInProgress();
+    var why = held && S.cfg ? S.cfg.labels.pack_switch_held : "";
+    packButtons.forEach(function (btn) { btn.disabled = held; btn.title = why; });
+    var note = byId("packSwitchHeld");
+    if (note.hidden === held) {
+      note.textContent = why;
+      note.hidden = !held;
+    }
+  }
+
   function drawScaleList() {
     var list = empty(byId("scaleList"));
     if (!list) { return; }
+    packButtons = [];
     var scales = (S.packsData && Array.isArray(S.packsData.scales) && S.packsData.scales.length)
       ? S.packsData.scales
       : [getActiveScaleObj()];
@@ -717,6 +737,7 @@
         selectScaleAndPack(sc.scale_id, activePk.pack_id);
       });
       entry.appendChild(btn);
+      if (S.activeScaleId !== sc.scale_id || S.activePackId !== activePk.pack_id) { packButtons.push(btn); }
 
       if (scalePacks.length > 1 || scalePacks.some(function (p) { return p.removable; })) {
         var det = make("details", null, "scale-versions");
@@ -762,6 +783,7 @@
                 selectScaleAndPack(sc.scale_id, pk.pack_id);
               });
               actions.appendChild(useBtn);
+              packButtons.push(useBtn);
             }
             if (pk.removable) {
               var rmBtn = make("button", failed ? "Remove and reinstall" : "Remove", "scale-version-btn scale-version-btn--danger");
@@ -772,6 +794,7 @@
                 removeLocalPack(pk.pack_id, failed);
               });
               actions.appendChild(rmBtn);
+              packButtons.push(rmBtn);
             }
             row.appendChild(actions);
           }
@@ -783,6 +806,7 @@
 
       list.appendChild(entry);
     });
+    syncPackSwitch();
   }
 
   function refreshConfigAfterPackChange() {
@@ -826,6 +850,7 @@
   }
 
   function selectScaleAndPack(scaleId, packId) {
+    var scaleBefore = S.activeScaleId;
     S.activeScaleId = scaleId;
     S.activePackId = packId;
     if (!S.packsApiAvailable) {
@@ -839,6 +864,7 @@
         return loadPacks(scaleId).then(refreshConfigAfterPackChange);
       }
       say("scaleActionMsg", (res.data && res.data.message) ? res.data.message : message(res));
+      return loadPacks(scaleBefore);  // the pack did not change
     });
   }
 
@@ -1997,6 +2023,10 @@
 
   function difAppendSummary(dl, where) {
     var d = null;
+    if (where === "context" && S.screen === 4 && S.measureMode === "standard" &&
+        S.report && S.report.scoring_mode === "holistic") {
+      return;  // one overall prompt was used, so no item was used or routed around
+    }
     if (where === "context" && S.screen === 4 && S.measureMode === "standard" &&
         S.report && S.report.domain_active && Array.isArray(S.report.items_active) &&
         Array.isArray(S.report.items_routed_around) &&
@@ -4728,6 +4758,7 @@
   }
 
   function setRunStopState(running) {
+    syncPackSwitch();
     var bar = byId("runStopBar");
     var btn = byId("stopRunBtn");
     if (!bar || !btn) { return; }
@@ -4996,7 +5027,7 @@
         body.capability_target = S.savedStandards[0].theta;
       }
     }
-    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+    if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; body.pack_from_page = true; }
     if (!S.live) {
       body.judges = S.picked.slice();
       body.judge = S.judge;
@@ -5652,7 +5683,7 @@
         text: text,
         reads: readsVal
       };
-      if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; }
+      if (S.packsApiAvailable && S.activePackId) { body.pack = S.activePackId; body.pack_from_page = true; }
       if (!S.live) {
         body.judges = S.picked.slice();
         body.judge = S.judge;
@@ -5704,6 +5735,15 @@
         check();
       });
     });
+  }
+
+  // The packs of the runs behind a comparison, each named once.
+  function comparisonPacks(models) {
+    var packs = {};
+    models.forEach(function (m) {
+      m.samples.forEach(function (s) { packs[JSON.stringify(s.report.pack)] = s.report.pack; });
+    });
+    return Object.keys(packs).map(function (key) { return packs[key]; });
   }
 
   // Why a finished run means that no further sample of the comparison can be measured, or null.
@@ -5816,6 +5856,7 @@
 
     var totalSamples = valid.reduce(function (acc, m) { return acc + m.samples.length; }, 0);
     S.cmpRunning = true;
+    syncPackSwitch();
     S.cmpCanceled = false;
     S.cmpExpandedModel = null;
     S.cmpExpandedSample = 0;
@@ -5931,6 +5972,7 @@
       });
       S.cmpResults = {
         ratings_source: comparisonRatingsSource(modelSummaries, stdSource),
+        packs: comparisonPacks(modelSummaries),
         useTarget: useTarget,
         scale: getScaleDisplay().shortName,
         targetName: targetName,
@@ -5949,6 +5991,7 @@
       }
       S.cmpRunning = false;
       stopCompareClock();
+      syncPackSwitch();
       byId("cmpRunBtn").disabled = false;
       S.cmpStep = 2;
       drawCompareResults();
@@ -5957,6 +6000,7 @@
     }).catch(function (err) {
       S.cmpRunning = false;
       stopCompareClock();
+      syncPackSwitch();
       byId("cmpRunBtn").disabled = false;
       resetCompareProgress();
       moveFocus(["cmpStopRunBtn"], "cmpRunBtn");
@@ -6773,6 +6817,7 @@
   function activeBusy(on) {
     byId("activeScoreBtn").disabled = on;
     byId("activeStopBtn").hidden = !on || !S.activeJob;
+    syncPackSwitch();
     holdButton(byId("activeStopBtn"), false);
     if (on && S.activeJob) { moveFocus(["activeScoreBtn", "activeConfirmBtn"], "activeStopBtn"); }
     if (!on) { moveFocus(["activeStopBtn", "activeConfirmBtn"], "activeScoreBtn"); }

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .evidence import evidence_lines
 from .labels import LABELS
+from .report_origin import pack_lines, scoring_lines
 
 UNSIGNED_STAMP = "COMMUNITY / UNSIGNED — Not an XLNC credential"
 UPGRADE_LINE = "Current signed packs: xlnc.co/aim-deploy · matt@xlnc.co"
@@ -326,7 +327,7 @@ def with_mock_banner(report, exports):
 def build_exports(report, audit=None):
     audit = audit if isinstance(audit, dict) else (report or {}).get("calibration_audit") or {}
     lines = stamp_lines(audit)
-    lines = ratings_source_lines(report) + run_lines(report) + evidence_lines(report) + list(lines) + domain_audit_lines(report or {})
+    lines = ratings_source_lines(report) + pack_lines(report) + scoring_lines(report) + run_lines(report) + evidence_lines(report) + list(lines) + domain_audit_lines(report or {})
     text = "\n".join(lines)
     markdown = "\n".join("- " + line for line in lines)
     html = "<section class=\"calibration-audit\">" + "".join(

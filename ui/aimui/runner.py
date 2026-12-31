@@ -12,6 +12,7 @@ from time import monotonic
 from .adapter import ProviderError, classify_unusable_reply, parse_category
 from .evidence import evidence_block
 from .labels import LABELS, LEVEL_HELD, REFUSALS
+from .report_origin import items_asked, multi_item_fields, multi_item_order
 from .scoring import calibrated_score, placeholder_score, refuse_other_pack
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -205,6 +206,7 @@ class Job:
         self.max_seconds = max_seconds
         self.cost_table = cost_table
         self.pack_id = pack_id
+        self.pack_how_chosen = None  # set by JobManager.start
         self.routes = routes or {}
         self.panel = [dict(row) for row in (panel or [])]
         self.scale_id = scale_id or "mhc"
@@ -335,7 +337,7 @@ class JobManager:
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
               texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None,
-              disabled_judges=None, budget=None):
+              disabled_judges=None, budget=None, pack_how_chosen=None):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
@@ -359,6 +361,7 @@ class JobManager:
                       disabled_judges=disabled_judges)
             job.provider = self._provider
             job.budget = shared
+            job.pack_how_chosen = pack_how_chosen
             if item_bank is not None:
                 job.item_bank = item_bank
             if domain_audit is not None:
@@ -393,6 +396,11 @@ class JobManager:
     def get(self, job_id):
         with self._lock:
             return self._jobs.get(job_id)
+
+    def running(self):
+        """True while any run, an active scoring included, has not ended."""
+        with self._lock:
+            return any(job.status not in ENDED for job in self._jobs.values())
 
     def cancel(self, job_id):
         job = self.get(job_id)
@@ -2002,6 +2010,7 @@ def _job_domain_fields(job):
 
 
 def _attach_trace(report, job):
+    report["pack"] = {"pack_id": job.pack_id, "how_chosen": job.pack_how_chosen}
     report["panel"] = [dict(row) for row in job.panel]
     report["iterations"] = [dict(row) for row in job.iterations]
     report["judge_progress"] = [dict(row) for row in job.judge_progress]
@@ -2138,22 +2147,11 @@ def build_report(job, seat_pipe=None):
                     else ("MULTI_ITEM" if isinstance(doc, dict) and doc.get("scored") else "OUT_OF_GRID")
                 ),
                 "document": doc,
-                "order": {
-                    "level": level,
-                    "ratings": [
-                        {
-                            "identity": raw.get("judge"),
-                            "judge": raw.get("judge"),
-                            "item_id": raw.get("item_id"),
-                            "category": raw.get("category"),
-                            "text_idx": raw.get("text_idx", 0),
-                            "sample": int(raw.get("text_idx", 0) or 0) + 1,
-                        }
-                        for raw in job.item_reads
-                    ],
-                },
+                "order": multi_item_order(level, job, scored_multi.get("seat_data")),
             }
+            multi_item = multi_item_fields(scored["order"], scored_multi.get("seat_data"))
         else:
+            multi_item = {}
             seat_levels = {ident: level for ident, _cat in ratings}
             scored = refuse_other_pack(
                 calibrated_score(level, ratings, seat_pipe, pack_id=job.pack_id), job.pack_id)
@@ -2189,6 +2187,7 @@ def build_report(job, seat_pipe=None):
             },
             "score": scored,
             "order": scored.get("order"),
+            **multi_item,
             "level_claim": {"status": "held", "label": LABELS["level_claim_status"], "message": LEVEL_HELD},
         }
         _attach_stop(report, job)
@@ -2244,17 +2243,21 @@ def build_report(job, seat_pipe=None):
 
 def _attach_multi_item(report, job):
     bank = getattr(job, "item_bank", None)
+    report["items_asked"] = items_asked(job)
     if not bank:
         report["scoring_mode"] = "holistic"
         report["item_count"] = report.get("item_count") or 1
         return
-    report["scoring_mode"] = "multi_item"
+    # Every run is given an item bank, but a run with fixed reads of one text asks the overall prompt.
+    by_item = report["items_asked"] > 0
+    report["scoring_mode"] = "multi_item" if by_item else "holistic"
     report["item_count"] = bank.get("item_count")
-    if bank.get("bank_id"):
-        report["item_bank_id"] = bank["bank_id"]
-        report["item_bank_domain"] = bank.get("domain")
-    report["item_bank_status"] = bank.get("calibration_status")
-    report["uncalibrated_item_caveat"] = bool(bank.get("uncalibrated"))
+    if by_item:
+        if bank.get("bank_id"):
+            report["item_bank_id"] = bank["bank_id"]
+            report["item_bank_domain"] = bank.get("domain")
+        report["item_bank_status"] = bank.get("calibration_status")
+    report["uncalibrated_item_caveat"] = by_item and bool(bank.get("uncalibrated"))
     doc = None
     score = report.get("score")
     if isinstance(score, dict):

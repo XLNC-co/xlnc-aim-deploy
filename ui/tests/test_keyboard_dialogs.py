@@ -221,6 +221,7 @@ assert.strictEqual(at(), 'other', 'focus outside the list is left alone');
     def test_a_run_moves_focus_to_stop_and_a_failed_run_gives_it_back(self):
         self.node(PAGE + r"""
 ['runBtn', 'stopRunLabel', 'elsewhere'].forEach(id => add(id));
+function syncPackSwitch() {}
 const bar = add('runStopBar'); bar.hidden = true;
 const stop = new Node('button'); stop.id = 'stopRunBtn'; bar.appendChild(stop);
 """ + self.extract("moveFocus", "holdButton", "setRunStopState") + r"""
