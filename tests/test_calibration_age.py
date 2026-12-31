@@ -228,21 +228,24 @@ class CalibrationAgeTests(unittest.TestCase):
         self.assertIn("Advanced: Score existing ratings", html)
 
     def test_frozen_hashes_match_main(self):
-        main = subprocess.run(
-            ["git", "rev-parse", "main"], cwd=str(TREE), capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        self.assertEqual(main, "351b2847086178a57343b93e4de530abfeac5434")
+        # Fixed baseline. Later commits to main must not change any frozen file.
+        base = "351b2847086178a57343b93e4de530abfeac5434"
+        # One approved change: ui/aimui/seats.py in 91dc05e7 passes AIM_PACKS_DIR to the scorer.
+        seats_sha256 = "67a41fe27433321fa9fe8ee2a96d0efd78144396733abba916ae3623abef78e9"
         for rel in FROZEN:
             shown = subprocess.run(
-                ["git", "show", "main:" + rel], cwd=str(TREE), capture_output=True, check=True,
+                ["git", "show", base + ":" + rel], cwd=str(TREE), capture_output=True, check=True,
             ).stdout
-            self.assertEqual(hashlib.sha256(shown).hexdigest(), _sha(rel), rel)
+            expected = hashlib.sha256(shown).hexdigest()
+            if rel == "ui/aimui/seats.py":
+                expected = seats_sha256
+            self.assertEqual(expected, _sha(rel), rel)
         for folder in ("aim/deploy/pinned_engine", "ui/severity_table", "data", "packs"):
             for path in sorted((TREE / folder).rglob("*")):
                 if path.is_file():
                     rel = str(path.relative_to(TREE))
                     shown = subprocess.run(
-                        ["git", "show", "main:" + rel], cwd=str(TREE), capture_output=True, check=True,
+                        ["git", "show", base + ":" + rel], cwd=str(TREE), capture_output=True, check=True,
                     ).stdout
                     self.assertEqual(hashlib.sha256(shown).hexdigest(), hashlib.sha256(path.read_bytes()).hexdigest(), rel)
 

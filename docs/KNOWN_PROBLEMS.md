@@ -57,7 +57,6 @@ Some wording on legal and commercial terms, on support and on how packs are desc
 
 ## Tests and build
 
-- The frozen-file check, `test_frozen_hashes_match_main` in `tests/test_calibration_age.py`, compares against an older commit, so it fails on the current code and checks no file. The change to it waits for a decision by XLNC.
 - `test_check_does_not_create_venv` in `tests/test_start_sh.py` fails on a computer whose standard path has no Python 3.12 or newer.
 - Five page tests of the local app fail because their stand-in page lacks two functions: three in `ui/tests/test_domain_dif_ui.py` and two in `ui/tests/test_performer_measure_ui.py`.
 - The unreleased changes were tested offline with stand-in providers. No live judge was called.

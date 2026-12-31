@@ -10,7 +10,7 @@ AIM Deploy runs on your machine. It adds no telemetry. A bug report needs your e
 | A reproducible bug | The [bug report form](https://github.com/XLNC-co/xlnc-aim-deploy/issues/new?template=bug.yml) |
 | A security vulnerability | Private report to `matt@xlnc.co` with the subject `Security: AIM Deploy`, or the [GitHub Security tab](https://github.com/XLNC-co/xlnc-aim-deploy/security). Do not open a public issue. See [SECURITY.md](SECURITY.md). |
 | A scale or judge calibration request | The [scale calibration request form](https://github.com/XLNC-co/xlnc-aim-deploy/issues/new?template=scale_calibration_request.yml) |
-| Commercial support, an SLA, or calibrated pack updates | XLNC Annual Updates: `matt@xlnc.co` |
+| Calibrated pack updates | XLNC Annual Updates: `matt@xlnc.co` |
 
 Start with [docs/QUICKSTART.md](docs/QUICKSTART.md) for a first measurement. Read [docs/CONCEPTS.md](docs/CONCEPTS.md) for the measurement ideas. Read [docs/INTENDED_USE.md](docs/INTENDED_USE.md) for what is measured, what is not, and the uses that are out of scope. Use [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) when a command or the local UI fails. Product questions are also answered in the [XLNC FAQ](https://xlnc.co/faq).
 
