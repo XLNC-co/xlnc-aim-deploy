@@ -208,9 +208,9 @@ assert.strictEqual(byId('cmpReads').value, '9');
 
     def test_compare_request_fields_and_domain_routing(self):
         script = DOM + r"""
-['cmpUseTarget','cmpCertainty'].forEach(id => add(id, 'input'));
+['cmpUseTarget','cmpCertainty','cmpSaveRawReplies'].forEach(id => add(id, 'input'));
 byId('cmpUseTarget').checked = true;
-const S = {cfg: CFG, live: true, level: 'L10', packsApiAvailable: false, measureMode: 'compare', cmpCanceled: false};
+const S = {cfg: CFG, live: true, level: 'L10', packsApiAvailable: false, measureMode: 'compare', cmpCanceled: false, cmpRuns: []};
 var difState = { selection: 'auto' };
 const bodies = [];
 function call(method, url, body) {

@@ -473,6 +473,11 @@
               <span id="activeLimitError" class="field-error" aria-live="polite"></span>
             </fieldset>
             <p class="help-copy" data-label="journal_note"></p>
+            <label class="checkbox-label" for="activeSaveRawReplies">
+              <input id="activeSaveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button type="button" id="activeScoreBtn" class="btn-primary">Score active responses</button>
               <button type="button" id="activeStopBtn" hidden>Stop scoring</button>
@@ -492,7 +497,9 @@
               <button type="button" id="activeExportScoreHtmlBtn">Copy score HTML</button>
               <button type="button" id="activeExportScoreMdBtn">Copy score Markdown</button>
               <button type="button" id="activeExportScoreTextBtn">Copy score text</button>
+              <button type="button" id="activeSaveRecordBtn" hidden>Save run record</button>
             </div>
+            <p id="activeRecordMsg" aria-live="polite"></p>
           </div>
         </section>
         <div id="scaleDropHint" class="scale-drop-hint" hidden>Drop .aimpack file to verify offline</div>
@@ -736,6 +743,11 @@
                 <span data-label="journal_text"></span>
               </label>
             </div>
+            <label class="checkbox-label" for="saveRawReplies">
+              <input id="saveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button id="runBtn" type="button" class="btn-primary">Measure on MHC</button>
               <button id="cancelBtn" type="button" class="btn-quiet" hidden>Cancel</button>
@@ -758,6 +770,8 @@
               </div>
             </div>
             <p id="runMsg" aria-live="polite"></p>
+            <button id="saveEndedRunRecord" type="button" hidden>Save run record</button>
+            <p id="endedRunRecordMsg" aria-live="polite"></p>
           </div>
         </section>
 
@@ -777,7 +791,9 @@
             <button id="saveAsStandardBtn" type="button" class="btn-primary">Save as target standard</button>
             <button id="jumpToCompareBtn" type="button" hidden>Evaluate Performer (LLM, Robot, Human) against this standard →</button>
             <button id="saveReport" type="button">Save this report as a file</button>
+            <button id="saveRunRecord" type="button">Save run record</button>
           </div>
+          <p id="runRecordMsg" aria-live="polite"></p>
           <p id="savedStandardMsg" class="saved-standard-msg" aria-live="polite"></p>
         </section>
       </div>
@@ -905,6 +921,11 @@
           </fieldset>
           <div class="form-section">
             <p class="help-copy" data-label="journal_note"></p>
+            <label class="checkbox-label" for="cmpSaveRawReplies">
+              <input id="cmpSaveRawReplies" type="checkbox">
+              <span>Save raw judge replies in the run record</span>
+            </label>
+            <p class="help-copy">Off: the record names each reply by its SHA-256 only. A reply can quote your text.</p>
             <div class="button-group">
               <button id="cmpRunBtn" type="button" class="btn-primary">Run LLM evaluation</button>
             </div>
@@ -933,6 +954,7 @@
               </div>
             </div>
             <p id="cmpRunMsg" aria-live="polite"></p>
+            <div id="cmpEndedRunRecords" hidden></div>
           </div>
         </section>
 
@@ -943,6 +965,7 @@
             <button id="cmpExportBtn" type="button" class="btn-primary">Export comparison report (JSON)</button>
             <button id="cmpNewRunBtn" type="button">Edit candidates &amp; re-run</button>
           </div>
+          <div id="cmpRunRecords" hidden></div>
         </section>
       </div>
 

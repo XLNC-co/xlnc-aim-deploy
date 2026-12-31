@@ -7,8 +7,12 @@ at runtime. parse_category remains the mock placeholder: a reply counts only if 
 
 A live call may carry a deadline, a time.monotonic() value. Nothing is sent after it, each attempt gets no more than the
 time left, and a call that runs out of time is TIMED_OUT.
+
+A call may also carry a dict, facts. The provider writes in it what is known of the call: the keys of
+aim.deploy.live.rating.PROVENANCE_KEYS, and "reply_text" only when keep_reply is true.
 """
 import inspect
+import re
 import sys
 import time
 from pathlib import Path
@@ -90,7 +94,7 @@ class MockProvider(Provider):
             return list(self._listing)
         return list(self.CANNED.keys())
 
-    def complete(self, *, judge, text, key, read_index):
+    def complete(self, *, judge, text, key, read_index, facts=None, keep_reply=False):
         if not key:
             raise ProviderError("No key was supplied.", code="NO_KEY")
         if judge in self.CANNED:
@@ -100,6 +104,10 @@ class MockProvider(Provider):
         if self.delay:
             time.sleep(self.delay)
         reply = replies[read_index % len(replies)]
+        if facts is not None:
+            from aim.deploy.live.rating import _add_reply
+            facts.update(model_requested=judge, surface="canned replies", attempts=1, warnings=[])
+            _add_reply(facts, reply, key, keep_reply)
         if self.after_read is not None:
             self.after_read(read_index)
         return reply
@@ -162,7 +170,7 @@ class VeniceProvider(Provider):
         return seen
 
     def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
-                 deadline=None):
+                 deadline=None, facts=None, keep_reply=False):
         from aim.deploy.live.rating import load_surfaces, rate_one
         from aim.deploy.live.venice import LiveError, redact_key
         if not key:
@@ -174,16 +182,20 @@ class VeniceProvider(Provider):
         sys_prompt, user_template = pair
         use_surfaces = surfaces if surfaces is not None else (self.surfaces or load_surfaces())
         use_model = model_for_provider(judge, "venice", _routes_with(judge, model, self.routes))
+        facts = {} if facts is None else facts
+        facts.update(model_requested=use_model, host=ALLOWED_HOST)  # known also when the call never comes back
         try:
             got = rate_one(
                 identity=judge, model=use_model, text=text, sys_prompt=sys_prompt,
-                user_template=user_template, key=key, surfaces=use_surfaces,
+                user_template=user_template, key=key, surfaces=use_surfaces, keep_reply=keep_reply,
                 **_deadline_options(rate_one, self.transport, sleep, deadline),
             )
         except LiveError as exc:
+            facts.update(exc.provenance or {})
             if exc.code in ("TIMEOUT", "LATE"):  # LATE: the reply came after the deadline and is not used
                 raise ProviderError(TIMED_OUT_MESSAGE, code="TIMED_OUT") from None
             raise ProviderError(redact_key(exc.message, key), code=exc.code) from None
+        facts.update(got.get("provenance") or {})
         return str(got["category"])
 
 
@@ -277,6 +289,23 @@ def _read_until(resp, deadline):
     return b"".join(parts)
 
 
+# What a host adds to the name it was asked for when it names the dated version that answered: -2024-08-06, -20240806,
+# -0806 (month and day) or -2408 (year and month).
+_DATED_TAIL = re.compile(r"[-@](20[0-9]{2}-[0-9]{2}-[0-9]{2}|20[0-9]{6}|(0[1-9]|1[0-2])([0-2][0-9]|3[01])"
+                         r"|2[0-9](0[1-9]|1[0-2]))")
+
+
+def _check_returned_model(doc, requested, facts, key):
+    """The check of aim.deploy.live.venice, for hosts that can answer with a longer dated name of the same model. That
+    name is accepted with a warning. A reply without a name has its own warning. Any other name is refused."""
+    from aim.deploy.live.venice import _check_model
+    got = doc.get("model")
+    if isinstance(got, str) and got.startswith(requested) and _DATED_TAIL.fullmatch(got[len(requested):]):
+        facts["warnings"].append("the host answered with a dated model name")
+        return
+    _check_model(doc, requested, key)
+
+
 class OpenAICompatibleProvider(Provider):
     """HTTPS OpenAI-compatible chat completions for a non-Venice host. A 429 or 503 is retried once after the wait that
     the Venice transport uses. Any other status fails the read with its own code."""
@@ -329,10 +358,11 @@ class OpenAICompatibleProvider(Provider):
                 raise TimeoutError() from None
             raise
 
-    def _send(self, url, headers, body, deadline, sleep):
+    def _send(self, url, headers, body, deadline, sleep, facts):
         """The attempts of one call. Returns (status, response_bytes)."""
         from aim.deploy.live.venice import MAX_ATTEMPTS, WAIT_STATUSES, _wait_before_retry
         for attempt in range(MAX_ATTEMPTS):
+            facts["attempts"] = attempt + 1
             try:
                 status, raw, got = self._send_once(url, headers, body, deadline)
             except ProviderError:
@@ -350,10 +380,15 @@ class OpenAICompatibleProvider(Provider):
         return int(status), raw
 
     def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
-                 deadline=None):
+                 deadline=None, facts=None, keep_reply=False):
         import json
-        from aim.deploy.live.rating import fill_user, load_prompt, parse_chat_category
-        from aim.deploy.live.venice import TERMINAL_STATUSES, LiveError, _chat_content, dumps_body
+        from aim.deploy.calibration_age import utc_now
+        from aim.deploy.live.rating import (
+            SURFACE_CHAT, _add_reply, fill_user, load_prompt, parse_chat_category, prompt_kind, prompt_sha256,
+        )
+        from aim.deploy.live.venice import (
+            TERMINAL_STATUSES, LiveError, _chat_content, _reply_facts, _settings_sent, dumps_body,
+        )
 
         if not key:
             raise ProviderError("No key was supplied.", code="NO_KEY")
@@ -371,22 +406,32 @@ class OpenAICompatibleProvider(Provider):
                 host = urlsplit(url).hostname
             if not openai_host_allowed(url, host):
                 raise ProviderError("The live host is not allowed.", code="HOST_REFUSED")
-        body = dumps_body(_openai_chat_body(use_model, sys_prompt, fill_user(user_template, text)))
+        request = _openai_chat_body(use_model, sys_prompt, fill_user(user_template, text))
+        body = dumps_body(request)
+        facts = {} if facts is None else facts
+        facts.update(model_requested=use_model, host=urlsplit(url).hostname, surface=SURFACE_CHAT,
+                     settings=_settings_sent(request), prompt_sha256=prompt_sha256(sys_prompt, user_template),
+                     prompt_kind=prompt_kind(sys_prompt, user_template), attempts=0, warnings=[],
+                     called_utc=utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z"))
         headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
         if deadline is None:
             deadline = time.monotonic() + self.CALL_SECONDS
-        status, raw = self._send(url, headers, body, deadline, sleep)
+        status, raw = self._send(url, headers, body, deadline, sleep, facts)
         if status != 200:
             verb = "was refused" if status in TERMINAL_STATUSES else "failed"
             raise ProviderError("The live call %s with status %d." % (verb, status), code="HTTP_%d" % status)
         if time.monotonic() > deadline:  # the reply came after the deadline and is not used
             raise ProviderError(TIMED_OUT_MESSAGE, code="TIMED_OUT")
         try:
-            content = _chat_content(json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)))
+            doc = json.loads(raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw))
+            facts.update(_reply_facts(doc, key))
+            _check_returned_model(doc, use_model, facts, key)
+            content = _chat_content(doc)
         except LiveError as exc:
             raise ProviderError(exc.message, code=exc.code) from None
         except Exception:
             raise ProviderError("The live reply could not be parsed.", code="UNPARSEABLE") from None
+        _add_reply(facts, content, key, keep_reply)
         category = parse_chat_category(content)
         if category is None:
             from aim.deploy.live.rating import classify_unusable_reply, unusable_reply_message
@@ -444,7 +489,7 @@ class RoutingProvider(Provider):
                 "url": url, "key": store.get(chosen)}
 
     def complete(self, *, judge, text, key, read_index, prompt=None, model=None, surfaces=None, sleep=None,
-                 deadline=None):
+                 deadline=None, facts=None, keep_reply=False):
         route = self.route_for(judge, model)
         self.last_route = route
         if route is None:
@@ -455,7 +500,7 @@ class RoutingProvider(Provider):
         if route["provider"] == "venice":
             return self.venice.complete(judge=judge, text=text, key=use_key, read_index=read_index,
                                         prompt=prompt, model=route["model"], surfaces=surfaces,
-                                        sleep=sleep, deadline=deadline)
+                                        sleep=sleep, deadline=deadline, facts=facts, keep_reply=keep_reply)
         host = route.get("host")
         other = OpenAICompatibleProvider(
             route["provider"], chat_url=route.get("url") or "", allowed_host=host,
@@ -463,7 +508,8 @@ class RoutingProvider(Provider):
             keystore=self.keystore,
         )
         return other.complete(judge=judge, text=text, key=use_key, read_index=read_index,
-                              prompt=prompt, model=route["model"], surfaces=surfaces, sleep=sleep, deadline=deadline)
+                              prompt=prompt, model=route["model"], surfaces=surfaces, sleep=sleep, deadline=deadline,
+                              facts=facts, keep_reply=keep_reply)
 
 
 def make_provider(live=False, **mock_kwargs):

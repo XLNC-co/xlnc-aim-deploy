@@ -393,7 +393,7 @@ assert.strictEqual(byId('cmpMaxDollars').value, '1');
     def test_compare_sends_one_budget_and_stops_when_it_is_used(self):
         self.node(PAGE + r"""
 ['cmpRunBtn','cmpUseTarget','cmpTargetTheta','cmpCertainty','cmpReads','cmpProgressBox','cmpProgress','cmpStopRunBtn',
- 'cmpStopRunLabel','cmpRunMsg','cmpProgressText'].forEach(id => add(id, 'input'));
+ 'cmpStopRunLabel','cmpRunMsg','cmpProgressText','cmpEndedRunRecords'].forEach(id => add(id, 'input'));
 byId('cmpUseTarget').checked = false;
 let click = null; const drawn = [];
 byId('cmpRunBtn').addEventListener = (name, fn) => { click = fn; };
@@ -406,6 +406,7 @@ function refresh() {} function panelDisableWarning() { return {}; } function cmp
 function getScaleDisplay() { return { shortName: 'MHC' }; } function comparisonRatingsSource() { return 'live'; }
 function drawCompareResults() { drawn.push(S.cmpResults); }
 function legacyVerdict() { return 'MEASURED'; }
+const records = []; function drawCompareRunRecords(box) { records.push(box); }
 function extractReportLocation(rep) { return { theta: rep.theta, se: 0.1 }; }
 function getValidCompareModels() { return [{ name: 'A', samples: ['1', '2'] }, { name: 'B', samples: ['3'] }, { name: 'C', samples: ['4'] }]; }
 const runs = [];
@@ -433,6 +434,7 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
   assert.notStrictEqual(runs[0][1].budget, first);
   assert.strictEqual(drawn.length, 1);
   assert.strictEqual(byId('cmpRunMsg').textContent, 'The cost limit was reached. No sample was measured.');
+  assert.deepStrictEqual(records, ['cmpRunRecords', 'cmpEndedRunRecords']);
   assert.strictEqual(byId('cmpRunBtn').disabled, false);
 
   runs.length = 0; reports = [{ theta: 1 }, { theta: 2 }, { theta: 3 }, { theta: 4 }];
@@ -451,7 +453,8 @@ const stopped = theta => ({ theta: theta, adaptive_stop: { stop_reason: 'DOLLAR_
 
     def test_active_scoring_asks_before_the_first_call(self):
         self.node(PAGE + r"""
-['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn']
+['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn',
+ 'activeSaveRawReplies','activeSaveRecordBtn','activeRecordMsg']
   .forEach(id => add(id, 'input'));
 const drawn = [];
 function readLimits() { return { max_seconds: 60 }; }
@@ -471,12 +474,14 @@ const tick = () => new Promise(r => setTimeout(r, 20));
   assert.strictEqual(byId('activeConfirm').hidden, false);
   assert.ok(byId('activeConfirmText').textContent.startsWith('20 tasks x 3 judges = 60 calls'));
   const report = { live_run: { note: 'You stopped the scoring.' } };
-  answers = [{ status: 200, data: { job: 'job-1' } }, { status: 200, data: { status: 'canceled', report: report } }];
+  answers = [{ status: 200, data: { job: 'job-1' } }, { status: 200, data: { status: 'canceled', report: report, run_id: 'a-run' } }];
   confirmActiveScore(); await tick();
   assert.strictEqual(posts[1][1].confirmed_calls, 60);
   assert.strictEqual(byId('activeConfirm').hidden, true);
   assert.deepStrictEqual(drawn, [report]);
   assert.strictEqual(byId('activeStopBtn').hidden, true);
+  assert.strictEqual(byId('activeSaveRecordBtn').hidden, false);
+  assert.strictEqual(S.activeRunId, 'a-run');
   assert.ok(byId('activeScoreStatus').textContent.includes('You stopped the scoring.'));
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
@@ -485,10 +490,11 @@ const tick = () => new Promise(r => setTimeout(r, 20));
         # A handler given as a bare function would get the click event as its first argument.
         self.assertIn('byId("activeScoreBtn").addEventListener("click", function () { startActiveScore(); });', self.js)
 
-    ACTIVE = ("holdButton", "activeBusy", "activeRequest", "activeRequestKey", "startActiveScore", "confirmActiveScore",
+    ACTIVE = ("holdButton", "activeBusy", "offerActiveRecord", "activeRequest", "activeRequestKey", "startActiveScore", "confirmActiveScore",
               "postActiveScore", "pollActiveScore", "askAgain")
     ACTIVE_PAGE = r"""
-['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn']
+['activeLsl','activeImportJson','activeScoreBtn','activeScoreStatus','activeConfirm','activeConfirmText','activeStopBtn',
+ 'activeSaveRawReplies','activeSaveRecordBtn','activeRecordMsg']
   .forEach(id => add(id, 'input'));
 let responses = { t: 'OLD TEXT' }, limits = { max_seconds: 3600 }, routes = [];
 const drawn = [];
@@ -513,6 +519,7 @@ const changes = {
   import: () => { byId('activeImportJson').value = '{"t": "z"}'; },
   lsl: () => { byId('activeLsl').value = '1.5'; },
   level: () => { S.level = 'L11'; },
+  'raw replies': () => { byId('activeSaveRawReplies').checked = true; },
   pack: () => { S.activePackId = 'another-pack'; },
   routes: () => { routes = [{ judge: 'a', model: 'm' }]; }
 };

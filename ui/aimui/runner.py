@@ -12,7 +12,8 @@ from time import monotonic
 from .adapter import ProviderError, classify_unusable_reply, parse_category
 from .evidence import evidence_block
 from .labels import LABELS, LEVEL_HELD, REFUSALS
-from .report_origin import items_asked, multi_item_fields, multi_item_order
+from .report_origin import how_chosen, items_asked, multi_item_fields, multi_item_order
+from .run_facts import NOT_SENT, RecordedRun, passive_record
 from .scoring import calibrated_score, placeholder_score, refuse_other_pack
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -67,6 +68,8 @@ NON_VENICE_NOTE = (
 )
 # What a mock run hands the mock provider in place of a key. It is never sent anywhere.
 MOCK_KEY = "mock"
+# The prompt_kind of a read whose prompt is the rubric of its item: neither the built-in prompt nor one the user gave.
+ITEM_PROMPT = "item rubric of the item bank"
 
 
 def normalize_certainty(value):
@@ -184,12 +187,13 @@ class SpendBudget:
                         shared_elapsed_seconds=monotonic() - self.started)
 
 
-class Job:
+class Job(RecordedRun):
     def __init__(self, job_id, level, judge, text_len, severity, reads, clamped, judges=None, live=False,
                  prompt=None, models=None, surfaces=None, certainty=None, max_dollars=None,
                  max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
                  scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
-                 texts=None, lsl=None, capability_target=None, disabled_judges=None):
+                 texts=None, lsl=None, capability_target=None, disabled_judges=None, keep_replies=False):
+        self.begin_record(keep_replies)
         self.id = job_id
         self.level = level
         self.judge = judge
@@ -211,7 +215,6 @@ class Job:
         self.max_seconds = max_seconds
         self.cost_table = cost_table
         self.pack_id = pack_id
-        self.pack_how_chosen = None  # set by JobManager.start
         self.routes = routes or {}
         self.panel = [dict(row) for row in (panel or [])]
         self.scale_id = scale_id or "mhc"
@@ -285,10 +288,14 @@ class Job:
             })
         self.judge_progress = progress
 
+    def _build_record(self):
+        return passive_record(self)
+
     def snapshot(self):
         with self.lock:
             return {
                 "job": self.id,
+                "run_id": self.run_id,
                 "status": self.status,
                 "reads_requested": self.reads_requested,
                 "reads_planned": self.reads_planned,
@@ -325,6 +332,7 @@ class JobManager:
         self._seat_pipe = seat_pipe
         self._call_timeout = CALL_TIMEOUT_DEFAULT if call_timeout is None else float(call_timeout)
         self._jobs = {}
+        self._by_run_id = {}
         self._budgets = {}
         self._counter = 0
         self._lock = threading.Lock()
@@ -346,7 +354,7 @@ class JobManager:
               max_seconds=None, cost_table=None, pack_id=None, routes=None, panel=None,
               scale_id="mhc", has_target=False, auto_pool=False, reads_cap=None,
               texts=None, lsl=None, capability_target=None, item_bank=None, domain_audit=None,
-              disabled_judges=None, budget=None, pack_how_chosen=None, journal_text=False):
+              disabled_judges=None, budget=None, pack_how_chosen=None, journal_text=False, keep_replies=False):
         samples = [row for row in (texts or []) if isinstance(row, str) and row.strip()]
         if not samples:
             samples = [text]
@@ -367,20 +375,26 @@ class JobManager:
                       pack_id=pack_id, routes=routes, panel=panel, scale_id=scale_id,
                       has_target=has_target, auto_pool=auto_pool, reads_cap=reads_cap,
                       texts=samples, lsl=lsl, capability_target=capability_target,
-                      disabled_judges=disabled_judges)
+                      disabled_judges=disabled_judges, keep_replies=keep_replies)
             job.provider = self._provider
             job.budget = shared
-            job.pack_how_chosen = pack_how_chosen
+            job.pack_chosen = pack_how_chosen or how_chosen(None)
             if item_bank is not None:
                 job.item_bank = item_bank
             if domain_audit is not None:
                 import copy
                 job.domain_audit = copy.deepcopy(domain_audit)
             self._jobs[job_id] = job
+            self._by_run_id[job.run_id] = job
         if self._keeps_journal(job):
             from .journal import open_run_journal
             job.journal = open_run_journal(self._runs_dir, job, keep_text=journal_text)
-        job.thread = threading.Thread(target=self._run, args=(job, samples[0]), daemon=True)
+
+        def run():
+            self._run(job, samples[0])
+            self._write_record(job)
+
+        job.thread = threading.Thread(target=run, daemon=True)
         job.thread.start()
         return job
 
@@ -391,6 +405,7 @@ class JobManager:
             job.id = "job-%d" % self._counter
             job.provider = self._provider
             self._jobs[job.id] = job
+            self._by_run_id[job.run_id] = job
         if self._keeps_journal(job):
             from .journal import open_active_journal
             job.journal = open_active_journal(self._runs_dir, job)
@@ -403,10 +418,31 @@ class JobManager:
                 key = self._keys.get()
             if not key:
                 raise ProviderError(REFUSALS["NO_KEY"], code="NO_KEY")
-            return self._call_provider(job, judge, text, key, read_index)[0]
+            return self._call_provider(job, judge, text, key, read_index, job.facts)[0]
 
-        threading.Thread(target=job.run, args=(read,), daemon=True).start()
+        def run():
+            job.run(read)
+            self._write_record(job)
+
+        threading.Thread(target=run, daemon=True).start()
         return job
+
+    def keep_run(self, job):
+        """Keep a scoring that ran in one step and has ended, so that its record can be saved."""
+        with self._lock:
+            self._by_run_id[job.run_id] = job
+
+    def by_run_id(self, run_id):
+        with self._lock:
+            return self._by_run_id.get(run_id)
+
+    def _write_record(self, job):
+        """Build the record as soon as the run has ended, while its pack and date are still those of the run. A failure
+        changes nothing in the run: it is met again, and said, when the record is asked for."""
+        try:
+            job.run_record()
+        except Exception:
+            pass
 
     def get(self, job_id):
         with self._lock:
@@ -711,8 +747,10 @@ class JobManager:
                 return None, keys.get()
         return None, None
 
-    def _call_provider(self, job, identity, text, key, read_index):
+    def _call_provider(self, job, identity, text, key, read_index, facts):
+        """(reply, milliseconds) of one call. facts is filled with what is known of the call, also when it fails."""
         kwargs = dict(judge=identity, text=text, key=key, read_index=read_index)
+        item_prompt = False
         if job.live:
             kwargs["prompt"] = job.prompt
             bank = getattr(job, "item_bank", None)
@@ -725,6 +763,7 @@ class JobManager:
                             existing = job.prompt
                             template = existing[1] if isinstance(existing, (list, tuple)) and len(existing) == 2 else "{text}"
                         kwargs["prompt"] = (item["public_rubric_prompt"], template)
+                        item_prompt = True
                         break
             kwargs["model"] = job.models.get(identity, identity)
             kwargs["surfaces"] = job.surfaces
@@ -732,9 +771,12 @@ class JobManager:
         started = monotonic()
         wait = self._call_timeout
         try:
-            takes = inspect.signature(provider.complete).parameters if job.live else ()
+            accepted = inspect.signature(provider.complete).parameters
         except (TypeError, ValueError):
-            takes = ()
+            accepted = ()
+        if "facts" in accepted:
+            kwargs.update(facts=facts, keep_reply=job.keep_replies)
+        takes = accepted if job.live else ()
         if "sleep" in takes:
             kwargs["sleep"] = job.cancel_event.wait  # Stop ends a rate-limit wait: nothing is sent again
         if "deadline" in takes:
@@ -754,7 +796,12 @@ class JobManager:
             # A TypeError raised inside the provider is a judge error, not a reason to call twice.
             return complete(**kwargs)
 
-        status, reply = self._call_with_timeout(invoke, wait)
+        try:
+            status, reply = self._call_with_timeout(invoke, wait)
+        finally:
+            if item_prompt and facts.get("prompt_kind"):
+                facts["prompt_kind"] = ITEM_PROMPT
+            self._name_host(job, identity, facts.get("host"))
         latency_ms = int(max(0, round((monotonic() - started) * 1000.0)))
         if status == "timeout":
             raise TimeoutError("TIMED_OUT")
@@ -763,6 +810,15 @@ class JobManager:
             job.routed_via_non_venice = True
             job.non_venice_host_note = NON_VENICE_NOTE
         return reply, latency_ms
+
+    def _name_host(self, job, identity, host):
+        """Put the host that was called in the place of "hosted", the word that stood for it before the call."""
+        if not host:
+            return
+        with job.lock:
+            for row in list(getattr(job, "panel", ())) + list(getattr(job, "judge_progress", ())):
+                if identity in (row.get("identity"), row.get("judge")) and row.get("provider") in (None, "hosted"):
+                    row["provider"] = host
 
     def _safe_error(self, exc, key=None):
         try:
@@ -856,6 +912,7 @@ class JobManager:
                 job.failure_notes.append("no route on the configured provider")
             self._record_failure(job, identity, "no route on the configured provider", 0, "NO_ROUTE")
             self._journal_read(job, identity, None, "NO_ROUTE", 0)
+            self._add_call(job, identity, read_index, NOT_SENT, None, "NO_ROUTE")
             return None, dollars_counted, None
         if not key and routing_error is None:
             if hasattr(self._keys, "get"):
@@ -873,10 +930,12 @@ class JobManager:
         latency_ms = 0
         failure = None
         cat = None
+        facts = {}
         try:
             if routing_error is not None:
+                facts.update(NOT_SENT)
                 raise routing_error
-            reply, latency_ms = self._call_provider(job, identity, text, key, read_index)
+            reply, latency_ms = self._call_provider(job, identity, text, key, read_index, facts)
             cat = parse_category(reply)
             if cat is None:
                 failure = ("no usable category", classify_unusable_reply(reply), None)
@@ -951,6 +1010,8 @@ class JobManager:
             else:
                 job.scoring_failures = 0
                 self._journal_read(job, identity, cat, None, latency_ms)
+        self._add_call(job, identity, read_index, facts, cat if failure is None else None,
+                       None if failure is None else failure[1])
 
         if failure is None:
             job.auth_failed_judges = []
@@ -996,6 +1057,13 @@ class JobManager:
         if cost_error is not None:
             return "failed", dollars_counted, REFUSALS["COST_TABLE"]
         return None, dollars_counted, None
+
+    def _add_call(self, job, identity, read_index, facts, category, error_code):
+        """Keep one judge call for the run record."""
+        if facts.get("attempts") == 0:
+            facts = {"model_requested": job.models.get(identity, identity), **facts}
+        job.add_call(identity, read_index, facts, category=category, error_code=error_code,
+                     text_index=int(getattr(job, "pending_text_idx", 0) or 0), item_id=job.pending_item_id)
 
     def _append_fallback(self, job):
         if not job.live:
@@ -1080,6 +1148,7 @@ class JobManager:
                                   partial=status != "done" or bool((report or {}).get("partial")))
             job.report = report
             job.error = error
+            job.end_record()
             job.status = status
 
     def _finish(self, job, stopped, stop, error, target, started, dollars_counted):
@@ -2096,7 +2165,7 @@ def _job_domain_fields(job):
 
 
 def _attach_trace(report, job):
-    report["pack"] = {"pack_id": job.pack_id, "how_chosen": job.pack_how_chosen}
+    report["pack"] = {"pack_id": job.pack_id, "how_chosen": job.pack_chosen}
     report["panel"] = [dict(row) for row in job.panel]
     report["iterations"] = [dict(row) for row in job.iterations]
     report["judge_progress"] = [dict(row) for row in job.judge_progress]
@@ -2243,6 +2312,7 @@ def build_report(job, seat_pipe=None):
                 calibrated_score(level, ratings, seat_pipe, pack_id=job.pack_id), job.pack_id)
         report = {
             **source,
+            "run_id": job.run_id,
             "labels": {
                 "trial": LABELS["trial"],
                 "l12_state": LABELS["l12_state"],
@@ -2286,6 +2356,7 @@ def build_report(job, seat_pipe=None):
     score = placeholder_score(list(job.categories))
     report = {
         **source,
+        "run_id": job.run_id,
         "labels": {
             "trial": LABELS["trial"],
             "l12_state": LABELS["l12_state"],

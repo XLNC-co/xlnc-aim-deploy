@@ -134,6 +134,8 @@ REFUSALS = {
     "ROUTES_NOT_CONFIRMED": "This unsigned pack sends one or more judges to a different model than the shipped routes do. Check the list of judges and models, confirm it, then run again. No judge call was made.",
     "PROVIDER_NO_CREDIT": "Your provider account is out of credit or over its spending limit. Add credit with the provider, then run again.",
     "RUN_FAILED": "The run stopped before it finished.",
+    "RECORD_NOT_READY": "This run has not ended yet. Save its run record after it has ended.",
+    "RECORD_FAILED": "The run record could not be written. The run and its report are unchanged.",
     "COST_TABLE": "The local cost table could not be read.",
     "LIMIT_NOT_NUMBER": "The dollar or time limit must be a plain number, such as 300. To run with no limit, turn that limit off.",
     "CERTAINTY_INVALID": "Certainty must be the 80% setting, the 95% setting, the 99% setting, or left blank.",

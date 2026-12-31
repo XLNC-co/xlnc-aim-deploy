@@ -4957,6 +4957,8 @@
         if (d.status === "done") { return; }
       }
       moveFocus(["stopRunBtn", "cancelBtn"], "runBtn");
+      S.endedRunId = d.run_id;
+      byId("saveEndedRunRecord").hidden = !d.run_id;
       if (d.status === "canceled") {
         byId("runMsg").textContent = "Run canceled after " + d.calls_made + (S.live ? " live reads." : " mock reads. Nothing left this computer.");
       } else {
@@ -5054,6 +5056,7 @@
       body.severity = severityNumber();
     }
     if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
+    if (byId("saveRawReplies").checked) { body.save_raw_replies = true; }
     var difRun = difCurrent();
     if (difRun) {
       body.domain_mode = difRun.domain_mode;
@@ -5082,6 +5085,9 @@
     byId("progressBox").hidden = false;
     byId("liveTraceBox").hidden = true;
     byId("runMsg").textContent = "";
+    byId("saveEndedRunRecord").hidden = true;
+    say("endedRunRecordMsg", "");
+    say("runRecordMsg", "");
 
     call("POST", "/api/run", body).then(function (res) {
       if (res.status !== 200) {
@@ -5445,6 +5451,47 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
 
+  // The file holds the text as the app sent it: a number written again by the page could change the record's digest.
+  function saveRunRecordFile(runId, msgId) {
+    return call("GET", "/api/record?run=" + encodeURIComponent(runId)).then(function (res) {
+      say(msgId, res.status === 200 ? "" : "The run record was not saved. " + message(res));
+      if (res.status !== 200) { return; }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([res.text], { type: "application/json" }));
+      a.download = "aim-deploy-run-record-" + runId.slice(0, 8) + ".json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+  }
+
+  byId("saveRunRecord").addEventListener("click", function () {
+    if (S.report) { saveRunRecordFile(S.report.run_id, "runRecordMsg"); }
+  });
+
+  byId("saveEndedRunRecord").addEventListener("click", function () {
+    saveRunRecordFile(S.endedRunId, "endedRunRecordMsg");
+  });
+
+  // One button for each run of the comparison, also for a run that failed or was stopped.
+  function drawCompareRunRecords(boxId) {
+    var box = empty(byId(boxId));
+    var msg = make("p", "");
+    msg.id = boxId + "Msg";
+    msg.setAttribute("aria-live", "polite");
+    var group = make("div", null, "button-group");
+    S.cmpRuns.forEach(function (row) {
+      var btn = make("button", "Save run record: " + row.label);
+      btn.type = "button";
+      btn.addEventListener("click", function () { saveRunRecordFile(row.run, msg.id); });
+      group.appendChild(btn);
+    });
+    box.appendChild(group);
+    box.appendChild(msg);
+    box.hidden = !S.cmpRuns.length;
+  }
+
   /* ------------------------------------------------------------------
      Mode B: Evaluate Performer (LLM, Robot, Human) Against a Target Standard (Sequential Runs)
      ------------------------------------------------------------------ */
@@ -5780,6 +5827,7 @@
         body.severity = severityNumber();
       }
       if (disabledJudgeList().length) { body.disabled_judges = disabledJudgeList(); }
+      if (byId("cmpSaveRawReplies").checked) { body.save_raw_replies = true; }
 
       if (certaintyVal) { body.certainty = certaintyVal; }
       body.has_target = false;
@@ -5798,6 +5846,8 @@
         }
         var jobId = res.data.job;
         S.cmpActiveJob = jobId;
+        var now = S.cmpProgressCtx || {};
+        S.cmpRuns.push({ run: res.data.run_id, label: now.modelName + ", sample " + now.sampleIndex });
         function check() {
           if (S.cmpCanceled) {
             call("POST", "/api/cancel", { job: jobId }).then(function (stopped) {
@@ -5967,6 +6017,8 @@
       moveFocus(["cmpRunBtn"], "cmpStopRunBtn");
     }
     say("cmpRunMsg", "");
+    S.cmpRuns = [];
+    byId("cmpEndedRunRecords").hidden = true;
     updateCompareProgress(null, 0, totalSamples);
 
     var doneCount = 0;
@@ -6088,6 +6140,7 @@
       byId("cmpRunBtn").disabled = false;
       S.cmpStep = 2;
       drawCompareResults();
+      drawCompareRunRecords("cmpRunRecords");
       refresh();
       if (S.measureMode === "compare") { focusView(stepHeading()); }
     }).catch(function (err) {
@@ -6098,6 +6151,7 @@
       resetCompareProgress();
       moveFocus(["cmpStopRunBtn"], "cmpRunBtn");
       say("cmpRunMsg", err && err.message ? err.message : "Evaluation stopped.");
+      drawCompareRunRecords("cmpEndedRunRecords");
     });
   });
 
@@ -6916,6 +6970,16 @@
     if (!on) { moveFocus(["activeStopBtn", "activeConfirmBtn"], "activeScoreBtn"); }
   }
 
+  // The scoring that ended last, with or without a result, is the one whose run record can be saved.
+  function offerActiveRecord(runId) {
+    if (runId) { S.activeRunId = runId; }
+    byId("activeSaveRecordBtn").hidden = !S.activeRunId;
+    say("activeRecordMsg", "");
+  }
+  byId("activeSaveRecordBtn").addEventListener("click", function () {
+    saveRunRecordFile(S.activeRunId, "activeRecordMsg");
+  });
+
   // The active scoring request as the page stands now, or null when a limit cannot be used.
   function activeRequest() {
     var limits = readLimits("active");
@@ -6927,6 +6991,7 @@
       import_json: byId("activeImportJson").value
     }, limits);
     if (lslRaw) { body.lsl = Number(lslRaw); }
+    if (byId("activeSaveRawReplies").checked) { body.save_raw_replies = true; }
     if (S.live) { body.confirmed_routes = reroutedJudges(); }
     return body;
   }
@@ -6983,6 +7048,7 @@
         pollActiveScore(data.job);
       } else {
         activeBusy(false);
+        offerActiveRecord(data.run_id);
         S.activeScore = data;
         renderActiveScore(data);
         say("activeScoreStatus", "Scored active task responses. Indices stay continuous.");
@@ -7004,6 +7070,7 @@
       }
       S.activeJob = null;
       activeBusy(false);
+      offerActiveRecord(d.run_id);
       if (d.report) {
         S.activeScore = d.report;
         renderActiveScore(d.report);

@@ -12,7 +12,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import STUB_VERSION
 from .access import AccessPipe
 from .access import status as access_status
 from .adapter import MockProvider, ProviderError, RoutingProvider, VeniceProvider
@@ -28,12 +27,13 @@ from .panel import (
 )
 from .freshness import calibration_audit
 from .runner import (
-    CALL_TIMEOUT_DEFAULT, JobManager, clamp_reads, normalize_certainty,
+    CALL_TIMEOUT_DEFAULT, ENDED, JobManager, clamp_reads, normalize_certainty,
     reads_default_for_cap, reads_max_for_pack,
 )
 from .report_origin import how_chosen
 from .stages import stage_scale
 from aim.deploy.live.call_limits import CostTableError, load_cost_table, parse_limit_number, reserved_call_cost
+from aim.deploy import _build
 from aim.deploy import local_packs as LP
 from aim.deploy.pack_select import PackSelectError, resolve as resolve_pack
 from .seats import LEVEL_TEXTS, process_pipe
@@ -683,7 +683,7 @@ class App:
                 "blocks_runs": False,
             }
         return {
-            "version": STUB_VERSION,
+            "version": _build.build_info()["build_id"],
             "brand": BRAND,
             "key": self.keys.status(),
             "keys": keys_status,
@@ -1043,7 +1043,8 @@ class App:
                               scale_id=scale_id, auto_pool=auto_pool, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, pack_how_chosen=_pack_how_chosen(body, requested_pack),
+                              disabled_judges=disabled, keep_replies=body.get("save_raw_replies") is True,
+                              pack_how_chosen=_pack_how_chosen(body, requested_pack),
                               journal_text=body.get("journal_text") is True, **limits)
         n = reads * len(judges)
         note = "%d %s x %d %s = %d %s will be made with your key." % (
@@ -1051,8 +1052,8 @@ class App:
             n, "call" if n == 1 else "calls")
         if limits.get("certainty"):
             note = "Adaptive live reads will run with your key until a selected stop rule is true."
-        return dict({"job": job.id, "reads_requested": reads, "reads_planned": reads if limits.get("certainty") else n,
-                     "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "run_id": job.run_id, "reads_requested": reads,
+                     "reads_planned": reads if limits.get("certainty") else n, "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
     @_one_at_a_time
@@ -1130,14 +1131,14 @@ class App:
                               auto_pool=not panel_mode, reads_cap=reads_cap,
                               texts=texts, lsl=lsl, capability_target=capability_target,
                               item_bank=selected_bank, domain_audit=_run_domain_audit(body, selected_bank),
-                              disabled_judges=disabled, pack_how_chosen=_pack_how_chosen(body, requested_pack),
-                              **limits)
+                              disabled_judges=disabled, keep_replies=body.get("save_raw_replies") is True,
+                              pack_how_chosen=_pack_how_chosen(body, requested_pack), **limits)
         n = reads * len(judges)
         note = "%d mock reads will be made. Nothing leaves this computer and nothing is billed." % n
         if limits.get("certainty"):
             note = "Adaptive mock reads will run until a selected stop rule is true. Nothing leaves this computer."
-        return dict({"job": job.id, "reads_requested": reads, "reads_planned": reads if limits.get("certainty") else n,
-                     "reads_clamped": clamped, "calls_note": note},
+        return dict({"job": job.id, "run_id": job.run_id, "reads_requested": reads,
+                     "reads_planned": reads if limits.get("certainty") else n, "reads_clamped": clamped, "calls_note": note},
                     **_job_domain_audit(job))
 
     @_one_at_a_time
@@ -1152,7 +1153,8 @@ class App:
         tasks, judges = len(request["responses"]), len(request["judges"])
         calls = 0 if request["ratings"] else tasks * judges
         if self.provider.is_mock or not calls:
-            return active.score_active_request(body, provider=self.provider, mock=bool(self.provider.is_mock))
+            return active.score_active_request(body, provider=self.provider, mock=bool(self.provider.is_mock),
+                                               keep=self.jobs.keep_run)
         self.require_key()
         _require_confirmed_routes(body, request["data"].pack_id, request["judges"])
         limits = _parse_run_limits(body)
@@ -1172,8 +1174,22 @@ class App:
         job = self.jobs.start_active(active.ActiveJob(
             request, prompt=self._prompt_pair({}), surfaces=surfaces,
             models={ident: model_id_for(ident, routes) for ident in request["judges"]},
-            max_dollars=limits["max_dollars"], max_seconds=limits["max_seconds"], cost_table=limits["cost_table"]))
-        return {"job": job.id, "calls_planned": calls}
+            max_dollars=limits["max_dollars"], max_seconds=limits["max_seconds"], cost_table=limits["cost_table"],
+            keep_replies=body.get("save_raw_replies") is True))
+        return {"job": job.id, "run_id": job.run_id, "calls_planned": calls}
+
+    def run_record(self, run_id):
+        """The run record of a run that has ended, as the bytes of the file."""
+        job = self.jobs.by_run_id(run_id)
+        if job is None:
+            raise ApiError(404, "JOB_NOT_FOUND")
+        if job.status not in ENDED:
+            raise ApiError(409, "RECORD_NOT_READY")
+        try:
+            return job.run_record()
+        except Exception as exc:
+            self.log("run record error: " + type(exc).__name__)
+            raise ApiError(500, "RECORD_FAILED")
 
     def status(self, job_id):
         job = self.jobs.get(job_id)
@@ -1516,6 +1532,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, app.status(params.get("job", "")))
             if path == "/api/jobs":
                 return self._json(200, app.jobs_list())
+            if path == "/api/record":
+                if not self._origin_ok():
+                    return self._error(403, "FORBIDDEN")
+                run_id = parse_qs(query).get("run", [""])[0]
+                payload = app.run_record(run_id)
+                return self._send(200, payload, "application/json; charset=utf-8", {
+                    "Content-Disposition": 'attachment; filename="aim-deploy-run-record-%s.json"' % run_id[:8]})
             if path == "/api/seats":
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 return self._seat_answer(app.seat_listing(params))

@@ -26,6 +26,7 @@ from .adapter import MockProvider, ProviderError, classify_unusable_reply, parse
 from .freshness import UNSIGNED_STAMP, _escape, ratings_source_fields, ratings_source_lines, with_mock_banner
 from .labels import LABELS, REFUSALS, codes_in_words
 from .report_origin import how_chosen, pack_lines
+from .run_facts import NOT_SENT, RecordedRun, active_record
 from .runner import JUDGES_UNAVAILABLE, PROVIDER_CREDIT_EXHAUSTED, _ui_limit_stop, _ui_reserved
 
 
@@ -187,34 +188,43 @@ def _calibration_age(pack_id):
         return None
 
 
-def _mock_rate(responses, judges, provider=None):
-    provider = provider if provider is not None else MockProvider()
+def _mock_rate(responses, judges, provider, job):
     ratings = []
     read_index = 0
-    pack = load_active_task_pack()
-    for task in pack.get("tasks") or []:
+    text_index = -1
+    for task in task_order(job.request["pack"]):
         text = responses.get(task["task_id"])
         if not isinstance(text, str) or not text.strip():
             continue
+        text_index += 1
         for judge in judges:
-            reply = provider.complete(judge=judge, text=text, key="mock", read_index=read_index)
-            read_index += 1
+            facts = {}
+            reply = provider.complete(judge=judge, text=text, key="mock", read_index=read_index, facts=facts,
+                                      keep_reply=job.keep_replies)
             category = parse_category(reply)
+            job.add_call(judge, read_index, facts, text_index=text_index, item_id=task["task_id"], category=category,
+                         error_code=classify_unusable_reply(reply) if category is None else None)
+            read_index += 1
             if category is None:
                 continue
             ratings.append({"task_id": task["task_id"], "judge": judge, "category": category})
     return ratings
 
 
-class ActiveJob:
+class ActiveJob(RecordedRun):
     """One live scoring of the active tasks: one call for each pair of a task that has a response and a judge. It has
-    the limits, the status and the Stop of a run. A failed call costs that read only."""
+    the limits, the status and the Stop of a run. A failed call costs that read only. A scoring in one step uses this
+    class for its run record only."""
     live = True
     certainty = None
     budget = None
 
     def __init__(self, request, *, prompt=None, surfaces=None, models=None, max_dollars=None, max_seconds=None,
-                 cost_table=None):
+                 cost_table=None, keep_replies=False):
+        self.begin_record(keep_replies)
+        self.pack_chosen = request["pack_how_chosen"]
+        self.source = "live"
+        self.facts = {}  # of the call now made; the read of JobManager.start_active hands it to the provider
         self.id = None
         self.request = request
         self.prompt = prompt
@@ -240,10 +250,17 @@ class ActiveJob:
         self.ratings = []
         self.failures = []
 
+    @property
+    def ended_early(self):
+        return self.stop_reason in (PROVIDER_CREDIT_EXHAUSTED, JUDGES_UNAVAILABLE, "CANCELED")
+
+    def _build_record(self):
+        return active_record(self)
+
     def snapshot(self):
         with self.lock:
             return {
-                "job": self.id, "status": self.status, "calls_planned": self.calls_planned,
+                "job": self.id, "run_id": self.run_id, "status": self.status, "calls_planned": self.calls_planned,
                 "calls_made": self.calls_made, "reads_ok": len(self.ratings), "reads_failed": len(self.failures),
                 "error": self.error, "report": self.report,
                 "routed_via_non_venice": self.routed_via_non_venice,
@@ -267,7 +284,8 @@ class ActiveJob:
                 error = "No judge returned a usable read after %d %s. Failed calls: %s." % (
                     self.calls_made, "call" if self.calls_made == 1 else "calls", codes_in_words(self._codes()))
             elif self.ratings or status == "done":
-                report = active_report(self.request, self.ratings, "live", live_run=self.live_run())
+                report = active_report(self.request, self.ratings, "live", live_run=self.live_run(),
+                                       run_id=self.run_id)
         except Exception as exc:
             status, report = "failed", None
             error = "The scoring stopped because of a local error (%s) after %d judge call(s)." % (
@@ -276,16 +294,19 @@ class ActiveJob:
             self.journal.close("RUN_FAILED" if status == "failed" else self.stop_reason or "COMPLETED",
                                partial=status != "done" or len(self.ratings) < self.calls_planned)
         with self.lock:
+            self.end_record()
             self.status, self.error, self.report = status, error, report
 
     def _read_all(self, read, started):
         """Call each judge on each task. Returns why the calls ended early, or None."""
         in_a_row = dict.fromkeys(self.request["judges"], 0)
         read_index = 0
+        text_index = -1
         for task in task_order(self.request["pack"]):
             text = self.request["responses"].get(task["task_id"])
             if text is None:
                 continue
+            text_index += 1
             for judge in self.request["judges"]:
                 if judge not in in_a_row:
                     continue
@@ -295,6 +316,7 @@ class ActiveJob:
                 if stop is not None:
                     return stop["stop_reason"]
                 category, code = None, None
+                self.facts = facts = {}
                 try:
                     reply = read(judge, text, read_index)
                     category = parse_category(reply)
@@ -308,6 +330,10 @@ class ActiveJob:
                     code = "NETWORK"
                 except Exception:
                     code = "JUDGE_ERROR"
+                if code in ("NO_ROUTE", "NO_KEY"):
+                    facts.update(NOT_SENT, model_requested=self.models.get(judge, judge))
+                self.add_call(judge, read_index, facts, text_index=text_index, item_id=task["task_id"],
+                              category=category, error_code=code)
                 read_index += 1
                 if self.journal is not None:
                     self.journal.read(judge, 0, category, code, item_id=task["task_id"],
@@ -391,27 +417,35 @@ def _routed_models(request):
     return {judge: model_id_for(judge, routes) for judge in request["judges"]}
 
 
-def score_active_request(body, *, provider=None, mock=True, pack_id=None) -> dict:
+def score_active_request(body, *, provider=None, mock=True, pack_id=None, keep=None) -> dict:
     """Score in one step. The server uses this in demo mode and for ratings that are given; live judge calls go
-    through ActiveJob in the job manager, which adds the limits and Stop."""
+    through ActiveJob in the job manager, which adds the limits and Stop. keep(job) gets the ended scoring, whose run
+    record can then be saved."""
     request = prepare_request(body, pack_id=pack_id)
     ratings, responses, judges = request["ratings"], request["responses"], request["judges"]
+    job = ActiveJob(request, keep_replies=body.get("save_raw_replies") is True)
     if ratings:
         source = "mock" if _brings_mock_ratings(body) else "supplied"
     else:
         source = "live"
         if mock or (provider is not None and getattr(provider, "is_mock", False)):
             source = "mock"
-            ratings = _mock_rate(responses, judges, provider=provider if getattr(provider, "is_mock", False) else MockProvider())
+            ratings = _mock_rate(responses, judges, provider if getattr(provider, "is_mock", False) else MockProvider(), job)
         elif provider is not None and responses:
-            job = ActiveJob(request, models=_routed_models(request))
+            job.models = _routed_models(request)
             job.run(lambda judge, text, i: provider.complete(judge=judge, text=text, key="live", read_index=i,
                                                              model=job.models[judge]))
             ratings = job.ratings
-    return active_report(request, ratings, source)
+    job.source, job.ratings = source, ratings
+    job.report = active_report(request, ratings, source, run_id=job.run_id)
+    job.end_record()
+    job.status = "done"
+    if keep is not None:
+        keep(job)
+    return job.report
 
 
-def active_report(request, ratings, source, live_run=None) -> dict:
+def active_report(request, ratings, source, live_run=None, run_id=None) -> dict:
     pack, data, responses = request["pack"], request["data"], request["responses"]
     level_num, lsl = request["level"], request["lsl"]
     doc = score_active_portfolio(
@@ -421,6 +455,7 @@ def active_report(request, ratings, source, live_run=None) -> dict:
     )
     report = {
         **ratings_source_fields(source),
+        "run_id": run_id,
         "ok": True,
         "scale_mode": "active",
         "scale_id": pack["scale_id"],
