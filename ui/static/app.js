@@ -637,6 +637,28 @@
     return n;
   }
 
+  var DISCLOSURE_WORDS = [
+    ["Linking anchor MHC-ACT-L12-07 is disclosed as ANCHOR_UNDERFIT_DISCLOSED", "One linking anchor is disclosed as fitting the measurement model poorly"],
+    ["ANCHOR_UNDERFIT_DISCLOSED", "anchor fitting the measurement model poorly"],
+    ["panel_jackknife_se", "panel jackknife standard error"],
+    ["boot_se", "bootstrap standard error"],
+    ["se_cut", "boundary standard error"]
+  ];
+
+  function plainDisclosure(text) {
+    var out = String(text);
+    DISCLOSURE_WORDS.forEach(function (pair) { out = out.split(pair[0]).join(pair[1]); });
+    return out;
+  }
+
+  function disclosureNode(el, text) {
+    var plain = plainDisclosure(text);
+    el.textContent = plain;
+    if (plain !== String(text)) { el.setAttribute("data-original-disclosure", String(text)); }
+    else { el.removeAttribute("data-original-disclosure"); }
+    return el;
+  }
+
   function renderNewMhcPackNotes() {
     var passive = S.cfg && S.cfg.passive_narrowband_v1_1;
     var passiveNote = byId("passiveNarrowbandNote");
@@ -648,7 +670,7 @@
     var cat = S.cfg && S.cfg.active_cat_v1;
     var catNote = byId("activeCatNote");
     if (catNote && cat && cat.present && cat.qa_disclosure) {
-      catNote.textContent = cat.qa_disclosure + " " + (cat.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential.");
+      disclosureNode(catNote, cat.qa_disclosure + " " + (cat.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential."));
     }
   }
 
@@ -4319,20 +4341,20 @@
         + " · Cal-2027.01 r5: " + fmtMaybe(r5.ci99_half_width_r5, 4)));
     } else if (cfg.se_cut) {
       var cut1213 = cfg.se_cut["12|13"] || {};
-      box.appendChild(make("p", "Cal-2027.01 r5 se_cut summary is loaded from the sealed artifact. Frozen Oct 25 cut SEs stay on the Oct 25 ruler."));
+      box.appendChild(disclosureNode(make("p"), "Cal-2027.01 r5 se_cut summary is loaded from the sealed artifact. Frozen Oct 25 cut SEs stay on the Oct 25 ruler."));
       if (typeof cut1213.se_cut_r5 === "number") {
-        box.appendChild(make("p", "12|13 Cal-2027.01 r5 se_cut = " + fmtMaybe(cut1213.se_cut_r5, 4)));
+        box.appendChild(disclosureNode(make("p"), "12|13 Cal-2027.01 r5 se_cut = " + fmtMaybe(cut1213.se_cut_r5, 4)));
       }
     }
     if (r5.boundary) {
-      box.appendChild(make("p", "Reported boundary: " + r5.boundary
+      box.appendChild(disclosureNode(make("p", null, "help-copy"), "Reported boundary: " + r5.boundary
         + (r5.se_cut_r5 != null ? (" · r5 se_cut " + fmtMaybe(r5.se_cut_r5, 4)) : "")
-        + (r5.se_cut_oct25 != null ? (" · Oct 25 se_cut " + fmtMaybe(r5.se_cut_oct25, 4)) : ""), "help-copy"));
+        + (r5.se_cut_oct25 != null ? (" · Oct 25 se_cut " + fmtMaybe(r5.se_cut_oct25, 4)) : "")));
     }
     var disclosure = src.upper_tail_disclosure_12_13 || r5.upper_tail_disclosure
       || cfg.upper_tail_disclosure_12_13;
     if (disclosure && disclosure.note) {
-      box.appendChild(make("p", disclosure.note, "help-copy"));
+      box.appendChild(disclosureNode(make("p", null, "help-copy"), disclosure.note));
     } else if (cfg.disclosure) {
       box.appendChild(make("p", cfg.disclosure, "help-copy"));
     }
@@ -7427,7 +7449,7 @@
     var r5Note = byId("activeBoundarySeR5Note");
     var r5cfg = S.cfg && S.cfg.boundary_se_r5;
     if (r5Note && r5cfg && r5cfg.upper_tail_disclosure_12_13 && r5cfg.upper_tail_disclosure_12_13.note) {
-      r5Note.textContent = r5cfg.upper_tail_disclosure_12_13.note + " " + (r5cfg.unsigned_note || "");
+      disclosureNode(r5Note, r5cfg.upper_tail_disclosure_12_13.note + " " + (r5cfg.unsigned_note || ""));
     }
     renderNewMhcPackNotes();
     fillText();

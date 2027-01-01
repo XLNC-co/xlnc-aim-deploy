@@ -3,6 +3,7 @@
 """Local server on the standard library. Binds 127.0.0.1 only; there is no host option."""
 import functools
 import hmac
+import html
 import json
 import os
 import re
@@ -604,6 +605,61 @@ def _one_at_a_time(method):
 
 def new_session_token():
     return secrets.token_urlsafe(32)
+
+
+LINKED_HELP_DOCS = (
+    "CERTAINTY.md", "KNOWN_PROBLEMS.md", "MHC_SCALE.md",
+    "RELEASE_NOTES.md", "REQUIREMENTS.md", "TRUST_AND_RIGOR.md",
+)
+
+
+def render_intended_use(text):
+    """Render the headings, paragraphs, lists, and allowed links of the local intended-use page."""
+    pattern = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*")
+
+    def inline(value):
+        out = []
+        pos = 0
+        for match in pattern.finditer(value):
+            out.append(html.escape(value[pos:match.start()]))
+            if match.group(1) is not None:
+                label, target = match.group(1), match.group(2)
+                if target in LINKED_HELP_DOCS:
+                    out.append('<a href="' + html.escape(target, quote=True) + '">' + html.escape(label) + "</a>")
+                else:
+                    out.append(html.escape(label))
+            else:
+                out.append("<strong>" + html.escape(match.group(3)) + "</strong>")
+            pos = match.end()
+        out.append(html.escape(value[pos:]))
+        return "".join(out)
+
+    out = []
+    in_list = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if in_list and not line.startswith("- "):
+            out.append("</ul>")
+            in_list = False
+        if not line:
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if heading:
+            level = len(heading.group(1))
+            out.append("<h%d>%s</h%d>" % (level, inline(heading.group(2)), level))
+        elif line.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append("<li>" + inline(line[2:]) + "</li>")
+        else:
+            out.append("<p>" + inline(line) + "</p>")
+    if in_list:
+        out.append("</ul>")
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Intended use</title></head><body><main>\n' + "\n".join(out)
+            + "\n</main></body></html>\n").encode("utf-8")
 
 
 class App:
@@ -1539,7 +1595,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/docs/INTENDED_USE.md":
                 if not INTENDED_USE_FILE.is_file():
                     return self._error(404, "NOT_FOUND")
-                return self._send(200, INTENDED_USE_FILE.read_bytes(), "text/plain; charset=utf-8")
+                return self._send(200, render_intended_use(INTENDED_USE_FILE.read_text(encoding="utf-8")),
+                                  "text/html; charset=utf-8")
+            if path.startswith("/docs/") and path[len("/docs/"):] in LINKED_HELP_DOCS:
+                linked = INTENDED_USE_FILE.parent / path[len("/docs/"):]
+                if not linked.is_file():
+                    return self._error(404, "NOT_FOUND")
+                return self._send(200, linked.read_bytes(), "text/plain; charset=utf-8")
             if path == "/api/active-pack":
                 from .active import active_pack_payload, elicitation_config
                 payload = active_pack_payload(include_prompts=True)

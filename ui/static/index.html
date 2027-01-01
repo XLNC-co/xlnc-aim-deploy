@@ -273,7 +273,7 @@
     <div class="access-connected-head">
       <div>
         <h2 id="accessConnectedHeading">Connected provider keys</h2>
-        <p class="help-copy">Keys are held in memory for this session only and hidden immediately after saving. Connect Venice.ai (default) or another OpenAI-compatible provider.</p>
+        <p class="help-copy">Keys are held in memory for this session only and hidden immediately after saving. Connect your inference provider, using the default provider or another standard chat-completions endpoint.</p>
       </div>
       <button type="button" id="accessManageKeysBtn" class="btn-primary">Connect or manage keys</button>
     </div>
@@ -298,10 +298,10 @@
       <span class="key-step-banner-icon" aria-hidden="true">!</span>
       <div>
         <strong>Step 1: Add an API key to begin</strong>
-        <p>Connect Venice.ai or another supported provider to run live measurements.</p>
+        <p>Connect your inference provider to run live measurements.</p>
       </div>
     </div>
-    <p class="help-copy">Connect Venice.ai (default) or another OpenAI-compatible provider to run live measurements. On save, every key clears and hides immediately so secrets stay safe during screen-shared demos.</p>
+    <p class="help-copy">Connect your inference provider, using the default provider or another standard chat-completions endpoint, to run live measurements. On save, every key clears and hides immediately so secrets stay safe during screen-shared demos.</p>
     <p data-label="key_screen_note"></p>
     <p id="accessPointer" data-label="access_pointer" hidden></p>
     <p id="keyScreenNote" data-label="key_screen_note_live" hidden></p>
@@ -399,7 +399,7 @@
           </div>
           <div id="passiveScalesDetails" class="scale-details" hidden>
             <p id="passiveBankMeta" class="scale-mode-meta">Passive Narrow-Band MHC pack v3.0: 19 of the 24 admitted items (L8 to L12), active by default.</p>
-            <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. The canonical 8-item bank remains available as a legacy fallback.</p>
+            <p id="passiveNarrowbandNote" class="help-copy">Phase 1 Passive Narrow-Band MHC pack v1.1 admits 11 items (8 narrow-band and 3 universal equating anchors). Two universal equating anchors show Guttman-like overfit on the Phase 1 Lean corpus and are retained by design. This Phase 1 pack is not used for live scoring. By default, the Cal-2027.01 r5 pack scores with Passive v3.0, and older calibration packs use the existing 8-item bank.</p>
             <p class="help-copy">Exploratory community/unsigned instrument shipped beside the 8-item bank. Not an XLNC credential.</p>
             <a class="scale-rail-link" href="https://xlnc.co/aim-deploy" target="_blank" rel="noopener noreferrer">xlnc.co/aim-deploy</a>
           </div>
@@ -423,8 +423,8 @@
           </div>
           <div id="activePackPanel" class="active-pack-panel" hidden>
             <p id="activePackMeta" class="help-copy">Inspect or export the 20 calibrated task prompts, then paste or import performer responses.</p>
-            <p id="activeBoundarySeR5Note" class="help-copy">Cal-2027.01 r5 matched-panel boundary SE is reported beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail se_cut = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
-            <p id="activeCatNote" class="help-copy">Phase 2 Active MHC CAT pack v1 is shipped beside the 20-task pack: 30 candidates, 13 admitted, k_eff 12.0. Active CAT probes candidate LLMs only; probing people is out of scope. Linking anchor MHC-ACT-L12-07 is disclosed as ANCHOR_UNDERFIT_DISCLOSED. Active Scales scoring still uses the 20-task pack. COMMUNITY / UNSIGNED. Not a credential.</p>
+            <p id="activeBoundarySeR5Note" class="help-copy" data-disclosure-codes="se_cut">Cal-2027.01 r5 matched-panel boundary SE is reported beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail standard error = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
+            <p id="activeCatNote" class="help-copy" data-disclosure-codes="MHC-ACT-L12-07 ANCHOR_UNDERFIT_DISCLOSED">Phase 2 Active MHC CAT pack v1 is shipped beside the 20-task pack: 30 candidates, 13 admitted, effective number of items 12.0. Active CAT probes candidate LLMs only; probing people is out of scope. One linking anchor is disclosed as fitting the measurement model poorly. Active Scales scoring still uses the 20-task pack. COMMUNITY / UNSIGNED. Not a credential.</p>
             <div class="button-group">
               <button type="button" id="activeExportJsonBtn">Copy JSON prompts</button>
               <button type="button" id="activeExportMdBtn">Copy Markdown prompts</button>
@@ -437,7 +437,7 @@
               <button type="button" id="activeImportBtn">Import JSON</button>
             </div>
             <div id="activeElicitBox" class="active-elicit-box">
-              <p class="help-copy">Optional OpenAI-compatible target elicitation is off by default. Mock, offline, and test runs make zero network calls.</p>
+              <p class="help-copy">Optional target elicitation through a standard chat-completions endpoint is off by default. Mock, offline, and test runs make zero network calls.</p>
               <button type="button" id="activeElicitBtn" disabled>Elicit responses from target</button>
               <p id="activeElicitStatus" class="help-copy" aria-live="polite">Elicitation is off.</p>
             </div>
@@ -592,7 +592,7 @@
                 </label>
               </div>
               <p id="portfolioNote" class="help-copy" hidden>Pooling 10 to 20 separate samples narrows the interval.</p>
-              <p id="portfolioBoundarySeR5Note" class="help-copy" hidden>Multi-sample portfolio 99% CI reporting shows the Cal-2027.01 r5 matched-panel boundary SE beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail se_cut = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
+              <p id="portfolioBoundarySeR5Note" class="help-copy" hidden data-disclosure-codes="se_cut">Multi-sample portfolio 99% CI reporting shows the Cal-2027.01 r5 matched-panel boundary SE beside the Oct 25 frozen ruler. Boundary 12|13 upper-tail standard error = 0.2147. COMMUNITY / UNSIGNED. Not a credential.</p>
             </fieldset>
             <div id="singleSampleBox">
               <div class="field-label-row">

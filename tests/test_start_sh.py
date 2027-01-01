@@ -13,7 +13,8 @@ from pathlib import Path
 TREE = Path(__file__).resolve().parents[1]
 ROOT_START = TREE / "start.sh"
 UI_START = TREE / "ui" / "start.sh"
-BASE_ENV = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+BASE_ENV = {"PATH": os.path.dirname(sys.executable) + os.pathsep + "/usr/bin:/bin",
+            "PYTHONDONTWRITEBYTECODE": "1"}
 NEED_PY = "Python 3.12 or newer is needed."
 BROKEN_VENV = "The .venv folder is incomplete. Delete it (rm -rf .venv) and run ./start.sh again."
 OLD_PYTHON = "#!/bin/sh\necho 3.9.6\nexit 1\n"
