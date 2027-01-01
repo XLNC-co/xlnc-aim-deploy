@@ -2,6 +2,10 @@
 
 These notes list what changed in the software and its pages. Calibration packs have their own changelog, [packs/CHANGELOG.md](../packs/CHANGELOG.md). Open problems are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md), and the requirements with their tests are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
+## 2.1.2
+
+- 2.1.2 adds the opt-in, off-by-default anonymous first-score count.
+
 ## 2.1.1
 
 - Install from PyPI with `pip install xlnc-aim-deploy`; adds the `aim-deploy` command; tagged project links.

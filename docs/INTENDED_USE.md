@@ -36,8 +36,9 @@ A text can sit high on the MHC scale and still be wrong, incomplete, invented or
 Do not use a result for any of these without your own separate validation of that use, on your own texts, judges and conditions:
 
 - an acceptance or release decision on the location alone;
-- a decision about an individual person;
 - a safety or compliance determination.
+
+The MHC probe was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.
 
 The evidence shipped with AIM Deploy does not support these uses. If you do that validation, keep its evidence with your own records.
 

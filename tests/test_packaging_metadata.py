@@ -23,7 +23,7 @@ class PackagingMetadataTests(unittest.TestCase):
         p = self.project
         self.assertEqual(p["name"], "xlnc-aim-deploy")
         self.assertEqual(p["version"], VERSION)
-        self.assertEqual(p["version"], "2.1.1")
+        self.assertEqual(p["version"], "2.1.2")
         self.assertEqual(p["license"], "Apache-2.0")
         self.assertEqual(p["requires-python"], ">=3.12")
         self.assertEqual(p["dependencies"], [(ROOT / "requirements.txt").read_text(encoding="utf-8").strip()])

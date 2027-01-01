@@ -57,9 +57,20 @@ class IntendedUseTests(unittest.TestCase):
             "Calibration age alone is not drift."))
 
     def test_out_of_scope_uses(self):
-        self.assert_all(self.section("Uses out of scope without your own separate validation"), (
-            "acceptance or release decision on the location alone", "decision about an individual person",
+        title = "Uses out of scope without your own separate validation"
+        legal = "The MHC probe was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use."
+        self.assert_all(self.section(title), (
+            "acceptance or release decision on the location alone", legal,
             "safety or compliance determination"))
+        body = re.split(r"(?m)^## ", read(PAGE))
+        raw = next(part for part in body if part.startswith(title + "\n"))
+        blocks = raw.strip().split("\n\n")
+        index = next(i for i, block in enumerate(blocks) if block.startswith("- "))
+        bullets = blocks[index].splitlines()
+        self.assertNotIn("- a decision about an individual person;", bullets)
+        self.assertNotIn("a decision about an individual person", blocks[index])
+        self.assertNotIn(legal, blocks[index])
+        self.assertEqual(blocks[index + 1], legal)
 
     def test_limit_is_quoted_from_the_certainty_page(self):
         self.assertIn(NOT_CHECKED, read("docs/CERTAINTY.md").splitlines())

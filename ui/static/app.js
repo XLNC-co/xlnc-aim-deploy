@@ -670,7 +670,16 @@
     var cat = S.cfg && S.cfg.active_cat_v1;
     var catNote = byId("activeCatNote");
     if (catNote && cat && cat.present && cat.qa_disclosure) {
-      disclosureNode(catNote, cat.qa_disclosure + " " + (cat.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential."));
+      var catDisclosure = cat.qa_disclosure;
+      var responsibility = "If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.";
+      var scopeAt = cat.scope_boundary ? catDisclosure.indexOf(cat.scope_boundary) : -1;
+      if (scopeAt !== -1) {
+        var scopeEnd = scopeAt + cat.scope_boundary.length;
+        catDisclosure = catDisclosure.slice(0, scopeEnd) + " " + responsibility + catDisclosure.slice(scopeEnd);
+      } else {
+        catDisclosure = catDisclosure + " " + responsibility;
+      }
+      disclosureNode(catNote, catDisclosure + " " + (cat.unsigned_note || "COMMUNITY / UNSIGNED. Not a credential."));
     }
   }
 
