@@ -80,7 +80,7 @@ class TestDialogs(Page):
             self.assertEqual(tree.parents[name], [], name)
         for name in BACKGROUND:
             self.assertIn(name, tree.parents)
-        self.assertEqual(self.html.count('aria-modal="true"'), 2)
+        self.assertEqual(self.html.count('aria-modal="true"'), 3)
 
     def test_the_paid_update_terms_stay_inside_the_sheet_as_a_native_disclosure(self):
         self.assertIn("packImportOverlay", Tree(self.html).parents["packSheetCalibrationUpdates"])

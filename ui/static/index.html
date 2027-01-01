@@ -1117,6 +1117,15 @@
   <div id="helpPanelPrivacy" class="help-panel" role="tabpanel" aria-labelledby="helpTabPrivacy" hidden>
     <p>Offline scoring sends nothing off this machine. A live run sends text only to the provider you chose. Keys stay in session memory only.</p>
     <p data-label="journal_note"></p>
+    <section id="telemetryHelp">
+      <p><strong>Optional anonymous count.</strong> AIM Deploy can send one anonymous count after the first score is completed on this install. It is off unless you say yes. If it is on, it sends this once, and nothing else: <code>{"event": "first_score_completed", "version": "&lt;AIM Deploy version&gt;"}</code>. It sends no text, no scores, no keys, no model names and no install id. The receiving server keeps only a count per day and version. XLNC's counting server does not store your IP address.</p>
+      <p id="telemetryStatus" aria-live="polite"></p>
+      <p class="telemetry-actions">
+        <button type="button" id="telemetryTurnOff" class="telemetry-choice">Turn the anonymous count off</button>
+        <button type="button" id="telemetryTurnOn" class="telemetry-choice">Turn the anonymous count on</button>
+      </p>
+      <p>From a terminal, use <code>python3 -B -m aim.deploy.tools.telemetry on</code>, <code>off</code> or <code>status</code>. Setting <code>AIM_DEPLOY_TELEMETRY=0</code> or <code>DO_NOT_TRACK=1</code> keeps it off. The file <code>docs/PRIVACY.md</code> in this copy explains it.</p>
+    </section>
     <p>MCP: give your client the absolute path of <code>bin/aim-deploy-mcp</code> in this repository. After a pip install, use the installed command <code>aim-deploy-mcp</code>. Harbor and Inspect AI adapters live in this repository. Export guides turn held ratings into a seat order. Those paths stay local unless you opt in to a live call.</p>
   </div>
   <div id="helpPanelReadingList" class="help-panel" role="tabpanel" aria-labelledby="helpTabReadingList" hidden>
@@ -1167,9 +1176,29 @@
   </div>
 </div>
 
+
+<!-- Optional anonymous count. Off by default. Asked once, with two equal buttons; No has the focus. -->
+<div id="telemetryAsk" class="telemetry-overlay" role="dialog" aria-modal="true" aria-labelledby="telemetryAskTitle" aria-describedby="telemetryAskText" hidden>
+  <div class="telemetry-dialog">
+    <h2 id="telemetryAskTitle">Optional anonymous count (off unless you say yes)</h2>
+    <div id="telemetryAskText">
+      <p>May AIM Deploy send one anonymous count after the first score is completed on this install?</p>
+      <p>If you choose Yes, it sends this once, and nothing else:</p>
+      <pre class="telemetry-payload">{"event": "first_score_completed", "version": "<span id="telemetryVersion"></span>"}</pre>
+      <p>It sends no text, no scores, no keys, no model names and no install id. The receiving server keeps only a count per day and version. XLNC's counting server does not store your IP address.</p>
+      <p>If you choose No, nothing is sent. You can change this later under Help, Privacy. Closing this question or pressing Escape means No.</p>
+    </div>
+    <div class="telemetry-actions">
+      <button type="button" id="telemetryNo" class="telemetry-choice">No, send nothing</button>
+      <button type="button" id="telemetryYes" class="telemetry-choice">Yes, send the anonymous count</button>
+    </div>
+  </div>
+</div>
+
 <script src="app.js"></script>
 <script src="seats.js"></script>
 <script src="access.js"></script>
 <script src="help.js"></script>
+<script src="telemetry.js"></script>
 </body>
 </html>

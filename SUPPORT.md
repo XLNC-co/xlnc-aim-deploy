@@ -1,6 +1,6 @@
 # Support
 
-AIM Deploy runs on your machine. It adds no telemetry. A bug report needs your environment and the exact error output. Remove API keys and private data before you paste logs.
+AIM Deploy runs on your machine. It adds no telemetry, apart from one optional anonymous count that is off unless you turn it on (see [docs/PRIVACY.md](docs/PRIVACY.md)). A bug report needs your environment and the exact error output. Remove API keys and private data before you paste logs.
 
 ## Where to go
 

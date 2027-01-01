@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Each item names the symptom, a likely cause, and a fix. Commands run from the clone unless a step says otherwise. AIM Deploy adds no telemetry, so keep the exact error text when you report a bug. See [SUPPORT.md](../SUPPORT.md).
+Each item names the symptom, a likely cause, and a fix. Commands run from the clone unless a step says otherwise. AIM Deploy adds no telemetry (apart from one optional anonymous count that is off unless you turn it on; see [PRIVACY.md](PRIVACY.md)), so keep the exact error text when you report a bug. See [SUPPORT.md](../SUPPORT.md).
 
 To collect a sanitized local diagnostics block, run `python3 -m aim.deploy.tools.doctor` from the clone, or open **? Help** in the local UI and click **Copy diagnostics**. Both report judge provider keys as set or not set. Neither prints a key value.
 

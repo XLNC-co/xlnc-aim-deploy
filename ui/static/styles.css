@@ -5032,3 +5032,47 @@ button.dif-link:hover:not(:disabled) {
   line-height: 16px;
   white-space: pre-wrap;
 }
+
+/* Optional anonymous count question: two equal buttons, no highlight on Yes. */
+.telemetry-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.45);
+}
+.telemetry-overlay[hidden] { display: none; }
+.telemetry-dialog {
+  background: #ffffff;
+  color: #1E293B;
+  max-width: 36rem;
+  margin: 1rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid #1E293B;
+  border-radius: 6px;
+}
+.telemetry-payload {
+  background: #f1f5f9;
+  padding: 0.5rem 0.75rem;
+  white-space: pre-wrap;
+}
+.telemetry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.telemetry-choice {
+  flex: 1 1 12rem;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.6rem 1rem;
+  color: #1E293B;
+  background: #ffffff;
+  border: 2px solid #1E293B;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.telemetry-choice:focus-visible { outline: 3px solid #1D5FA8; outline-offset: 2px; }

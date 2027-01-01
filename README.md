@@ -150,6 +150,26 @@ See [SUPPORT.md](SUPPORT.md) for the full routing table.
 - **Questions and feedback.** Use [Discussions](https://github.com/XLNC-co/xlnc-aim-deploy/discussions).
 - **Independent reviews.** Reviews of AIM Deploy, XLNC's responses and the fixes that followed are in [docs/reviews/](docs/reviews/README.md).
 
+## Optional anonymous count (off by default)
+
+AIM Deploy can send one anonymous count after the first score is completed on an install. It is **off unless you say yes**. The first time you score from a terminal, or the first time you open the local app, AIM Deploy asks plainly and shows the exact message that would be sent:
+
+```json
+{"event": "first_score_completed", "version": "<AIM Deploy version>"}
+```
+
+Nothing else is sent: no text, no scores, no keys, no model names and no install id. The receiving server keeps only a count per day and version. XLNC's counting server does not store your IP address. No is the default: pressing Enter, any answer other than yes, a run that is not interactive, and continuous integration all mean no.
+
+Turn it on or off at any time, or see its status:
+
+```
+python3 -B -m aim.deploy.tools.telemetry status
+python3 -B -m aim.deploy.tools.telemetry on
+python3 -B -m aim.deploy.tools.telemetry off
+```
+
+In the local app, use **Help**, then **Privacy**. `AIM_DEPLOY_TELEMETRY=0` or `DO_NOT_TRACK=1` always keeps it off. See [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## Get started
 
 Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed.
