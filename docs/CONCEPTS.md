@@ -59,21 +59,21 @@ These links open online pages.
 
 Product and scales:
 
-- [AIM Deploy](https://xlnc.co/aim-deploy)
-- [Scales index](https://xlnc.co/scales-index)
-- [MHC scale specification](https://xlnc.co/scale-mhc#mhc-scale-specification)
-- [FAQ](https://xlnc.co/faq)
+- [AIM Deploy](https://xlnc.co/aim-deploy?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Scales index](https://xlnc.co/scales-index?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [MHC scale specification](https://xlnc.co/scale-mhc?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027#mhc-scale-specification)
+- [FAQ](https://xlnc.co/faq?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
 
 Blog posts:
 
-- [Measure the task, then the performers, then the process](https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process)
-- [Benchmaxxing is a measurement failure](https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure)
-- [Binary vs continuous evals: measure, then decide](https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide)
-- [Did your model improve, or did your LLM judge drift?](https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift)
-- [Why kappa and agreement scores hide judge bias](https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias)
-- [Use a judge only where it was measured](https://xlnc.co/blog/use-a-judge-only-where-it-was-measured)
-- [Match evaluation rigor to stakes](https://xlnc.co/blog/match-evaluation-rigor-to-stakes)
-- [How AIM Deploy works alongside Inspect AI and Langfuse](https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse)
+- [Measure the task, then the performers, then the process](https://xlnc.co/blog/measure-the-task-then-the-performers-then-the-process?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Benchmaxxing is a measurement failure](https://xlnc.co/blog/benchmaxxing-is-a-measurement-failure?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Binary vs continuous evals: measure, then decide](https://xlnc.co/blog/binary-vs-continuous-evals-measure-then-decide?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Did your model improve, or did your LLM judge drift?](https://xlnc.co/blog/did-your-model-improve-or-did-your-llm-judge-drift?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Why kappa and agreement scores hide judge bias](https://xlnc.co/blog/why-kappa-and-agreement-scores-hide-judge-bias?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Use a judge only where it was measured](https://xlnc.co/blog/use-a-judge-only-where-it-was-measured?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [Match evaluation rigor to stakes](https://xlnc.co/blog/match-evaluation-rigor-to-stakes?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
+- [How AIM Deploy works alongside Inspect AI and Langfuse](https://xlnc.co/blog/how-aim-deploy-works-alongside-inspect-ai-and-langfuse?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027)
 
 Research:
 

@@ -6,19 +6,19 @@ XLNC has observed that an instrument's severity can change when the provider upd
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.0.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.1.
 
 Repository: XLNC-co/xlnc-aim-deploy
 
 ## What you can check, and how to start
 
-The measurement is open. You can read every calibration file and its manifest, check each file against its sha256, run the tests, and reproduce the scoring. Nothing in the engine calls an XLNC server. The limits sit beside the results. The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Each result names what its standard error leaves out ([docs/CERTAINTY.md](docs/CERTAINTY.md#limits)).
+The measurement is open. You can read every calibration file and its manifest, check each file against its sha256, run the tests, and reproduce the scoring. Nothing in the engine calls an XLNC server. The limits sit beside the results. The bundled packs are COMMUNITY / UNSIGNED and are not a credential. Each result names what its standard error leaves out ([docs/CERTAINTY.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/CERTAINTY.md#limits)).
 
 Four ways in, all on your own machine:
 
 - **CLI.** Score ratings you already hold with `.venv/bin/python3 -B -m aim.deploy.tools.score_order`, or call live judges with your own key using `.venv/bin/python3 -B -m aim.deploy.tools.live_judge`. See "Score with the Cal-2027.01 seats" and "Live judge calls" below.
 - **Local UI wizard.** Run `ui/start.sh`, then follow the wizard to choose a provider, a key and a mode.
-- **MCP.** From the clone, start the stdio server with `.venv/bin/python3 -B -m aim.deploy.mcp`. In an MCP client, use the absolute path of `bin/aim-deploy-mcp` instead. After a `pip` install, the command is `aim-deploy-mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](docs/MCP.md).
+- **MCP.** From the clone, start the stdio server with `.venv/bin/python3 -B -m aim.deploy.mcp`. In an MCP client, use the absolute path of `bin/aim-deploy-mcp` instead. After a `pip` install, the command is `aim-deploy-mcp`. Client setup for OpenAI, Grok and Google is in [docs/MCP.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/MCP.md).
 - **Harbor, and other Python programs.** Run Harbor jobs with the add-on in this repository ("AIM Deploy on Harbor" below). Any program that can run one command can also call the seat scorer ("Call the seat scorer from another program").
 
 Scoring ratings you already hold needs no key and costs $0. Live judge calls are opt-in with your own key (BYOK). The command line and MCP server use Venice.ai (`VENICE_API_KEY`). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
@@ -37,7 +37,7 @@ Scoring ratings you already hold needs no key and costs $0. Live judge calls are
 | `rc-frozen-20261025-l8l12` | 2026-10-25 | historical, release 1 path | n/a | n/a | n/a | n/a | n/a | unsigned |
 
 
-To see the packs and the default, run `python3 -B -m aim.deploy.tools.packs list`. Each pack's `MANIFEST.json` holds its changelog lines. [packs/CHANGELOG.md](packs/CHANGELOG.md) lists them with the newest pack at the top. [docs/PACKS.md](docs/PACKS.md) explains how packs are checked and how to choose one.
+To see the packs and the default, run `python3 -B -m aim.deploy.tools.packs list`. Each pack's `MANIFEST.json` holds its changelog lines. [packs/CHANGELOG.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/packs/CHANGELOG.md) lists them with the newest pack at the top. [docs/PACKS.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/PACKS.md) explains how packs are checked and how to choose one.
 
 ## One scale of many
 
@@ -95,7 +95,23 @@ Details are in [docs/TRUST_AND_RIGOR.md](docs/TRUST_AND_RIGOR.md). The levels of
 
 ## Get started
 
-Clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.
+Python 3.12 or newer is required. Install from PyPI:
+
+```
+pip install xlnc-aim-deploy
+```
+
+If your system Python does not allow direct installs, run the same command inside an activated virtual environment. Then, from any folder:
+
+```
+aim-deploy --help
+aim-deploy demo
+aim-deploy ui --mock
+```
+
+The demo and the demo mode of the local app need no key and make no network call. To score your own ratings, run `aim-deploy score --order PATH --format text`. Run `aim-deploy example > order.json` to copy a bundled example order that you can edit. See [XLNC AIM Deploy](https://xlnc.co/aim-deploy?utm_source=pypi&utm_medium=package&utm_campaign=aim-deploy-2027).
+
+Or clone the repository and run the example from the top of the clone. To score ratings you already hold, no key is needed: see "Score with the Cal-2027.01 seats" below.
 
 ```
 git clone https://github.com/XLNC-co/xlnc-aim-deploy.git
@@ -123,13 +139,13 @@ Run the tests:
 
 AIM Deploy scores AI output on one ruler, the Model of Hierarchical Complexity (MHC) scale, from the ratings of LLM judges. It states a standard error with each estimate.
 
-This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12). AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The built-in MHC rating prompt is used by the live judge CLI, the local UI wizard, and the MCP server when no custom prompt is supplied. BYOK live Venice.ai judge calling uses `VENICE_API_KEY`. XLNC creates other custom scales. Open-source AIM Deploy includes a free baseline calibration snapshot once a year, with an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box. The separate paid Annual Public LLM Judge Calibration Updates subscription includes monthly checks for quiet provider drift and weekly checks for new models that are better, faster, or cheaper. See [docs/MCP.md](docs/MCP.md) for MCP client setup.
+This repository holds the open-source parts of AIM Deploy: the pinned engine, the Mode 1 ladder, the stop rule, the judge picker, the step values for scoring a real text, the cut values with their standard errors, the Oct 25 calibration pack, and the Cal-2027.01 seats (step values, seat severities with their standard errors, MCpk numbers and a judge pack for L8 to L12). AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box. The built-in MHC rating prompt is used by the live judge CLI, the local UI wizard, and the MCP server when no custom prompt is supplied. BYOK live Venice.ai judge calling uses `VENICE_API_KEY`. XLNC creates other custom scales. Open-source AIM Deploy includes a free baseline calibration snapshot once a year, with an out-of-cycle swap only if a provider shuts down an included judge endpoint, so the repository still runs out of the box. The separate paid Annual Public LLM Judge Calibration Updates subscription includes monthly checks for quiet provider drift and weekly checks for new models that are better, faster, or cheaper. See [docs/MCP.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/MCP.md) for MCP client setup.
 
 You can read every file, run the tests and run the engine on your own compute. Nothing in the engine calls an XLNC server.
 
 ## The MHC scale
 
-The levels of the MHC scale are orders of hierarchical complexity; [docs/MHC_SCALE.md](docs/MHC_SCALE.md) explains them, names L8 to L13 and says what rating categories 0 to 8 stand for.
+The levels of the MHC scale are orders of hierarchical complexity; [docs/MHC_SCALE.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/MHC_SCALE.md) explains them, names L8 to L13 and says what rating categories 0 to 8 stand for.
 The Oct 25 pack shows levels L8 to L13. L13 is shown beside the location only, and no claim is made at it.
 - Levels 10 to 12 are the ones the Oct 25 pack treats as standard-setting.
 - In the Oct 25 pack, L8 and L9 are a zone for location and range only. The pack calls this zone "exploratory (location and range only)". A Cal-2027.01 seat result is a location and a range only at every level.
@@ -311,11 +327,11 @@ Run the same command with `order_l8.json`, `order_l9.json`, `order_l11.json` and
 - The location is in logits on the scale of the Oct 25, 2026 linked calibration.
 - The standard error is corrected for local dependence. Several ratings of one text by one judge count as repeat calls of one prompt unless the order declares distinct items, ratings of one text by different judges may move together, and the calibration errors of estimated seats are correlated. It is not the standard error the stopping test uses. It leaves out the link terms, the uncertainty of the step values, the effect that the OVERFIT tag marks, and the gap between a FIXED_ROW seat and this calibration's own estimate, so the true uncertainty can be larger. The standard error that treats every rating and every judge as independent is given beside it as se_independence.
 - The range is the location plus or minus 2 standard errors. It is a range, not a bound.
-- The level is the level you named. The scorer never takes a level from the estimate, and a result from a seat makes no level claim. If you do not know the level of a text, this repository has no rule for you. What the levels and the rating categories 0 to 8 stand for: [docs/MHC_SCALE.md](docs/MHC_SCALE.md).
+- The level is the level you named. The scorer never takes a level from the estimate, and a result from a seat makes no level claim. If you do not know the level of a text, this repository has no rule for you. What the levels and the rating categories 0 to 8 stand for: [docs/MHC_SCALE.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/MHC_SCALE.md).
 - The cut values in this repository belong to the Oct 25 pack and its Mode 1 rules. They were not set for seat results. Do not compare a seat location with them to name a level.
 - MCpk orders seatable judges within a level; it is not a pass mark and certifies nothing. Every seatable MCpk in the table is negative. In the form used here one part of MCpk is never above zero, so MCpk is never above zero: the sign is not a verdict on a judge, and MCpk does not say how good a judge is. This MCpk does not include a check of whether a judge's ratings measure more than one thing.
 - These values describe each judge as it was read for the calibration (model version, rating prompt, sampling settings, dates). This repository does not publish that prompt or those settings. Ratings made any other way are scored on your own assumption that they match.
-- The tags at the end of each judge line come from the calibration's own records. Each one is explained under "Tags" below and in [docs/CERTAINTY.md](docs/CERTAINTY.md#tags).
+- The tags at the end of each judge line come from the calibration's own records. Each one is explained under "Tags" below and in [docs/CERTAINTY.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/CERTAINTY.md#tags).
 
 The identity string must be exact. Some models have two identity strings, one with a date suffix, and only one of them has a seat at a given level. For example `llama-3.3-70b@2026-12-15` has a seat at L8 and L12, and `llama-3.3-70b` at L9, L10 and L11. If you give the other string, the scorer refuses and names the string that has the seat. It does not guess which one your ratings came from.
 
@@ -397,7 +413,7 @@ The scorer scores ratings that the caller supplies. It makes no judge call, and 
 
 Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order. It is written to serve as the parameters of a function tool in OpenAI's function calling and in xAI's Grok function calling: your program gives the model that schema, runs the command when the model asks for the tool, and returns the result document as the tool's output. No adapter for these hosts ships in this repository.
 
-Model Context Protocol. This repository ships a stdio MCP server: `bin/aim-deploy-mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
+Model Context Protocol. This repository ships a stdio MCP server: `bin/aim-deploy-mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
 Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in this repository under aim_inspect/. A refusal maps to Inspect's unscored result.
 
@@ -417,7 +433,7 @@ python3 -B -m aim.deploy.tools.seat_picker --pack packs/cal_2027_01_b9offset_onl
 
 The picker takes one level. It seats one judge unless `--seats` says otherwise. With more than one seat it never seats two judges of the same family group, so it can seat fewer judges than you asked for; the output gives both counts. Seating and failover are the release 1 picker code, unchanged. Before it runs, the tool checks that the pack order equals the MCpk order of the published table.
 
-To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Score that order with the default pack `cal_2027_01_b9offset_only_r5`, whose manifest publishes rho_cal_by_level. The pack `cal_2027_01_l8l12` refuses an order with two or more estimated seats with RHO_CAL_MISSING. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](docs/REDUCING_UNCERTAINTY.md). A comparison of two targets scored by the same seats is in [docs/SAME_PANEL_COMPARISON.md](docs/SAME_PANEL_COMPARISON.md).
+To narrow the range of a seat result, seat three judges from different family groups with `--seats 3`, and collect 4 ratings of the text from each judge. Score that order with the default pack `cal_2027_01_b9offset_only_r5`, whose manifest publishes rho_cal_by_level. The pack `cal_2027_01_l8l12` refuses an order with two or more estimated seats with RHO_CAL_MISSING. Repeating the same prompt more often, for example 8 ratings from one judge instead of 4, barely lowers the corrected standard error. The numbers and the limits are in [docs/REDUCING_UNCERTAINTY.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/REDUCING_UNCERTAINTY.md). A comparison of two targets scored by the same seats is in [docs/SAME_PANEL_COMPARISON.md](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/SAME_PANEL_COMPARISON.md).
 
 ## The six release 1 cells
 
@@ -468,7 +484,7 @@ The code, data files and the calibration packs in this repository are released u
 
 ## Contact
 
-xlnc.co
+[XLNC AIM Deploy](https://xlnc.co/aim-deploy?utm_source=pypi&utm_medium=package&utm_campaign=aim-deploy-2027)
 
 ## AIM Deploy on Harbor
 
@@ -645,21 +661,21 @@ sha256 in `brand.py` and checked by `tests_harbor/test_brand.py`. The marks are 
 
 ### Screenshots
 
-![Setup wizard, step 2: the API key, shown only as "Key set" once it is set](docs/screenshots/wizard.png)
+![Setup wizard, step 2: the API key, shown only as "Key set" once it is set](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/wizard.png)
 
-![Run with AIM Deploy only: score a text with the published judge severities at L10 (cropped below the units line)](docs/screenshots/mode1.png)
+![Run with AIM Deploy only: score a text with the published judge severities at L10 (cropped below the units line)](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/mode1.png)
 
-![Result of a run with AIM Deploy only, with the fake judges: the level with its standard error, scored by the release scorer](docs/screenshots/mode1_result.png)
+![Result of a run with AIM Deploy only, with the fake judges: the level with its standard error, scored by the release scorer](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/mode1_result.png)
 
-![Run with Harbor: run, re-score or import a Harbor job](docs/screenshots/mode2.png)
+![Run with Harbor: run, re-score or import a Harbor job](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/mode2.png)
 
-![Results of an imported Harbor answer-key job: pass@1 first, errored trials shown as errors, then the Rasch measures from the AIM Deploy inverted CAT; file paths are covered with gray boxes](docs/screenshots/results.png)
+![Results of an imported Harbor answer-key job: pass@1 first, errored trials shown as errors, then the Rasch measures from the AIM Deploy inverted CAT; file paths are covered with gray boxes](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/results.png)
 
-![Demo with recorded results: the level on the MHC scale with its standard error, labeled RECORDED EXAMPLE](docs/screenshots/recorded.png)
+![Demo with recorded results: the level on the MHC scale with its standard error, labeled RECORDED EXAMPLE](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/recorded.png)
 
-![An error shown as an error, never as 0](docs/screenshots/error.png)
+![An error shown as an error, never as 0](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/error.png)
 
-![Seat result with the fake seat judges: a location and a range from the Cal-2027.01 seats, with no pass or fail and no level](docs/screenshots/seat_result.png)
+![Seat result with the fake seat judges: a location and a range from the Cal-2027.01 seats, with no pass or fail and no level](https://raw.githubusercontent.com/XLNC-co/xlnc-aim-deploy/main/docs/screenshots/seat_result.png)
 
 ### Tests
 

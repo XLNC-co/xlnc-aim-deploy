@@ -36,6 +36,22 @@ python3 -m venv .venv
 .venv/bin/python3 -m pip install --no-index --find-links wheels --require-hashes -r requirements.lock
 ```
 
+### Install from PyPI files instead
+
+On the connected computer, download the package and numpy together:
+
+```
+python3 -m pip download --only-binary :all: xlnc-aim-deploy -d wheels
+```
+
+Copy the `wheels` folder to the computer with no network, then run:
+
+```
+python3 -m venv .venv
+.venv/bin/python3 -m pip install --no-index --find-links wheels xlnc-aim-deploy
+.venv/bin/aim-deploy demo
+```
+
 ## 3. Score with no network
 
 ```

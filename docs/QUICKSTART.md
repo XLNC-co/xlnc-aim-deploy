@@ -6,6 +6,23 @@ Python 3.12 or newer is required. The start script runs on macOS and Linux.
 
 After `./start.sh`, run every `python3` command on this page with `.venv/bin/python3`, or activate `.venv` first with `source .venv/bin/activate`. numpy is installed there.
 
+## Install from PyPI
+
+```
+pip install xlnc-aim-deploy
+aim-deploy demo
+aim-deploy ui --mock
+```
+
+If your system Python does not allow direct installs, create a virtual environment with `python3 -m venv .venv`, activate it, and run the same commands. These commands work from any folder.
+
+- `aim-deploy demo` scores the bundled example ratings offline.
+- `aim-deploy example > order.json` writes a copy of that example. Edit the copy, then run `aim-deploy score --order order.json --format text`.
+- `aim-deploy ui --mock` starts the main local app in demo mode. `aim-deploy ui` starts it in its usual live mode. Open the whole address that the app prints.
+- Update with `pip install --upgrade xlnc-aim-deploy`.
+
+The installed package does not include the test suite. Clone the repository to run the tests. The rest of this page describes the clone.
+
 ## 1. Clone and start
 
 ```

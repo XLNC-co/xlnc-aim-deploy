@@ -32,7 +32,7 @@ body:
     attributes:
       label: AIM Deploy version or commit
       description: Package version, git commit, or both.
-      placeholder: 2.1.0 or the 40-character commit SHA
+      placeholder: 2.1.1 or the 40-character commit SHA
     validations:
       required: true
   - type: dropdown

@@ -2,7 +2,7 @@
 
 This page lists what AIM Deploy is required to do, and names a test for each requirement. The tests run offline, need no key and call no live judge.
 
-Each test named here was run and passed on Dec 31, 2026, on macOS with Python 3.12 and numpy 2.6.0, on the code that [RELEASE_NOTES.md](RELEASE_NOTES.md) lists as unreleased. A passing test shows that the software does what the requirement says in the cases tested. It does not show that a severity, a step value or the scale is right for your texts; [CERTAINTY.md](CERTAINTY.md) gives those limits. Tests that fail today are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md#tests-and-build), and no requirement here rests on them.
+Each test named here was run and passed on Dec 31, 2026, on macOS with Python 3.12 and numpy 2.6.0, on code later included in release 2.1.1, described in [RELEASE_NOTES.md](RELEASE_NOTES.md). A passing test shows that the software does what the requirement says in the cases tested. It does not show that a severity, a step value or the scale is right for your texts; [CERTAINTY.md](CERTAINTY.md) gives those limits. Tests that fail today are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md#tests-and-build), and no requirement here rests on them.
 
 ## Scoring
 

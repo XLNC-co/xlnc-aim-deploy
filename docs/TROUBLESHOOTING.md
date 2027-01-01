@@ -191,7 +191,7 @@ An unsigned pack is COMMUNITY / UNSIGNED. It is not a credential.
 
 **Cause.** `SCALE.json` sets `min_app_version` above this app.
 
-**Fix.** Use a newer AIM Deploy, or a pack whose minimum app version this app meets. This app is 2.1.0.
+**Fix.** Use a newer AIM Deploy, or a pack whose minimum app version this app meets. This app is 2.1.1.
 
 **Symptom.** Scoring still prints a result, and standard error shows `Notice: calibration pack PACK_ID was created DATE, N days ago (older than 100 days). Scores still use this pack; newer calibration may be available.` or `Notice: calibration pack PACK_ID age unknown. Scores still use this pack; newer calibration may be available.` With `--strict`, the command then exits 6.
 
