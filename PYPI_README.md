@@ -6,7 +6,7 @@ XLNC has observed that an instrument's severity can change when the provider upd
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.1.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.2.
 
 Repository: XLNC-co/xlnc-aim-deploy
 

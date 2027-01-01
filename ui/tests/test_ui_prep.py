@@ -668,13 +668,55 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.assertIn("activeCatNote", html)
         self.assertIn("Phase 1 Passive Narrow-Band MHC pack v1.1", html)
         self.assertIn("Phase 2 Active MHC CAT pack v1", html)
-        self.assertIn("probing people is out of scope", html)
+        self.assertIn("Active CAT probes candidate LLMs only; probing people is out of scope. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.", html)
         self.assertIn("COMMUNITY / UNSIGNED", html)
         self.assertIn("Not a credential", html)
         self.assertIn("passive_narrowband_v1_1", src)
         self.assertIn("active_cat_v1", src)
         self.assertIn("function renderNewMhcPackNotes(", src)
         self.assertIn("COMMUNITY / UNSIGNED", src)
+
+    @unittest.skipUnless(_shutil_packs.which("node"), "node is not installed")
+    def test_rendered_active_cat_note_keeps_scope_and_adds_responsibility(self):
+        app = App(provider=MockProvider(), environ={})
+        lv = test_stub.Live(app)
+        self.addCleanup(lv.close)
+        st, cfg = lv.j("GET", "/api/config")
+        self.assertEqual(st, 200)
+        frozen = json.loads((ROOT.parent / "data" / "mhc_active_cat_v1.json").read_text(encoding="utf-8"))
+        scope = frozen["scope_boundary"]
+        responsibility = "If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use."
+        src = APP_JS.read_text(encoding="utf-8")
+        code = src[src.index("  var DISCLOSURE_WORDS = ["):src.index("  function applyActivePackTaskCount(")]
+        import subprocess
+        harness = """
+var S = {cfg: CFG};
+var notes = {
+  passiveNarrowbandNote: {hidden: false},
+  activeCatNote: {textContent: "", setAttribute: function () {}, removeAttribute: function () {}}
+};
+function byId(id) { return notes[id] || null; }
+CODE
+renderNewMhcPackNotes();
+var first = notes.activeCatNote.textContent;
+renderNewMhcPackNotes();
+console.log(JSON.stringify([first, notes.activeCatNote.textContent]));
+"""
+        harness = harness.replace("CFG", json.dumps({"active_cat_v1": cfg["active_cat_v1"]}))
+        harness = harness.replace("\nCODE\n", "\n" + code + "\n")
+        out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        rendered, again = json.loads(out.stdout)
+        self.assertIn(scope, rendered)
+        self.assertIn(responsibility, rendered)
+        self.assertIn(scope + " " + responsibility, rendered)
+        self.assertEqual(rendered.count(responsibility), 1)
+        self.assertNotIn("The MHC probe was calibrated on AI outputs", rendered)
+        self.assertEqual(again, rendered)
+        html = INDEX_HTML.read_text(encoding="utf-8")
+        static = re.search(r'<p id="activeCatNote"[^>]*>(.*?)</p>', html)
+        self.assertIsNotNone(static)
+        self.assertEqual(static.group(1), rendered)
 
 
 class TestPassiveNarrowbandV3Ui(unittest.TestCase):

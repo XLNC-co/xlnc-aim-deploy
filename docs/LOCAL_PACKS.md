@@ -47,7 +47,7 @@ An unsigned build never replaces a signed one, even with `--replace`. It is refu
 
 A pack is refused with `PACK_VALUES_INVALID` when a seat standard error is not finite or not above 0, or when a severity or a step value is not finite.
 
-`SCALE.json` may set `min_app_version` as three dotted integers. This app is 2.1.1. A pack that asks for a newer app is refused with `PACK_APP_TOO_OLD`. Apps already shipped, including 2.0.0, only check that `min_app_version` is present, so they will install a pack that asks for 2.1.0. State the minimum app version outside the pack until those apps are updated.
+`SCALE.json` may set `min_app_version` as three dotted integers. This app is 2.1.2. A pack that asks for a newer app is refused with `PACK_APP_TOO_OLD`. Apps already shipped, including 2.0.0, only check that `min_app_version` is present, so they will install a pack that asks for 2.1.0. State the minimum app version outside the pack until those apps are updated.
 
 `SCALE.json` may also declare an optional `item_bank` object with `passive_bank_id` and `sha256`. Allowed ids are `mhc_passive_narrowband_v3` and `mhc_canonical_items_v1`. The hash is the sha256 of that shipped bank file. Packs carry no item text. An unknown id or a hash mismatch is refused with `PACK_ITEM_BANK_UNKNOWN` at verify and install.
 
