@@ -14,7 +14,7 @@
   "contains_bank_text": true,
   "contains_bank_text_note": "Contains only Apache-2.0 authored active probe prompts; zero private calibration responses or per-performer values.",
   "contains_per_text_values": false,
-  "scope_boundary": "Active CAT probes candidate LLMs only; probing people is out of scope.",
+  "scope_boundary": "Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people.",
   "calibration_judges": [
     "mistral-small-3-2-24b-instruct",
     "qwen-4-35b-a3b",

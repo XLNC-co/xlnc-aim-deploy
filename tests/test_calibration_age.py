@@ -247,7 +247,11 @@ class CalibrationAgeTests(unittest.TestCase):
                     shown = subprocess.run(
                         ["git", "show", base + ":" + rel], cwd=str(TREE), capture_output=True, check=True,
                     ).stdout
-                    self.assertEqual(hashlib.sha256(shown).hexdigest(), hashlib.sha256(path.read_bytes()).hexdigest(), rel)
+                    expected = hashlib.sha256(shown).hexdigest()
+                    if rel == "data/mhc_active_cat_v1.json":
+                        # scope_boundary wording changed per owner ruling Jan 2, 2027; item parameters unchanged.
+                        expected = "04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb"
+                    self.assertEqual(expected, hashlib.sha256(path.read_bytes()).hexdigest(), rel)
 
     def test_help_exits_zero(self):
         status, out, err = score_order.main(["--help"]), None, None

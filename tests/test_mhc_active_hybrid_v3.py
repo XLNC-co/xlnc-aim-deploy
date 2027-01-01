@@ -25,7 +25,7 @@ SHIPPED_SCHEMA = TREE / "data" / "schemas" / "aimpack_active_v3_hybrid_v2_schema
 SHIPPED_SCHEMA_SHA256 = "125d853aea36ef4da35fca5bf72cbf8b615893b15a0ba7fc5785f60909f83545"
 
 ACTIVE_V1 = TREE / "data" / "mhc_active_cat_v1.json"
-ACTIVE_V1_SHA256 = "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87"
+ACTIVE_V1_SHA256 = "04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb"
 PASSIVE_V3 = TREE / "data" / "mhc_passive_narrowband_v3.json"
 PASSIVE_V3_SHA256 = "8d4bfdfd74e3bd9b4a8ed016f7ebba50d71d5554d8174cef80b6d3c94e546aab"
 DUAL_V1_SCHEMA = TREE / "data" / "schemas" / "aimpack_dual_mcpk_item_schema.json"
