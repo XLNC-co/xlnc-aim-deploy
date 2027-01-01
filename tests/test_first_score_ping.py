@@ -45,6 +45,7 @@ class Base(unittest.TestCase):
         self.patches = [
             mock.patch("socket.socket.connect", side_effect=AssertionError("a socket was opened")),
             mock.patch("socket.create_connection", side_effect=AssertionError("a socket was opened")),
+            mock.patch.object(T, "_post", side_effect=AssertionError("the real sender was called")),
             mock.patch("urllib.request.urlopen", side_effect=AssertionError("a network request was made")),
             mock.patch.object(T, "PLACEHOLDER", False),
         ]
@@ -87,6 +88,27 @@ class TestDefaultOff(Base):
         rec = Recorder()
         T.note_score_completed(self.env, sender=rec)
         self.assertEqual(rec.calls, [])
+
+    def test_shipped_endpoint_is_enabled(self):
+        import subprocess as sp
+        code = "from aim.deploy import telemetry as T; print(repr(T.PLACEHOLDER)); print(T.ENDPOINT)"
+        out = sp.run([sys.executable, "-B", "-c", code], cwd=str(TREE), capture_output=True, text=True,
+                     env={"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "HOME": str(self.home)}, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.splitlines(), ["False", "https://ping.xlnc.co/v1/first-score"])
+        status = self.cli("status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertIn(b"Address: https://ping.xlnc.co/v1/first-score" + bytes([10]), status.stdout)
+        self.assertNotIn(b"placeholder", status.stdout)
+
+    def test_shipped_setting_uses_the_default_sender_once_after_yes(self):
+        with mock.patch.object(T, "_post") as sent:
+            T.note_score_completed(self.env)
+            sent.assert_not_called()
+            T.ui_answer("yes", self.env)
+            T.note_score_completed(self.env)
+            T.note_score_completed(self.env)
+            sent.assert_called_once_with("https://ping.xlnc.co/v1/first-score", T.payload_bytes(), T.TIMEOUT_SECONDS)
 
     def test_placeholder_endpoint_sends_nothing_even_after_yes(self):
         T.ui_answer("yes", self.env)

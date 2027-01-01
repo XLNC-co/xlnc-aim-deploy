@@ -24,10 +24,10 @@ import threading
 from pathlib import Path
 
 EVENT = "first_score_completed"
-# Placeholder. It is replaced with the real address only after the counting service is approved and deployed.
-# While PLACEHOLDER is true, nothing is sent, even after a yes.
+# The counting service is deployed. Sending still requires the user's yes.
+# If PLACEHOLDER is set to true, nothing is sent, even after a yes.
 ENDPOINT = "https://ping.xlnc.co/v1/first-score"
-PLACEHOLDER = True
+PLACEHOLDER = False
 TIMEOUT_SECONDS = 2.0
 STATE_FILE = "telemetry.json"
 HOME_ENV = "AIM_DEPLOY_HOME"
