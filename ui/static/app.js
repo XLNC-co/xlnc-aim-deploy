@@ -99,6 +99,17 @@
     var el = byId(id);
     if (el) { el.textContent = text || ""; }
   }
+  function setTextKeepHelp(el, text) {
+    var tips = Array.prototype.slice.call(el.children || []).filter(function (child) {
+      return child.classList && child.classList.contains("help-tip");
+    });
+    el.textContent = text || "";
+    tips.forEach(function (tip) {
+      el.appendChild(document.createTextNode(" "));
+      el.appendChild(tip);
+    });
+  }
+
   // For text that a poll repeats: the page is written, and a live region speaks, only when the words change.
   function sayChanged(id, text) {
     var el = byId(id);
@@ -661,7 +672,7 @@
     applyActivePackTaskCount();
 
     var h2 = byId("h2");
-    if (h2) { h2.textContent = "Measure a work sample on " + sd.shortName; }
+    if (h2) { setTextKeepHelp(h2, "Measure a work sample on " + sd.shortName); }
     var rated = byId("ratedText");
     if (rated) { rated.placeholder = "Paste the task prompt, rubric response, or gold-standard work sample to locate on " + sd.shortName + "…"; }
     var certLabel = byId("certaintyLabel");
@@ -669,7 +680,7 @@
     var runBtn = byId("runBtn");
     if (runBtn) { runBtn.textContent = "Measure on " + sd.shortName; }
     var h4 = byId("h4");
-    if (h4) { h4.textContent = sd.shortName + " measurement"; }
+    if (h4) { setTextKeepHelp(h4, sd.shortName + " measurement"); }
 
     var cmpIntro = byId("cmpIntroHelp");
     if (cmpIntro) {
@@ -688,7 +699,7 @@
     if (poolRegion) { poolRegion.textContent = sd.shortName + " region"; }
     var poolBrowse = byId("poolBrowseHelp");
     if (poolBrowse) {
-      poolBrowse.textContent = "AIM adaptively selects the highest-ranked available judge by MCpk for the current θ from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.";
+      setTextKeepHelp(poolBrowse, "AIM adaptively selects the highest-ranked available judge by MCpk for the current θ from the active calibrated pool. Turn a judge off if you do not want that endpoint called. Browse by " + sd.shortName + " region below to inspect how the pool ranks.");
     }
     var promptNote = byId("bundledPromptNote");
     if (promptNote) {
@@ -2912,7 +2923,7 @@
         });
         S.panelSeats = sorted;
         sorted.forEach(function (row) { S.seatMap[row.identity] = row; });
-        say("judgeCaption", S.level ? ("Calibrated judge pool for " + S.level) : "Calibrated judge pool");
+        setTextKeepHelp(byId("judgeCaption"), S.level ? ("Calibrated judge pool for " + S.level) : "Calibrated judge pool");
         applyActivePicked();
         ensureMockSeverityDefault();
       } else {
@@ -2922,7 +2933,7 @@
       if (judgeRes.status === 200 && judgeRes.data && Array.isArray(judgeRes.data.judges)) {
         S.judges = judgeRes.data.judges;
         if (!S.panelSeats.length) {
-          byId("judgeCaption").textContent = S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable;
+          setTextKeepHelp(byId("judgeCaption"), S.live ? S.cfg.labels.reachable_live : S.cfg.labels.reachable);
           applyActivePicked();
           ensureMockSeverityDefault();
         }
