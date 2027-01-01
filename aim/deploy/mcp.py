@@ -514,6 +514,12 @@ def tool_score_order(args: dict) -> dict:
                       ratings_source=RR.SOURCE_SUPPLIED, started=started,
                       inputs=[RR.input_entry(text, RR.KIND_ORDER)]),
     }
+    if doc.get("scored"):
+        try:
+            from aim.deploy import telemetry
+            telemetry.note_score_completed(wait=False)  # opt-in count, at most once; never asks, never changes the result
+        except Exception:
+            pass
     return _age_text_result(out, not bool(doc.get("scored")), pack_id=pack_id)
 
 
@@ -728,6 +734,12 @@ def _live_judge(args: dict, transport=None) -> dict:
         out["pack_status"] = data.pack_commercial_status
         out["result"] = doc
     out.update(record(ratings, stop["stop_reason"] if stop is not None else COMPLETED, False, doc))
+    if isinstance(doc, dict) and doc.get("scored"):
+        try:
+            from aim.deploy import telemetry
+            telemetry.note_score_completed(wait=False)  # opt-in count, at most once; never asks, never changes the result
+        except Exception:
+            pass
     return _age_text_result(out, False, pack_id=pack_id)
 
 

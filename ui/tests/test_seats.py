@@ -1061,7 +1061,7 @@ class TestSeatPanel(Base):
     def test_static_file_rules(self):
         html = INDEX_HTML.read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"<script[^>]*>", html),
-                         ['<script src="app.js">', '<script src="seats.js">', '<script src="access.js">', '<script src="help.js">'])
+                         ['<script src="app.js">', '<script src="seats.js">', '<script src="access.js">', '<script src="help.js">', '<script src="telemetry.js">'])
         self.assertLess(html.index('src="app.js"'), html.index('src="seats.js"'))
         self.assertNotIn("unsafe-inline", html)
         self.assertIn("script-src 'self'", html)
@@ -1082,7 +1082,7 @@ class TestSeatPanel(Base):
         run_all = (Path(__file__).resolve().parent / "run_all.py").read_text(encoding="utf-8")
         self.assertIn("import test_seats  # noqa: E402", run_all)
         self.assertEqual(re.findall(r"^TEST_MODULES = \(([^)]*)\)$", run_all, re.M),
-                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_redaction_forms, test_run_journal_ui, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable, test_evidence_block, test_multi_item_order_export, test_help_diagnostics, test_stop_wording, test_mock_label, test_spend_limits, test_session_token, test_compare_partial, test_status_messages, test_active_live_routes, test_age_notice_style, test_keyboard_dialogs, test_text_precheck_ui, test_run_record_ui"])
+                         ["test_stub, test_wizard_text, test_seats, test_access, test_live_wizard, test_panel_trace, test_packs_api, test_live_rulings, test_ui_prep, test_live_failover, test_redaction_forms, test_run_journal_ui, test_se_floor_runner, test_stage_boundary_stop, test_passive_v3_ui, test_domain_dif_ui, test_performer_measure_ui, test_judge_disable, test_evidence_block, test_multi_item_order_export, test_help_diagnostics, test_stop_wording, test_mock_label, test_spend_limits, test_session_token, test_compare_partial, test_status_messages, test_active_live_routes, test_age_notice_style, test_keyboard_dialogs, test_text_precheck_ui, test_run_record_ui, test_telemetry_ui"])
         self.assertIn("for module in TEST_MODULES:", run_all)
 
 

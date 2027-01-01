@@ -388,6 +388,9 @@ def _help() -> str:
         "--accept-rerouted-judges is needed for a live run on an unsigned local pack that sends a named judge to another model than the shipped packs do. Each such judge is listed first. Without the flag the command refuses and no judge is called.",
         "--disable-judges a,b leaves those identities out of --judges. Disabled judges are never called.",
         "If every named judge is disabled, the command refuses and makes no network call.",
+        "Optional anonymous count: off unless you say yes. It sends, once, only "
+        '{"event": "first_score_completed", "version": "<AIM Deploy version>"}. '
+        "Switch it with python3 -B -m aim.deploy.tools.telemetry on | off | status. See docs/PRIVACY.md.",
     )) + "\n"
 
 
@@ -1267,10 +1270,23 @@ def _run(argv) -> int:
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
-        return _run(argv)
+        from aim.deploy import telemetry
+        if not any(a in ("--help", "-h") for a in argv):
+            telemetry.before_cli_score()  # asks once, on a terminal only; never changes the result
+    except Exception:
+        pass
+    try:
+        status = _run(argv)
     except Exception as exc:
         sys.stderr.write(type(exc).__name__ + "\n")
         return EXIT_UNEXPECTED
+    try:
+        from aim.deploy import telemetry
+        if status == EXIT_OK and "--score" in argv and "--dry-run" not in argv:
+            telemetry.after_cli_score(True)  # opt-in count, at most once; silent on any failure
+    except Exception:
+        pass
+    return status
 
 
 if __name__ == "__main__":

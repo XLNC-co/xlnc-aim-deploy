@@ -53,6 +53,7 @@ STATIC_FILES = {
     "/seats.js": ("seats.js", "text/javascript; charset=utf-8"),
     "/access.js": ("access.js", "text/javascript; charset=utf-8"),
     "/help.js": ("help.js", "text/javascript; charset=utf-8"),
+    "/telemetry.js": ("telemetry.js", "text/javascript; charset=utf-8"),
 }
 # The names the log may show. Any other path is logged as "unknown", because a client can put anything in it.
 LOGGED_ROUTES = frozenset(STATIC_FILES) | frozenset((
@@ -63,7 +64,7 @@ LOGGED_ROUTES = frozenset(STATIC_FILES) | frozenset((
     "/api/packs/install", "/api/packs/remove", "/api/packs/select", "/api/packs/verify", "/api/record", "/api/run",
     "/api/seats",
     "/api/seats/check", "/api/seats/example", "/api/seats/limits", "/api/seats/score", "/api/seats/status",
-    "/api/status", "/api/text-check", "/docs/INTENDED_USE.md",
+    "/api/status", "/api/telemetry", "/api/text-check", "/docs/INTENDED_USE.md",
 ))
 SEAT_DOCUMENT_TYPE = "application/json"
 # Read from this copy of the repository, so the page opens offline and matches the version in use.
@@ -1460,6 +1461,32 @@ class App:
         return 200, {"ok": True, "pack_id": pack_id, "removed": True, "active_pack_id": active_pack_id}
 
 
+
+def _note_seat_score(answer):
+    """Opt-in count after a seat order was scored in the local app. Never raises and never changes the answer."""
+    try:
+        status, body = answer
+        if status != 200:
+            return
+        doc = json.loads(body.decode("utf-8"))
+        if isinstance(doc, dict) and doc.get("scored") is True:
+            from aim.deploy import telemetry
+            telemetry.note_ui_score_completed()
+    except Exception:
+        pass
+
+
+def _telemetry_answer(body):
+    """Record yes or no from the local app. Only the field choice, with the value yes or no, is accepted."""
+    from aim.deploy import telemetry
+    choice = body.get("choice") if isinstance(body, dict) else None
+    if choice not in ("yes", "no") or set(body) != {"choice"}:
+        raise ApiError(400, "BAD_REQUEST")
+    try:
+        return telemetry.ui_answer(choice)
+    except OSError:
+        raise ApiError(500, "INTERNAL")
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "XLNCStub"
     sys_version = ""
@@ -1649,6 +1676,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(status, obj)
             if path == "/api/access/status":
                 return self._json(200, app.access_status())
+            if path == "/api/telemetry":
+                from aim.deploy import telemetry
+                return self._json(200, telemetry.ui_status())
             if path == "/api/diagnostics":
                 from aim.deploy.tools.doctor import collect, format_text
                 report = collect(environ=app.environ)
@@ -1686,7 +1716,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._body()
                 return self._json(200, app.forget())
             if path == "/api/seats/score":
-                return self._seat_answer(app.seats.score(self._raw_body()))
+                answer = app.seats.score(self._raw_body())
+                _note_seat_score(answer)
+                return self._seat_answer(answer)
+            if path == "/api/telemetry":
+                return self._json(200, _telemetry_answer(self._body()))
             if path == "/api/seats/check":
                 return self._seat_answer(app.seats.check(self._raw_body()))
             if path == "/api/access/reach":

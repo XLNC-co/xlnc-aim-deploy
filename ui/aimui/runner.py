@@ -1156,6 +1156,12 @@ class JobManager:
             job.error = error
             job.end_record()
             job.status = status
+            if status == "done" and report is not None:
+                try:
+                    from aim.deploy import telemetry
+                    telemetry.note_ui_score_completed()  # opt-in count, at most once; background, silent
+                except Exception:
+                    pass
 
     def _finish(self, job, stopped, stop, error, target, started, dollars_counted):
         """End a run with a fixed number of reads."""

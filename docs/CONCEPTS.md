@@ -51,7 +51,7 @@ A provider update can change the judge behind the same model name. XLNC checks m
 
 ## Privacy
 
-Offline scoring sends nothing off the machine. A live run sends text only to the provider you chose. Keys stay in session memory only. AIM Deploy adds no telemetry.
+Offline scoring sends nothing off the machine. A live run sends text only to the provider you chose. Keys stay in session memory only. AIM Deploy adds no telemetry, apart from one optional anonymous count that is off unless you turn it on (see [PRIVACY.md](PRIVACY.md)).
 
 ## Verified public references
 

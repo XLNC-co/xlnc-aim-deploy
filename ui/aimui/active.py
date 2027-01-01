@@ -455,6 +455,12 @@ def score_active_request(body, *, provider=None, mock=True, pack_id=None, keep=N
     job.status = "done"
     if keep is not None:
         keep(job)
+    if job.report is not None:
+        try:
+            from aim.deploy import telemetry
+            telemetry.note_ui_score_completed()  # opt-in count, at most once; background, silent
+        except Exception:
+            pass
     return job.report
 
 

@@ -40,6 +40,13 @@ days is not stale. Because the free baseline snapshot is released once a year, i
 101 until you switch to the next annual free snapshot or install and select a newer signed paid update. The notice does
 not mean that another free snapshot is due. Scoring continues with the selected pack, and --strict still prints the full
 result and then exits 6.
+
+Optional anonymous count: AIM Deploy can send one anonymous count after the first score is completed on this install.
+It is off unless you say yes. The first time you score from a terminal, it asks and shows exactly what would be sent:
+{"event": "first_score_completed", "version": "<AIM Deploy version>"}. Nothing else is sent. No is the default:
+pressing Enter, any other answer, a run that is not interactive, and continuous integration all mean no. Turn it on or
+off, or see its status, with python3 -B -m aim.deploy.tools.telemetry on | off | status. AIM_DEPLOY_TELEMETRY=0 or
+DO_NOT_TRACK=1 always keeps it off. See docs/PRIVACY.md.
 """
 from __future__ import annotations
 
@@ -283,6 +290,12 @@ def _run(got) -> int:
     if raw is not None:
         _say_distinct_items(raw, doc)
     status = _finish(status, got, pack_id)
+    if not dry and isinstance(doc, dict) and doc.get("scored"):
+        try:
+            from aim.deploy import telemetry
+            telemetry.after_cli_score(True)  # opt-in count, at most once; silent on any failure
+        except Exception:
+            pass
     if "--record" in got and not _record(got["--record"], started, raw, doc, data, pack_id) and status in (0, 6):
         return EXIT_RECORD_NOT_WRITTEN
     return status
@@ -296,6 +309,11 @@ def main(argv=None) -> int:
     if got.get("--help"):
         sys.stdout.write(__doc__)
         return 0
+    try:
+        from aim.deploy import telemetry
+        telemetry.before_cli_score()  # asks once, on a terminal only; never changes the result
+    except Exception:
+        pass
     try:
         return _run(got)
     except Exception as e:  # no traceback: the fixed INTERNAL_ERROR document, and one line on standard error
