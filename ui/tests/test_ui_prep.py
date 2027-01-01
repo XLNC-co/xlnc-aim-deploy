@@ -646,10 +646,10 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.assertIn("not a credential", passive.get("unsigned_note") or "")
         cat = cfg.get("active_cat_v1") or {}
         self.assertTrue(cat.get("present"))
-        self.assertEqual(cat.get("sha256"), "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87")
+        self.assertEqual(cat.get("sha256"), "04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb")
         self.assertEqual(
             cat.get("scope_boundary"),
-            "Active CAT probes candidate LLMs only; probing people is out of scope.",
+            "Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people.",
         )
         self.assertEqual(cat.get("candidate_count"), 30)
         self.assertEqual(cat.get("admitted_count"), 13)
@@ -668,7 +668,7 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.assertIn("activeCatNote", html)
         self.assertIn("Phase 1 Passive Narrow-Band MHC pack v1.1", html)
         self.assertIn("Phase 2 Active MHC CAT pack v1", html)
-        self.assertIn("Active CAT probes candidate LLMs only; probing people is out of scope. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.", html)
+        self.assertIn("Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.", html)
         self.assertIn("COMMUNITY / UNSIGNED", html)
         self.assertIn("Not a credential", html)
         self.assertIn("passive_narrowband_v1_1", src)
@@ -685,6 +685,7 @@ class TestNewMhcPackUi(unittest.TestCase):
         self.assertEqual(st, 200)
         frozen = json.loads((ROOT.parent / "data" / "mhc_active_cat_v1.json").read_text(encoding="utf-8"))
         scope = frozen["scope_boundary"]
+        self.assertEqual(scope, "Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people.")
         responsibility = "If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use."
         src = APP_JS.read_text(encoding="utf-8")
         code = src[src.index("  var DISCLOSURE_WORDS = ["):src.index("  function applyActivePackTaskCount(")]
@@ -707,7 +708,7 @@ console.log(JSON.stringify([first, notes.activeCatNote.textContent]));
         out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         rendered, again = json.loads(out.stdout)
-        self.assertIn(scope, rendered)
+        self.assertEqual(rendered.count(scope), 1)
         self.assertIn(responsibility, rendered)
         self.assertIn(scope + " " + responsibility, rendered)
         self.assertEqual(rendered.count(responsibility), 1)
@@ -736,7 +737,7 @@ class TestPassiveNarrowbandV3Ui(unittest.TestCase):
         )
         self.assertEqual(
             (cfg.get("active_cat_v1") or {}).get("sha256"),
-            "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87",
+            "04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb",
         )
         v3 = cfg.get("passive_narrowband_v3") or {}
         self.assertTrue(v3.get("present"))

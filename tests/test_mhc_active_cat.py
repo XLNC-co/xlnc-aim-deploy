@@ -15,10 +15,10 @@ from aim.deploy import mhc_active_cat as cat  # noqa: E402
 from aim.deploy import mhc_active_tasks as mat  # noqa: E402
 
 SHIPPED = TREE / "data" / "mhc_active_cat_v1.json"
-SHIPPED_SHA256 = "d0fd1d96ca71e4cd413410d882f627c9ecc3107c9ff98949ff7d0214c70f1f87"
+SHIPPED_SHA256 = "04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb"
 ACTIVE_PACK = TREE / "data" / "mhc_active_tasks_v1.json"
 ACTIVE_PACK_SHA256 = "028187ee2ac702f78beb5187c23cdfeca774350c53de406da3177c0c60fbe3d8"
-SCOPE = "Active CAT probes candidate LLMs only; probing people is out of scope."
+SCOPE = "Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people."
 HYGIENE_FILES = (
     "aim/deploy/mhc_active_cat.py",
     "tests/test_mhc_active_cat.py",

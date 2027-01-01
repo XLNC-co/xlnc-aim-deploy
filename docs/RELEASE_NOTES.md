@@ -5,6 +5,7 @@ These notes list what changed in the software and its pages. Calibration packs h
 ## 2.1.2
 
 - 2.1.2 adds the opt-in, off-by-default anonymous first-score count.
+- The Active CAT pack's scope wording changed; `data/mhc_active_cat_v1.json` SHA-256 is `04a18b78cbbe1ce9c5b7f5328ad572d6bb7e257a8ad0358dac649d47ebe5a3fb`: scope_boundary wording changed per owner ruling Jan 2, 2027; item parameters unchanged.
 
 ## 2.1.1
 
