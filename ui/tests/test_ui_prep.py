@@ -559,7 +559,7 @@ class TestBoundarySeR5Ui(unittest.TestCase):
         html = INDEX_HTML.read_text(encoding="utf-8")
         src = APP_JS.read_text(encoding="utf-8")
         self.assertIn("Cal-2027.01 r5 matched-panel boundary SE", html)
-        self.assertIn("12|13 upper-tail se_cut = 0.2147", html)
+        self.assertIn("12|13 upper-tail standard error = 0.2147", html)
         self.assertIn("Oct 25 frozen ruler", html)
         self.assertIn("COMMUNITY / UNSIGNED", html)
         self.assertIn("Not a credential", html)

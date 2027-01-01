@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -565,8 +566,20 @@ class PacksApiTest(unittest.TestCase):
             self.assertEqual(self.lv.req("GET", "/docs/INTENDED_USE.md")[0], 404)
             page.write_text("# Intended use\n", encoding="utf-8")
             st, head, body = self.lv.req("GET", "/docs/INTENDED_USE.md")
-        self.assertEqual((st, body), (200, b"# Intended use\n"))
-        self.assertEqual({k.lower(): v for k, v in dict(head).items()}["content-type"], "text/plain; charset=utf-8")
+        self.assertEqual(st, 200)
+        self.assertIn(b"<h1>Intended use</h1>", body)
+        self.assertNotIn(b"# Intended use", body)
+        self.assertEqual({k.lower(): v for k, v in dict(head).items()}["content-type"], "text/html; charset=utf-8")
+        st, _, body = self.lv.req("GET", "/docs/INTENDED_USE.md")
+        self.assertEqual(st, 200)
+        links = re.findall(r'<a href="([^"]+)">', body.decode("utf-8"))
+        self.assertEqual(sorted(links), ["CERTAINTY.md", "KNOWN_PROBLEMS.md", "MHC_SCALE.md",
+                                         "RELEASE_NOTES.md", "REQUIREMENTS.md", "TRUST_AND_RIGOR.md"])
+        for link in links:
+            st, _, linked = self.lv.req("GET", "/docs/" + link)
+            self.assertEqual(st, 200, link)
+            self.assertEqual(linked, (SERVER.INTENDED_USE_FILE.parent / link).read_bytes())
+        self.assertEqual(self.lv.req("GET", "/docs/README.md")[0], 404)
         self.assertEqual(self.lv.req("GET", "/docs/../README.md")[0], 404)
 
     def test_the_selection_history_names_the_app_as_the_source(self):
