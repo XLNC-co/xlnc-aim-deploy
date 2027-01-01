@@ -14,7 +14,7 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 UNKNOWN = "unknown"
 TREE = Path(__file__).resolve().parents[2]
 _COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")

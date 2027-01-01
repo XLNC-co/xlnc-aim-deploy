@@ -59,7 +59,7 @@ class TestDoctorCollect(unittest.TestCase):
         self.assertTrue(env["os"])
         self.assertTrue(env["python"])
         self.assertIn("numpy", env)
-        self.assertEqual(env["aim_deploy_version"], "2.1.0")
+        self.assertEqual(env["aim_deploy_version"], "2.1.1")
         self.assertTrue(env["commit"] == "unknown" or len(env["commit"]) == 40)
 
     def test_shipped_packs_are_unsigned_and_never_called_credentials(self):

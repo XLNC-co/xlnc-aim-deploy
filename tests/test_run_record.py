@@ -106,7 +106,7 @@ class ScoreOrderRecordTests(RecordCase):
         self.assertEqual(record["clock_source"], "AIM_CALIBRATION_NOW_UTC override")
         self.assertRegex(record["local_utc_offset"], r"\A[+-]\d\d:\d\d\Z")
         self.assertEqual(set(record["build"]), {"version", "commit", "dirty", "build_id"})
-        self.assertEqual(record["build"]["version"], "2.1.0")
+        self.assertEqual(record["build"]["version"], "2.1.1")
         import numpy
         self.assertEqual(record["environment"]["numpy"], numpy.__version__)
         self.assertEqual(record["environment"]["python"], sys.version.split()[0])
@@ -320,8 +320,8 @@ class BuildIdTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "tree"
             (root / "lib").mkdir(parents=True)
-            self.assertEqual(_build.build_info(root), {"version": "2.1.0", "commit": "unknown", "dirty": "unknown",
-                                                       "build_id": "2.1.0+unknown"})
+            self.assertEqual(_build.build_info(root), {"version": "2.1.1", "commit": "unknown", "dirty": "unknown",
+                                                       "build_id": "2.1.1+unknown"})
             (root / "a.txt").write_text("one", encoding="utf-8")
             self.git(root, "init", "-q")
             self.git(root, "add", "a.txt")
@@ -329,7 +329,7 @@ class BuildIdTests(unittest.TestCase):
             _build._state.cache_clear()
             clean = _build.build_info(root)
             self.assertRegex(clean["commit"], r"\A[0-9a-f]{40}\Z")
-            self.assertEqual((clean["dirty"], clean["build_id"]), (False, "2.1.0+g" + clean["commit"][:12]))
+            self.assertEqual((clean["dirty"], clean["build_id"]), (False, "2.1.1+g" + clean["commit"][:12]))
             (root / "a.txt").write_text("two", encoding="utf-8")
             _build._state.cache_clear()
             dirty = _build.build_info(root)

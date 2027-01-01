@@ -2,9 +2,11 @@
 
 These notes list what changed in the software and its pages. Calibration packs have their own changelog, [packs/CHANGELOG.md](../packs/CHANGELOG.md). Open problems are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md), and the requirements with their tests are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
-## Unreleased (after 2.1.0)
+## 2.1.1
 
-This entry covers the changes made after commit `fe6ae0b6`. Changes between the 2.1.0 tag and that commit are in the git history and are not listed here. The version number is still 2.1.0.
+- Install from PyPI with `pip install xlnc-aim-deploy`; adds the `aim-deploy` command; tagged project links.
+
+This entry also covers the changes made after commit `fe6ae0b6`. Changes between the 2.1.0 tag and that commit are in the git history and are not listed here.
 
 No calibration pack, item bank, cut, estimate, standard error formula or stop rule changed. The same seat order and pack give the same result document as before.
 

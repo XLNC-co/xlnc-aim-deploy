@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Needs Python 3.12 or later, git, and numpy 2.x. Runs locally from a git checkout. Offline scoring makes no network calls. Live judge calls are optional and need the user's own provider key. The command line and MCP server use Venice.ai (VENICE_API_KEY). The local app can also use other providers that it lists, or a custom HTTPS endpoint you enter.
 metadata:
   author: XLNC
-  homepage: https://xlnc.co/aim-deploy
+  homepage: https://xlnc.co/aim-deploy?utm_source=github&utm_medium=documentation&utm_campaign=aim-deploy-2027
   source: https://github.com/XLNC-co/xlnc-aim-deploy
   version: "0.1.0-draft"
 ---
