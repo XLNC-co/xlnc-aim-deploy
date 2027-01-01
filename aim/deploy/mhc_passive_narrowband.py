@@ -287,7 +287,8 @@ def qa_disclosure(pack=None) -> str:
         "(8 narrow-band and 3 universal equating anchors). "
         "Two universal equating anchors show Guttman-like overfit on the "
         "Phase 1 Lean corpus and are retained by design. "
-        "Live scoring still uses the existing 8-item bank."
+        "This Phase 1 pack is not used for live scoring. "
+        "By default, the Cal-2027.01 r5 pack scores with Passive v3.0, and older calibration packs use the existing 8-item bank."
     )
 
 
