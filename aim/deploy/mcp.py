@@ -73,7 +73,7 @@ _RATING_ITEM_SCHEMA = {
 _REFUSAL_RESULT = (
     "A refusal is a valid result and is never a 0 or a pass/fail flag."
 )
-_OFFLINE_TOOL = {"readOnlyHint": True, "openWorldHint": False}
+_OFFLINE_TOOL = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 TOOLS = (
     {
