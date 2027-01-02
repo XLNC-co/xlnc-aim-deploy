@@ -7,6 +7,13 @@ These notes list what changed in the software and its pages. Calibration packs h
 - Added the one-page signed result wrapper, deterministic PDF and QR renderer, CLI, JSON schemas, and GUM uncertainty module in `aim/deploy/` with offline tests.
 - Research uncertainty sign-off hashes (2027-01-02): `SHA256SUMS` `7fe79294166041fe8b6c885555f415cb328d518feea94ee4b7c9eaad29640f6f`, `U_C_METHOD.md` `c3c1e589c754fc5df3f71b6b74243eb3a929840f2bb2fead167fa49206db3174`, `LINKING_ERROR_TABLE.csv` `c0faf30a37c78561f1f504362968dada750cdebb493aa1161cdee2f4c8a70cc7`, and `DECISION_RULE_SCOPE.md` `800ce4d07d1108cc65ca8db5502d1ee33250d5fdcf25183f14fc2d27ee915707`.
 
+## 2.2.0
+
+- 2.2.0 adds the AIM certificate, a one-page signed record of an AIM measurement of a named AI model, with a command-line tool to issue and check it and a matching PDF.
+- The certificate states its scope and limits, shows "not yet measured" for uncertainty parts that are not measured yet, and can be checked against a signed public status list.
+- Later additions cover certificates for runs with several items, managing entries in the status list, CSV and JSON exports, before-and-after comparisons when a model changes, and fields for policy details.
+- Research inputs are stored with the certificate code: an interim drift value, degrees of freedom for each uncertainty part, evaluator cross-check scores, and a reference anchor list that holds no anchor text.
+
 ## 2.1.2
 
 - 2.1.2 adds the opt-in, off-by-default anonymous first-score count.

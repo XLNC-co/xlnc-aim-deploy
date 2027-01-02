@@ -61,8 +61,26 @@ def _synthetic_paired_reads(shift: float, seed: int = 42, n_items: int = 40, n_j
     return before, after
 
 
+TERMS_DEMO = {
+    "accepted_utc": "2027-01-02T01:00:00Z",
+    "terms_sha256": "a" * 64,
+    "acceptance_record_id": "acc-rec-0001",
+}
+
 class CertificateCompareTests(unittest.TestCase):
     def setUp(self):
+        self._issue_certificate_orig = CERT.issue_certificate
+
+        def _issue(record, **kwargs):
+            if not kwargs.get("sample"):
+                kwargs.setdefault("measured_model", "test-llm")
+                kwargs.setdefault("measured_model_version", "test-version")
+                kwargs.setdefault("terms_acceptance", TERMS_DEMO)
+            return self._issue_certificate_orig(record, **kwargs)
+
+        self._issue_patch = mock.patch.object(CERT, "issue_certificate", side_effect=_issue)
+        self._issue_patch.start()
+        self.addCleanup(self._issue_patch.stop)
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
         self.tmp = Path(self._td.name)

@@ -65,7 +65,7 @@
             "additionalProperties": false,
             "required": [
               "index", "label", "run_id", "record_sha256", "compressed_record_sha256",
-              "compression_spec", "started_utc", "finished_utc", "ratings_source",
+              "started_utc", "finished_utc", "ratings_source",
               "order_sha256", "input_sha256s", "level_named_by_caller", "n_ratings",
               "location", "se_reported"
             ],
@@ -75,7 +75,6 @@
               "run_id": { "type": "string", "minLength": 1 },
               "record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "compressed_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-              "compression_spec": { "const": "canonical-json-ascii-gzip-level9-mtime0-osff" },
               "started_utc": { "type": "string", "minLength": 1 },
               "finished_utc": { "type": "string", "minLength": 1 },
               "ratings_source": { "type": "string", "enum": ["live", "supplied"] },
@@ -121,7 +120,7 @@
     "measurement": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level_named_by_caller", "n_items", "total_ratings", "mean_location", "min_location", "max_location", "between_item_sd", "se_reported_rms", "units", "method"],
+      "required": ["level_named_by_caller", "n_items", "total_ratings", "mean_location", "min_location", "max_location", "between_item_sd", "se_reported_rms", "units", "measurand", "method_name"],
       "properties": {
         "level_named_by_caller": { "type": "integer" },
         "n_items": { "type": "integer", "minimum": 1 },
@@ -132,7 +131,8 @@
         "between_item_sd": { "type": ["number", "null"] },
         "se_reported_rms": { "type": "number" },
         "units": { "type": "string", "minLength": 1 },
-        "method": { "type": "string", "minLength": 1 }
+        "measurand": { "type": "string", "minLength": 1 },
+        "method_name": { "type": "string", "minLength": 1 }
       }
     },
     "uncertainty": { "type": "object" },

@@ -171,7 +171,7 @@ def flatten_certificate(certificate: Mapping[str, Any]) -> dict[str, Any]:
         "n_ratings": n_ratings,
         "location": location,
         "units": str(meas["units"]),
-        "method": str(meas["method"]),
+        "method": str(meas["method_name"]),
         "se": float(unc["se"]),
         "se_independence": float(unc["se_independence"]),
         "recorded_range_low": float(unc["recorded_range_low"]),
