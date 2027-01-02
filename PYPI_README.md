@@ -421,6 +421,8 @@ A harness does not fit, by design, when it needs a pass or fail flag or a score 
 
 What was run for this release: the command and the Harbor add-on, by the tests in this repository. On January 2, 2027, the Model Context Protocol server completed a direct offline test of initialization, tool listing, `aim_list_seats` and `aim_score_order`, and Claude Code 2.1.355 loaded the server and listed its three tools. No Model Context Protocol tool was called from within a client, and the Codex CLI, Gemini CLI, Grok and the function tool hosts were not run. The Inspect AI adapter tests passed against Inspect AI 0.3.298.
 
+Claude Code, Gemini CLI, Codex CLI, Grok, Harbor, Inspect AI, DeepEval and promptfoo are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.
+
 ## The Cal-2027.01 judge picker
 
 The default Cal-2027.01 pack is in `packs/cal_2027_01_b9offset_only_r5/`. The earlier packs `cal_2027_01_b9offset_only_r4` and `cal_2027_01_l8l12` stay in their own folders. Each lists the seatable judges of each level from L8 to L12 in MCpk order, highest MCpk first, with the MCpk numbers. None holds cut values or makes level claims. None lists dependence pairs, because none were measured; that does not mean the judges are independent.

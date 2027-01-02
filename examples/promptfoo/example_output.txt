@@ -46,5 +46,5 @@ test: recorded example order that the scorer refuses (never a number)
   error: Error running Python script: aim_deepeval.scoring.AimNotScored: Not scored. Refusal IDENTITY_UNKNOWN: IDENTITY_UNKNOWN: 'not-a-seat-identity' is not an identity of the Cal-2027.01 records. A refusal is never a number and never a yes-or-no result. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
 
 Note: when the assertion raises on a refusal, promptfoo 0.128.0 stores the row as a failed
-assertion with score 0 and puts the exception text in the error field. That stored 0 is
-promptfoo's record of the exception, not an AIM Deploy location. A refusal is not scored.
+assertion with score 0 and puts the exception text in the error field. The 0 is
+promptfoo's own record of the error, not an estimate. A refusal is not scored.

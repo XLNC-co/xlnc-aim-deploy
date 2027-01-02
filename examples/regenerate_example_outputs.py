@@ -89,8 +89,8 @@ def promptfoo_output():
         lines += [
             "",
             "Note: when the assertion raises on a refusal, promptfoo 0.128.0 stores the row as a failed",
-            "assertion with score 0 and puts the exception text in the error field. That stored 0 is",
-            "promptfoo's record of the exception, not an AIM Deploy location. A refusal is not scored.",
+            "assertion with score 0 and puts the exception text in the error field. The 0 is",
+            "promptfoo's own record of the error, not an estimate. A refusal is not scored.",
         ]
     else:
         lines.append("promptfoo (Node.js) was not found; the assertion was called directly.")

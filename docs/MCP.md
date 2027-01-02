@@ -126,3 +126,7 @@ Or in Google Gemini CLI, settings file (JSON, `~/.gemini/settings.json`):
 ```
 
 To allow live calls, set `AIM_MCP_LIVE=1` and `VENICE_API_KEY` in the environment of the server before calling `aim_live_judge`. The key is never written to disk by this server.
+
+On January 2, 2027, Claude Code 2.1.355 loaded the server and listed its three tools. No Model Context Protocol tool was called from within a client, and the Codex CLI, Gemini CLI and Grok were not run.
+
+Claude Code, Gemini CLI, Codex CLI, Grok, Harbor, Inspect AI, DeepEval and promptfoo are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.

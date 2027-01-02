@@ -75,7 +75,7 @@ Estimate: [value]. Standard error: [X]. At or above your threshold: [yes/no], ba
 
 A refusal is a valid result. It is never a number. When the scorer refuses an order, or no seat order is found, the assertion raises `AimNotScored` and returns no score.
 
-promptfoo 0.128.0 catches an exception from a Python assertion. It stores the row as a failed assertion with score 0 and puts the exception text in the row's error field. That stored 0 is promptfoo's record of the exception, not an AIM Deploy estimate. Read the error text: a row whose error names `AimNotScored` was not scored.
+promptfoo 0.128.0 catches an exception from a Python assertion. It stores the row as a failed assertion with score 0 and puts the exception text in the row's error field. That 0 is promptfoo's own record of the error, not an estimate. Read the error text: a row whose error names `AimNotScored` was not scored.
 
 ## Example output
 
