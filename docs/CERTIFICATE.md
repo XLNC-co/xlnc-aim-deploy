@@ -198,3 +198,11 @@ python3 -B -m aim.deploy.tools.certificate_compare \
 ## Stored uncertainty components and degrees of freedom
 
 `aim/deploy/schemas/u_c_components_v1.json` stores the interim drift component (`u_drift = 0.0178` logits pooled for all levels, Type B, `nu = 2`, label `interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress`) and per-component degrees of freedom (`nu`). Because `u_step_obs` and `u_model` are not yet measured for any level and linking display is disabled across all packs (including `rc-frozen-20261025-l8l12` L10 and L11), `u_c`, `nu_eff`, `k`, and `interval_95` remain `null` and print `not yet measured` everywhere. Missing component `nu` values are never defaulted to 30.
+
+## Evaluator cross-checks (z and zeta scores)
+
+`aim.deploy.certificate_evaluator` computes ISO 13528 style cross-check scores for judges (evaluators) from their paired severity shifts: z against 0 with the panel SD, z against the robust median with the robust spread (1.4826 x MAD), zeta against the assigned value 0 (no change) using each judge's posterior SD, and E_n = zeta / 2. zeta is the primary score. Action limits: |score| <= 2 satisfactory; 2 < |score| < 3 warning; |score| >= 3 action. Warning and action scores are flagged for review only. These cross-checks are informed by ISO/IEC 17043; they are not ISO/IEC 17043 proficiency tests. Scores are local surveillance results and are not printed on a customer certificate unless XLNC decides to print them.
+
+```bash
+python3 -B -m aim.deploy.tools.certificate_evaluator --in judge_shifts.json --out crosscheck_scores.json
+```
