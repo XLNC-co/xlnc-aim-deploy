@@ -120,7 +120,7 @@ def upsert_status_entry(
     reason: Optional[str] = None,
     updated_utc: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Return a validated copy of status_doc with the entry added or updated."""
+    """Return a checked copy of status_doc with the entry added or updated."""
     validate_status_list(status_doc)
     new_entry = validate_status_entry(
         {
