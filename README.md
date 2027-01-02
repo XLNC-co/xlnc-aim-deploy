@@ -1,6 +1,6 @@
 # XLNC AIM Deploy
 
-Install with `pip install xlnc-aim-deploy` (Python 3.12 or newer), then run `aim-deploy --help`.
+Install with `pip install xlnc-aim-deploy` (Python 3.12 or newer), then run `aim-deploy --help`. Optional add-ons: `pip install "xlnc-aim-deploy[deepeval]"` or `pip install "xlnc-aim-deploy[promptfoo]"`. promptfoo runs on Node.js and adds no Python dependency.
 
 Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser.
 
@@ -26,7 +26,9 @@ See [current XLNC pricing](https://xlnc.co/pricing) for details.
 
 If your team already measures a scale, XLNC offers a free working session in which AIM Deploy checks the instrument behind that scale on your own machine, so your evaluation data stays with you. Bring the scale your team already measures and the results you already have on it. Ships with the MHC scale ready to run out of the box; bring or commission other scales as local packs. One session shows the instrument's severity on that scale. It does not by itself settle whether a later score moved because the model changed. To ask, email Matt at XLNC with the subject "Free working session".
 
-Adaptive Intelligent Measurement Deployment System. Open-source release 2.2.0.
+Adaptive Intelligent Measurement Deployment System. Open-source release 2.3.0.
+
+AIM certificates in 2.3.0 name calibration packs by a public release label and SHA-256, link to the run record by SHA-256, and show private judge endpoints as random opaque identifiers. AIM Deploy 2.3.0 issues all new certificates with the current wording only. Both the single-run and multi-item issuers refuse to issue a certificate with 2.2.0 wording. Issuers must use 2.3.0 or later; no real certificate may be issued under 2.2.0 wording. Previously issued 2.2.0 certificates remain verifiable and are not altered. Samples from 2.2.0 remain marked SAMPLE and are not certificates. See [AIM Certificate](https://github.com/XLNC-co/xlnc-aim-deploy/blob/main/docs/CERTIFICATE.md).
 
 Repository: XLNC-co/xlnc-aim-deploy
 
@@ -472,11 +474,13 @@ Function tools. `aim.deploy.seat_scoring.ORDER_JSON_SCHEMA` describes the order.
 
 Model Context Protocol. This repository ships a stdio MCP server: `python3 -B -m aim.deploy.mcp`. It exposes `aim_list_seats`, `aim_score_order` and `aim_live_judge`. Copy-paste client config for Claude Code, OpenAI (Codex / ChatGPT), Grok, and Google (Gemini CLI) is in [docs/MCP.md](docs/MCP.md). Hosted tool use, in which a vendor's servers call the tool, needs a remote server, and this repository does not provide one.
 
-Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md).
+Evaluation harnesses. A result here has no pass mark. It is a location and a range, with no pass or fail and no score from 0 to 1. A harness fits when it can keep the result document as data and can report a refusal as "not scored". Harbor fits through the add-on in this repository (see "AIM Deploy on Harbor"): the add-on stores the result document beside the trial and ends a refused trial as an error, never as a number. Inspect AI documents a scorer that can return an unscored value and keep extra data with it, which is the kind of channel a refusal and a result document need. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md). Optional add-ons for two other tools are described in [docs/DEEPEVAL.md](docs/DEEPEVAL.md) and [docs/PROMPTFOO.md](docs/PROMPTFOO.md). Each requires a threshold that you set, with no default, and its boolean result means only "at or above your threshold". A location is not a pass mark. A refusal raises an error and is never a number.
 
-A harness does not fit, by design, when it needs a pass or fail flag or a score from 0 to 1 for every sample. Do not turn a location into such a flag or score, do not average locations from orders of different levels, and do not report a refusal as 0 or as a fail.
+A harness that needs a yes-or-no result can use the DeepEval or promptfoo add-on. There the result means only that the estimate is at or above a threshold you set. XLNC does not recommend a threshold, and a threshold is not a pass mark.
 
-What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts and other Model Context Protocol clients were not run. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md).
+What was run for this release: the command and the Harbor add-on, by the tests in this repository. On January 2, 2027, the Model Context Protocol server completed a direct offline test of initialization, tool listing, `aim_list_seats` and `aim_score_order`, and Claude Code 2.1.355 loaded the server and listed its three tools. No Model Context Protocol tool was called from within a client, and the Codex CLI, Gemini CLI, Grok and the function tool hosts were not run. The Inspect AI adapter ships in aim_inspect/. See [aim_inspect/README.md](aim_inspect/README.md), [docs/EXPORT_TO_SEAT_ORDER.md](docs/EXPORT_TO_SEAT_ORDER.md), [docs/PROMPTFOO_TO_SEAT_ORDER.md](docs/PROMPTFOO_TO_SEAT_ORDER.md), and [docs/DEEPEVAL_TO_SEAT_ORDER.md](docs/DEEPEVAL_TO_SEAT_ORDER.md).
+
+Claude Code, Gemini CLI, Codex CLI, Grok, Harbor, Inspect AI, DeepEval and promptfoo are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.
 
 ## The Cal-2027.01 judge picker
 
