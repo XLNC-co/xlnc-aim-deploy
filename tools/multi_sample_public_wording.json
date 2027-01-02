@@ -32,7 +32,7 @@
     "This certificate is not an independent evaluation of the model's fitness for any purpose.",
     "This certificate does not establish that any supplier or component is qualified for any purpose.",
     "AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.",
-    "Unsigned or community outputs carry no XLNC signature and make no endorsement claim."
+    "COMMUNITY / UNSIGNED outputs are not from a signed XLNC calibration pack. Not a credential."
   ],
   "notices": {
     "non_accreditation": "XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 calibration certificate, an ISO/IEC 17065 or ISO/IEC 17024 certification, a government certification, or a third-party certification.",

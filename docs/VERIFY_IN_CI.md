@@ -24,8 +24,8 @@ Add `--record run_record.json` to also cross-check the run record hashes.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | The check passed (`"ok": true`). |
-| 1 | The check failed (`"ok": false`). The `errors` list says why. |
+| 0 | The signature and file verification checks passed (`"ok": true`). This is not a pass or fail decision about the LLM or its measurement. |
+| 1 | The signature or file verification check failed (`"ok": false`). The `errors` list says why. This is not a pass or fail decision about the LLM or its measurement. |
 | 2 | The command could not run, for example a missing file or a bad `--public-key` value. |
 
 With `--json`, the report has `status`, `ok`, `certificate_sha256`, `key_id`, `warnings`, and `errors`. A trusted production signature reports `VERIFIED_TRUSTED`.
@@ -101,3 +101,5 @@ The example script does the same with `--status-list status.signed.json`, and fa
 - It does not send holder notices when a certificate changes. Check the status list again before you rely on a certificate.
 - It does not check every visible line of a printed PDF against the signed JSON. Compare the printed page with the signed values shown at https://xlnc.co/verify.
 - It does not make a pass or fail decision about the LLM. A certificate reports a location and uncertainty only.
+
+GitHub Actions and Python are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.

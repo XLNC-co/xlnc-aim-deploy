@@ -51,7 +51,7 @@ def main(out_path):
     cert["decision_rule_statement"] = public["decision_rule_statement"]
     cert["non_claims"] = list(public["non_claims"])
     cert["validity"]["summary"] = public["validity"]["summary"]
-    cert["notices"]["unsigned_warning"] = None
+    cert["notices"]["unsigned_warning"] = "COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential."
     cert["uncertainty"].pop("method_status", None)
     for key in ("calibration_data_sha256",):
         if key in public["pack"]:
@@ -66,7 +66,6 @@ def main(out_path):
     assert pub.hex() != CERT.XLNC_CERT_PUBLIC_KEY_HEX
     cert["signature"] = {
         "algorithm": "Ed25519",
-        "domain_prefix": MULTI.DOMAIN_PREFIX_LABEL,
         "key_id": TEST_KEY_ID,
         "public_key_sha256": CERT.public_key_sha256(pub),
         "signature_hex": sig.hex(),

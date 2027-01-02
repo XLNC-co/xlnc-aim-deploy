@@ -119,7 +119,12 @@ def main(argv: list[str] | None = None) -> int:
 
     for problem in problems:
         print(f"problem: {problem}")
-    print("result: PASS" if not problems else "result: FAIL")
+    if cert.get("sample"):
+        print("SAMPLE / TEST: not an AIM certificate.")
+    if not problems:
+        print("Verification check passed. This check covers only the signature and any requested matching and status checks. It makes no pass or fail decision about the LLM or its measurement.")
+    else:
+        print("Verification check failed. See the problems listed above about the signature or a requested matching or status check. This check makes no pass or fail decision about the LLM or its measurement.")
     return 0 if not problems else 1
 
 

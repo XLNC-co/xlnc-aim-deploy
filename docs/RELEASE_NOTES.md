@@ -29,6 +29,7 @@ These notes list what changed in the software and its pages. Calibration packs h
 - Added `docs/VERIFY_IN_CI.md`, which explains how to verify an AIM certificate in CI, with an example script `docs/examples/verify_certificate_ci.py` and a GitHub Actions snippet to copy into your own workflow.
 - Added a DeepEval metric (`aim_deepeval`) and a promptfoo assertion (`aim_promptfoo`), with guides in `docs/DEEPEVAL.md` and `docs/PROMPTFOO.md` and examples under `examples/`.
 - Added a generator for a synthetic multi-item SAMPLE certificate, `tools/make_multi_sample.py`, signed with the public SAMPLE test key only.
+DeepEval, promptfoo and GitHub Actions are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.
 
 ## 2.2.0
 
