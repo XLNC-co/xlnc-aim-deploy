@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/xlnc.aim.certificate_multi.v1.schema.json",
+  "title": "XLNC AIM Multi-Item Certificate v1",
+  "description": "Self-declared XLNC measurement certificate covering one or more completed aim.deploy.run_record.v1 runs with a SHA-256 record linking each run record, the item set, the calibration pack, and the scoring engine.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "title",
+    "certificate_id",
+    "issued_at_utc",
+    "status_label",
+    "sample",
+    "sample_notice",
+    "issuer",
+    "aim_deploy_version",
+    "attestation",
+    "sha256_record",
+    "measurement",
+    "uncertainty",
+    "surveillance",
+    "decision_rule",
+    "decision_rule_statement",
+    "validity",
+    "scope",
+    "non_claims",
+    "notices",
+    "terms_acceptance",
+    "signature"
+  ],
+  "properties": {
+    "schema": { "const": "xlnc.aim.certificate_multi.v1" },
+    "title": { "type": "string", "minLength": 1 },
+    "certificate_id": { "type": "string", "minLength": 1 },
+    "issued_at_utc": { "type": "string", "format": "date-time" },
+    "status_label": { "type": "string", "enum": ["SIGNED", "COMMUNITY / UNSIGNED", "SAMPLE / TEST"] },
+    "sample": { "type": "boolean" },
+    "sample_notice": { "type": ["string", "null"] },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization", "url", "accreditation_status"],
+      "properties": {
+        "organization": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "accreditation_status": { "const": "NOT_ACCREDITED" }
+      }
+    },
+    "aim_deploy_version": { "type": "string", "minLength": 1 },
+    "attestation": { "type": "string", "minLength": 1 },
+    "sha256_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "item_count", "item_set_sha256", "run_records", "pack", "engine", "judge_identities"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+        "item_count": { "type": "integer", "minimum": 1 },
+        "item_set_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "run_records": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index", "label", "run_id", "record_sha256", "compressed_record_sha256",
+              "compression_spec", "started_utc", "finished_utc", "ratings_source",
+              "order_sha256", "input_sha256s", "level_named_by_caller", "n_ratings",
+              "location", "se_reported"
+            ],
+            "properties": {
+              "index": { "type": "integer", "minimum": 0 },
+              "label": { "type": "string", "minLength": 1 },
+              "run_id": { "type": "string", "minLength": 1 },
+              "record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "compressed_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "compression_spec": { "const": "canonical-json-ascii-gzip-level9-mtime0-osff" },
+              "started_utc": { "type": "string", "minLength": 1 },
+              "finished_utc": { "type": "string", "minLength": 1 },
+              "ratings_source": { "type": "string", "enum": ["live", "supplied"] },
+              "order_sha256": { "type": ["string", "null"] },
+              "input_sha256s": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" } },
+              "level_named_by_caller": { "type": "integer" },
+              "n_ratings": { "type": "integer", "minimum": 1 },
+              "location": { "type": "number" },
+              "se_reported": { "type": "number" }
+            }
+          }
+        },
+        "pack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pack_id", "manifest_sha256", "signature_status", "key_id", "calibration_created", "table_sha256", "step_values_sha256", "pack_record_sha256"],
+          "properties": {
+            "pack_id": { "type": "string", "minLength": 1 },
+            "manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "signature_status": { "type": "string", "minLength": 1 },
+            "key_id": { "type": ["string", "null"] },
+            "calibration_created": { "type": ["string", "null"] },
+            "table_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "step_values_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "pack_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        },
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["build_version", "build_commit", "engine_py_blob_sha1", "artifact_py_blob_sha1", "engine_record_sha256"],
+          "properties": {
+            "build_version": { "type": "string", "minLength": 1 },
+            "build_commit": { "type": ["string", "null"] },
+            "engine_py_blob_sha1": { "type": "string" },
+            "artifact_py_blob_sha1": { "type": "string" },
+            "engine_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        },
+        "judge_identities": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level_named_by_caller", "n_items", "total_ratings", "mean_location", "min_location", "max_location", "between_item_sd", "se_reported_rms", "units", "method"],
+      "properties": {
+        "level_named_by_caller": { "type": "integer" },
+        "n_items": { "type": "integer", "minimum": 1 },
+        "total_ratings": { "type": "integer", "minimum": 1 },
+        "mean_location": { "type": "number" },
+        "min_location": { "type": "number" },
+        "max_location": { "type": "number" },
+        "between_item_sd": { "type": ["number", "null"] },
+        "se_reported_rms": { "type": "number" },
+        "units": { "type": "string", "minLength": 1 },
+        "method": { "type": "string", "minLength": 1 }
+      }
+    },
+    "uncertainty": { "type": "object" },
+    "surveillance": { "type": "object" },
+    "decision_rule": { "type": ["object", "null"] },
+    "decision_rule_statement": { "type": "string", "minLength": 1 },
+    "validity": { "type": "object" },
+    "scope": { "type": "object" },
+    "non_claims": { "type": "array", "items": { "type": "string" } },
+    "notices": { "type": "object" },
+    "terms_acceptance": { "type": "object" },
+    "signature": { "type": ["object", "null"] }
+  }
+}
