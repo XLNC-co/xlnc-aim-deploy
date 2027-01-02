@@ -102,7 +102,6 @@
         "run_id",
         "record_sha256",
         "compressed_record_sha256",
-        "compression_spec",
         "started_utc",
         "finished_utc",
         "ratings_source"
@@ -119,9 +118,6 @@
         "compressed_record_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
-        },
-        "compression_spec": {
-          "const": "canonical-json-ascii-gzip-level9-mtime0-osff"
         },
         "started_utc": {
           "type": "string",
