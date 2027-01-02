@@ -134,3 +134,22 @@ When an export of measurement results is built, it copies verbatim from the cert
 It includes the status at the time of export in the same four fields, with a reason only from the six fixed categories, plus:
 
 > The status shown in this export is the status at the time of export. Check xlnc.co/verify for the current status.
+
+## Multi-item runs and SHA-256 record
+
+`xlnc.aim.certificate_multi.v1` covers a run with one or more items or occasions under the same calibration pack, engine build, and caller-named level. Each multi-item certificate includes a `sha256_record` block linking:
+
+- each source run record (`record_sha256` and `compressed_record_sha256`),
+- the ordered item set (`item_set_sha256`),
+- the calibration pack (`pack_record_sha256`, `manifest_sha256`, `table_sha256`, `step_values_sha256`), and
+- the scoring engine (`engine_record_sha256`, `build_commit`, `engine_py_blob_sha1`, `artifact_py_blob_sha1`).
+
+```bash
+python3 -B -m aim.deploy.tools.certificate_multi issue \
+  --records run1.json run2.json \
+  --labels occasion-1 occasion-2 \
+  --out multi_certificate.json
+
+python3 -B -m aim.deploy.tools.certificate_multi verify multi_certificate.json \
+  --records run1.json run2.json
+```
