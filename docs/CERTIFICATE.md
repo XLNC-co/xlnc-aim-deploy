@@ -168,3 +168,13 @@ python3 -B -m aim.deploy.tools.certificate_status add \
   --reason "Endpoint changed"
 python3 -B -m aim.deploy.tools.certificate_status validate --file status.json
 ```
+
+## Exports (CSV, flat JSON summary, and draft evidence packs)
+
+`aim.deploy.tools.certificate_export` exports single-run and multi-item certificates to a flat JSON summary (`xlnc.aim.certificate_export_flat.v1`), RFC 4180 CSV, or draft evidence-pack mappings (`general`, `eu_ai_act_art15`, `auditor_evidence`, `insurer_questionnaire`, marked `DRAFT_AWAITING_LAW_REVIEW`). Every export preserves the exact `not yet measured` wording for unmeasured components and explicitly lists missing or customer-owned fields.
+
+```bash
+python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format json --out summary.json
+python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format csv --out summary.csv
+python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format evidence-pack --template eu_ai_act_art15 --out evidence_pack.json
+```
