@@ -53,7 +53,6 @@ ALLOWED_STATUS_REASONS: tuple[str, ...] = (
 CERTIFICATE_TITLE = "AIM certificate"
 DOMAIN_PREFIX = b"xlnc.aim.certificate.v1\x00"
 DOMAIN_PREFIX_LABEL = "xlnc.aim.certificate.v1\\x00"
-COMPRESSION_SPEC = "canonical-json-ascii-gzip-level9-mtime0-osff"
 VERIFY_BASE_URL = "https://xlnc.co/verify"
 
 # Pinned XLNC production certificate signing public key (separate from the pack signing key).
@@ -722,7 +721,6 @@ def issue_certificate(
             "run_id": str(record["run_id"]),
             "record_sha256": str(record["record_sha256"]),
             "compressed_record_sha256": comp_sha,
-            "compression_spec": COMPRESSION_SPEC,
             "started_utc": str(record["started_utc"]),
             "finished_utc": str(record["finished_utc"]),
             "ratings_source": str(record["ratings_source"]),

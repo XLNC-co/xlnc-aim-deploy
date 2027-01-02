@@ -106,6 +106,8 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(cert["schema"], "xlnc.aim.certificate.v1")
         self.assertEqual(cert["title"], "AIM certificate")
         self.assertEqual(cert["status_label"], "SIGNED")
+        self.assertNotIn("compression_spec", cert["run_record_ref"])
+        self.assertNotIn("canonical-json-ascii-gzip-level9-mtime0-osff", json.dumps(cert))
         self.assertFalse(cert["sample"])
         self.assertEqual(cert["terms_acceptance"], SHAREABLE_TERMS)
         self.assertNotIn("account_id", cert["terms_acceptance"])
@@ -654,6 +656,34 @@ class CertificateTests(unittest.TestCase):
             self.assertFalse(info["measured"])
             self.assertIsNone(info["linking_error_logit"])
             self.assertEqual(info["statement"] if "statement" in info else CERT.LINKING_ERROR_UNMEASURED_STATEMENT, CERT.LINKING_ERROR_UNMEASURED_STATEMENT)
+
+    def test_public_certificate_omits_compression_spec(self):
+        schema = json.loads((TREE / "aim" / "deploy" / "schemas" / "xlnc_aim_certificate_v1.schema.json").read_text(encoding="utf-8"))
+        ref_schema = schema["properties"]["run_record_ref"]
+        self.assertNotIn("compression_spec", ref_schema["required"])
+        self.assertNotIn("compression_spec", ref_schema["properties"])
+        self.assertFalse(ref_schema["additionalProperties"])
+        issued = [
+            CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id),
+            CERT.issue_certificate(self.record),
+            CERT.issue_certificate(self.record, signing_seed=self.seed, key_id="xlnc-cert-SAMPLE-TEST-KEY", sample=True),
+        ]
+        for cert in issued:
+            self.assertNotIn("compression_spec", cert["run_record_ref"])
+            self.assertTrue(set(ref_schema["required"]) <= set(cert["run_record_ref"]))
+            self.assertTrue(set(cert["run_record_ref"]) <= set(ref_schema["properties"]))
+            self.assertNotIn("compression_spec", CERT_PDF.extract_certificate_from_pdf(CERT_PDF.render_certificate_pdf(cert))["run_record_ref"])
+
+    def test_qr_captions_are_readable(self):
+        import re
+        cert = CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id)
+        pdf = CERT_PDF.render_certificate_pdf(cert)
+        captions = re.findall(rb"q ([0-9.]+) ([0-9.]+) ([0-9.]+) rg BT /F[123] ([0-9.]+) Tf [0-9.]+ [0-9.]+ Td \((Key: [^)]*|SHA: [^)]*)\) Tj", pdf)
+        self.assertEqual(len(captions), 2)
+        for r, g, b, size, text in captions:
+            self.assertGreaterEqual(float(size), 7.0)
+            for channel in (r, g, b):
+                self.assertLessEqual(float(channel), 0.25)
 
 
 if __name__ == "__main__":

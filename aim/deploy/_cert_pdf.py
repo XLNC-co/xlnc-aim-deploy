@@ -660,7 +660,19 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
 
     # Right column: QR box
     qr_size_pt = 94.0
-    qr_panel_h = 136.0
+    qr_sig = certificate.get("signature")
+    qr_key_label = str(qr_sig["key_id"]) if isinstance(qr_sig, Mapping) else "unsigned"
+    key_caption = f"Key: {qr_key_label}"
+    key_lines = []
+    rest = key_caption
+    while len(rest) > 23:
+        cut = rest.rfind("-", 0, 23) + 1
+        if cut < 6:
+            cut = 23
+        key_lines.append(rest[:cut])
+        rest = rest[cut:]
+    key_lines.append(rest)
+    qr_panel_h = max(136.0, 100.0 + 12.0 + 9.0 * (len(key_lines) + 1) + 5.0)
     qr_panel_y = top_mid_y - qr_panel_h + 6.0
     draw_rect(qr_x, qr_panel_y, qr_box_w, qr_panel_h, (0.97, 0.98, 0.99), (0.80, 0.84, 0.90))
 
@@ -680,10 +692,13 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     add("Q")
 
     sig = certificate.get("signature")
-    key_label = sig["key_id"] if isinstance(sig, Mapping) else "unsigned"
-    draw_text(qr_x + 7, qr_panel_y + 24, "Verify: xlnc.co/verify", font="F2", size=6.8, rgb=(0.10, 0.16, 0.28))
-    draw_text(qr_x + 7, qr_panel_y + 15, f"Key: {key_label}", font="F3", size=5.2, rgb=(0.25, 0.28, 0.34))
-    draw_text(qr_x + 7, qr_panel_y + 6, f"SHA: {cert_sha[:16]}...", font="F3", size=5.8, rgb=(0.25, 0.28, 0.34))
+    caption_y = q_origin_y - 12.0
+    draw_text(qr_x + 7, caption_y, "Verify: xlnc.co/verify", font="F2", size=7.0, rgb=(0.10, 0.16, 0.28))
+    for caption in key_lines:
+        caption_y -= 9.0
+        draw_text(qr_x + 7, caption_y, caption, font="F3", size=7.0, rgb=(0.15, 0.15, 0.15))
+    caption_y -= 9.0
+    draw_text(qr_x + 7, caption_y, f"SHA: {cert_sha[:16]}...", font="F1", size=7.0, rgb=(0.15, 0.15, 0.15))
 
     y = min(y, qr_panel_y) - 6.0
     draw_line(margin, y, margin + content_w, y)
