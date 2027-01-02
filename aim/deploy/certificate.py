@@ -117,9 +117,8 @@ SCALE_REFERENCE_STATEMENT = (
     "Scale reference: the scale named with this measurement result is XLNC's own calibration scale. "
     "No claim of metrological traceability to the International System of Units (SI) or to a national metrology institute is made."
 )
-INDEPENDENT_EVALUATION_STATEMENT = (
-    "XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose."
-)
+INDEPENDENT_EVALUATION_STATEMENT = "This certificate is not an independent evaluation of the model's fitness for any purpose."
+LEGACY_INDEPENDENT_EVALUATION_STATEMENT = "XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose."
 SUPPLIER_QUALIFICATION_STATEMENT = (
     "This certificate does not establish that any supplier or component is qualified for any purpose."
 )
@@ -132,13 +131,7 @@ RECORD_LINKS_DESCRIPTION = (
     "Record linking this certificate to its calibration pack and run record through SHA-256 fingerprints."
 )
 VALIDITY_MODEL = "EVIDENCE_BASED_NO_CALENDAR_EXPIRY"
-VALIDITY_SUMMARY = (
-    "Validity is evidence-based with no calendar expiry. This certificate remains current "
-    "only for the named calibration pack, judge endpoints, and run record. It is invalidated "
-    "by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. "
-    "This certificate applies only to the LLM and version named on it. "
-    "A new named LLM or model version does not by itself withdraw this certificate."
-)
+VALIDITY_SUMMARY = "Validity is evidence-based with no calendar expiry. This certificate remains current only for the named calibration pack, judge endpoints, and run record. It is invalidated by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. A new named LLM or model version does not by itself withdraw this certificate."
 VALIDITY_TRIGGERS = [
     "judge_endpoint_change",
     "detected_anchor_drift",
@@ -146,16 +139,14 @@ VALIDITY_TRIGGERS = [
     "certificate_withdrawal",
 ]
 
-APPROVED_SCOPE_STATEMENT = (
-    "This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people."
-)
+APPROVED_SCOPE_STATEMENT = "This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties."
+LEGACY_APPROVED_SCOPE_STATEMENT = "This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people."
 DEFAULT_SCOPE_STATEMENTS = [
     APPROVED_SCOPE_STATEMENT,
 ]
 
-EMPLOYMENT_USE_STATEMENT = (
-    "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
-)
+EMPLOYMENT_USE_STATEMENT = "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" Neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
+LEGACY_EMPLOYMENT_USE_STATEMENT = "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
 CONFORMITY_ASSESSMENT_STATEMENT = "This certificate is not a conformity assessment under any law, regulation or standard."
 DEFAULT_NON_CLAIMS = [
     ATTESTATION_STATEMENT,
@@ -887,11 +878,11 @@ def verify_certificate(
         errors.append("Missing or empty non_claims block")
     if not certificate.get("sample"):
         statements = scope.get("statements") if isinstance(scope, Mapping) else None
-        if not isinstance(statements, list) or APPROVED_SCOPE_STATEMENT not in statements:
+        if not isinstance(statements, list) or not any(x in statements for x in (APPROVED_SCOPE_STATEMENT, LEGACY_APPROVED_SCOPE_STATEMENT)):
             errors.append("Production certificate scope is missing the approved scope statement")
-        if isinstance(scope, Mapping) and scope.get("subject_scope") != APPROVED_SCOPE_STATEMENT:
+        if isinstance(scope, Mapping) and scope.get("subject_scope") not in (APPROVED_SCOPE_STATEMENT, LEGACY_APPROVED_SCOPE_STATEMENT):
             errors.append("Production certificate subject_scope is missing the approved scope statement")
-        if not isinstance(non_claims, list) or EMPLOYMENT_USE_STATEMENT not in non_claims:
+        if not isinstance(non_claims, list) or not any(x in non_claims for x in (EMPLOYMENT_USE_STATEMENT, LEGACY_EMPLOYMENT_USE_STATEMENT)):
             errors.append("Production certificate non_claims is missing the approved employment statement")
         if not isinstance(non_claims, list) or CONFORMITY_ASSESSMENT_STATEMENT not in non_claims:
             errors.append("Production certificate non_claims is missing the conformity assessment statement")
