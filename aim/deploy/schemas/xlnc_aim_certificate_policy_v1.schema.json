@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/xlnc.aim.certificate_policy_refs.v1.schema.json",
+  "title": "XLNC AIM Certificate Policy Metadata Fields v1",
+  "description": "Structured policy reference fields (impartiality, conflict declaration, complaints/appeals, named signatory, records retention) for certificates XLNC issues itself. Fields only; policy text awaits legal review and adoption.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "status",
+    "scope_note",
+    "impartiality_policy_ref",
+    "conflict_declaration",
+    "complaints_appeals_ref",
+    "named_signatory",
+    "records_retention_ref"
+  ],
+  "properties": {
+    "schema": { "const": "xlnc.aim.certificate_policy_refs.v1" },
+    "status": { "type": "string", "enum": ["PENDING_LAW_REVIEW_AND_ADOPTION", "ADOPTED"] },
+    "scope_note": { "type": "string", "minLength": 1 },
+    "impartiality_policy_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_id", "version", "url", "sha256"],
+      "properties": {
+        "document_id": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "url": { "type": ["string", "null"] },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "conflict_declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declared", "statement_ref"],
+      "properties": {
+        "declared": { "type": ["boolean", "null"] },
+        "statement_ref": { "type": ["string", "null"] }
+      }
+    },
+    "complaints_appeals_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_id", "version", "url", "contact_channel"],
+      "properties": {
+        "document_id": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "url": { "type": ["string", "null"] },
+        "contact_channel": { "type": ["string", "null"] }
+      }
+    },
+    "named_signatory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "role", "organization"],
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "role": { "type": ["string", "null"] },
+        "organization": { "type": ["string", "null"] }
+      }
+    },
+    "records_retention_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_id", "version", "url"],
+      "properties": {
+        "document_id": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "url": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

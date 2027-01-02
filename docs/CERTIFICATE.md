@@ -190,3 +190,7 @@ python3 -B -m aim.deploy.tools.certificate_compare \
   --paired-reads paired_reads.json \
   --out as_found_as_left.json
 ```
+
+## Policy metadata fields (pending legal review)
+
+`aim.deploy.certificate_policy` defines structured metadata fields (`xlnc.aim.certificate_policy_refs.v1`) for certificates XLNC issues itself: `impartiality_policy_ref`, `conflict_declaration`, `complaints_appeals_ref`, `named_signatory`, and `records_retention_ref`. Policy text awaits legal review and adoption; default records carry `status: PENDING_LAW_REVIEW_AND_ADOPTION` with null reference fields.
