@@ -1,0 +1,14 @@
+{
+  "schema": "aim.deploy.seat_order.v1",
+  "level": 10,
+  "ratings": [
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    },
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    }
+  ]
+}

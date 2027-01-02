@@ -2,7 +2,7 @@
 
 A judge's severity can change when the provider updates the endpoint. If you grade outputs with an LLM judge in DeepEval, you can score those grades with AIM Deploy to separate judge severity from the capability of the text.
 
-This page is documentation only. It adds no DeepEval metric.
+To score a seat order from inside DeepEval, see the add-on page [DEEPEVAL.md](DEEPEVAL.md).
 
 ## What maps
 

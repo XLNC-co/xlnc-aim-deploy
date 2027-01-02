@@ -419,7 +419,7 @@ Evaluation harnesses. A result here has no pass mark. It is a location and a ran
 
 A harness does not fit, by design, when it needs a pass or fail flag or a score from 0 to 1 for every sample. Do not turn a location into such a flag or score, do not average locations from orders of different levels, and do not report a refusal as 0 or as a fail.
 
-What was run for this release: the command and the Harbor add-on, by the tests in this repository. The function tool hosts and Model Context Protocol clients were not run. The Inspect AI adapter tests passed against Inspect AI 0.3.298.
+What was run for this release: the command and the Harbor add-on, by the tests in this repository. On January 2, 2027, the Model Context Protocol server completed a direct offline test of initialization, tool listing, `aim_list_seats` and `aim_score_order`, and Claude Code 2.1.355 loaded the server and listed its three tools. No Model Context Protocol tool was called from within a client, and the Codex CLI, Gemini CLI, Grok and the function tool hosts were not run. The Inspect AI adapter tests passed against Inspect AI 0.3.298.
 
 ## The Cal-2027.01 judge picker
 

@@ -1,0 +1,43 @@
+example output from a live run on January 2, 2027
+Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+Text rated:
+The city library decided to extend its evening hours. Some readers work during the day and cannot visit before closing time. Other staff worried that longer hours would require more employees. The library could try the new schedule for three months and compare visitor counts with staffing needs before making a final decision.
+
+Ratings returned:
+{
+  "schema": "aim.deploy.seat_order.v1",
+  "level": 10,
+  "ratings": [
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    },
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    }
+  ]
+}
+
+score (location, logits): -1.6040454074631996
+standard error: 0.7075570689957952
+at or above your threshold: no
+reason: Estimate: -1.604 logits. Standard error: 0.708. At or above your threshold: no, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+
+example output
+example output. Made offline from recorded example ratings with the existing seat scorer. Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+DeepEval add-on: aim_deepeval.AimMhcMetric, example threshold -1.0 (not a pass mark).
+
+order_l10.json (recorded example ratings):
+  score (location, logits): -0.8623701388727941
+  standard error: 0.8414062217334267
+  is_successful (at or above your threshold): True
+  reason: Estimate: -0.862 logits. Standard error: 0.841. At or above your threshold: yes, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+
+order_refused.json (the scorer refuses it):
+  raised: AimNotScored
+  score: None (never a number)
+  error: Not scored. Refusal IDENTITY_UNKNOWN: IDENTITY_UNKNOWN: 'not-a-seat-identity' is not an identity of the Cal-2027.01 records. A refusal is never a number and never a yes-or-no result. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+  is_successful: None

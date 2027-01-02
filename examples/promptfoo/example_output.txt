@@ -1,0 +1,50 @@
+example output from a live run on January 2, 2027
+Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+Text rated:
+Plants need light, water, and carbon dioxide to grow. If one of these is missing, growth slows or stops. A gardener who notices yellow leaves should therefore check several conditions, such as soil moisture and sunlight, rather than assume that adding fertilizer will solve every problem.
+
+Ratings returned:
+{
+  "schema": "aim.deploy.seat_order.v1",
+  "level": 10,
+  "ratings": [
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    },
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 6
+    }
+  ]
+}
+
+{
+  "pass": false,
+  "score": -1.0338826158383354,
+  "reason": "Estimate: -1.034 logits. Standard error: 0.806. At or above your threshold: no, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.",
+  "namedScores": {
+    "aim_location": -1.0338826158383354,
+    "aim_standard_error": 0.8062137515013842
+  }
+}
+
+example output
+example output. Made offline from recorded example ratings with the existing seat scorer. Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+promptfoo add-on: aim_promptfoo/assert_aim.py, example threshold -1.0 (not a pass mark).
+Run with promptfoo eval.
+
+test: recorded example order at level 10
+  success: True  score: -0.8623701388727941
+  reason: Estimate: -0.862 logits. Standard error: 0.841. At or above your threshold: yes, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+
+test: recorded example order that the scorer refuses (never a number)
+  success: False  score: 0
+  reason: Error running Python script: aim_deepeval.scoring.AimNotScored: Not scored. Refusal IDENTITY_UNKNOWN: IDENTITY_UNKNOWN: 'not-a-seat-identity' is not an identity of the Cal-2027.01 records. A refusal is never a number and never a yes-or-no result. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+  error: Error running Python script: aim_deepeval.scoring.AimNotScored: Not scored. Refusal IDENTITY_UNKNOWN: IDENTITY_UNKNOWN: 'not-a-seat-identity' is not an identity of the Cal-2027.01 records. A refusal is never a number and never a yes-or-no result. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.
+
+Note: when the assertion raises on a refusal, promptfoo 0.128.0 stores the row as a failed
+assertion with score 0 and puts the exception text in the error field. That stored 0 is
+promptfoo's record of the exception, not an AIM Deploy location. A refusal is not scored.

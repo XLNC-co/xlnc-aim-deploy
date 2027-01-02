@@ -1,0 +1,26 @@
+example output from a live run on January 2, 2027
+Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+Text rated:
+The city library decided to extend its evening hours. Some readers work during the day and cannot visit before closing time. Other staff worried that longer hours would require more employees. The library could try the new schedule for three months and compare visitor counts with staffing needs before making a final decision.
+
+Ratings returned:
+{
+  "schema": "aim.deploy.seat_order.v1",
+  "level": 10,
+  "ratings": [
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    },
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    }
+  ]
+}
+
+score (location, logits): -1.6040454074631996
+standard error: 0.7075570689957952
+at or above your threshold: no
+reason: Estimate: -1.604 logits. Standard error: 0.708. At or above your threshold: no, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.

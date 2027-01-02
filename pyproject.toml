@@ -29,6 +29,10 @@ dependencies = ["numpy>=2.5,<3"]
 
 [project.optional-dependencies]
 certificate = ["cryptography>=42"]
+# Optional add-ons. deepeval is tested from 4.3.7. promptfoo is a Node.js tool (tested at 0.128.0)
+# and needs no Python dependency; the extra is kept so the add-on can be named at install time.
+deepeval = ["deepeval>=4.3.7"]
+promptfoo = []
 keywords = ["llm-evaluation", "llm-as-a-judge", "rasch", "psychometrics", "mcp"]
 
 [project.urls]
@@ -58,6 +62,9 @@ path = "hatch_build.py"
 "aim" = "aim_deploy_tree/aim"
 "aim_harbor" = "aim_deploy_tree/aim_harbor"
 "aim_inspect" = "aim_deploy_tree/aim_inspect"
+"aim_deepeval" = "aim_deploy_tree/aim_deepeval"
+"aim_promptfoo" = "aim_deploy_tree/aim_promptfoo"
+"examples" = "aim_deploy_tree/examples"
 "bin" = "aim_deploy_tree/bin"
 "data" = "aim_deploy_tree/data"
 "docs" = "aim_deploy_tree/docs"
@@ -84,6 +91,9 @@ include = [
   "/aim",
   "/aim_harbor",
   "/aim_inspect",
+  "/aim_deepeval",
+  "/aim_promptfoo",
+  "/examples",
   "/bin",
   "/data",
   "/docs",

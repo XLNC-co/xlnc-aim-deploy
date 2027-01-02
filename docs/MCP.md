@@ -68,7 +68,7 @@ The command line tool `live_judge` also writes each rating to `<OUT>.journal.jso
 claude mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-Or in Claude Code MCP settings:
+Or in Claude Code, JSON, project file `.mcp.json` (shared by the project) or user file `~/.claude.json`:
 
 ```json
 {
@@ -88,28 +88,23 @@ Codex CLI:
 codex mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-ChatGPT desktop MCP config:
+The ChatGPT desktop app, Codex CLI, and the Codex IDE extension share one configuration file, `~/.codex/config.toml`. Add this table there (TOML, for the ChatGPT desktop app and Codex, file `~/.codex/config.toml`):
 
-```json
-{
-  "mcpServers": {
-    "aim-deploy": {
-      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
-    }
-  }
-}
+```toml
+[mcp_servers.aim-deploy]
+command = "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
 ```
+
+In the ChatGPT desktop app you can also open Settings, select MCP servers, select Add server, choose STDIO, and give the launcher path as the command. Then restart the app.
 
 ## Grok
 
-```json
-{
-  "mcpServers": {
-    "aim-deploy": {
-      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
-    }
-  }
-}
+Grok reads `~/.grok/config.toml` (or `$GROK_HOME/config.toml` when `GROK_HOME` is set). Add this table there (TOML, for Grok, file `~/.grok/config.toml`):
+
+```toml
+[mcp_servers.aim-deploy]
+command = "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
+enabled = true
 ```
 
 ## Google (Gemini CLI)
@@ -118,7 +113,7 @@ ChatGPT desktop MCP config:
 gemini mcp add aim-deploy /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-Or in Gemini CLI settings:
+Or in Google Gemini CLI, settings file (JSON, `~/.gemini/settings.json`):
 
 ```json
 {
