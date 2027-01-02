@@ -17,6 +17,7 @@ standard cryptography Ed25519 implementation (optional extra: xlnc-aim-deploy[ce
 from __future__ import annotations
 
 import gzip
+import math
 import hashlib
 import json
 import os
@@ -33,6 +34,9 @@ from aim.deploy import uncertainty as UNC
 SCHEMA = "xlnc.aim.certificate.v1"
 ACCEPTANCE_RECORD_SCHEMA = "xlnc.aim.terms_acceptance_record.v1"
 STATUS_LIST_SCHEMA = "xlnc.aim.certificate_status.v1"
+STATUS_DOMAIN_PREFIX = b"xlnc.aim.certificate.status.v1\x00"
+STATUS_DOMAIN_PREFIX_LABEL = "xlnc.aim.certificate.status.v1\\x00"
+MEASURED_MODEL_NOT_RECORDED = "not recorded"
 TERMS_ACCEPTANCE_CHECKBOX_LABEL = (
     "I agree to the XLNC Terms of Service, including the AIM certificates section."
 )
@@ -83,9 +87,7 @@ DECISION_RULE_REDLINE6_STATEMENT = (
 DECISION_RULE_RESEARCH_STATEMENT = (
     "Location and uncertainty only. No pass/fail decision rule applied."
 )
-DECISION_RULE_UNMEASURED_STATEMENT = (
-    f"{DECISION_RULE_REDLINE6_STATEMENT} {DECISION_RULE_RESEARCH_STATEMENT}"
-)
+DECISION_RULE_UNMEASURED_STATEMENT = DECISION_RULE_REDLINE6_STATEMENT
 NON_ACCREDITATION_NOTICE = (
     "XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. "
     "XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 "
@@ -104,9 +106,29 @@ UNSIGNED_WARNING = (
     "COMMUNITY / UNSIGNED. Not a credential. This output carries no XLNC signature."
 )
 RECORDED_RANGE_LABEL = (
-    "partial range: measurement and seat calibration only; "
-    "omits step, linking, drift and model uncertainty"
+    "partial range: the reported uncertainty is understated. It includes measurement and seat calibration only "
+    "and omits step, linking, drift and model uncertainty; the actual error may be larger than the uncertainty shown. "
+    "This partial range is not a 95% interval."
 )
+MEASURAND_STATEMENT = (
+    "Measurand: the location, on the scale stated in this certificate, of the outputs of the LLM and version named in this certificate at the stated time."
+)
+METHOD_NAME = "AIM measurement method"
+SCALE_REFERENCE_STATEMENT = (
+    "Scale reference: the scale named with this measurement result is XLNC's own calibration scale. "
+    "No claim of metrological traceability to the International System of Units (SI) or to a national metrology institute is made."
+)
+INDEPENDENT_EVALUATION_STATEMENT = (
+    "XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose."
+)
+SUPPLIER_QUALIFICATION_STATEMENT = (
+    "This certificate does not establish that any supplier or component is qualified for any purpose."
+)
+INVALID_STATUS_REASONS = frozenset({
+    "Endpoint changed",
+    "Anchor drift detected",
+    "Fingerprint or signature check failed",
+})
 RECORD_LINKS_DESCRIPTION = (
     "Record linking this certificate to its calibration pack and run record through SHA-256 fingerprints."
 )
@@ -114,7 +136,9 @@ VALIDITY_MODEL = "EVIDENCE_BASED_NO_CALENDAR_EXPIRY"
 VALIDITY_SUMMARY = (
     "Validity is evidence-based with no calendar expiry. This certificate remains current "
     "only for the named calibration pack, judge endpoints, and run record. It is invalidated "
-    "by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal."
+    "by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. "
+    "This certificate applies only to the LLM and version named on it. "
+    "A new named LLM or model version does not by itself withdraw this certificate."
 )
 VALIDITY_TRIGGERS = [
     "judge_endpoint_change",
@@ -123,19 +147,25 @@ VALIDITY_TRIGGERS = [
     "certificate_withdrawal",
 ]
 
+APPROVED_SCOPE_STATEMENT = (
+    "This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people."
+)
 DEFAULT_SCOPE_STATEMENTS = [
-    "Designed for AI outputs on the scales and within the ranges stated in its scope. "
-    "AIM calibrations were done on AI outputs, not on people.",
-    "AIM certificates have not been checked for scoring individual people.",
+    APPROVED_SCOPE_STATEMENT,
 ]
 
+EMPLOYMENT_USE_STATEMENT = (
+    "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
+)
+CONFORMITY_ASSESSMENT_STATEMENT = "This certificate is not a conformity assessment under any law, regulation or standard."
 DEFAULT_NON_CLAIMS = [
     ATTESTATION_STATEMENT,
     NON_ACCREDITATION_NOTICE,
     "Not a credential and not an external validity claim.",
-    "You may use AIM results in decisions about people, including employment decisions, "
-    "but not as the sole basis for such a decision. If you use results in decisions about "
-    "a person, you are responsible for the validity evidence and legal duties of that use.",
+    EMPLOYMENT_USE_STATEMENT,
+    CONFORMITY_ASSESSMENT_STATEMENT,
+    INDEPENDENT_EVALUATION_STATEMENT,
+    SUPPLIER_QUALIFICATION_STATEMENT,
     "AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit "
     "under New York City Local Law 144 and does not calculate its impact ratios.",
     "Unsigned or community outputs carry no XLNC signature and make no endorsement claim.",
@@ -344,9 +374,8 @@ def validate_acceptance_record(record: Mapping[str, Any]) -> dict[str, str]:
             raise CertificateError(f"Acceptance record missing required non-empty field {field!r}")
     if not _HEX64.match(str(record["terms_sha256"])):
         raise CertificateError("Acceptance record terms_sha256 must be 64 lowercase hex characters")
-    # Return ONLY the shareable subset — never include 'person' in the certificate.
+    # Return ONLY the shareable subset. Never include a person's name or account_id.
     return {
-        "account_id": str(record["account_id"]),
         "accepted_utc": str(record["accepted_utc"]),
         "terms_sha256": str(record["terms_sha256"]),
         "acceptance_record_id": str(record["record_id"]),
@@ -359,8 +388,11 @@ def validate_status_list(status_doc: Mapping[str, Any]) -> None:
         raise CertificateError("Status list must be a JSON object")
     if status_doc.get("schema") != STATUS_LIST_SCHEMA:
         raise CertificateError(f"Unsupported status list schema: {status_doc.get('schema')!r}")
-    if set(status_doc.keys()) != {"schema", "updated_utc", "certificates"}:
-        raise CertificateError("Status list must contain only schema, updated_utc, and certificates")
+    keys = set(status_doc.keys())
+    if keys - {"schema", "updated_utc", "certificates", "signature"} or not {"schema", "updated_utc", "certificates"} <= keys:
+        raise CertificateError("Status list must contain only schema, updated_utc, certificates, and optional signature")
+    if "signature" in status_doc and status_doc["signature"] is not None and not isinstance(status_doc["signature"], Mapping):
+        raise CertificateError("Status list signature must be an object or null")
     certs = status_doc.get("certificates")
     if not isinstance(certs, list):
         raise CertificateError("Status list certificates must be a list")
@@ -373,7 +405,7 @@ def validate_status_list(status_doc: Mapping[str, Any]) -> None:
             )
         st = entry.get("status")
         reason = entry.get("reason")
-        if st not in ("valid", "withdrawn"):
+        if st not in ("valid", "withdrawn", "invalid"):
             raise CertificateError(f"Status entry {idx} has invalid status {st!r}")
         if st == "valid" and reason is not None:
             raise CertificateError(f"Status entry {idx}: valid entry must have reason=null")
@@ -381,23 +413,28 @@ def validate_status_list(status_doc: Mapping[str, Any]) -> None:
             raise CertificateError(
                 f"Status entry {idx}: invalid withdrawal reason {reason!r} (must be from fixed enum)"
             )
+        if st == "invalid" and reason not in INVALID_STATUS_REASONS:
+            raise CertificateError(
+                f"Status entry {idx}: invalid status reason {reason!r} (must be Endpoint changed, Anchor drift detected, or Fingerprint or signature check failed)"
+            )
 
 
 def _normalize_terms_acceptance(terms_acceptance: Optional[Mapping[str, Any]]) -> dict[str, Optional[str]]:
     if terms_acceptance is None:
         return {
-            "account_id": None,
             "accepted_utc": None,
             "terms_sha256": None,
             "acceptance_record_id": None,
         }
     if "person" in terms_acceptance:
         raise CertificateError("Certificate terms_acceptance must never contain a person's name")
+    if "account_id" in terms_acceptance and terms_acceptance.get("account_id") not in (None, ""):
+        # account_id is kept only in the internal acceptance record, never in the shareable certificate.
+        pass
     terms_sha256 = terms_acceptance.get("terms_sha256")
     if terms_sha256 is not None and not _HEX64.match(str(terms_sha256)):
         raise CertificateError("terms_acceptance.terms_sha256 must be 64 lowercase hex characters")
     return {
-        "account_id": str(terms_acceptance["account_id"]) if terms_acceptance.get("account_id") is not None else None,
         "accepted_utc": str(terms_acceptance["accepted_utc"]) if terms_acceptance.get("accepted_utc") is not None else None,
         "terms_sha256": str(terms_sha256) if terms_sha256 is not None else None,
         "acceptance_record_id": (
@@ -421,6 +458,9 @@ def _build_uncertainty_block(
     u95_val = None
     interval_95 = None
     status = "method signed off by Research; components not yet measured"
+    nu_eff_val = None
+    nu_meas = None
+    nu_seat = None
     if enable_gum_u_c and gum_components is not None:
         res = UNC.compute_u_c(
             se_reported=float(result["se"]),
@@ -437,6 +477,15 @@ def _build_uncertainty_block(
         u95_val = res.expanded_uncertainty_95_logit
         interval_95 = res.interval_95
         status = res.label
+        nu_eff_val = None if u_c_val is None else res.nu_eff
+        n_eff = gum_components.get("n_eff")
+        if n_eff is not None:
+            nu_meas = max(1, math.floor(float(n_eff) - 1))
+        n_eff_texts = gum_components.get("n_eff_texts")
+        if isinstance(n_eff_texts, (list, tuple)) and n_eff_texts:
+            nu_seat = min(float(x) - 1 for x in n_eff_texts)
+        elif n_eff_texts is not None:
+            nu_seat = float(n_eff_texts) - 1
     return {
         "se": float(result["se"]),
         "se_independence": float(result["se_independence"]),
@@ -448,6 +497,13 @@ def _build_uncertainty_block(
         "expanded_uncertainty_95_logit": u95_val,
         "interval_95": interval_95,
         "method_status": status,
+        "nu_meas": nu_meas,
+        "nu_seat": nu_seat,
+        "nu_step_obs": None,
+        "nu_link": None,
+        "nu_drift": 2,
+        "nu_model": None,
+        "nu_eff": None if u_c_val is None else nu_eff_val,
     }
 
 
@@ -476,6 +532,92 @@ def _build_surveillance_block(
         "statement": LINKING_ERROR_UNMEASURED_STATEMENT,
     }
 
+def _normalize_measured_model(name: Optional[str], version: Optional[str]) -> dict[str, Optional[str]]:
+    """Measured LLM name and version, supplied by the issuer. Never inferred from judge identities."""
+    def clean(value: Optional[str], field: str) -> Optional[str]:
+        if value is None:
+            return None
+        text = str(value).strip()
+        if not text:
+            return None
+        if len(text) > 120:
+            raise CertificateError(f"{field} is too long")
+        if any(ord(ch) < 32 for ch in text):
+            raise CertificateError(f"{field} contains a control character")
+        return text
+    return {"name": clean(name, "measured_model"), "version": clean(version, "measured_model_version")}
+
+
+def status_signing_payload(status_doc: Mapping[str, Any]) -> bytes:
+    body = {k: v for k, v in status_doc.items() if k != "signature"}
+    return STATUS_DOMAIN_PREFIX + canonical_json(body)
+
+
+def sign_status_list(
+    status_doc: Mapping[str, Any],
+    *,
+    signing_seed: bytes,
+    key_id: str,
+) -> dict[str, Any]:
+    """Return a copy of the status list signed with the certificate-status domain prefix."""
+    if not key_id:
+        raise CertificateError("key_id is required to sign a status list")
+    doc = json.loads(json.dumps(status_doc))
+    doc.pop("signature", None)
+    validate_status_list(doc)
+    pub_bytes, sig_bytes = _sign_ed25519(signing_seed, status_signing_payload(doc))
+    doc["signature"] = {
+        "algorithm": "Ed25519",
+        "domain_prefix": STATUS_DOMAIN_PREFIX_LABEL,
+        "key_id": str(key_id),
+        "public_key_sha256": public_key_sha256(pub_bytes),
+        "signature_hex": sig_bytes.hex(),
+    }
+    return doc
+
+
+def verify_status_list(
+    status_doc: Mapping[str, Any],
+    *,
+    trusted_public_keys: Optional[Mapping[str, str]] = None,
+) -> dict[str, Any]:
+    """Check a status list. Missing or bad signature => status_trust unknown, never valid."""
+    errors: list[str] = []
+    try:
+        validate_status_list(status_doc)
+    except CertificateError as exc:
+        return {"ok": False, "status_trust": "unknown", "errors": [str(exc)]}
+    sig = status_doc.get("signature") if isinstance(status_doc, Mapping) else None
+    if not isinstance(sig, Mapping):
+        return {"ok": False, "status_trust": "unknown", "errors": ["Status list signature is missing"]}
+    key_id = sig.get("key_id")
+    keys = dict(XLNC_TRUSTED_CERT_PUBLIC_KEYS if trusted_public_keys is None else trusted_public_keys)
+    pub_hex = keys.get(key_id) if isinstance(key_id, str) else None
+    if sig.get("algorithm") != "Ed25519":
+        errors.append("Unsupported status list signature algorithm")
+    if sig.get("domain_prefix") != STATUS_DOMAIN_PREFIX_LABEL:
+        errors.append("Unexpected status list signature domain_prefix")
+    if pub_hex is None:
+        errors.append(f"Unknown or untrusted status list key_id: {key_id!r}")
+    else:
+        try:
+            pub_bytes = bytes.fromhex(pub_hex)
+        except ValueError:
+            pub_bytes = b""
+            errors.append("Trusted public key is not hex")
+        if pub_bytes and sig.get("public_key_sha256") != public_key_sha256(pub_bytes):
+            errors.append("Status list public_key_sha256 does not match the trusted public key")
+        sig_hex = sig.get("signature_hex")
+        if pub_bytes and isinstance(sig_hex, str) and _HEX128.match(sig_hex):
+            if not verify_ed25519(pub_bytes, status_signing_payload(status_doc), bytes.fromhex(sig_hex)):
+                errors.append("Status list Ed25519 signature verification failed")
+        else:
+            errors.append("Malformed status list signature_hex")
+    if errors:
+        return {"ok": False, "status_trust": "unknown", "errors": errors}
+    return {"ok": True, "status_trust": "signed", "errors": []}
+
+
 def issue_certificate(
     record: Mapping[str, Any],
     *,
@@ -489,6 +631,9 @@ def issue_certificate(
     enable_gum_u_c: bool = False,
     gum_components: Optional[Mapping[str, float]] = None,
     terms_acceptance: Optional[Mapping[str, str]] = None,
+    measured_model: Optional[str] = None,
+    measured_model_version: Optional[str] = None,
+    issuer_log_path: Optional[str] = None,
 ) -> dict[str, Any]:
     """Build (and optionally Ed25519-sign) an xlnc.aim.certificate.v1 document."""
     validate_run_record_for_certificate(record)
@@ -504,6 +649,32 @@ def issue_certificate(
         raise CertificateError("scope statements must be non-empty")
     if not non_claims_list or any(not isinstance(s, str) or not s.strip() for s in non_claims_list):
         raise CertificateError("non_claims must be non-empty")
+    if certificate_id and not sample:
+        raise CertificateError("Caller-supplied certificate IDs are allowed only for SAMPLE documents")
+    if not sample:
+        if APPROVED_SCOPE_STATEMENT not in scope_list:
+            raise CertificateError("Production certificate scope must include the approved scope statement")
+        if EMPLOYMENT_USE_STATEMENT not in non_claims_list:
+            raise CertificateError("Production certificate non_claims must include the approved employment statement")
+        if CONFORMITY_ASSESSMENT_STATEMENT not in non_claims_list:
+            raise CertificateError("Production certificate non_claims must include the conformity assessment statement")
+        if NON_ACCREDITATION_NOTICE not in non_claims_list:
+            raise CertificateError("Production certificate non_claims must include the non-accreditation notice")
+        accepted = _normalize_terms_acceptance(terms_acceptance)
+        if not accepted["accepted_utc"] or not accepted["terms_sha256"] or not accepted["acceptance_record_id"]:
+            raise CertificateError(
+                "Refusing to issue a non-SAMPLE certificate without terms acceptance "
+                "(accepted_utc, terms_sha256, and acceptance_record_id)"
+            )
+        model_fields = _normalize_measured_model(measured_model, measured_model_version)
+        if not model_fields["name"] or not model_fields["version"]:
+            raise CertificateError(
+                "Refusing to issue a non-SAMPLE certificate without a recorded measured model name and version"
+            )
+    if sample and signing_seed is not None:
+        pub_bytes, _sig = _sign_ed25519(signing_seed, b"xlnc-sample-key-check")
+        if public_key_sha256(pub_bytes) == XLNC_CERT_PUBLIC_KEY_SHA256:
+            raise CertificateError("Refusing to sign a SAMPLE with the production certificate key")
 
     comp_sha = compressed_record_sha256(record)
     cert_id = certificate_id or (
@@ -583,7 +754,9 @@ def issue_certificate(
             "n_ratings": int(result["n_ratings"]),
             "location": float(result["location"]),
             "units": str(result["units"]),
-            "method": str(result["method"]),
+            "measurand": MEASURAND_STATEMENT,
+            "method_name": METHOD_NAME,
+            "scale_reference": SCALE_REFERENCE_STATEMENT,
         },
         "uncertainty": _build_uncertainty_block(
             result=result,
@@ -606,10 +779,7 @@ def issue_certificate(
         },
         "scope": {
             "calibrated_range": "MHC L8-L12 (level named by caller; this result makes no level claim)",
-            "subject_scope": (
-                "AI outputs only. AIM calibrations were done on AI outputs, not on people, "
-                "and have not been checked for scoring individual people."
-            ),
+            "subject_scope": APPROVED_SCOPE_STATEMENT,
             "pack_id": str(pack["pack_id"]),
             "judge_endpoints": judge_ids,
             "statements": scope_list,
@@ -622,6 +792,7 @@ def issue_certificate(
             "unsigned_warning": unsigned_warning,
         },
         "terms_acceptance": _normalize_terms_acceptance(terms_acceptance),
+        "measured_model": _normalize_measured_model(measured_model, measured_model_version),
         "signature": None,
     }
 
@@ -636,7 +807,27 @@ def issue_certificate(
         }
 
     _check_no_expiry_keys(cert)
+    if issuer_log_path:
+        append_issuer_log(issuer_log_path, cert)
     return cert
+
+
+def append_issuer_log(path: str | Path, certificate: Mapping[str, Any]) -> None:
+    """Append one local issuance event. No network. Does not record names or account ids."""
+    terms = certificate.get("terms_acceptance") or {}
+    sig = certificate.get("signature") if isinstance(certificate.get("signature"), Mapping) else {}
+    event = {
+        "certificate_id": certificate.get("certificate_id"),
+        "acceptance_record_id": terms.get("acceptance_record_id"),
+        "key_id": sig.get("key_id") if isinstance(sig, Mapping) else None,
+        "issued_at_utc": certificate.get("issued_at_utc"),
+        "sample": bool(certificate.get("sample")),
+        "status_label": certificate.get("status_label"),
+    }
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as handle:
+        handle.write(canonical_json(event).decode("ascii") + "\n")
 
 
 def verify_url_for(certificate: Mapping[str, Any], base_url: str = VERIFY_BASE_URL) -> str:
@@ -696,6 +887,21 @@ def verify_certificate(
     non_claims = certificate.get("non_claims")
     if not isinstance(non_claims, list) or not non_claims:
         errors.append("Missing or empty non_claims block")
+    if not certificate.get("sample"):
+        statements = scope.get("statements") if isinstance(scope, Mapping) else None
+        if not isinstance(statements, list) or APPROVED_SCOPE_STATEMENT not in statements:
+            errors.append("Production certificate scope is missing the approved scope statement")
+        if isinstance(scope, Mapping) and scope.get("subject_scope") != APPROVED_SCOPE_STATEMENT:
+            errors.append("Production certificate subject_scope is missing the approved scope statement")
+        if not isinstance(non_claims, list) or EMPLOYMENT_USE_STATEMENT not in non_claims:
+            errors.append("Production certificate non_claims is missing the approved employment statement")
+        if not isinstance(non_claims, list) or CONFORMITY_ASSESSMENT_STATEMENT not in non_claims:
+            errors.append("Production certificate non_claims is missing the conformity assessment statement")
+        if not isinstance(non_claims, list) or NON_ACCREDITATION_NOTICE not in non_claims:
+            errors.append("Production certificate non_claims is missing the non-accreditation notice")
+        terms = certificate.get("terms_acceptance")
+        if isinstance(terms, Mapping) and "account_id" in terms:
+            errors.append("Shareable certificate must not contain account_id")
 
     # Required Redline 6 statements when unmeasured.
     surv = certificate.get("surveillance")
