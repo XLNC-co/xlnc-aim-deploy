@@ -206,3 +206,7 @@ python3 -B -m aim.deploy.tools.certificate_compare \
 ```bash
 python3 -B -m aim.deploy.tools.certificate_evaluator --in judge_shifts.json --out crosscheck_scores.json
 ```
+
+## Reference data (anchor-bank manifest)
+
+`aim/deploy/schemas/anchor_bank_manifest_v1.json` (`xlnc.aim.anchor_bank_manifest.v1`, loaded by `aim.deploy.certificate_anchor_bank`) records the anchor bank by ID, counts, hashes and summary values only; anchor text is not published. It records 152 anchors with assigned locations (128 onboarding, 24 HO1) and states "homogeneity across sources not established" and "stability monitoring in progress". Anchor bank records are modeled on reference-material practices described in ISO 17034; XLNC does not claim that the anchor bank meets ISO 17034.

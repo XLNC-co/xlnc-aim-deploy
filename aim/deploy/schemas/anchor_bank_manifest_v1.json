@@ -1,0 +1,74 @@
+{
+  "schema": "xlnc.aim.anchor_bank_manifest.v1",
+  "anchor_bank_id": "d261d109637e7b41ea92b581f52b30aafe79715fdc22155ce8053f3fdad67e15",
+  "anchor_bank_id_kind": "SHA-256 of the Oct 25, 2026 linked frame",
+  "scale": "Oct 25, 2026 linked calibration scale",
+  "n_texts_in_frame": 286,
+  "n_anchors_with_assigned_values": 152,
+  "anchors_by_source": {
+    "onboarding": 128,
+    "HO1": 24
+  },
+  "n_texts_without_assigned_values": 134,
+  "assigned_values": "per-anchor frame locations, held internally; not printed per anchor",
+  "assigned_value_uncertainty": {
+    "onboarding": {
+      "rms_se_logit": 0.3368,
+      "min_se_logit": 0.2928,
+      "max_se_logit": 0.4883
+    },
+    "HO1": {
+      "rms_se_logit": 0.1773,
+      "min_se_logit": 0.0195,
+      "max_se_logit": 0.3053
+    }
+  },
+  "anchors_by_band": {
+    "onboarding": {
+      "7": 12,
+      "8": 11,
+      "9": 16,
+      "10": 42,
+      "11": 35,
+      "12": 12
+    },
+    "HO1": {
+      "8": 6,
+      "9": 1,
+      "10": 8,
+      "11": 6,
+      "12": 3
+    }
+  },
+  "homogeneity": {
+    "status": "NOT_ESTABLISHED",
+    "statement": "homogeneity across sources not established",
+    "source_offset_logit": 0.349,
+    "source_offset_interval_95": [
+      0.22,
+      0.469
+    ],
+    "source_check_sha256": "8186db80d7e6c6a3df5e5547c60e319f877b443f473a62eb6b57980e1bf18f19"
+  },
+  "stability": {
+    "status": "MONITORING_IN_PROGRESS",
+    "statement": "stability monitoring in progress",
+    "occasions": 2,
+    "window": "December to December 30, 2026",
+    "pooled_onboarding_shift_logit": 0.0021,
+    "pooled_onboarding_shift_interval_95": [
+      -0.0258,
+      0.0308
+    ],
+    "long_term_stability": "not yet measured"
+  },
+  "last_checked": "December 30, 2026",
+  "custody": {
+    "status": "NOT_YET_DOCUMENTED",
+    "statement": "not yet measured"
+  },
+  "anchor_text_published": false,
+  "row_wording": "Reference data: 152 anchor texts with assigned locations on the Oct 25, 2026 linked calibration scale (128 onboarding, 24 HO1). Assigned-value uncertainty: onboarding RMS SE 0.337 logits, HO1 RMS SE 0.177 logits. Homogeneity across anchor sources: not established (source offset +0.349 logits). Stability: monitoring in progress; interim 12-day check (December to December 30, 2026). Anchor text is not published.",
+  "short_row_wording": "Reference data (anchor bank): 152 anchors; homogeneity not established; stability monitoring in progress.",
+  "scope_note": "Anchor bank records modeled on reference-material practices described in ISO 17034; XLNC does not claim that the anchor bank meets ISO 17034. Anchor locations are frame values, not recognized reference values."
+}
