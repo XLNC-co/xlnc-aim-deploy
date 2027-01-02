@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/xlnc.aim.certificate_status.v1.schema.json",
+  "title": "XLNC AIM Certificate Public Status List v1",
+  "description": "Public certificate status list. Entries hold only id, status, date, and reason (fixed enum; no free text, names, models, or results).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "updated_utc",
+    "certificates"
+  ],
+  "properties": {
+    "schema": {
+      "const": "xlnc.aim.certificate_status.v1"
+    },
+    "updated_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "certificates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "date",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "withdrawn"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              null,
+              "Endpoint changed",
+              "Anchor drift detected",
+              "Fingerprint or signature check failed",
+              "Issued in error",
+              "Signing key compromised",
+              "Misuse"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/xlnc.aim.terms_acceptance_record.v1.schema.json",
+  "title": "XLNC AIM Internal Terms Acceptance Record v1",
+  "description": "Internal issuer record of AIM certificate terms acceptance. Never embedded in the shareable certificate; only account_id, accepted_utc, terms_sha256, and record_id (as acceptance_record_id) are copied into certificate.terms_acceptance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "account_id",
+    "person",
+    "accepted_utc",
+    "terms_sha256",
+    "record_id"
+  ],
+  "properties": {
+    "schema": {
+      "const": "xlnc.aim.terms_acceptance_record.v1"
+    },
+    "account_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "person": {
+      "type": "string",
+      "minLength": 1
+    },
+    "accepted_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "terms_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

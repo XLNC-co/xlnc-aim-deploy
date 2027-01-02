@@ -1,0 +1,116 @@
+{
+  "schema": "xlnc.aim.linking_error_table.v1",
+  "source_sha256": "c0faf30a37c78561f1f504362968dada750cdebb493aa1161cdee2f4c8a70cc7",
+  "rows": [
+    {
+      "pack": "rc-frozen-20261025-l8l12",
+      "level": 8,
+      "linking_error_logit": null,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-10-25T00:00:00Z",
+      "status": "NOT_YET_MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "rc-frozen-20261025-l8l12",
+      "level": 9,
+      "linking_error_logit": null,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-10-25T00:00:00Z",
+      "status": "NOT_YET_MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "rc-frozen-20261025-l8l12",
+      "level": 10,
+      "linking_error_logit": 0.19,
+      "native_seat_linking_error_logit": 0,
+      "linked_seat_identity": "deepseek-v4-1-flash-1017",
+      "already_in_se_reported": true,
+      "last_checked_utc": "2026-10-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": true
+    },
+    {
+      "pack": "rc-frozen-20261025-l8l12",
+      "level": 11,
+      "linking_error_logit": 0.19,
+      "native_seat_linking_error_logit": 0,
+      "linked_seat_identity": "deepseek-v4-1-flash-1017",
+      "already_in_se_reported": true,
+      "last_checked_utc": "2026-10-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": true
+    },
+    {
+      "pack": "rc-frozen-20261025-l8l12",
+      "level": 12,
+      "linking_error_logit": null,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-10-25T00:00:00Z",
+      "status": "NOT_YET_MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "cal_2027_01_b9offset_only_r5",
+      "level": 8,
+      "linking_error_logit": 0.0736,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-12-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "cal_2027_01_b9offset_only_r5",
+      "level": 9,
+      "linking_error_logit": 0.051,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-12-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "cal_2027_01_b9offset_only_r5",
+      "level": 10,
+      "linking_error_logit": 0.0429,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-12-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "cal_2027_01_b9offset_only_r5",
+      "level": 11,
+      "linking_error_logit": 0.0502,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-12-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": false
+    },
+    {
+      "pack": "cal_2027_01_b9offset_only_r5",
+      "level": 12,
+      "linking_error_logit": 0.1178,
+      "native_seat_linking_error_logit": null,
+      "linked_seat_identity": null,
+      "already_in_se_reported": false,
+      "last_checked_utc": "2026-12-25T00:00:00Z",
+      "status": "MEASURED",
+      "display_enabled": false
+    }
+  ]
+}

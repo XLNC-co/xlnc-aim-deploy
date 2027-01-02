@@ -1,0 +1,597 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xlnc.co/schemas/xlnc.aim.certificate.v1.schema.json",
+  "title": "XLNC AIM Certificate v1",
+  "description": "Self-declared XLNC measurement certificate wrapping one completed aim.deploy.run_record.v1. Compression spec: canonical JSON (sorted keys, no spaces, ASCII escapes, no NaN) compressed with RFC 1952 gzip at level 9, mtime=0, OS byte 0xff. Signing spec: Ed25519 over b'xlnc.aim.certificate.v1\\x00' + canonical_json(certificate without 'signature').",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "title",
+    "certificate_id",
+    "issued_at_utc",
+    "status_label",
+    "sample",
+    "sample_notice",
+    "issuer",
+    "aim_deploy_version",
+    "attestation",
+    "run_record_ref",
+    "pack",
+    "record_links",
+    "measurement",
+    "uncertainty",
+    "surveillance",
+    "decision_rule",
+    "decision_rule_statement",
+    "validity",
+    "scope",
+    "non_claims",
+    "notices",
+    "signature",
+    "terms_acceptance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "xlnc.aim.certificate.v1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "certificate_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issued_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status_label": {
+      "type": "string",
+      "enum": [
+        "SIGNED",
+        "COMMUNITY / UNSIGNED",
+        "SAMPLE / TEST"
+      ]
+    },
+    "sample": {
+      "type": "boolean"
+    },
+    "sample_notice": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "issuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organization",
+        "url",
+        "accreditation_status"
+      ],
+      "properties": {
+        "organization": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "accreditation_status": {
+          "const": "NOT_ACCREDITED"
+        }
+      }
+    },
+    "aim_deploy_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attestation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_record_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "record_sha256",
+        "compressed_record_sha256",
+        "compression_spec",
+        "started_utc",
+        "finished_utc",
+        "ratings_source"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "compressed_record_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "compression_spec": {
+          "const": "canonical-json-ascii-gzip-level9-mtime0-osff"
+        },
+        "started_utc": {
+          "type": "string",
+          "minLength": 1
+        },
+        "finished_utc": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ratings_source": {
+          "type": "string",
+          "enum": [
+            "live",
+            "supplied"
+          ]
+        }
+      }
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pack_id",
+        "manifest_sha256",
+        "signature_status",
+        "key_id",
+        "calibration_created",
+        "table_sha256",
+        "step_values_sha256"
+      ],
+      "properties": {
+        "pack_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature_status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calibration_created": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "table_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "step_values_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "record_links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "build_commit",
+        "engine_py_blob_sha1",
+        "artifact_py_blob_sha1",
+        "order_sha256",
+        "input_sha256s",
+        "judge_identities"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "build_commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine_py_blob_sha1": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifact_py_blob_sha1": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_sha256s": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "judge_identities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level_named_by_caller",
+        "n_ratings",
+        "location",
+        "units",
+        "method"
+      ],
+      "properties": {
+        "level_named_by_caller": {
+          "type": "integer"
+        },
+        "n_ratings": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "location": {
+          "type": "number"
+        },
+        "units": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "se",
+        "se_independence",
+        "recorded_range_label",
+        "recorded_range_low",
+        "recorded_range_high",
+        "u_c",
+        "k",
+        "interval_95",
+        "method_status",
+        "expanded_uncertainty_95_logit"
+      ],
+      "properties": {
+        "se": {
+          "type": "number",
+          "minimum": 0
+        },
+        "se_independence": {
+          "type": "number",
+          "minimum": 0
+        },
+        "recorded_range_label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recorded_range_low": {
+          "type": "number"
+        },
+        "recorded_range_high": {
+          "type": "number"
+        },
+        "u_c": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "k": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interval_95": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number"
+          }
+        },
+        "method_status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expanded_uncertainty_95_logit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "surveillance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "linking_error_logit",
+        "last_checked_utc",
+        "surveillance_ref",
+        "statement"
+      ],
+      "properties": {
+        "linking_error_logit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "last_checked_utc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "surveillance_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "decision_rule": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "cut_logit",
+        "false_pass_rate",
+        "false_fail_rate",
+        "verdict"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cut_logit": {
+          "type": "number"
+        },
+        "false_pass_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "false_fail_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "verdict": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "decision_rule_statement": {
+      "type": "string",
+      "minLength": 1
+    },
+    "validity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "summary",
+        "invalidation_triggers"
+      ],
+      "properties": {
+        "model": {
+          "const": "EVIDENCE_BASED_NO_CALENDAR_EXPIRY"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "invalidation_triggers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calibrated_range",
+        "subject_scope",
+        "pack_id",
+        "judge_endpoints",
+        "statements"
+      ],
+      "properties": {
+        "calibrated_range": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject_scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pack_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "judge_endpoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "statements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "non_claims": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "notices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "non_accreditation",
+        "reproduction",
+        "signature_meaning",
+        "unsigned_warning"
+      ],
+      "properties": {
+        "non_accreditation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reproduction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signature_meaning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unsigned_warning": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "signature": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "domain_prefix",
+        "key_id",
+        "public_key_sha256",
+        "signature_hex"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "Ed25519"
+        },
+        "domain_prefix": {
+          "const": "xlnc.aim.certificate.v1\\x00"
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "public_key_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "signature_hex": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$"
+        }
+      }
+    },
+    "terms_acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "account_id",
+        "accepted_utc",
+        "terms_sha256",
+        "acceptance_record_id"
+      ],
+      "properties": {
+        "account_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "accepted_utc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "terms_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "acceptance_record_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
