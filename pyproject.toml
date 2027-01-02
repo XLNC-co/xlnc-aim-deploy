@@ -26,6 +26,9 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 dependencies = ["numpy>=2.5,<3"]
+
+[project.optional-dependencies]
+certificate = ["cryptography>=42"]
 keywords = ["llm-evaluation", "llm-as-a-judge", "rasch", "psychometrics", "mcp"]
 
 [project.urls]

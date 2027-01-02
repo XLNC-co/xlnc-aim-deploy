@@ -2,6 +2,11 @@
 
 These notes list what changed in the software and its pages. Calibration packs have their own changelog, [packs/CHANGELOG.md](../packs/CHANGELOG.md). Open problems are in [KNOWN_PROBLEMS.md](KNOWN_PROBLEMS.md), and the requirements with their tests are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
+## Unreleased (local branch)
+
+- Added the one-page signed result wrapper, deterministic PDF and QR renderer, CLI, JSON schemas, and GUM uncertainty module in `aim/deploy/` with offline tests.
+- Research uncertainty sign-off hashes (2027-01-02): `SHA256SUMS` `7fe79294166041fe8b6c885555f415cb328d518feea94ee4b7c9eaad29640f6f`, `U_C_METHOD.md` `c3c1e589c754fc5df3f71b6b74243eb3a929840f2bb2fead167fa49206db3174`, `LINKING_ERROR_TABLE.csv` `c0faf30a37c78561f1f504362968dada750cdebb493aa1161cdee2f4c8a70cc7`, and `DECISION_RULE_SCOPE.md` `800ce4d07d1108cc65ca8db5502d1ee33250d5fdcf25183f14fc2d27ee915707`.
+
 ## 2.1.2
 
 - 2.1.2 adds the opt-in, off-by-default anonymous first-score count.
