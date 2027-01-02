@@ -153,3 +153,18 @@ python3 -B -m aim.deploy.tools.certificate_multi issue \
 python3 -B -m aim.deploy.tools.certificate_multi verify multi_certificate.json \
   --records run1.json run2.json
 ```
+
+## Status-entry CLI (`status.json`)
+
+`aim.deploy.tools.certificate_status` manages unsigned `xlnc.aim.certificate_status.v1` files. Each entry contains only `id`, `status` (`valid` or `withdrawn`), `date` (`YYYY-MM-DD`), and `reason` (`null` when `valid`, or one of the fixed six withdrawal reasons: `Endpoint changed`, `Anchor drift detected`, `Fingerprint or signature check failed`, `Issued in error`, `Signing key compromised`, `Misuse`). Customer names, model names, and measurement results are rejected.
+
+```bash
+python3 -B -m aim.deploy.tools.certificate_status init --out status.json
+python3 -B -m aim.deploy.tools.certificate_status add \
+  --file status.json \
+  --id XLNC-CERT-0123456789abcdef0123456789abcdef \
+  --status withdrawn \
+  --date 2027-01-02 \
+  --reason "Endpoint changed"
+python3 -B -m aim.deploy.tools.certificate_status validate --file status.json
+```
