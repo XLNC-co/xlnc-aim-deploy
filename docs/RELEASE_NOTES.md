@@ -7,6 +7,21 @@ These notes list what changed in the software and its pages. Calibration packs h
 - Added the one-page signed result wrapper, deterministic PDF and QR renderer, CLI, JSON schemas, and GUM uncertainty module in `aim/deploy/` with offline tests.
 - Research uncertainty sign-off hashes (2027-01-02): `SHA256SUMS` `7fe79294166041fe8b6c885555f415cb328d518feea94ee4b7c9eaad29640f6f`, `U_C_METHOD.md` `c3c1e589c754fc5df3f71b6b74243eb3a929840f2bb2fead167fa49206db3174`, `LINKING_ERROR_TABLE.csv` `c0faf30a37c78561f1f504362968dada750cdebb493aa1161cdee2f4c8a70cc7`, and `DECISION_RULE_SCOPE.md` `800ce4d07d1108cc65ca8db5502d1ee33250d5fdcf25183f14fc2d27ee915707`.
 
+## 2.3.0
+
+- New single-run and multi-item certificates omit internal signing, storage, and uncertainty-calculation details.
+- The reported uncertainty values, their labels, and the partial-range warning remain.
+- Certificates show a public release label and SHA-256 for the calibration pack, and link to the run record with `record_sha256`.
+- Calibration packs and data files are unchanged.
+- Known public judge endpoints remain unchanged.
+- Other judge endpoints receive a random opaque identifier; the mapping is kept only in the issuer's private run record or issuance log.
+- AIM Deploy 2.3.0 issues all new certificates with the current wording only.
+- Both the single-run and multi-item issuers refuse to issue a certificate with 2.2.0 wording.
+- Issuers must use 2.3.0 or later; no real certificate may be issued under 2.2.0 wording.
+- Previously issued 2.2.0 certificates remain verifiable and are not altered.
+- Samples from 2.2.0 remain marked SAMPLE and are not certificates.
+- The flat CSV and JSON exports and evidence-pack exports no longer include the removed uncertainty details.
+
 ## 2.2.0
 
 - 2.2.0 adds the AIM certificate, a one-page signed record of an AIM measurement of a named AI model, with a command-line tool to issue and check it and a matching PDF.

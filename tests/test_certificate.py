@@ -519,7 +519,7 @@ class CertificateTests(unittest.TestCase):
         self.assertIn("Measured LLM: synthetic-model", printed)
         self.assertIn("Model version: v-test", printed)
         self.assertIn(cert["certificate_id"], printed)
-        self.assertIn(cert["run_record_ref"]["compressed_record_sha256"], printed)
+        self.assertIn(cert["run_record_ref"]["record_sha256"], printed)
         self.assertEqual(CERT_PDF.check_pdf_page_binding(pdf, cert), [])
         path = self.tmp / "model.pdf"
         path.write_bytes(pdf)
@@ -535,12 +535,12 @@ class CertificateTests(unittest.TestCase):
     def test_pdf_page_binding_detects_printed_change(self):
         cert = CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id)
         pdf = CERT_PDF.render_certificate_pdf(cert)
-        comp = cert["run_record_ref"]["compressed_record_sha256"].encode("ascii")
+        comp = cert["run_record_ref"]["record_sha256"].encode("ascii")
         self.assertIn(comp, pdf)
         altered = pdf.replace(comp, b"0" * 64, 1)
         errors = CERT_PDF.check_pdf_page_binding(altered, CERT_PDF.extract_certificate_from_pdf(altered))
         self.assertTrue(errors)
-        self.assertTrue(any("compressed_record_sha256" in e for e in errors))
+        self.assertTrue(any("record_sha256" in e for e in errors))
 
     def test_status_list_signature_domain_and_unknown_on_failure(self):
         status = {
@@ -653,16 +653,13 @@ class CertificateTests(unittest.TestCase):
         printed = CERT_PDF.extract_printed_page_text(CERT_PDF.render_certificate_pdf(cert))
         self.assertNotIn("SE (independence)", printed)
         self.assertIn("Standard error (SE), corrected for dependence between ratings and judges:", printed)
-        self.assertIn("se_independence", cert["uncertainty"])
+        self.assertNotIn("se_independence", cert["uncertainty"])
         self.assertIsNone(cert["uncertainty"]["u_c"])
         self.assertIsNone(cert["uncertainty"]["k"])
         self.assertIsNone(cert["uncertainty"]["expanded_uncertainty_95_logit"])
-        self.assertIsNone(cert["uncertainty"]["nu_eff"])
-        self.assertIsNone(cert["uncertainty"]["nu_meas"])
-        self.assertIsNone(cert["uncertainty"]["nu_seat"])
-        self.assertEqual(cert["uncertainty"]["nu_drift"], 2)
-        self.assertIsNone(cert["uncertainty"]["nu_step_obs"])
-        self.assertIsNone(cert["uncertainty"]["nu_model"])
+        for field in ("method_status", "nu_eff", "nu_meas", "nu_seat", "nu_drift", "nu_step_obs", "nu_model", "nu_link"):
+            self.assertNotIn(field, cert["uncertainty"])
+        self.assertEqual(cert["uncertainty"]["status"], "not yet measured")
         table = json.loads((TREE / "aim" / "deploy" / "schemas" / "linking_error_table_v1.json").read_text(encoding="utf-8"))
         rows = [row for row in table["rows"] if row["pack"] == "rc-frozen-20261025-l8l12" and row["level"] in (10, 11)]
         self.assertEqual(len(rows), 2)

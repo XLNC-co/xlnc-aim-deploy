@@ -98,7 +98,7 @@ class MultiItemCertificateTests(unittest.TestCase):
         self.assertIsNone(cert["uncertainty"]["u_c"])
         self.assertIsNone(cert["uncertainty"]["interval_95"])
         self.assertIsNone(cert["uncertainty"]["k"])
-        self.assertIn("not yet measured", cert["uncertainty"]["method_status"])
+        self.assertIn("not yet measured", cert["uncertainty"]["status"])
         self.assertIsNone(cert["surveillance"]["linking_error_logit"])
         self.assertEqual(cert["surveillance"]["statement"], CERT.LINKING_ERROR_UNMEASURED_STATEMENT)
         self.assertIsNone(cert["decision_rule"])

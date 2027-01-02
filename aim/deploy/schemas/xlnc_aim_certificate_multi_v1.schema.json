@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xlnc.co/schemas/xlnc.aim.certificate_multi.v1.schema.json",
   "title": "XLNC AIM Multi-Item Certificate v1",
-  "description": "Self-declared XLNC measurement certificate covering one or more completed aim.deploy.run_record.v1 runs with a SHA-256 record linking each run record, the item set, the calibration pack, and the scoring engine.",
+  "description": "Self-declared XLNC measurement certificate covering one or more completed runs. The certificate links to its run records and calibration pack by SHA-256 and may carry an Ed25519 signature.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -64,17 +64,25 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "index", "label", "run_id", "record_sha256", "compressed_record_sha256",
-              "started_utc", "finished_utc", "ratings_source",
-              "order_sha256", "input_sha256s", "level_named_by_caller", "n_ratings",
-              "location", "se_reported"
+              "index",
+              "label",
+              "run_id",
+              "record_sha256",
+              "started_utc",
+              "finished_utc",
+              "ratings_source",
+              "order_sha256",
+              "input_sha256s",
+              "level_named_by_caller",
+              "n_ratings",
+              "location",
+              "se_reported"
             ],
             "properties": {
               "index": { "type": "integer", "minimum": 0 },
               "label": { "type": "string", "minLength": 1 },
               "run_id": { "type": "string", "minLength": 1 },
               "record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-              "compressed_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
               "started_utc": { "type": "string", "minLength": 1 },
               "finished_utc": { "type": "string", "minLength": 1 },
               "ratings_source": { "type": "string", "enum": ["live", "supplied"] },
@@ -90,31 +98,40 @@
         "pack": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["pack_id", "manifest_sha256", "signature_status", "key_id", "calibration_created", "table_sha256", "step_values_sha256", "pack_record_sha256"],
+          "required": ["pack_id", "manifest_sha256", "signature_status", "key_id", "calibration_created", "table_sha256", "calibration_data_sha256", "pack_record_sha256", "pack_sha256"],
           "properties": {
-            "pack_id": { "type": "string", "minLength": 1 },
+            "pack_id": {"type": "string", "minLength": 1, "pattern": "^AIM (public pack [0-9]{4}-[0-9]{2}( r[0-9]+)?|calibration pack( [0-9]{4}-[0-9]{2})?)$"},
+            "pack_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
             "manifest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
             "signature_status": { "type": "string", "minLength": 1 },
             "key_id": { "type": ["string", "null"] },
             "calibration_created": { "type": ["string", "null"] },
             "table_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-            "step_values_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "calibration_data_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
             "pack_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
           }
         },
         "engine": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["build_version", "build_commit", "engine_py_blob_sha1", "artifact_py_blob_sha1", "engine_record_sha256"],
+          "required": ["build_version", "build_commit", "engine_record_sha256", "software_sha256"],
           "properties": {
             "build_version": { "type": "string", "minLength": 1 },
             "build_commit": { "type": ["string", "null"] },
-            "engine_py_blob_sha1": { "type": "string" },
-            "artifact_py_blob_sha1": { "type": "string" },
-            "engine_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            "engine_record_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "software_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
           }
         },
-        "judge_identities": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        "judge_identities": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1, "anyOf": [{"enum": ["amazon-ergo-1-0", "api.anthropic.com", "api.deepseek.com", "api.mistral.ai", "api.openai.com", "api.together.xyz", "api.venice.ai", "claude-fable-5-2", "claude-haiku-5-5", "claude-haiku-5-5@2026-12-15", "clef-api", "deepseek-v4-1-flash-1017", "deepseek-v4-1-flash-1214", "deepseek-v4-pro", "gemini-4-hydrogen", "generativelanguage.googleapis.com", "google-gemma-4-26b-a4b-it", "google-gemma-4-31b-it", "inkling-2-mini", "llama-3.3-70b", "llama-3.3-70b@2026-12-15", "mistral-small-3-2-24b-instruct", "nvidia-nemotron-3-5-lightning-30b-a3b", "nvidia-nemotron-3-5-super-vl-120b-a12b", "nvidia-nemotron-3-ultra-550b-a55b", "openrouter.ai", "qwen-4-35b-a3b", "qwen-4-max", "qwen3-235b-a22b-instruct-2507", "qwen3-235b-a22b-instruct-2507@2026-12-15", "z-ai-glm-5-3-flash", "z-ai-glm-5-3-flash@2026-12-15"]}, {"pattern": "^customer-hosted endpoint [(]ref ep_[0-9a-f]{16}[)]$"}, {"pattern": "^https://(api[.]anthropic[.]com|api[.]deepseek[.]com|api[.]mistral[.]ai|api[.]openai[.]com|api[.]together[.]xyz|api[.]venice[.]ai|generativelanguage[.]googleapis[.]com|openrouter[.]ai)(/[^ ?#@]*)?$"}]}}
       }
     },
     "measurement": {
@@ -135,15 +152,119 @@
         "method_name": { "type": "string", "minLength": 1 }
       }
     },
-    "uncertainty": { "type": "object" },
-    "surveillance": { "type": "object" },
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "se",
+        "recorded_range_label",
+        "recorded_range_low",
+        "recorded_range_high",
+        "u_c",
+        "k",
+        "interval_95",
+        "expanded_uncertainty_95_logit",
+        "status"
+      ],
+      "properties": {
+        "se": {"type": "number", "minimum": 0},
+        "recorded_range_label": {"type": "string", "minLength": 1},
+        "recorded_range_low": {"type": "number"},
+        "recorded_range_high": {"type": "number"},
+        "u_c": {"type": ["number", "null"]},
+        "k": {"type": ["number", "null"]},
+        "interval_95": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+        "status": {"type": "string", "enum": ["not yet measured", "measured"]},
+        "expanded_uncertainty_95_logit": {"type": ["number", "null"]}
+      }
+    },
+    "surveillance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linking_error_logit", "last_checked_utc", "statement"],
+      "properties": {
+        "linking_error_logit": {"type": ["number", "null"]},
+        "last_checked_utc": {"type": ["string", "null"]},
+        "statement": {"type": "string", "minLength": 1}
+      }
+    },
     "decision_rule": { "type": ["object", "null"] },
     "decision_rule_statement": { "type": "string", "minLength": 1 },
     "validity": { "type": "object" },
-    "scope": { "type": "object" },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calibrated_range", "subject_scope", "pack_id", "judge_endpoints", "statements"],
+      "properties": {
+        "calibrated_range": {"type": "string", "minLength": 1},
+        "subject_scope": {"type": "string", "minLength": 1},
+        "pack_id": {"type": "string", "minLength": 1, "pattern": "^AIM (public pack [0-9]{4}-[0-9]{2}( r[0-9]+)?|calibration pack( [0-9]{4}-[0-9]{2})?)$"},
+        "judge_endpoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "anyOf": [
+              {
+                "enum": [
+                  "amazon-ergo-1-0",
+                  "api.anthropic.com",
+                  "api.deepseek.com",
+                  "api.mistral.ai",
+                  "api.openai.com",
+                  "api.together.xyz",
+                  "api.venice.ai",
+                  "claude-fable-5-2",
+                  "claude-haiku-5-5",
+                  "claude-haiku-5-5@2026-12-15",
+                  "clef-api",
+                  "deepseek-v4-1-flash-1017",
+                  "deepseek-v4-1-flash-1214",
+                  "deepseek-v4-pro",
+                  "gemini-4-hydrogen",
+                  "generativelanguage.googleapis.com",
+                  "google-gemma-4-26b-a4b-it",
+                  "google-gemma-4-31b-it",
+                  "inkling-2-mini",
+                  "llama-3.3-70b",
+                  "llama-3.3-70b@2026-12-15",
+                  "mistral-small-3-2-24b-instruct",
+                  "nvidia-nemotron-3-5-lightning-30b-a3b",
+                  "nvidia-nemotron-3-5-super-vl-120b-a12b",
+                  "nvidia-nemotron-3-ultra-550b-a55b",
+                  "openrouter.ai",
+                  "qwen-4-35b-a3b",
+                  "qwen-4-max",
+                  "qwen3-235b-a22b-instruct-2507",
+                  "qwen3-235b-a22b-instruct-2507@2026-12-15",
+                  "z-ai-glm-5-3-flash",
+                  "z-ai-glm-5-3-flash@2026-12-15"
+                ]
+              },
+              {"pattern": "^customer-hosted endpoint [(]ref ep_[0-9a-f]{16}[)]$"},
+              {
+                "pattern": "^https://(api[.]anthropic[.]com|api[.]deepseek[.]com|api[.]mistral[.]ai|api[.]openai[.]com|api[.]together[.]xyz|api[.]venice[.]ai|generativelanguage[.]googleapis[.]com|openrouter[.]ai)(/[^ ?#@]*)?$"
+              }
+            ]
+          }
+        },
+        "statements": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    },
     "non_claims": { "type": "array", "items": { "type": "string" } },
     "notices": { "type": "object" },
     "terms_acceptance": { "type": "object" },
-    "signature": { "type": ["object", "null"] }
+    "signature": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["algorithm", "key_id", "public_key_sha256", "signature_hex"],
+      "properties": {
+        "algorithm": {"const": "Ed25519"},
+        "key_id": {"type": "string", "minLength": 1},
+        "public_key_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "signature_hex": {"type": "string", "pattern": "^[0-9a-f]{128}$"}
+      }
+    }
   }
 }

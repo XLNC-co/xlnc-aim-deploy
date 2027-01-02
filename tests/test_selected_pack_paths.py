@@ -95,13 +95,13 @@ class SelectedPackPathTests(unittest.TestCase):
 
     def test_app_version_matches_release_files(self):
         pyproject = (TREE / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "2.2.0"', pyproject)
-        self.assertEqual(LP.APP_VERSION, "2.2.0")
+        self.assertIn('version = "2.3.0"', pyproject)
+        self.assertEqual(LP.APP_VERSION, "2.3.0")
         self.assertEqual(mcp.SERVER_VERSION, LP.APP_VERSION)
         citation = (TREE / "CITATION.cff").read_text(encoding="utf-8")
-        self.assertIn('version: "2.2.0"', citation)
+        self.assertIn('version: "2.3.0"', citation)
         server = json.loads((TREE / "server.json").read_text(encoding="utf-8"))
-        self.assertEqual(server["version"], "2.2.0")
+        self.assertEqual(server["version"], "2.3.0")
 
     def test_byte_identical_with_empty_store_and_unselected_pack(self):
         order = str(TREE / "data" / "seat_orders" / "order_l10.json")

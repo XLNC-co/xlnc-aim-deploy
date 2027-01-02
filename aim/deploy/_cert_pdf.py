@@ -654,8 +654,8 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     y = draw_wrapped(margin, y, str(unc.get("recorded_range_label") or ""), 104, size=7.2, leading=8.9, rgb=(0.25, 0.28, 0.34))
     if all(unc.get(k) is None for k in ("u_c", "k", "expanded_uncertainty_95_logit", "interval_95")):
         gum_line = (
-            f"GUM uncertainty: u_c = not yet measured, k = not yet measured, "
-            f"U95 = not yet measured ({unc.get('method_status', '')})."
+            f"Combined uncertainty: u_c = not yet measured, k = not yet measured, "
+            f"U95 = not yet measured ({unc.get('status', unc.get('method_status', ''))})."
         )
     else:
         interval = unc.get("interval_95")
@@ -663,9 +663,9 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
             f"[{interval[0]}, {interval[1]}]" if isinstance(interval, list) and len(interval) == 2 else "not yet measured"
         )
         gum_line = (
-            f"GUM uncertainty: u_c = {unc.get('u_c')}, k = {unc.get('k')}, "
+            f"Combined uncertainty: u_c = {unc.get('u_c')}, k = {unc.get('k')}, "
             f"U95 = {unc.get('expanded_uncertainty_95_logit')}, 95% interval = {interval_txt} "
-            f"({unc.get('method_status', '')})."
+            f"({unc.get('status', unc.get('method_status', ''))})."
         )
     y = draw_wrapped(
         margin,
@@ -743,7 +743,8 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
         f"Pack manifest SHA-256: {pack.get('manifest_sha256')}",
         f"Run record SHA-256: {ref.get('record_sha256')}",
         f"Run ID: {ref.get('run_id')}",
-        f"Compressed record SHA-256: {ref.get('compressed_record_sha256')}",
+        *([f"Compressed record SHA-256: {ref.get('compressed_record_sha256')}"]
+          if "compressed_record_sha256" in ref else []),
         f"Certificate SHA-256: {cert_sha}",
         f"Order SHA-256: {links.get('order_sha256')}   |   Judges: {', '.join(links.get('judge_identities') or [])}",
     ]
@@ -1004,11 +1005,14 @@ def check_pdf_page_binding(pdf_bytes: bytes, certificate: Mapping[str, Any]) -> 
     errors: list[str] = []
     printed = extract_printed_page_text(pdf_bytes)
     cert_id = str(certificate.get("certificate_id") or "")
-    comp = str((certificate.get("run_record_ref") or {}).get("compressed_record_sha256") or "")
+    ref = certificate.get("run_record_ref") or {}
+    legacy = "compressed_record_sha256" in ref
+    comp = str(ref.get("compressed_record_sha256" if legacy else "record_sha256") or "")
     if not cert_id or cert_id not in printed:
         errors.append("Printed page does not show the certificate ID from the embedded JSON")
     if not comp or comp not in printed:
-        errors.append("Printed page does not show compressed_record_sha256 from the embedded JSON")
+        field = "compressed_record_sha256" if legacy else "record_sha256"
+        errors.append(f"Printed page does not show {field} from the embedded JSON")
     return errors
 
 
