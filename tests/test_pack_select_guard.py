@@ -13,6 +13,8 @@ ROOTS = (
     TREE / "ui" / "aimui",
     TREE / "aim_harbor",
     TREE / "aim_inspect",
+    TREE / "aim_deepeval",
+    TREE / "aim_promptfoo",
     TREE / "tools",
 )
 ALLOW_LOAD = {

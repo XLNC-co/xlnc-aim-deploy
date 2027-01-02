@@ -1,0 +1,125 @@
+{
+  "aim_deploy_version": "2.3.0",
+  "attestation": "An AIM certificate attests only to a measurement result of an LLM on a stated scale, at a stated time and version. It does not guarantee the quality of the LLM or its fitness for any purpose, and it does not establish that a model or a user meets any legal or regulatory requirement.",
+  "certificate_id": "XLNC-SAMPLE-8617d3e9a880687167dec822a807ddf8",
+  "decision_rule": null,
+  "decision_rule_statement": "Decision rule: none. This certificate reports a location and uncertainty only and makes no pass or fail decision.",
+  "issued_at_utc": "2027-01-02T00:00:01.000Z",
+  "issuer": {
+    "accreditation_status": "NOT_ACCREDITED",
+    "organization": "XLNC LLC",
+    "url": "https://xlnc.co"
+  },
+  "measured_model": {
+    "name": "synthetic-llm",
+    "version": "synthetic-version-1"
+  },
+  "measurement": {
+    "level_named_by_caller": 10,
+    "location": -0.5,
+    "measurand": "Measurand: the location, on the scale stated in this certificate, of the outputs of the LLM and version named in this certificate at the stated time.",
+    "method_name": "AIM measurement method",
+    "n_ratings": 4,
+    "scale_reference": "Scale reference: the scale named with this measurement result is XLNC's own calibration scale. No claim of metrological traceability to the International System of Units (SI) or to a national metrology institute is made.",
+    "units": "logits on the Oct 25, 2026 linked calibration scale"
+  },
+  "non_claims": [
+    "An AIM certificate attests only to a measurement result of an LLM on a stated scale, at a stated time and version. It does not guarantee the quality of the LLM or its fitness for any purpose, and it does not establish that a model or a user meets any legal or regulatory requirement.",
+    "XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 calibration certificate, an ISO/IEC 17065 or ISO/IEC 17024 certification, a government certification, or a third-party certification.",
+    "Not a credential and not an external validity claim.",
+    "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" Neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\"",
+    "This certificate is not a conformity assessment under any law, regulation or standard.",
+    "This certificate is not an independent evaluation of the model's fitness for any purpose.",
+    "This certificate does not establish that any supplier or component is qualified for any purpose.",
+    "AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.",
+    "COMMUNITY / UNSIGNED outputs are not from a signed XLNC calibration pack. Not a credential."
+  ],
+  "notices": {
+    "non_accreditation": "XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 calibration certificate, an ISO/IEC 17065 or ISO/IEC 17024 certification, a government certification, or a third-party certification.",
+    "reproduction": "If you share this AIM certificate, share it in full, including its scope and limitations.",
+    "signature_meaning": "A matching fingerprint and signature show that the certificate came from XLNC and has not changed since XLNC signed it. They do not show that the measurement result is correct or that XLNC, AIM, or the certificate is accredited.",
+    "unsigned_warning": null
+  },
+  "pack": {
+    "calibration_created": "2026-12-22",
+    "calibration_data_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "key_id": null,
+    "manifest_sha256": "06cc6c9cbe1d5396ee2c1a26ec70969f53e9932cf541bf84962d235d03b5948e",
+    "pack_id": "AIM public pack 2027-01 r5",
+    "pack_sha256": "06cc6c9cbe1d5396ee2c1a26ec70969f53e9932cf541bf84962d235d03b5948e",
+    "signature_status": "COMMUNITY / UNSIGNED",
+    "table_sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "record_links": {
+    "build_commit": "0000000000000000000000000000000000000000",
+    "description": "Record linking this certificate to its calibration pack and run record through SHA-256 fingerprints.",
+    "input_sha256s": [
+      "1111111111111111111111111111111111111111111111111111111111111111"
+    ],
+    "judge_identities": [
+      "mistral-small-3-2-24b-instruct"
+    ],
+    "order_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "software_sha256": "74bd85f32d61b67fe464ac1ba6e16aa45d7823b96334a20aa4d3676387b6b46a"
+  },
+  "run_record_ref": {
+    "finished_utc": "2027-01-02T00:00:01.000Z",
+    "ratings_source": "supplied",
+    "record_sha256": "360b609a5396693ec8e1c2ef43a7578d3d44179d6f24817f26f1fdab410436b6",
+    "run_id": "00000000-0000-4000-8000-000000000000",
+    "started_utc": "2027-01-02T00:00:00.000Z"
+  },
+  "sample": true,
+  "sample_notice": "SAMPLE \u2014 not a certificate",
+  "schema": "xlnc.aim.certificate.v1",
+  "scope": {
+    "calibrated_range": "MHC L8-L12 (level named by caller; this result makes no level claim)",
+    "judge_endpoints": [
+      "mistral-small-3-2-24b-instruct"
+    ],
+    "pack_id": "AIM public pack 2027-01 r5",
+    "statements": [
+      "This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties."
+    ],
+    "subject_scope": "This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties."
+  },
+  "signature": {
+    "algorithm": "Ed25519",
+    "key_id": "xlnc-cert-SAMPLE-TEST-KEY",
+    "public_key_sha256": "c46a2428a74680da1ab615108444e6172c409d0bb869b96907171fa80d770ad8",
+    "signature_hex": "8b8082651f906f28f609beaaf6b367f9e323d5c8a7caf97ded859265ac658fea29912844213b5ac4782a7351d3586a0e53fcb30e8082316f7ecf747347bacb07"
+  },
+  "status_label": "SAMPLE / TEST",
+  "surveillance": {
+    "last_checked_utc": null,
+    "linking_error_logit": null,
+    "statement": "Linking error: not yet measured for this calibration. Do not treat this linking error as zero; the actual error may be larger than the uncertainty shown."
+  },
+  "terms_acceptance": {
+    "acceptance_record_id": null,
+    "accepted_utc": null,
+    "terms_sha256": null
+  },
+  "title": "AIM certificate",
+  "uncertainty": {
+    "expanded_uncertainty_95_logit": null,
+    "interval_95": null,
+    "k": null,
+    "recorded_range_high": 0.34,
+    "recorded_range_label": "partial range: the reported uncertainty is understated. It includes measurement and seat calibration only and omits step, linking, drift and model uncertainty; the actual error may be larger than the uncertainty shown. This partial range is not a 95% interval.",
+    "recorded_range_low": -1.34,
+    "se": 0.42,
+    "status": "not yet measured",
+    "u_c": null
+  },
+  "validity": {
+    "invalidation_triggers": [
+      "judge_endpoint_change",
+      "detected_anchor_drift",
+      "hash_or_signature_failure",
+      "certificate_withdrawal"
+    ],
+    "model": "EVIDENCE_BASED_NO_CALENDAR_EXPIRY",
+    "summary": "Validity is evidence-based with no calendar expiry. This certificate remains current only for the named calibration pack, judge endpoints, and run record. It is invalidated by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. A new named LLM or model version does not by itself withdraw this certificate."
+  }
+}

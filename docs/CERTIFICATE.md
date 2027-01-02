@@ -21,9 +21,9 @@ Scale reference: the scale named with this measurement result is XLNC's own cali
 
 - **Not accredited:** XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 calibration certificate, an ISO/IEC 17065 or ISO/IEC 17024 certification, a government certification, or a third-party certification. References to measurement standards describe methods that informed the design and do not mean that an outside body has assessed XLNC against those standards.
 - **Paid certificates and unsigned outputs:** XLNC issues and signs AIM certificates only under a paid purchase. Outputs from open-source AIM Deploy that XLNC has not signed remain labeled `COMMUNITY / UNSIGNED` and are not AIM certificates.
-- **AI outputs only:** This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people.
-- **Decisions about people:** Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
-- **Not an independent evaluation:** XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose.
+- **AI outputs only:** This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties.
+- **Decisions about people:** Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." Neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
+- **Not an independent evaluation:** This certificate is not an independent evaluation of the model's fitness for any purpose.
 - **Not supplier qualification:** This certificate does not establish that any supplier or component is qualified for any purpose.
 - **Not a bias audit:** AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.
 - **Share in full:** If you share an AIM certificate, share it in full, including its scope and limitations.
@@ -35,7 +35,7 @@ Scale reference: the scale named with this measurement result is XLNC's own cali
 - **Linking error:** Every AIM certificate, in both its PDF and JSON forms, issued when linking error for its calibration has not been measured states:
   > Linking error: not yet measured for this calibration. Do not treat this linking error as zero; the actual error may be larger than the uncertainty shown.
 - **Decision rule:** Every AIM certificate, in both its PDF and JSON forms, issued without a decision rule whose false-pass and false-fail rates have been measured states:
-  > Decision rule: not yet measured. This certificate reports a location and uncertainty only and makes no pass or fail decision.
+  > Decision rule: none. This certificate reports a location and uncertainty only and makes no pass or fail decision.
 
 ## Validity (no age-based expiry)
 
@@ -63,7 +63,7 @@ The verification page at `https://xlnc.co/verify` reads the selected JSON or PDF
 
 A matching fingerprint and signature show that the certificate came from XLNC and has not changed since XLNC signed it. They do not show that the measurement result is correct or that XLNC, AIM, or the certificate is accredited. They do not by themselves show whether the certificate became invalid afterward. From the time the first AIM certificate is issued, the verification page shows the certificate identifier, its status, the date of that status, and, if it is withdrawn or invalid, the reason. A public status and revocation list is likely available January 21, 2027.
 
-For a PDF, this page checks the JSON file embedded in it, including its signature, and checks that the printed certificate ID and compressed record hash match that JSON. It does not check all visible text on the PDF page. If the visible page and the details shown here differ, do not rely on the visible page.
+For a PDF, this page checks the JSON file embedded in it, including its signature, and checks that the printed certificate ID and the run record hash printed on that PDF match that JSON. It does not check all visible text on the PDF page. If the visible page and the details shown here differ, do not rely on the visible page.
 
 ## CLI usage (offline)
 
@@ -107,9 +107,19 @@ python3 -B -m aim.deploy.tools.certificate status-sign status.json --out status.
 python3 -B -m aim.deploy.tools.certificate status-verify status.signed.json
 ```
 
+## Public certificate fields and private judge endpoints (2.3.0)
+
+Every certificate links to its run record through `record_sha256`, the SHA-256 of the canonical JSON run record. The calibration pack is shown by a public release label, such as `AIM public pack 2027-01 r5`, together with `pack_sha256`, which is the SHA-256 of the pack manifest. Ed25519 signing continues to use the same internal certificate signing prefix; the prefix itself is not stored in newly issued certificates.
+
+Known public provider hosts and public judge model identifiers appear unchanged. Any other judge endpoint or model appears as a random opaque identifier, for example `customer-hosted endpoint (ref ep_<16 random hex>)`. New identifiers are generated for each issuance. The same identifier is used for that endpoint throughout one certificate.
+
+Private endpoints require `--issuer-log /path/outside/repository/issuer.jsonl` on either issuance CLI. The log stores the mapping from each identifier to the real endpoint; writing a mapping sets the log's file permissions to owner-only (0600). Python callers may instead supply an empty `private_endpoint_mapping` dictionary and keep it in their private run record. Issuance is refused if neither private storage location is supplied, or if the private mapping would be written inside the package or source repository. Do not copy the private mapping into a certificate or a repository.
+
+AIM Deploy 2.3.0 issues all new certificates with the current wording only. Both the single-run and multi-item issuers refuse to issue a certificate with 2.2.0 wording. Issuers must use 2.3.0 or later; no real certificate may be issued under 2.2.0 wording. Previously issued 2.2.0 certificates remain verifiable and are not altered. Samples from 2.2.0 remain marked SAMPLE and are not certificates.
+
 ## Printed page and embedded JSON
 
-The PDF prints the certificate ID and `compressed_record_sha256`. When a PDF is verified, the checker reads the embedded JSON, verifies its signature, and checks that those two printed values match the embedded JSON. A mismatch is "Altered or not valid".
+The PDF prints the certificate ID and `record_sha256`. For a previously issued 2.2.0 certificate, the checker uses the record hash originally printed on that certificate. When a PDF is verified, the checker reads the embedded JSON, verifies its signature, and checks that those two printed values match the embedded JSON. A mismatch is "Altered or not valid".
 
 ## Report misuse
 
@@ -117,9 +127,9 @@ The PDF prints the certificate ID and `compressed_record_sha256`. When a PDF is 
 
 ## Approved-use guide core
 
-This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people.
+This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties.
 
-Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
+Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." Neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
 
 AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.
 
@@ -139,10 +149,10 @@ It includes the status at the time of export in the same four fields, with a rea
 
 `xlnc.aim.certificate_multi.v1` covers a run with one or more items or occasions under the same calibration pack, engine build, and caller-named level. Each multi-item certificate includes a `sha256_record` block linking:
 
-- each source run record (`record_sha256` and `compressed_record_sha256`),
+- each source run record (`record_sha256`),
 - the ordered item set (`item_set_sha256`),
-- the calibration pack (`pack_record_sha256`, `manifest_sha256`, `table_sha256`, `step_values_sha256`), and
-- the scoring engine (`engine_record_sha256`, `build_commit`, `engine_py_blob_sha1`, `artifact_py_blob_sha1`).
+- the calibration pack (`pack_record_sha256`, `manifest_sha256`, `table_sha256`, `calibration_data_sha256`, `pack_sha256`), and
+- the scoring engine (`engine_record_sha256`, `build_commit`, `software_sha256`).
 
 ```bash
 python3 -B -m aim.deploy.tools.certificate_multi issue \
@@ -197,7 +207,7 @@ python3 -B -m aim.deploy.tools.certificate_compare \
 
 ## Stored uncertainty components and degrees of freedom
 
-`aim/deploy/schemas/u_c_components_v1.json` stores the interim drift component (`u_drift = 0.0178` logits pooled for all levels, Type B, `nu = 2`, label `interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress`) and per-component degrees of freedom (`nu`). Because `u_step_obs` and `u_model` are not yet measured for any level and linking display is disabled across all packs (including `rc-frozen-20261025-l8l12` L10 and L11), `u_c`, `nu_eff`, `k`, and `interval_95` remain `null` and print `not yet measured` everywhere. Missing component `nu` values are never defaulted to 30.
+`aim/deploy/schemas/u_c_components_v1.json` stores the interim drift component (`u_drift = 0.0178` logits pooled for all levels, Type B, `nu = 2`, label `interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress`) and per-component degrees of freedom (`nu`). Because `u_step_obs` and `u_model` are not yet measured for any level and linking display is disabled across all packs (including `rc-frozen-20261025-l8l12` L10 and L11), `u_c`, `k`, and `interval_95` remain `null` and print `not yet measured`. Certificates issued by 2.3.0 do not include degrees of freedom. Missing component `nu` values are never defaulted to 30.
 
 ## Evaluator cross-checks (z and zeta scores)
 

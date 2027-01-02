@@ -109,7 +109,7 @@ class SupplierPagesTests(unittest.TestCase):
     def test_release_notes_have_the_current_release_entry(self):
         text = read(NOTES)
         self.assertIn("## 2.1.2\n", text)
-        self.assertIn('version = "2.2.0"', read("pyproject.toml"))
+        self.assertIn('version = "2.3.0"', read("pyproject.toml"))
         for line in text.splitlines():
             if line.startswith("- "):
                 with self.subTest(line=line[:60]):
@@ -145,6 +145,10 @@ class SupplierPagesTests(unittest.TestCase):
                 # The 2.2.0 notes name the AIM certificate product; that noun is allowed here.
                 text = re.sub(r"\bcertificates?\b", "record", text, flags=re.I)
             self.assertEqual(seat_checks.barred_word_hits(text), [], page)
+            if page == NOTES:
+                # Allow only this trademark notice; any other trademark mention on this page still fails.
+                notice = "DeepEval, promptfoo and GitHub Actions are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them."
+                text = re.sub(r"(?m)^" + re.escape(notice) + r"$", "", text)
             for word in (r"certif\w*", r"validated", r"approved", r"patent\w*", r"licen[sc]\w*", r"trademark\w*",
                          r"pricing", r"renew\w*", r"subscri\w*", r"SLA", r"pilot", r"assessment"):
                 with self.subTest(page=page, word=word):

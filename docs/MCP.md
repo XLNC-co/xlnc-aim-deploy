@@ -68,7 +68,7 @@ The command line tool `live_judge` also writes each rating to `<OUT>.journal.jso
 claude mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-Or in Claude Code MCP settings:
+Or in Claude Code, JSON, project file `.mcp.json` (shared by the project) or user file `~/.claude.json`:
 
 ```json
 {
@@ -88,28 +88,23 @@ Codex CLI:
 codex mcp add aim-deploy -- /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-ChatGPT desktop MCP config:
+The ChatGPT desktop app, Codex CLI, and the Codex IDE extension share one configuration file, `~/.codex/config.toml`. Add this table there (TOML, for the ChatGPT desktop app and Codex, file `~/.codex/config.toml`):
 
-```json
-{
-  "mcpServers": {
-    "aim-deploy": {
-      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
-    }
-  }
-}
+```toml
+[mcp_servers.aim-deploy]
+command = "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
 ```
+
+In the ChatGPT desktop app you can also open Settings, select MCP servers, select Add server, choose STDIO, and give the launcher path as the command. Then restart the app.
 
 ## Grok
 
-```json
-{
-  "mcpServers": {
-    "aim-deploy": {
-      "command": "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
-    }
-  }
-}
+Grok reads `~/.grok/config.toml` (or `$GROK_HOME/config.toml` when `GROK_HOME` is set). Add this table there (TOML, for Grok, file `~/.grok/config.toml`):
+
+```toml
+[mcp_servers.aim-deploy]
+command = "/absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp"
+enabled = true
 ```
 
 ## Google (Gemini CLI)
@@ -118,7 +113,7 @@ ChatGPT desktop MCP config:
 gemini mcp add aim-deploy /absolute/path/to/xlnc-aim-deploy/bin/aim-deploy-mcp
 ```
 
-Or in Gemini CLI settings:
+Or in Google Gemini CLI, settings file (JSON, `~/.gemini/settings.json`):
 
 ```json
 {
@@ -131,3 +126,7 @@ Or in Gemini CLI settings:
 ```
 
 To allow live calls, set `AIM_MCP_LIVE=1` and `VENICE_API_KEY` in the environment of the server before calling `aim_live_judge`. The key is never written to disk by this server.
+
+On January 2, 2027, Claude Code 2.1.355 loaded the server and listed its three tools. No Model Context Protocol tool was called from within a client, and the Codex CLI, Gemini CLI and Grok were not run.
+
+Claude Code, Gemini CLI, Codex CLI, Grok, Harbor, Inspect AI, DeepEval and promptfoo are trademarks of their respective owners. XLNC is not affiliated with or endorsed by them.

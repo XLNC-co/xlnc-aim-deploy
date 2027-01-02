@@ -2,7 +2,7 @@
 
 A judge's severity can change when the provider updates the endpoint. If you grade outputs with an LLM judge in promptfoo, you can score those grades with AIM Deploy to separate judge severity from the capability of the text.
 
-This page is documentation only. It adds no promptfoo plugin or assertion.
+To score a seat order from inside promptfoo, see the add-on page [PROMPTFOO.md](PROMPTFOO.md).
 
 ## What maps
 
