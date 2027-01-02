@@ -64,6 +64,49 @@ class UncertaintyInputsTests(unittest.TestCase):
         self.assertIsNone(res.k)
         self.assertIsNone(res.interval_95)
 
+    def test_all_zero_components_leave_u_c_null(self):
+        # Edge case: every component is supplied and is 0, with every nu supplied, so u_c would be 0
+        # and nu_eff is not computable. Research's rule: u_c stays null, all_measured is False,
+        # component_dofs are stored, and the cert-v1-min degrees-of-freedom label is not used.
+        res = UNC.compute_u_c(
+            se_reported=0.0,
+            u_step_obs=0.0,
+            u_link_net=0.0,
+            u_drift=0.0,
+            u_model=0.0,
+            df_reported=60,
+            df_step_obs=60,
+            df_link=60,
+            df_drift=2,
+            df_model=8,
+        )
+        self.assertIsNone(res.u_c)
+        self.assertIsNone(res.nu_eff)
+        self.assertIsNone(res.k)
+        self.assertIsNone(res.expanded_uncertainty_95_logit)
+        self.assertIsNone(res.interval_95)
+        self.assertFalse(res.all_measured)
+        self.assertEqual(
+            res.component_dofs,
+            {"u_reported": 60, "u_step_obs": 60, "u_link_net": 60, "u_drift": 2, "u_model": 8},
+        )
+        self.assertEqual(res.label, "PARTIAL_LOWER_BOUND_ONLY (nu_eff not computable)")
+        self.assertNotIn("degrees of freedom not supplied", res.label)
+
+    def test_missing_nu_uses_next_label_and_null_u_c(self):
+        res = UNC.compute_u_c(
+            se_reported=0.30,
+            u_step_obs=0.10,
+            u_link_net=0.05,
+            u_drift=0.02,
+            u_model=0.03,
+        )
+        self.assertIsNone(res.u_c)
+        self.assertIsNone(res.nu_eff)
+        self.assertFalse(res.all_measured)
+        self.assertIsNotNone(res.component_dofs)
+        self.assertNotIn("degrees of freedom not supplied", res.label)
+
     def test_rc_frozen_l10_l11_display_disabled(self):
         for lvl in (8, 9, 10, 11, 12):
             for pack in ("rc-frozen-20261025-l8l12", "cal_2027_01_b9offset_only_r5"):

@@ -66,7 +66,7 @@ def _build_engine_record(record: Mapping[str, Any]) -> dict[str, Any]:
     build = record.get("build") or {}
     engine = record.get("engine") or {}
     core = {
-        "build_version": str(build.get("version") or "2.1.2"),
+        "build_version": str(build.get("version") or "2.2.0"),
         "build_commit": build.get("commit"),
         "engine_py_blob_sha1": str(engine.get("engine_py_blob_sha1") or ""),
         "artifact_py_blob_sha1": str(engine.get("artifact_py_blob_sha1") or ""),
@@ -135,7 +135,6 @@ def issue_multi_certificate(
     first_engine = _build_engine_record(first)
     first_level = int(first["result"]["level_named_by_caller"])
     first_units = str(first["result"]["units"])
-    first_method = str(first["result"]["method"])
 
     run_entries: list[dict[str, Any]] = []
     all_judges: list[str] = []
@@ -178,7 +177,6 @@ def issue_multi_certificate(
                 "run_id": str(rec["run_id"]),
                 "record_sha256": str(rec["record_sha256"]),
                 "compressed_record_sha256": CERT.compressed_record_sha256(rec),
-                "compression_spec": CERT.COMPRESSION_SPEC,
                 "started_utc": str(rec["started_utc"]),
                 "finished_utc": str(rec["finished_utc"]),
                 "ratings_source": str(rec["ratings_source"]),
@@ -268,7 +266,8 @@ def issue_multi_certificate(
             "between_item_sd": between_sd,
             "se_reported_rms": se_rms,
             "units": first_units,
-            "method": first_method,
+            "measurand": CERT.MEASURAND_STATEMENT,
+            "method_name": CERT.METHOD_NAME,
         },
         "uncertainty": CERT._build_uncertainty_block(
             result=synth_result,

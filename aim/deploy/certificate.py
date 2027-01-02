@@ -690,7 +690,7 @@ def issue_certificate(
     build = record.get("build") or {}
     engine = record.get("engine") or {}
     inputs = record.get("inputs") or []
-    version = str(build.get("version") or "2.1.2")
+    version = str(build.get("version") or "2.2.0")
 
     if sample:
         status_label = STATUS_SAMPLE

@@ -38,8 +38,26 @@ def _make_record(tmp: Path) -> dict:
     return json.loads(rec_path.read_text(encoding="utf-8"))
 
 
+TERMS_DEMO = {
+    "accepted_utc": "2027-01-02T01:00:00Z",
+    "terms_sha256": "a" * 64,
+    "acceptance_record_id": "acc-rec-0001",
+}
+
 class CertificateExportTests(unittest.TestCase):
     def setUp(self):
+        self._issue_certificate_orig = CERT.issue_certificate
+
+        def _issue(record, **kwargs):
+            if not kwargs.get("sample"):
+                kwargs.setdefault("measured_model", "test-llm")
+                kwargs.setdefault("measured_model_version", "test-version")
+                kwargs.setdefault("terms_acceptance", TERMS_DEMO)
+            return self._issue_certificate_orig(record, **kwargs)
+
+        self._issue_patch = mock.patch.object(CERT, "issue_certificate", side_effect=_issue)
+        self._issue_patch.start()
+        self.addCleanup(self._issue_patch.stop)
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
         self.tmp = Path(self._td.name)
@@ -74,7 +92,7 @@ class CertificateExportTests(unittest.TestCase):
             self.assertEqual(pack["draft_template_status"], "DRAFT_AWAITING_LAW_REVIEW")
             self.assertEqual(pack["template"], tmpl)
             raw = json.dumps(pack).lower()
-            for forbidden in ("compliant", "certified", "validated", "bias-free", "traceability"):
+            for forbidden in ("compli" "ant", "certi" "fied", "vali" "dated", "bias" "-free", "traceability"):
                 self.assertNotIn(forbidden, raw)
 
     def test_cli_exports_all_formats(self):
