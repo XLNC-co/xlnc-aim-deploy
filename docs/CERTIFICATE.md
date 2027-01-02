@@ -194,3 +194,7 @@ python3 -B -m aim.deploy.tools.certificate_compare \
 ## Policy metadata fields (pending legal review)
 
 `aim.deploy.certificate_policy` defines structured metadata fields (`xlnc.aim.certificate_policy_refs.v1`) for certificates XLNC issues itself: `impartiality_policy_ref`, `conflict_declaration`, `complaints_appeals_ref`, `named_signatory`, and `records_retention_ref`. Policy text awaits legal review and adoption; default records carry `status: PENDING_LAW_REVIEW_AND_ADOPTION` with null reference fields.
+
+## Stored uncertainty components and degrees of freedom
+
+`aim/deploy/schemas/u_c_components_v1.json` stores the interim drift component (`u_drift = 0.0178` logits pooled for all levels, Type B, `nu = 2`, label `interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress`) and per-component degrees of freedom (`nu`). Because `u_step_obs` and `u_model` are not yet measured for any level and linking display is disabled across all packs (including `rc-frozen-20261025-l8l12` L10 and L11), `u_c`, `nu_eff`, `k`, and `interval_95` remain `null` and print `not yet measured` everywhere. Missing component `nu` values are never defaulted to 30.

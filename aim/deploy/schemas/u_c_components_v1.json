@@ -1,0 +1,49 @@
+{
+  "schema": "xlnc.aim.u_c_components.v1",
+  "rule": "k = 2 only if all components are measured and nu_eff >= 30; otherwise k = t_0.975(floor(nu_eff)) only if all components are measured; if any component or its nu is not measured, u_c, nu_eff, k, and interval_95 stay null and print 'not yet measured'. Never default missing nu to 30.",
+  "nu_eff_when_u_c_null": null,
+  "u_drift_interim": {
+    "value_logit": 0.0178,
+    "type": "B",
+    "nu": 2,
+    "relative_uncertainty_stated": 0.5,
+    "applies_to": "all_levels_interim",
+    "status": "INTERIM",
+    "label": "interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress"
+  },
+  "components": {
+    "u_meas": {
+      "type": "A",
+      "nu": null,
+      "nu_rule": "per order: max(1, floor(n_eff - 1))",
+      "status": "MEASURED_PER_ORDER"
+    },
+    "u_seat": {
+      "type": "A",
+      "nu": null,
+      "nu_rule": "per order and pack: min over seated judges of (n_eff_texts - 1) at that level",
+      "status": "MEASURED_PER_SEAT_DOF_PENDING"
+    },
+    "u_step_obs": {
+      "type": "A",
+      "nu": null,
+      "status": "NOT_YET_MEASURED"
+    },
+    "u_link": {
+      "type": "A_OR_B",
+      "nu": null,
+      "status": "NOT_DISPLAYABLE"
+    },
+    "u_drift": {
+      "type": "B",
+      "value_logit": 0.0178,
+      "nu": 2,
+      "status": "INTERIM"
+    },
+    "u_model": {
+      "type": "B",
+      "nu": null,
+      "status": "NOT_YET_MEASURED"
+    }
+  }
+}
