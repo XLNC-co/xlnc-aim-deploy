@@ -18,7 +18,7 @@ Verification of a signature uses the optional `cryptography` extra. By default t
 python3 -B -m aim.deploy.tools.certificate verify certificate.pdf --json
 ```
 
-The file can be the certificate PDF or the certificate JSON. For a PDF, the command reads the embedded JSON, checks its signature, and checks that the printed certificate ID and compressed record hash match that JSON and that the printed page matches a re-render of the signed JSON. PDFs printed with the AIM Deploy 2.2.0 layout are still accepted.
+The file can be the certificate PDF or the certificate JSON. For a PDF, the command reads the embedded JSON, checks its signature, and checks that the printed certificate ID and the printed record hash match that JSON and that the printed page matches a re-render of the signed JSON. PDFs printed with the AIM Deploy 2.2.0 layout are still accepted.
 
 Add `--record run_record.json` to also cross-check the run record hashes.
 
