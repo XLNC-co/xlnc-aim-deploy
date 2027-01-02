@@ -55,6 +55,9 @@ def _cmd_issue(args: argparse.Namespace) -> int:
         issued_at_utc=args.issued_at_utc,
         sample=bool(args.sample),
         terms_acceptance=terms_acceptance,
+        measured_model=args.measured_model,
+        measured_model_version=args.measured_model_version,
+        issuer_log_path=args.issuer_log,
     )
     CERT.write_certificate(args.out, cert)
     cert_sha = CERT.certificate_sha256(cert)
@@ -74,8 +77,11 @@ def _cmd_issue(args: argparse.Namespace) -> int:
 def _cmd_verify(args: argparse.Namespace) -> int:
     path = Path(args.certificate)
     raw = path.read_bytes()
+    page_errors: list[str] = []
     if raw.startswith(b"%PDF-"):
         cert = CERT_PDF.extract_certificate_from_pdf(raw)
+        page_errors = CERT_PDF.check_pdf_page_binding(raw, cert)
+        page_errors = list(page_errors) + CERT_PDF.check_pdf_matches_rerender(raw, cert)
     else:
         cert = json.loads(raw.decode("utf-8"))
 
@@ -89,6 +95,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         trusted.update(_parse_key_pairs(args.public_key))
 
     report = CERT.verify_certificate(cert, trusted_public_keys=trusted, run_record=record)
+    if page_errors:
+        report["errors"] = list(report["errors"]) + page_errors
+        report["ok"] = False
+        report["status"] = "FAILED"
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
@@ -113,6 +123,79 @@ def _cmd_pdf(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_status_sign(args: argparse.Namespace) -> int:
+    doc = json.loads(Path(args.status).read_text(encoding="utf-8"))
+    seed = CERT.load_signing_seed(key_file=args.key_file, key_env=args.key_env)
+    signed = CERT.sign_status_list(doc, signing_seed=seed, key_id=args.key_id)
+    Path(args.out).write_text(json.dumps(signed, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"Wrote signed status list: {args.out}")
+    print(f"key_id: {args.key_id}")
+    return 0
+
+
+def _cmd_status_verify(args: argparse.Namespace) -> int:
+    doc = json.loads(Path(args.status).read_text(encoding="utf-8"))
+    trusted = None
+    if args.public_key:
+        trusted = dict(CERT.XLNC_TRUSTED_CERT_PUBLIC_KEYS) if not args.only_given_keys else {}
+        trusted.update(_parse_key_pairs(args.public_key))
+    report = CERT.verify_status_list(doc, trusted_public_keys=trusted)
+    print(f"status_trust: {report['status_trust']}")
+    print(f"ok: {report['ok']}")
+    for e in report["errors"]:
+        print(f"error: {e}")
+    return 0 if report["ok"] else 1
+
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    doc = json.loads(Path(args.status).read_text(encoding="utf-8"))
+    trusted = None
+    if args.public_key:
+        trusted = dict(CERT.XLNC_TRUSTED_CERT_PUBLIC_KEYS) if not args.only_given_keys else {}
+        trusted.update(_parse_key_pairs(args.public_key))
+    report = CERT.verify_status_list(doc, trusted_public_keys=trusted)
+    updated = doc.get("updated_utc")
+    stale = False
+    if isinstance(updated, str):
+        try:
+            stamp = datetime.fromisoformat(updated.replace("Z", "+00:00"))
+            age_days = (datetime.now(timezone.utc) - stamp).total_seconds() / 86400.0
+            stale = age_days > 7
+        except ValueError:
+            stale = True
+    else:
+        stale = True
+    print(f"status_trust: {report['status_trust']}")
+    print(f"updated_utc: {updated}")
+    print(f"stale: {str(stale).lower()}")
+    if stale:
+        print("warning: status list is more than 7 days old or its updated time is missing")
+    if report["status_trust"] != "signed":
+        print("status: unknown")
+    elif args.id:
+        entry = None
+        for item in doc.get("certificates") or []:
+            if isinstance(item, dict) and item.get("id") == args.id:
+                entry = item
+                break
+        if entry is None:
+            print(f"id: {args.id}")
+            print("status: not_listed")
+        else:
+            print(f"id: {entry.get('id')}")
+            print(f"status: {entry.get('status')}")
+            print(f"date: {entry.get('date')}")
+            print(f"reason: {entry.get('reason')}")
+    for e in report["errors"]:
+        print(f"error: {e}")
+    if report["status_trust"] != "signed" or stale:
+        return 1
+    return 0 if report["ok"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m aim.deploy.tools.certificate",
@@ -127,9 +210,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_issue.add_argument("--key-file", help="Path to 32-byte Ed25519 seed (raw or 64-char hex)")
     p_issue.add_argument("--key-env", help="Environment variable holding 64-char hex Ed25519 seed")
     p_issue.add_argument("--key-id", help="Key id for the signature (required when signing)")
-    p_issue.add_argument("--certificate-id", help="Optional explicit certificate id")
+    p_issue.add_argument("--certificate-id", help="Optional: supply a random certificate id that contains no personal or customer information. Leave this out to generate one automatically.")
     p_issue.add_argument("--issued-at-utc", help="Optional explicit UTC timestamp (defaults to record finished_utc)")
     p_issue.add_argument("--sample", action="store_true", help="Mark as synthetic SAMPLE — not a certificate")
+    p_issue.add_argument("--measured-model", help="Name of the measured LLM, supplied by the issuer")
+    p_issue.add_argument("--measured-model-version", help="Version of the measured LLM, supplied by the issuer")
+    p_issue.add_argument("--issuer-log", help="Optional local append-only issuer log path")
     p_issue.add_argument(
         "--acceptance-record",
         help="Path to internal xlnc.aim.terms_acceptance_record.v1 JSON (required for non-SAMPLE certificates)",
@@ -148,6 +234,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_pdf.add_argument("certificate", help="Path to certificate JSON")
     p_pdf.add_argument("--out", required=True, help="Output PDF path")
     p_pdf.set_defaults(func=_cmd_pdf)
+
+    p_ss = sub.add_parser("status-sign", help="Sign a public status list with a caller-supplied key")
+    p_ss.add_argument("status", help="Path to status JSON")
+    p_ss.add_argument("--out", required=True, help="Output signed status JSON")
+    p_ss.add_argument("--key-file", help="Path to 32-byte Ed25519 seed (raw or 64-char hex)")
+    p_ss.add_argument("--key-env", help="Environment variable holding 64-char hex Ed25519 seed")
+    p_ss.add_argument("--key-id", required=True, help="Key id written into the status signature")
+    p_ss.set_defaults(func=_cmd_status_sign)
+
+    p_sv = sub.add_parser("status-verify", help="Verify a signed public status list offline")
+    p_sv.add_argument("status", help="Path to status JSON")
+    p_sv.add_argument("--public-key", action="append", default=[], help="Extra trusted key as KEY_ID=64HEX")
+    p_sv.add_argument("--only-given-keys", action="store_true", help="Trust only --public-key entries")
+    p_sv.set_defaults(func=_cmd_status_verify)
+
+    p_status = sub.add_parser("status", help="Read a public status list and report status")
+    p_status.add_argument("status", help="Path to status JSON")
+    p_status.add_argument("--id", help="Certificate id to look up")
+    p_status.add_argument("--public-key", action="append", default=[], help="Extra trusted key as KEY_ID=64HEX")
+    p_status.add_argument("--only-given-keys", action="store_true", help="Trust only --public-key entries")
+    p_status.set_defaults(func=_cmd_status)
 
     return parser
 

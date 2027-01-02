@@ -33,7 +33,7 @@
       "already_in_se_reported": true,
       "last_checked_utc": "2026-10-25T00:00:00Z",
       "status": "MEASURED",
-      "display_enabled": true
+      "display_enabled": false
     },
     {
       "pack": "rc-frozen-20261025-l8l12",
@@ -44,7 +44,7 @@
       "already_in_se_reported": true,
       "last_checked_utc": "2026-10-25T00:00:00Z",
       "status": "MEASURED",
-      "display_enabled": true
+      "display_enabled": false
     },
     {
       "pack": "rc-frozen-20261025-l8l12",

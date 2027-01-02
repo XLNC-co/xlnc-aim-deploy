@@ -36,6 +36,11 @@ TERMS_DEMO = {
     "terms_sha256": "a" * 64,
     "acceptance_record_id": "acc-rec-0001",
 }
+SHAREABLE_TERMS = {
+    "accepted_utc": "2027-01-02T01:00:00Z",
+    "terms_sha256": "a" * 64,
+    "acceptance_record_id": "acc-rec-0001",
+}
 ACCEPTANCE_RECORD_DEMO = {
     "schema": "xlnc.aim.terms_acceptance_record.v1",
     "account_id": "acct-demo-0001",
@@ -61,6 +66,18 @@ def _make_real_record(tmp: Path) -> dict:
 
 class CertificateTests(unittest.TestCase):
     def setUp(self):
+        self._issue_certificate_orig = CERT.issue_certificate
+
+        def _issue(record, **kwargs):
+            if not kwargs.get("sample"):
+                kwargs.setdefault("measured_model", "test-llm")
+                kwargs.setdefault("measured_model_version", "test-version")
+                kwargs.setdefault("terms_acceptance", TERMS_DEMO)
+            return self._issue_certificate_orig(record, **kwargs)
+
+        self._issue_patch = mock.patch.object(CERT, "issue_certificate", side_effect=_issue)
+        self._issue_patch.start()
+        self.addCleanup(self._issue_patch.stop)
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
         self.tmp = Path(self._td.name)
@@ -90,7 +107,8 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(cert["title"], "AIM certificate")
         self.assertEqual(cert["status_label"], "SIGNED")
         self.assertFalse(cert["sample"])
-        self.assertEqual(cert["terms_acceptance"], TERMS_DEMO)
+        self.assertEqual(cert["terms_acceptance"], SHAREABLE_TERMS)
+        self.assertNotIn("account_id", cert["terms_acceptance"])
 
         rep = CERT.verify_certificate(cert, trusted_public_keys=self.trusted, run_record=self.record)
         self.assertTrue(rep["ok"], rep)
@@ -224,9 +242,11 @@ class CertificateTests(unittest.TestCase):
                 # JSON checks
                 self.assertEqual(cert["surveillance"]["statement"], CERT.LINKING_ERROR_UNMEASURED_STATEMENT)
                 self.assertIn(CERT.DECISION_RULE_REDLINE6_STATEMENT, cert["decision_rule_statement"])
-                self.assertIn(CERT.DECISION_RULE_RESEARCH_STATEMENT, cert["decision_rule_statement"])
+                self.assertEqual(cert["decision_rule_statement"], CERT.DECISION_RULE_REDLINE6_STATEMENT)
+                self.assertNotIn(CERT.DECISION_RULE_RESEARCH_STATEMENT, cert["decision_rule_statement"])
                 self.assertEqual(cert["uncertainty"]["recorded_range_label"], CERT.RECORDED_RANGE_LABEL)
-                self.assertNotIn("95% interval", cert["uncertainty"]["recorded_range_label"].lower())
+                self.assertIn("This partial range is not a 95% interval.", cert["uncertainty"]["recorded_range_label"])
+                self.assertEqual(cert["uncertainty"]["recorded_range_label"], CERT.RECORDED_RANGE_LABEL)
                 self.assertIsNone(cert["uncertainty"]["u_c"])
                 self.assertIsNone(cert["uncertainty"]["k"])
                 self.assertIsNone(cert["uncertainty"]["expanded_uncertainty_95_logit"])
@@ -247,7 +267,7 @@ class CertificateTests(unittest.TestCase):
 
                 self.assertIn(CERT.LINKING_ERROR_UNMEASURED_STATEMENT, text)
                 self.assertIn(CERT.DECISION_RULE_REDLINE6_STATEMENT, text)
-                self.assertIn(CERT.DECISION_RULE_RESEARCH_STATEMENT, text)
+                self.assertNotIn(CERT.DECISION_RULE_RESEARCH_STATEMENT, text)
                 self.assertIn(CERT.RECORDED_RANGE_LABEL, text)
                 self.assertIn("SCOPE", text)
                 self.assertIn("WHAT THIS CERTIFICATE DOES NOT CLAIM", text)
@@ -256,7 +276,7 @@ class CertificateTests(unittest.TestCase):
                 if label == "sample":
                     self.assertIn("SAMPLE", text)
                     self.assertIn("not a certificate", text)
-                    self.assertEqual(cert["terms_acceptance"], {"account_id": None, "accepted_utc": None, "terms_sha256": None, "acceptance_record_id": None})
+                    self.assertEqual(cert["terms_acceptance"], {"accepted_utc": None, "terms_sha256": None, "acceptance_record_id": None})
 
     def test_qr_url_payload_and_matrix(self):
         cert = CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id)
@@ -288,7 +308,8 @@ class CertificateTests(unittest.TestCase):
         # Shareable subset strips 'person'
         shareable = CERT.validate_acceptance_record(ACCEPTANCE_RECORD_DEMO)
         self.assertNotIn("person", shareable)
-        self.assertEqual(shareable, TERMS_DEMO)
+        self.assertEqual(shareable, SHAREABLE_TERMS)
+        self.assertNotIn("account_id", shareable)
 
         # Rejecting 'person' if passed directly into certificate terms_acceptance
         with self.assertRaises(CERT.CertificateError):
@@ -321,6 +342,8 @@ class CertificateTests(unittest.TestCase):
             "issue", "--record", str(rec_file), "--out", str(out_json), "--pdf", str(out_pdf),
             "--key-file", str(key_file), "--key-id", self.key_id,
             "--acceptance-record", str(acc_file),
+            "--measured-model", "test-llm",
+            "--measured-model-version", "test-version",
         ])
         self.assertEqual(rc_ok, 0)
         self.assertNotIn("PRIVATE PERSON NAME", out_json.read_text(encoding="utf-8"))
@@ -339,7 +362,7 @@ class CertificateTests(unittest.TestCase):
         self.assertTrue(sdoc["sample"])
         self.assertEqual(
             sdoc["terms_acceptance"],
-            {"account_id": None, "accepted_utc": None, "terms_sha256": None, "acceptance_record_id": None},
+            {"accepted_utc": None, "terms_sha256": None, "acceptance_record_id": None},
         )
 
     def test_status_list_fixed_reasons_and_no_extra_fields(self):
@@ -441,13 +464,12 @@ class CertificateTests(unittest.TestCase):
 
     def test_linking_error_table_rc_frozen_vs_r5(self):
         linked = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 10, ["deepseek-v4-1-flash-1017"])
-        self.assertTrue(linked["measured"])
-        self.assertEqual(linked["linking_error_logit"], 0.19)
-        self.assertEqual(linked["u_link_net_logit"], 0.0)
+        self.assertFalse(linked["measured"])
+        self.assertIsNone(linked["linking_error_logit"])
 
         native = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 11, ["mistral-small-3-2-24b-instruct"])
-        self.assertTrue(native["measured"])
-        self.assertEqual(native["linking_error_logit"], 0.0)
+        self.assertFalse(native["measured"])
+        self.assertIsNone(native["linking_error_logit"])
 
         # r5 is data-driven and disabled until owner display approval
         r5 = UNC.lookup_linking_error("cal_2027_01_b9offset_only_r5", 10, ["mistral-small-3-2-24b-instruct"])
@@ -460,6 +482,178 @@ class CertificateTests(unittest.TestCase):
         )
         self.assertTrue(r5_on["measured"])
         self.assertAlmostEqual(r5_on["linking_error_logit"], 0.0429, places=4)
+
+
+    def test_measured_model_fields_and_pdf(self):
+        from pypdf import PdfReader
+        cert = CERT.issue_certificate(
+            self.record,
+            signing_seed=self.seed,
+            key_id=self.key_id,
+            terms_acceptance=TERMS_DEMO,
+            measured_model="synthetic-model",
+            measured_model_version="v-test",
+        )
+        self.assertEqual(cert["measured_model"], {"name": "synthetic-model", "version": "v-test"})
+        pdf = CERT_PDF.render_certificate_pdf(cert)
+        printed = CERT_PDF.extract_printed_page_text(pdf)
+        self.assertIn("Measured LLM: synthetic-model", printed)
+        self.assertIn("Model version: v-test", printed)
+        self.assertIn(cert["certificate_id"], printed)
+        self.assertIn(cert["run_record_ref"]["compressed_record_sha256"], printed)
+        self.assertEqual(CERT_PDF.check_pdf_page_binding(pdf, cert), [])
+        path = self.tmp / "model.pdf"
+        path.write_bytes(pdf)
+        self.assertEqual(len(PdfReader(str(path)).pages), 1)
+
+        with self.assertRaises(CERT.CertificateError):
+            self._issue_certificate_orig(self.record)
+        with self.assertRaises(CERT.CertificateError):
+            self._issue_certificate_orig(self.record, measured_model="test-llm")
+        sample_blank = self._issue_certificate_orig(self.record, sample=True)
+        self.assertEqual(sample_blank["measured_model"], {"name": None, "version": None})
+
+    def test_pdf_page_binding_detects_printed_change(self):
+        cert = CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id)
+        pdf = CERT_PDF.render_certificate_pdf(cert)
+        comp = cert["run_record_ref"]["compressed_record_sha256"].encode("ascii")
+        self.assertIn(comp, pdf)
+        altered = pdf.replace(comp, b"0" * 64, 1)
+        errors = CERT_PDF.check_pdf_page_binding(altered, CERT_PDF.extract_certificate_from_pdf(altered))
+        self.assertTrue(errors)
+        self.assertTrue(any("compressed_record_sha256" in e for e in errors))
+
+    def test_status_list_signature_domain_and_unknown_on_failure(self):
+        status = {
+            "schema": "xlnc.aim.certificate_status.v1",
+            "updated_utc": "2027-01-02T00:00:00Z",
+            "certificates": [
+                {"id": "XLNC-CERT-1", "status": "valid", "date": "2027-01-02", "reason": None},
+            ],
+        }
+        missing = CERT.verify_status_list(status, trusted_public_keys=self.trusted)
+        self.assertFalse(missing["ok"])
+        self.assertEqual(missing["status_trust"], "unknown")
+
+        signed = CERT.sign_status_list(status, signing_seed=self.seed, key_id=self.key_id)
+        ok = CERT.verify_status_list(signed, trusted_public_keys=self.trusted)
+        self.assertTrue(ok["ok"], ok)
+        self.assertEqual(ok["status_trust"], "signed")
+        self.assertEqual(signed["signature"]["domain_prefix"], "xlnc.aim.certificate.status.v1\\x00")
+
+        bad = dict(signed)
+        bad["certificates"] = [{"id": "XLNC-CERT-1", "status": "withdrawn", "date": "2027-01-02", "reason": "Misuse"}]
+        failed = CERT.verify_status_list(bad, trusted_public_keys=self.trusted)
+        self.assertFalse(failed["ok"])
+        self.assertEqual(failed["status_trust"], "unknown")
+
+        # A certificate signature must not verify as a status-list signature.
+        other = CERT.sign_status_list(status, signing_seed=self.seed, key_id=self.key_id)
+        payload_cert_domain = CERT.DOMAIN_PREFIX + CERT.canonical_json({k: v for k, v in other.items() if k != "signature"})
+        pub = bytes.fromhex(self.pub_hex)
+        self.assertFalse(CERT.verify_ed25519(pub, payload_cert_domain, bytes.fromhex(other["signature"]["signature_hex"])))
+
+
+    def test_production_requires_measured_model_and_approved_statements(self):
+        with self.assertRaises(CERT.CertificateError):
+            self._issue_certificate_orig(self.record, measured_model_version="v1")
+        cert = self._issue_certificate_orig(
+            self.record, measured_model="test-llm", measured_model_version="test-version", terms_acceptance=TERMS_DEMO
+        )
+        self.assertEqual(cert["measured_model"], {"name": "test-llm", "version": "test-version"})
+        self.assertIn(CERT.APPROVED_SCOPE_STATEMENT, cert["scope"]["statements"])
+        self.assertEqual(cert["scope"]["subject_scope"], CERT.APPROVED_SCOPE_STATEMENT)
+        self.assertIn(CERT.EMPLOYMENT_USE_STATEMENT, cert["non_claims"])
+        self.assertNotIn("method", cert["measurement"])
+        with self.assertRaises(CERT.CertificateError):
+            self._issue_certificate_orig(
+                self.record,
+                measured_model="test-llm",
+                measured_model_version="test-version",
+                scope_statements=["something else"],
+            )
+
+
+    def test_library_requires_terms_and_rejects_caller_id_and_account_id(self):
+        with self.assertRaises(CERT.CertificateError):
+            self._issue_certificate_orig(
+                self.record, measured_model="test-llm", measured_model_version="test-version"
+            )
+        with self.assertRaises(CERT.CertificateError):
+            CERT.issue_certificate(self.record, certificate_id="XLNC-CERT-" + "ab" * 16)
+        cert = CERT.issue_certificate(self.record)
+        self.assertNotIn("account_id", cert["terms_acceptance"])
+        self.assertEqual(cert["measurement"]["method_name"], "AIM measurement method")
+        self.assertNotIn("latent-trait", json.dumps(cert))
+        self.assertNotIn("seat_thresholds_pinned_engine_widen_se", json.dumps(cert))
+        self.assertIn(CERT.INDEPENDENT_EVALUATION_STATEMENT, cert["non_claims"])
+        self.assertIn(CERT.SUPPLIER_QUALIFICATION_STATEMENT, cert["non_claims"])
+        self.assertIn("does not by itself withdraw this certificate", cert["validity"]["summary"])
+
+    def test_pdf_rerender_detects_edited_visible_values(self):
+        cert = CERT.issue_certificate(self.record, signing_seed=self.seed, key_id=self.key_id)
+        pdf = CERT_PDF.render_certificate_pdf(cert)
+        self.assertEqual(CERT_PDF.check_pdf_matches_rerender(pdf, cert), [])
+        for field, value in (("location", 1.234), ("se", 9.876)):
+            edited = copy.deepcopy(cert)
+            if field == "location":
+                edited["measurement"]["location"] = value
+            else:
+                edited["uncertainty"]["se"] = value
+            # The signed JSON is unchanged; the printed page is edited by changing a drawn value.
+            # Simulate an edited page by rendering a certificate whose printed numbers differ,
+            # then checking those bytes against the original embedded JSON.
+            altered_pdf = CERT_PDF.render_certificate_pdf(edited)
+            self.assertNotEqual(altered_pdf, pdf)
+            self.assertTrue(CERT_PDF.check_pdf_matches_rerender(altered_pdf, cert))
+        edited_scope = copy.deepcopy(cert)
+        edited_scope["scope"]["statements"] = ["edited scope string"]
+        altered_scope_pdf = CERT_PDF.render_certificate_pdf(edited_scope)
+        self.assertTrue(CERT_PDF.check_pdf_matches_rerender(altered_scope_pdf, cert))
+
+    def test_invalid_status_reasons_are_limited(self):
+        ok = {
+            "schema": "xlnc.aim.certificate_status.v1",
+            "updated_utc": "2027-01-02T00:00:00Z",
+            "certificates": [{
+                "id": "XLNC-CERT-" + "cd" * 16,
+                "status": "invalid",
+                "date": "2027-01-02",
+                "reason": "Endpoint changed",
+            }],
+        }
+        CERT.validate_status_list(ok)
+        bad = copy.deepcopy(ok)
+        bad["certificates"][0]["reason"] = "Misuse"
+        with self.assertRaises(CERT.CertificateError):
+            CERT.validate_status_list(bad)
+
+
+    def test_research_se_label_dof_and_linking_display(self):
+        cert = CERT.issue_certificate(self.record)
+        printed = CERT_PDF.extract_printed_page_text(CERT_PDF.render_certificate_pdf(cert))
+        self.assertNotIn("SE (independence)", printed)
+        self.assertIn("Standard error (SE), corrected for dependence between ratings and judges:", printed)
+        self.assertIn("se_independence", cert["uncertainty"])
+        self.assertIsNone(cert["uncertainty"]["u_c"])
+        self.assertIsNone(cert["uncertainty"]["k"])
+        self.assertIsNone(cert["uncertainty"]["expanded_uncertainty_95_logit"])
+        self.assertIsNone(cert["uncertainty"]["nu_eff"])
+        self.assertIsNone(cert["uncertainty"]["nu_meas"])
+        self.assertIsNone(cert["uncertainty"]["nu_seat"])
+        self.assertEqual(cert["uncertainty"]["nu_drift"], 2)
+        self.assertIsNone(cert["uncertainty"]["nu_step_obs"])
+        self.assertIsNone(cert["uncertainty"]["nu_model"])
+        table = json.loads((TREE / "aim" / "deploy" / "schemas" / "linking_error_table_v1.json").read_text(encoding="utf-8"))
+        rows = [row for row in table["rows"] if row["pack"] == "rc-frozen-20261025-l8l12" and row["level"] in (10, 11)]
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertFalse(row["display_enabled"])
+        for level in (10, 11):
+            info = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", level, ["deepseek-v4-1-flash-1017"])
+            self.assertFalse(info["measured"])
+            self.assertIsNone(info["linking_error_logit"])
+            self.assertEqual(info["statement"] if "statement" in info else CERT.LINKING_ERROR_UNMEASURED_STATEMENT, CERT.LINKING_ERROR_UNMEASURED_STATEMENT)
 
 
 if __name__ == "__main__":

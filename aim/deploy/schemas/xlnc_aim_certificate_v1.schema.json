@@ -29,7 +29,8 @@
     "non_claims",
     "notices",
     "signature",
-    "terms_acceptance"
+    "terms_acceptance",
+    "measured_model"
   ],
   "properties": {
     "schema": {
@@ -247,7 +248,9 @@
         "n_ratings",
         "location",
         "units",
-        "method"
+        "measurand",
+        "method_name",
+        "scale_reference"
       ],
       "properties": {
         "level_named_by_caller": {
@@ -264,7 +267,15 @@
           "type": "string",
           "minLength": 1
         },
-        "method": {
+        "measurand": {
+          "type": "string",
+          "minLength": 1
+        },
+        "method_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scale_reference": {
           "type": "string",
           "minLength": 1
         }
@@ -334,6 +345,55 @@
         "expanded_uncertainty_95_logit": {
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "nu_meas": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_seat": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_step_obs": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_link": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_drift": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_model": {
+          "type": [
+            "number",
+            "integer",
+            "null"
+          ]
+        },
+        "nu_eff": {
+          "type": [
+            "number",
+            "integer",
             "null"
           ]
         }
@@ -557,19 +617,11 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "account_id",
         "accepted_utc",
         "terms_sha256",
         "acceptance_record_id"
       ],
       "properties": {
-        "account_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1
-        },
         "accepted_utc": {
           "type": [
             "string",
@@ -585,6 +637,30 @@
           "pattern": "^[0-9a-f]{64}$"
         },
         "acceptance_record_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      }
+    },
+    "measured_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "version": {
           "type": [
             "string",
             "null"

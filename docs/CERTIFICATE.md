@@ -4,7 +4,7 @@
 
 **Public availability:** likely available January 10, 2027. All availability dates are estimates, not commitments, and may change.
 
-**Terms requirement:** Issuance begins once the buyer accepts the AIM certificate terms via an unticked acceptance box labeled `I agree to the XLNC Terms of Service, including the AIM certificates section.` (linking `Terms of Service` to `https://xlnc.co/terms#aim-certificates`). Each shareable certificate JSON holds `terms_acceptance` (`account_id`, `accepted_utc`, `terms_sha256`, `acceptance_record_id`, all nullable; the public SAMPLE uses `null` values) and never includes a person's name. The issuer keeps the internal acceptance record (`xlnc.aim.terms_acceptance_record.v1`) separately. The CLI `issue` command refuses to issue a non-SAMPLE certificate without a valid `--acceptance-record` file.
+**Terms requirement:** Issuance begins once the buyer accepts the AIM certificate terms via an unticked acceptance box labeled `I agree to the XLNC Terms of Service, including the AIM certificates section.` (linking `Terms of Service` to `https://xlnc.co/terms#aim-certificates`). Each shareable certificate JSON holds `terms_acceptance` (`accepted_utc`, `terms_sha256`, `acceptance_record_id`, all nullable; the public SAMPLE uses `null` values). It does not hold `account_id` and never includes a person's name. The issuer keeps the internal acceptance record (`xlnc.aim.terms_acceptance_record.v1`) separately. The CLI `issue` command refuses to issue a non-SAMPLE certificate without a valid `--acceptance-record` file.
 
 ## What an AIM certificate is
 
@@ -12,18 +12,26 @@ An AIM certificate is a one-page PDF and matching JSON document (`xlnc.aim.certi
 
 An AIM certificate attests only to a measurement result of an LLM on a stated scale, at a stated time and version. It does not guarantee the quality of the LLM or its fitness for any purpose, and it does not establish that a model or a user meets any legal or regulatory requirement.
 
+Measurand: the location, on the scale stated in this certificate, of the outputs of the LLM and version named in this certificate at the stated time.
+
+Method: AIM measurement method
+
+Scale reference: the scale named with this measurement result is XLNC's own calibration scale. No claim of metrological traceability to the International System of Units (SI) or to a national metrology institute is made.
+
 ## What an AIM certificate is not
 
 - **Not accredited:** XLNC and AIM are not accredited, and AIM certificates are not accredited certificates. XLNC issues each AIM certificate itself; an AIM certificate is not an ISO/IEC 17025 calibration certificate, an ISO/IEC 17065 or ISO/IEC 17024 certification, a government certification, or a third-party certification. References to measurement standards describe methods that informed the design and do not mean that an outside body has assessed XLNC against those standards.
-- **No "certified" claims on unsigned or open-source outputs:** Outputs issued without a valid XLNC signature are labeled `COMMUNITY / UNSIGNED` and are not a credential.
-- **AI outputs only:** AIM calibrations were done on AI outputs, not on people. AIM certificates have not been checked for scoring individual people. For Active CAT results: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people.
-- **Decisions about people:** You may use AIM results in decisions about people, including employment decisions, but not as the sole basis for such a decision. If you use results in decisions about a person, you are responsible for the validity evidence and legal duties of that use.
+- **Paid certificates and unsigned outputs:** XLNC issues and signs AIM certificates only under a paid purchase. Outputs from open-source AIM Deploy that XLNC has not signed remain labeled `COMMUNITY / UNSIGNED` and are not AIM certificates.
+- **AI outputs only:** This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people.
+- **Decisions about people:** Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
+- **Not an independent evaluation:** XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose.
+- **Not supplier qualification:** This certificate does not establish that any supplier or component is qualified for any purpose.
 - **Not a bias audit:** AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.
 - **Share in full:** If you share an AIM certificate, share it in full, including its scope and limitations.
 
 ## Uncertainty, linking error, and decision rule
 
-- **Partial range (`+/- 2 SE`):** The recorded `+/- 2 SE` range is labeled `partial range: measurement and seat calibration only; omits step, linking, drift and model uncertainty`. It is not a GUM 95% expanded uncertainty interval.
+- **Partial range (`+/- 2 SE`):** The recorded `+/- 2 SE` range is labeled `partial range: the reported uncertainty is understated. It includes measurement and seat calibration only and omits step, linking, drift and model uncertainty; the actual error may be larger than the uncertainty shown. This partial range is not a 95% interval.`. It is not a GUM 95% expanded uncertainty interval.
 - **GUM combined uncertainty (`u_c`, `k`, `U95`):** The method is signed off internally, while step, drift, and model components are not yet measured. Until all components are measured, `u_c`, `k`, `expanded_uncertainty_95_logit`, and `interval_95` are `null` in JSON and printed as `not yet measured` on the PDF.
 - **Linking error:** Every AIM certificate, in both its PDF and JSON forms, issued when linking error for its calibration has not been measured states:
   > Linking error: not yet measured for this calibration. Do not treat this linking error as zero; the actual error may be larger than the uncertainty shown.
@@ -34,12 +42,13 @@ An AIM certificate attests only to a measurement result of an LLM on a stated sc
 
 AIM certificates have **no calendar expiry** (`EVIDENCE_BASED_NO_CALENDAR_EXPIRY`). Validity is evidence-based and depends on the named calibration pack, judge endpoints, and run record. A certificate becomes invalid if a judge endpoint changes, anchor drift is detected, a SHA-256 fingerprint or Ed25519 signature check fails, or XLNC withdraws the certificate.
 
-## Deterministic compression and signing rules
+The public status list can record `invalid` as well as `valid` and `withdrawn`. The verify page displays `valid` as Current, `invalid` as Invalid, and `withdrawn` as Withdrawn. An Invalid record is shown as: This certificate is invalid as of [date]. Reason: [category]. Do not present it as current. The only reasons for Invalid are "Endpoint changed", "Anchor drift detected" and "Fingerprint or signature check failed". A later Withdrawn record replaces Invalid. Invalid is never shown in green.
 
-- **Canonical JSON:** `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)` encoded as ASCII.
-- **Compressed record fingerprint (`compressed_record_sha256`):** SHA-256 of the deterministic RFC 1952 gzip of `canonical_json(run_record)` at compression level 9, `mtime=0`, and OS byte `0xff` (`canonical-json-ascii-gzip-level9-mtime0-osff`).
-- **Certificate fingerprint (`certificate_sha256`):** SHA-256 of `canonical_json(certificate)` over the complete certificate JSON.
-- **Ed25519 signature:** Computed over `b"xlnc.aim.certificate.v1\x00" + canonical_json(certificate_without_signature)`. The domain prefix separates certificate signatures from calibration pack signatures.
+If XLNC withdraws an AIM certificate, XLNC will issue a free replacement certificate where a corrected measurement can be issued. XLNC will not issue a free replacement if it withdrew the certificate because you misused it or an AIM certificate mark.
+
+## Recording and signing
+
+The certificate records SHA-256 fingerprints that link it to its calibration pack and run record. XLNC signs each AIM certificate with its separate certificate key.
 
 ## Pinned XLNC production certificate public key
 
@@ -51,22 +60,24 @@ The verify CLI and `https://xlnc.co/verify` trust only this production public ke
 
 ## Verification and privacy
 
-The verification page at `https://xlnc.co/verify` reads the selected JSON or PDF file in your browser and does not upload that file. If you open the page from a QR code, the page address sends the certificate identifier, fingerprint, and key identifier to the website.
+The verification page at `https://xlnc.co/verify` reads the selected JSON or PDF file in your browser and does not upload that file. It downloads the public status file from xlnc.co and checks the certificate's status in your browser. If you open the page from a QR code, the page address sends the certificate identifier, fingerprint, and key identifier to the website. Your browser's requests to the website are handled by Cloudflare as described in our Privacy Policy at https://xlnc.co/privacy.
 
-A matching fingerprint and signature show that the certificate came from XLNC and has not changed since XLNC signed it. They do not show that the measurement result is correct or that XLNC, AIM, or the certificate is accredited. They do not by themselves show whether the certificate became invalid afterward. Until the public status and revocation list is available (likely available January 21, 2027), the verification page will not show whether XLNC has withdrawn a certificate or whether the endpoint or anchors have changed.
+A matching fingerprint and signature show that the certificate came from XLNC and has not changed since XLNC signed it. They do not show that the measurement result is correct or that XLNC, AIM, or the certificate is accredited. They do not by themselves show whether the certificate became invalid afterward. From the time the first AIM certificate is issued, the verification page shows the certificate identifier, its status, the date of that status, and, if it is withdrawn or invalid, the reason. A public status and revocation list is likely available January 21, 2027.
+
+For a PDF, this page checks the JSON file embedded in it, including its signature, and checks that the printed certificate ID and compressed record hash match that JSON. It does not check all visible text on the PDF page. If the visible page and the details shown here differ, do not rely on the visible page.
 
 ## CLI usage (offline)
 
 Verification works on a `numpy`-only install. Signing uses the optional `cryptography` extra (`pip install 'xlnc-aim-deploy[certificate]'`).
 
 ```bash
-# Issue an unsigned (COMMUNITY / UNSIGNED) certificate + deterministic one-page PDF
+# Create an unsigned COMMUNITY / UNSIGNED output + deterministic one-page PDF (not an AIM certificate)
 python3 -B -m aim.deploy.tools.certificate issue \
   --record run_record.json \
   --out certificate.json \
   --pdf certificate.pdf
 
-# Issue a signed certificate using a 32-byte Ed25519 seed file or env var
+# XLNC only: sign a paid AIM certificate with xlnc-cert-2027-01-v1, using the approved signing process
 python3 -B -m aim.deploy.tools.certificate issue \
   --record run_record.json \
   --out certificate.json \
@@ -80,3 +91,64 @@ python3 -B -m aim.deploy.tools.certificate verify certificate.pdf --record run_r
 # Render a deterministic one-page PDF from an existing certificate JSON
 python3 -B -m aim.deploy.tools.certificate pdf certificate.json --out certificate.pdf
 ```
+
+## Misuse mitigations (build plan)
+
+DRAFT FOR LAW REVIEW. This section records the seven misuse mitigations and what this local build does. It is not policy text.
+
+| Item | Mitigation | This build |
+|---|---|---|
+| 1 | QR landing shows live status by ID | Verify page draft shows the ID's status, date and reason when opened with `?id=`, and says: Check the file below before relying on this certificate. |
+| 2 | Unknown status is not shown as a pass | `not_listed`, `unavailable`, a missing status-list signature, and a bad status-list signature show an amber warning, never a green banner. A failed signature or a printed-page mismatch shows "Altered or not valid". |
+| 3 | Name the measured model and version | The certificate JSON has `measured_model` (`name`, `version`). The PDF prints them prominently. The verify page shows them and has a compare box. A non-SAMPLE certificate is refused unless both the measured model name and version are recorded. The public SAMPLE uses synthetic-llm and synthetic-version-1. |
+| 4 | Report misuse | [Report misuse](mailto:matt@xlnc.co?subject=AIM%20certificate%20report) |
+| 5 | Approved-use guide for HR buyers | Core text from law is recorded below as a draft. The full guide is not published. |
+| 6 | Withdraw and reissue when the measured model, version or endpoint changes | Placeholder only, below. |
+| 7 | Weekly manual mention watch | Deferred to Marketing, from January 10, 2027. Not a code change. |
+
+## Withdrawal when the measured model or endpoint changes
+
+<!-- DRAFT FOR LAW REVIEW. -->
+
+An AIM certificate does not expire with age. This certificate applies only to the LLM and version named on it. If a new named LLM or model version is released, XLNC does not withdraw the certificate for that reason, and the certificate does not apply to the new LLM or version. XLNC withdraws a certificate because of a model change only when evidence shows that the LLM version named on the certificate itself changed and a withdrawal ground in the XLNC Terms of Service applies. If the endpoint the certificate relates to changed, the reason is "Endpoint changed". If that endpoint did not change but anchor drift affecting the certificate was detected, the reason is "Anchor drift detected". If XLNC withdraws an AIM certificate, XLNC will issue a free replacement certificate where a corrected measurement can be issued. XLNC will not issue a free replacement if it withdrew the certificate because you misused it or an AIM certificate mark. Other withdrawal grounds in the XLNC Terms of Service still apply.
+
+## Signed status list
+
+The public status list may carry an Ed25519 signature over `b"xlnc.aim.certificate.status.v1\x00"` plus the canonical list without the `signature` field. The verify page checks that signature against the pinned production key `xlnc-cert-2027-01-v1`. A missing or invalid status-list signature is treated as unknown status, never as valid.
+
+The production private key stays with the issuer. Signing uses a caller-supplied key file or environment variable:
+
+```bash
+python3 -B -m aim.deploy.tools.certificate status-sign status.json --out status.signed.json --key-file SEED --key-id xlnc-cert-2027-01-v1
+python3 -B -m aim.deploy.tools.certificate status-verify status.signed.json
+```
+
+## Printed page and embedded JSON
+
+The PDF prints the certificate ID and `compressed_record_sha256`. When a PDF is verified, the checker reads the embedded JSON, verifies its signature, and checks that those two printed values match the embedded JSON. A mismatch is "Altered or not valid".
+
+## Report misuse
+
+[Report misuse](mailto:matt@xlnc.co?subject=AIM%20certificate%20report). If you think an AIM certificate has been changed or is not being presented as its terms require, email us with the certificate identifier. Please include only the information needed for your report.
+
+## Approved-use guide core (draft)
+
+<!-- DRAFT FOR LAW REVIEW. Core text supplied by law. The full guide is not written here. -->
+
+This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people.
+
+Employment use of AIM results is allowed, as stated on XLNC's pricing page: "May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use." The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: "Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services." This certificate is not a conformity assessment under any law, regulation or standard.
+
+AIM measurements can inform your audit of an AI scoring model. AIM is not a bias audit under New York City Local Law 144 and does not calculate its impact ratios.
+
+Share the certificate in full, including its scope and limitations. Do not present it as an accredited certificate or as a guarantee of a model's quality or fitness for any purpose. Check its status at https://xlnc.co/verify. If it is withdrawn, stop presenting it as current.
+
+## Exports
+
+When an export of measurement results is built, it copies verbatim from the certificate, for each result: `attestation`, all of `scope.statements` and `scope.subject_scope` (a duplicate may be shown once), the measured LLM and version, the calibration pack, `uncertainty.recorded_range_label` whenever a partial range is exported (or the stated contents of the uncertainty otherwise), `surveillance.statement`, `decision_rule_statement`, every entry in `non_claims`, and the non-accreditation notice and reproduction notice. It carries over any SAMPLE or COMMUNITY / UNSIGNED marking. It adds:
+
+> This export reproduces the measurement result together with the attestation, scope, and limitations of the source record. The customer may use it as information for its own documentation. This export is not itself a signed AIM certificate, and it is not evidence that a model, system, or user conforms to any law, regulation, or standard. Share this export in full, including its scope and limitations.
+
+It includes the status at the time of export in the same four fields, with a reason only from the six fixed categories, plus:
+
+> The status shown in this export is the status at the time of export. Check xlnc.co/verify for the current status.

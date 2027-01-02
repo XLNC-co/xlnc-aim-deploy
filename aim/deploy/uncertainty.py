@@ -151,11 +151,11 @@ def compute_u_c(
     u_drift: Optional[float] = None,
     u_model: Optional[float] = None,
     location: Optional[float] = None,
-    df_reported: float = 30.0,
-    df_step_obs: float = 30.0,
-    df_link: float = 30.0,
-    df_drift: float = 30.0,
-    df_model: float = 8.0,
+    df_reported: Optional[float] = None,
+    df_step_obs: Optional[float] = None,
+    df_link: Optional[float] = None,
+    df_drift: Optional[float] = None,
+    df_model: Optional[float] = None,
     pack_id: Optional[str] = None,
     judge_identities: Sequence[str] = (),
     # Optional location-minus-cut covariance propagation:
@@ -234,11 +234,19 @@ def compute_u_c(
         (u_drift, df_drift),
         (u_model, df_model),
     ]
-    nu_eff = welch_satterthwaite_nu_eff(comps)
-    if nu_eff is None:
-        k = 2.00
-        label = "GUM_95_APPROX (k = 2.00, nu_eff >= 30)"
-    elif nu_eff >= 30:
+    missing_dof = any(nu is None for _u, nu in comps if _u > 0.0)
+    nu_eff = None if missing_dof else welch_satterthwaite_nu_eff(comps)
+    if missing_dof or nu_eff is None:
+        return UncertaintyResult(
+            u_c=u_c,
+            nu_eff=None,
+            k=None,
+            expanded_uncertainty_95_logit=None,
+            interval_95=None,
+            label="GUM components measured; degrees of freedom not supplied, so k and U95 are not yet measured",
+            all_measured=True,
+        )
+    if nu_eff >= 30:
         k = 2.00
         label = "GUM_95_APPROX (k = 2.00, nu_eff >= 30)"
     else:
