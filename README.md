@@ -1,5 +1,7 @@
 # XLNC AIM Deploy
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/xlnc-co-xlnc-aim-deploy-m4ktp9?v=9e41855af9ed91c26359df2cd2bfb282)](https://m8ven.ai/mcp/xlnc-co-xlnc-aim-deploy-m4ktp9?s=readme&mp=tr0bs0.wp5ZITPO2jrf0VjItu6fxy)
+
 Install with `pip install xlnc-aim-deploy` (Python 3.12 or newer), then run `aim-deploy --help`. Optional add-ons: `pip install "xlnc-aim-deploy[deepeval]"` or `pip install "xlnc-aim-deploy[promptfoo]"`. promptfoo runs on Node.js and adds no Python dependency.
 
 Python 3.12 or newer is required. From the clone, run `./start.sh`. That one command creates `.venv`, installs `numpy>=2.5`, sets `AIM_UI_SCORER_PYTHON`, and prints a local URL to open. It does not open a browser.

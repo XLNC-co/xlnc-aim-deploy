@@ -56,7 +56,8 @@ class TestMcpProtocol(unittest.TestCase):
         tools = mcp.handle_rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
         hints = {tool["name"]: tool.get("annotations") for tool in tools}
         for name in ("aim_list_seats", "aim_score_order"):
-            self.assertEqual(hints[name], {"readOnlyHint": True, "openWorldHint": False})
+            self.assertEqual(hints[name], {"readOnlyHint": True, "destructiveHint": False,
+                                           "idempotentHint": True, "openWorldHint": False})
         self.assertEqual(hints["aim_live_judge"],
                          {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True})
 
