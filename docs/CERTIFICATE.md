@@ -178,3 +178,15 @@ python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format
 python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format csv --out summary.csv
 python3 -B -m aim.deploy.tools.certificate_export --in certificate.json --format evidence-pack --template eu_ai_act_art15 --out evidence_pack.json
 ```
+
+## Before-and-after model change comparison (as-found / as-left)
+
+`aim.deploy.certificate_compare` links a new (`as_left`) AIM certificate to a previous (`as_found`) certificate under the same calibration pack and caller-named level (`xlnc.aim.certificate_as_found_as_left.v1`). When paired item-by-judge reads are supplied, it computes the paired text-resampled bootstrap difference (resampling items within each source so all judges of a resampled item move together) and the ICC-aware item-cluster standard error. A `NO_CHANGE_DETECTED` result carries the caveat that "No change detected" is not evidence of no change.
+
+```bash
+python3 -B -m aim.deploy.tools.certificate_compare \
+  --as-found before_certificate.json \
+  --as-left after_certificate.json \
+  --paired-reads paired_reads.json \
+  --out as_found_as_left.json
+```
