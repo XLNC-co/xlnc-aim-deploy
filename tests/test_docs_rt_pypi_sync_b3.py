@@ -50,11 +50,7 @@ class PypiReadmeSyncTests(unittest.TestCase):
             with self.subTest(section=heading):
                 want = section(self.readme, heading)
                 self.assertTrue(want)
-                got = section(self.pypi, heading)
-                # The README release line may lag the package version (see above); compare it as equal.
-                got = got.replace("Open-source release %s." % tomllib.loads(read("pyproject.toml"))["project"]["version"],
-                                  "Open-source release 2.1.2.") if "Open-source release 2.1.2." in want else got
-                self.assertEqual(got, want)
+                self.assertEqual(section(self.pypi, heading), want)
 
     def test_scorer_exit_codes(self):
         codes = exit_codes(self.pypi)
@@ -67,15 +63,9 @@ class PypiReadmeSyncTests(unittest.TestCase):
     def test_release_line_names_the_package_version(self):
         version = tomllib.loads(read("pyproject.toml"))["project"]["version"]
         want = "Adaptive Intelligent Measurement Deployment System. Open-source release %s." % version
-        # README.md is hash-pinned and keeps its 2.1.2 release line until the owner approves
-        # README_version.patch, so only PYPI_README.md must name the package version here.
-        with self.subTest(name="PYPI_README.md"):
-            self.assertEqual(self.pypi.splitlines().count(want), 1)
-        with self.subTest(name="README.md"):
-            readme_lines = [ln for ln in self.readme.splitlines()
-                            if ln.startswith("Adaptive Intelligent Measurement Deployment System. Open-source release ")]
-            self.assertEqual(len(readme_lines), 1)
-            self.assertIn(readme_lines[0], (want, "Adaptive Intelligent Measurement Deployment System. Open-source release 2.1.2."))
+        for name, text in (("README.md", self.readme), ("PYPI_README.md", self.pypi)):
+            with self.subTest(name=name):
+                self.assertEqual(text.splitlines().count(want), 1)
 
 
 class SmallWordingTests(unittest.TestCase):
