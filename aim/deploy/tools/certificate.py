@@ -65,7 +65,7 @@ def _cmd_issue(args: argparse.Namespace) -> int:
     print(f"certificate_id: {cert['certificate_id']}")
     print(f"status_label: {cert['status_label']}")
     print(f"certificate_sha256: {cert_sha}")
-    print(f"compressed_record_sha256: {cert['run_record_ref']['compressed_record_sha256']}")
+    print(f"record_sha256: {cert['run_record_ref']['record_sha256']}")
     if args.pdf:
         pdf_bytes = CERT_PDF.render_certificate_pdf(cert)
         Path(args.pdf).parent.mkdir(parents=True, exist_ok=True)

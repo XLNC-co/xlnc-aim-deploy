@@ -423,6 +423,32 @@ def _pdf_date(iso_utc: str) -> str:
     return "D:" + "".join(m.groups()) + "Z"
 
 
+def _printed_statements(certificate: Mapping[str, Any]) -> tuple[str, list, list]:
+    """Select printed disclosures without changing the signed certificate."""
+    notices = certificate.get("notices") or {}
+    top = str(notices.get("non_accreditation") or "")
+    val = certificate.get("validity") or {}
+    validity = str(val.get("summary") or "")
+    validity = validity.replace("This certificate applies only to the LLM and version named on it. ", "", 1)
+    scope = certificate.get("scope") or {}
+    statements = [
+        CERT.APPROVED_SCOPE_STATEMENT if st == CERT.LEGACY_APPROVED_SCOPE_STATEMENT else st
+        for st in (scope.get("statements") or [])
+    ]
+    printed = []
+    removed = False
+    for nc in certificate.get("non_claims") or []:
+        if not removed and nc == CERT.NON_ACCREDITATION_NOTICE and top == CERT.NON_ACCREDITATION_NOTICE:
+            removed = True
+            continue
+        if nc == CERT.LEGACY_INDEPENDENT_EVALUATION_STATEMENT and top == CERT.NON_ACCREDITATION_NOTICE:
+            nc = CERT.INDEPENDENT_EVALUATION_STATEMENT
+        elif nc == CERT.LEGACY_EMPLOYMENT_USE_STATEMENT and CERT.APPROVED_SCOPE_STATEMENT in statements:
+            nc = CERT.EMPLOYMENT_USE_STATEMENT
+        printed.append(nc)
+    return validity, statements, printed
+
+
 def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     """Render a deterministic one-page PDF with vector QR code and embedded certificate.json."""
     # Validate scope and non_claims presence before rendering.
@@ -540,7 +566,7 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
         notice_lines.insert(0, f"NOTICE: {notice} (synthetic inputs only).")
     elif notices.get("unsigned_warning"):
         notice_lines.insert(0, str(notices["unsigned_warning"]))
-    box_h = 8.0 + len(notice_lines) * 8.4
+    box_h = 8.0 + len(notice_lines) * 9.1
     draw_rect(margin, y - box_h, content_w, box_h, (0.99, 0.96, 0.91), (0.85, 0.72, 0.48))
     ny = y - 10.5
     for idx, line in enumerate(notice_lines):
@@ -550,10 +576,10 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
             ny,
             line,
             font="F2" if is_alert else "F1",
-            size=6.9,
+            size=7.5,
             rgb=(0.58, 0.12, 0.10) if is_alert else (0.28, 0.20, 0.08),
         )
-        ny -= 8.4
+        ny -= 9.1
     y -= box_h + 9.0
 
     # --- Two-Column Middle: Left = Attestation + Measurement + Uncertainty; Right = QR Code ---
@@ -567,8 +593,8 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     unc = certificate.get("uncertainty") or {}
     surv = certificate.get("surveillance") or {}
 
-    draw_text(margin, y, "MEASURED MODEL", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.5
+    draw_text(margin, y, "MEASURED MODEL", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 10.3
     mm = certificate.get("measured_model") or {}
     model_name = mm.get("name") or CERT.MEASURED_MODEL_NOT_RECORDED
     model_version = mm.get("version") or CERT.MEASURED_MODEL_NOT_RECORDED
@@ -579,8 +605,8 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
         "This certificate applies only to this LLM and version, on the scale and at the time stated here.",
         104,
         font="F2",
-        size=8.0,
-        leading=10.0,
+        size=8.6,
+        leading=10.8,
         rgb=(0.08, 0.12, 0.22),
     )
     y -= 4.0
@@ -595,39 +621,41 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     else:
         ratings_line = ""
 
-    draw_text(margin, y, "MEASUREMENT & UNCERTAINTY", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.5
-    y = draw_wrapped(margin, y, str(meas.get("measurand") or ""), 104, size=6.5, leading=8.0, rgb=(0.18, 0.18, 0.22))
-    y = draw_wrapped(margin, y, "Method: " + str(meas.get("method_name") or ""), 104, size=6.5, leading=8.0, rgb=(0.18, 0.18, 0.22))
-    y = draw_wrapped(margin, y, str(meas.get("scale_reference") or ""), 104, size=6.5, leading=8.0, rgb=(0.18, 0.18, 0.22))
+    draw_text(margin, y, "MEASUREMENT & UNCERTAINTY", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 10.3
+    y = draw_wrapped(margin, y, str(meas.get("measurand") or ""), 104, size=7.0, leading=8.6, rgb=(0.18, 0.18, 0.22))
+    y = draw_wrapped(margin, y, "Method: " + str(meas.get("method_name") or ""), 104, size=7.0, leading=8.6, rgb=(0.18, 0.18, 0.22))
+    y = draw_wrapped(margin, y, str(meas.get("scale_reference") or ""), 104, size=7.0, leading=8.6, rgb=(0.18, 0.18, 0.22))
     y -= 2.0
     draw_text(
         margin,
         y,
-        f"Level (named by caller): L{meas.get('level_named_by_caller')}   |   "
+        f"Level requested: L{meas.get('level_named_by_caller')}   |   "
         f"Ratings: {meas.get('n_ratings')}   |   "
         f"Location: {meas.get('location', 0.0):.3f} {meas.get('units', '')}",
         font="F2",
-        size=7.2,
+        size=7.8,
     )
-    y -= 9.2
+    y -= 9.9
     if ratings_line:
-        draw_text(margin, y, ratings_line, font="F1", size=6.8, rgb=(0.18, 0.18, 0.22))
-        y -= 8.6
-    draw_text(
+        draw_text(margin, y, ratings_line, font="F1", size=7.3, rgb=(0.18, 0.18, 0.22))
+        y -= 9.3
+    y = draw_wrapped(
         margin,
         y,
         f"Standard error (SE), corrected for dependence between ratings and judges: {unc.get('se', 0.0):.3f}   |   "
         f"Recorded +/- 2 SE range: [{unc.get('recorded_range_low', 0.0):.3f}, {unc.get('recorded_range_high', 0.0):.3f}]",
+        104,
         font="F1",
-        size=6.9,
+        size=7.5,
+        leading=9.5,
     )
-    y -= 8.8
-    y = draw_wrapped(margin, y, str(unc.get("recorded_range_label") or ""), 104, size=6.7, leading=8.2, rgb=(0.25, 0.28, 0.34))
+
+    y = draw_wrapped(margin, y, str(unc.get("recorded_range_label") or ""), 104, size=7.2, leading=8.9, rgb=(0.25, 0.28, 0.34))
     if all(unc.get(k) is None for k in ("u_c", "k", "expanded_uncertainty_95_logit", "interval_95")):
         gum_line = (
-            f"GUM uncertainty: u_c = not yet measured, k = not yet measured, "
-            f"U95 = not yet measured ({unc.get('method_status', '')})."
+            f"Combined uncertainty: u_c = not yet measured, k = not yet measured, "
+            f"U95 = not yet measured ({unc.get('status', unc.get('method_status', ''))})."
         )
     else:
         interval = unc.get("interval_95")
@@ -635,9 +663,9 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
             f"[{interval[0]}, {interval[1]}]" if isinstance(interval, list) and len(interval) == 2 else "not yet measured"
         )
         gum_line = (
-            f"GUM uncertainty: u_c = {unc.get('u_c')}, k = {unc.get('k')}, "
+            f"Combined uncertainty: u_c = {unc.get('u_c')}, k = {unc.get('k')}, "
             f"U95 = {unc.get('expanded_uncertainty_95_logit')}, 95% interval = {interval_txt} "
-            f"({unc.get('method_status', '')})."
+            f"({unc.get('status', unc.get('method_status', ''))})."
         )
     y = draw_wrapped(
         margin,
@@ -645,18 +673,18 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
         gum_line,
         104,
         font="F1",
-        size=6.6,
-        leading=8.2,
+        size=7.1,
+        leading=8.9,
         rgb=(0.25, 0.28, 0.34),
     )
     y -= 3.0
 
     # Exact Redline 6 statements (required verbatim in PDF)
-    draw_text(margin, y, "LINKING ERROR & DECISION RULE", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.2
-    y = draw_wrapped(margin, y, str(surv.get("statement") or ""), 104, font="F2", size=6.8, leading=8.4, rgb=(0.18, 0.18, 0.22))
+    draw_text(margin, y, "LINKING ERROR & DECISION RULE", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 9.9
+    y = draw_wrapped(margin, y, str(surv.get("statement") or ""), 104, font="F2", size=7.3, leading=9.1, rgb=(0.18, 0.18, 0.22))
     y -= 2.0
-    y = draw_wrapped(margin, y, str(certificate.get("decision_rule_statement") or ""), 104, font="F2", size=6.8, leading=8.4, rgb=(0.18, 0.18, 0.22))
+    y = draw_wrapped(margin, y, CERT.displayed_decision_rule(certificate), 104, font="F2", size=7.3, leading=9.1, rgb=(0.18, 0.18, 0.22))
 
     # Right column: QR box
     qr_size_pt = 94.0
@@ -702,73 +730,75 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
 
     y = min(y, qr_panel_y) - 6.0
     draw_line(margin, y, margin + content_w, y)
-    y -= 7.0
+    y -= 7.6
 
     # --- Calibration Pack & SHA-256 Record Links ---
     pack = certificate.get("pack") or {}
     ref = certificate.get("run_record_ref") or {}
     links = certificate.get("record_links") or {}
-    draw_text(margin, y, "CALIBRATION PACK & SHA-256 RECORD LINKS", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.5
+    draw_text(margin, y, "CALIBRATION PACK & SHA-256 RECORD LINKS", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 10.3
     link_rows = [
         f"Pack: {pack.get('pack_id')}  ({pack.get('signature_status')})   |   Calibrated: {pack.get('calibration_created')}",
         f"Pack manifest SHA-256: {pack.get('manifest_sha256')}",
         f"Run record SHA-256: {ref.get('record_sha256')}",
         f"Run ID: {ref.get('run_id')}",
-        f"Compressed record SHA-256: {ref.get('compressed_record_sha256')}",
+        *([f"Compressed record SHA-256: {ref.get('compressed_record_sha256')}"]
+          if "compressed_record_sha256" in ref else []),
         f"Certificate SHA-256: {cert_sha}",
         f"Order SHA-256: {links.get('order_sha256')}   |   Judges: {', '.join(links.get('judge_identities') or [])}",
     ]
     for row in link_rows:
         for line in _wrap_text(row, 118):
-            draw_text(margin, y, line, font="F3", size=6.1, rgb=(0.15, 0.18, 0.24))
-            y -= 8.0
+            draw_text(margin, y, line, font="F3", size=6.6, rgb=(0.15, 0.18, 0.24))
+            y -= 8.6
 
     y -= 3.0
     draw_line(margin, y, margin + content_w, y)
-    y -= 7.0
+    y -= 7.6
 
     # --- Validity (Evidence-Based, No Calendar Expiry) ---
     val = certificate.get("validity") or {}
-    draw_text(margin, y, f"VALIDITY  ({val.get('model', '')})", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.0
-    y = draw_wrapped(margin, y, str(val.get("summary") or ""), 138, size=6.8, leading=8.5)
+    draw_text(margin, y, "VALIDITY", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 9.7
+    printed_validity, printed_scope, printed_non_claims = _printed_statements(certificate)
+    y = draw_wrapped(margin, y, printed_validity, 138, size=7.3, leading=9.2)
     y -= 3.0
     draw_line(margin, y, margin + content_w, y)
-    y -= 7.0
+    y -= 7.6
 
     # --- Scope (ALWAYS printed) ---
-    draw_text(margin, y, "SCOPE", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.0
+    draw_text(margin, y, "SCOPE", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 9.7
     y = draw_wrapped(
         margin,
         y,
         f"Calibrated range: {scope.get('calibrated_range')}  |  Pack: {scope.get('pack_id')}  |  "
         f"Judge endpoints: {', '.join(scope.get('judge_endpoints') or [])}",
         138,
-        size=6.8,
-        leading=8.4,
+        size=7.3,
+        leading=9.1,
     )
-    for st in scope.get("statements") or []:
-        y = draw_wrapped(margin, y, f"- {st}", 138, size=6.8, leading=8.4)
+    for st in printed_scope:
+        y = draw_wrapped(margin, y, f"- {st}", 138, size=7.3, leading=9.1)
 
     y -= 3.0
     draw_line(margin, y, margin + content_w, y)
-    y -= 7.0
+    y -= 7.6
 
     # --- What This Certificate Does Not Claim (ALWAYS printed) ---
-    draw_text(margin, y, "WHAT THIS CERTIFICATE DOES NOT CLAIM", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.0
-    for nc in non_claims:
-        y = draw_wrapped(margin, y, f"- {nc}", 138, size=6.5, leading=7.6)
+    draw_text(margin, y, "WHAT THIS CERTIFICATE DOES NOT CLAIM", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 9.7
+    for nc in printed_non_claims:
+        y = draw_wrapped(margin, y, f"- {nc}", 138, size=7.0, leading=8.2)
 
     y -= 3.0
     draw_line(margin, y, margin + content_w, y)
-    y -= 7.0
+    y -= 7.6
 
     # --- Signature & Notices Footer ---
-    draw_text(margin, y, "SIGNATURE & NOTICES", font="F2", size=7.6, rgb=(0.10, 0.16, 0.28))
-    y -= 9.0
+    draw_text(margin, y, "SIGNATURE & NOTICES", font="F2", size=8.2, rgb=(0.10, 0.16, 0.28))
+    y -= 9.7
     if isinstance(sig, Mapping):
         draw_text(
             margin,
@@ -776,24 +806,24 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
             f"Algorithm: {sig.get('algorithm')}  |  Key ID: {sig.get('key_id')}  |  "
             f"Public key SHA-256: {sig.get('public_key_sha256')}",
             font="F3",
-            size=6.1,
+            size=6.2,
         )
-        y -= 7.8
-        draw_text(margin, y, f"Signature (hex): {sig.get('signature_hex')}", font="F3", size=5.7, rgb=(0.20, 0.23, 0.28))
         y -= 8.4
+        draw_text(margin, y, f"Signature (hex): {sig.get('signature_hex')}", font="F3", size=6.2, rgb=(0.20, 0.23, 0.28))
+        y -= 9.1
     else:
         draw_text(
             margin,
             y,
             f"Signature: NONE ({CERT.STATUS_UNSIGNED} — not a credential).",
             font="F2",
-            size=6.8,
+            size=7.3,
             rgb=(0.58, 0.12, 0.10),
         )
-        y -= 8.4
+        y -= 9.1
 
-    y = draw_wrapped(margin, y, str(notices.get("signature_meaning") or ""), 138, size=6.6, leading=8.1, rgb=(0.22, 0.25, 0.30))
-    y = draw_wrapped(margin, y, str(notices.get("reproduction") or ""), 138, font="F2", size=6.7, leading=8.2, rgb=(0.10, 0.16, 0.28))
+    y = draw_wrapped(margin, y, str(notices.get("signature_meaning") or ""), 138, size=7.1, leading=8.7, rgb=(0.22, 0.25, 0.30))
+    y = draw_wrapped(margin, y, str(notices.get("reproduction") or ""), 138, font="F2", size=7.2, leading=8.9, rgb=(0.10, 0.16, 0.28))
 
     draw_text(margin + content_w - 48.0, 18.0, "Page 1 of 1", font="F1", size=7.0, rgb=(0.25, 0.28, 0.34))
 
@@ -975,11 +1005,14 @@ def check_pdf_page_binding(pdf_bytes: bytes, certificate: Mapping[str, Any]) -> 
     errors: list[str] = []
     printed = extract_printed_page_text(pdf_bytes)
     cert_id = str(certificate.get("certificate_id") or "")
-    comp = str((certificate.get("run_record_ref") or {}).get("compressed_record_sha256") or "")
+    ref = certificate.get("run_record_ref") or {}
+    legacy = "compressed_record_sha256" in ref
+    comp = str(ref.get("compressed_record_sha256" if legacy else "record_sha256") or "")
     if not cert_id or cert_id not in printed:
         errors.append("Printed page does not show the certificate ID from the embedded JSON")
     if not comp or comp not in printed:
-        errors.append("Printed page does not show compressed_record_sha256 from the embedded JSON")
+        field = "compressed_record_sha256" if legacy else "record_sha256"
+        errors.append(f"Printed page does not show {field} from the embedded JSON")
     return errors
 
 

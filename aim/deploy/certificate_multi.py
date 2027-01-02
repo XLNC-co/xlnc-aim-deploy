@@ -51,13 +51,14 @@ def _build_pack_record(record: Mapping[str, Any]) -> dict[str, Any]:
     cal = record.get("calibration") or {}
     result = record["result"]
     core = {
-        "pack_id": str(pack["pack_id"]),
+        "pack_id": CERT.public_pack_label(pack["pack_id"], cal.get("created")),
+        "pack_sha256": str(pack["manifest_sha256"]),
         "manifest_sha256": str(pack["manifest_sha256"]),
         "signature_status": str(pack.get("signature_status") or "UNKNOWN"),
         "key_id": pack.get("key_id"),
         "calibration_created": cal.get("created"),
         "table_sha256": str(result["table_sha256"]),
-        "step_values_sha256": str(result["step_values_sha256"]),
+        "calibration_data_sha256": str(result["step_values_sha256"]),
     }
     return {**core, "pack_record_sha256": _sha256_canonical(core)}
 
@@ -66,10 +67,9 @@ def _build_engine_record(record: Mapping[str, Any]) -> dict[str, Any]:
     build = record.get("build") or {}
     engine = record.get("engine") or {}
     core = {
-        "build_version": str(build.get("version") or "2.2.0"),
+        "build_version": str(build.get("version") or "2.3.0"),
         "build_commit": build.get("commit"),
-        "engine_py_blob_sha1": str(engine.get("engine_py_blob_sha1") or ""),
-        "artifact_py_blob_sha1": str(engine.get("artifact_py_blob_sha1") or ""),
+        "software_sha256": CERT.software_fingerprint(engine),
     }
     return {**core, "engine_record_sha256": _sha256_canonical(core)}
 
@@ -77,11 +77,12 @@ def _build_engine_record(record: Mapping[str, Any]) -> dict[str, Any]:
 def _item_set_fingerprint_entries(run_entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return [
         {
+            **({"compressed_record_sha256": str(entry["compressed_record_sha256"])}
+               if "compressed_record_sha256" in entry else {}),
             "index": int(entry["index"]),
             "label": str(entry["label"]),
             "run_id": str(entry["run_id"]),
             "record_sha256": str(entry["record_sha256"]),
-            "compressed_record_sha256": str(entry["compressed_record_sha256"]),
             "input_sha256s": list(entry["input_sha256s"]),
         }
         for entry in run_entries
@@ -102,6 +103,8 @@ def issue_multi_certificate(
     enable_gum_u_c: bool = False,
     gum_components: Optional[Mapping[str, float]] = None,
     terms_acceptance: Optional[Mapping[str, str]] = None,
+    issuer_log_path: Optional[str] = None,
+    private_endpoint_mapping: Optional[dict[str, str]] = None,
 ) -> dict[str, Any]:
     """Build (and optionally Ed25519-sign) an xlnc.aim.certificate_multi.v1 document."""
     if not isinstance(records, Sequence) or isinstance(records, (str, bytes)) or len(records) == 0:
@@ -176,7 +179,6 @@ def issue_multi_certificate(
                 "label": label,
                 "run_id": str(rec["run_id"]),
                 "record_sha256": str(rec["record_sha256"]),
-                "compressed_record_sha256": CERT.compressed_record_sha256(rec),
                 "started_utc": str(rec["started_utc"]),
                 "finished_utc": str(rec["finished_utc"]),
                 "ratings_source": str(rec["ratings_source"]),
@@ -212,7 +214,6 @@ def issue_multi_certificate(
         "se": se_rms,
         "se_engine": first["result"].get("se_engine"),
         "se_seat": first["result"].get("se_seat"),
-        "se_independence": first["result"].get("se_independence"),
         "range_low": mean_loc - 2.0 * se_rms,
         "range_high": mean_loc + 2.0 * se_rms,
     }
@@ -221,6 +222,11 @@ def issue_multi_certificate(
         ("XLNC-SAMPLE-" if sample else "XLNC-CERT-") + secrets.token_hex(16)
     )
     issued_ts = issued_at_utc or max(e["finished_utc"] for e in run_entries)
+    private_map: dict[str, str] = {}
+    # A model used through a private host in any run is private for the whole certificate.
+    public_by_record = [set(CERT._public_judges(rec, private_map)) for rec in records]
+    reverse = {identity: ref for ref, identity in private_map.items()}
+    public_judges = sorted({reverse.get(jid, jid) for jid in all_judges})
 
     if sample:
         status_label = CERT.STATUS_SAMPLE
@@ -254,7 +260,7 @@ def issue_multi_certificate(
             "run_records": run_entries,
             "pack": first_pack,
             "engine": first_engine,
-            "judge_identities": all_judges,
+            "judge_identities": public_judges,
         },
         "measurement": {
             "level_named_by_caller": first_level,
@@ -271,13 +277,13 @@ def issue_multi_certificate(
         },
         "uncertainty": CERT._build_uncertainty_block(
             result=synth_result,
-            pack_id=first_pack["pack_id"],
+            pack_id=str(first["pack"]["pack_id"]),
             judge_ids=all_judges,
             enable_gum_u_c=enable_gum_u_c,
             gum_components=gum_components,
         ),
         "surveillance": CERT._build_surveillance_block(
-            pack_id=first_pack["pack_id"],
+            pack_id=str(first["pack"]["pack_id"]),
             level=first_level,
             judge_ids=all_judges,
         ),
@@ -295,7 +301,7 @@ def issue_multi_certificate(
                 "and have not been checked for scoring individual people."
             ),
             "pack_id": first_pack["pack_id"],
-            "judge_endpoints": all_judges,
+            "judge_endpoints": public_judges,
             "statements": scope_list,
         },
         "non_claims": non_claims_list,
@@ -309,17 +315,31 @@ def issue_multi_certificate(
         "signature": None,
     }
 
+    CERT._check_new_certificate_publication(
+        cert, records, private_map,
+        issuer_log_path is not None or private_endpoint_mapping is not None,
+        sample=sample,
+    )
+    if private_map and issuer_log_path is not None:
+        CERT._check_private_log_path(issuer_log_path)
+
     if signing_seed is not None:
         pub_bytes, sig_bytes = CERT._sign_ed25519(signing_seed, multi_signing_payload(cert))
         cert["signature"] = {
             "algorithm": "Ed25519",
-            "domain_prefix": DOMAIN_PREFIX_LABEL,
             "key_id": str(key_id),
             "public_key_sha256": CERT.public_key_sha256(pub_bytes),
             "signature_hex": sig_bytes.hex(),
         }
 
     CERT._check_no_expiry_keys(cert)
+    if issuer_log_path is not None:
+        CERT.append_issuer_log(issuer_log_path, cert)
+    if private_map:
+        if issuer_log_path is not None:
+            CERT._write_private_endpoint_mapping(issuer_log_path, cert_id, private_map)
+        if private_endpoint_mapping is not None:
+            private_endpoint_mapping.update(private_map)
     return cert
 
 
@@ -386,8 +406,8 @@ def verify_multi_certificate(
                             continue
                         if rec.get("record_sha256") != entry.get("record_sha256"):
                             errors.append(f"Run record {idx} record_sha256 mismatch")
-                        if CERT.compressed_record_sha256(rec) != entry.get("compressed_record_sha256"):
-                            errors.append(f"Run record {idx} compressed_record_sha256 mismatch")
+                        if "compressed_record_sha256" in entry and CERT.compressed_record_sha256(rec) != entry.get("compressed_record_sha256"):
+                            errors.append(f"Run record {idx} record content mismatch")
 
     sig = certificate.get("signature")
     if sig is None:
@@ -419,6 +439,9 @@ def verify_multi_certificate(
     except ValueError:
         sig_bytes = b""
         errors.append("signature.signature_hex is not valid hex")
+
+    if "domain_prefix" in sig and sig.get("domain_prefix") != DOMAIN_PREFIX_LABEL:
+        errors.append("Unexpected signature domain_prefix")
 
     if not errors and not CERT.verify_ed25519(pub_bytes, multi_signing_payload(certificate), sig_bytes):
         errors.append("Ed25519 signature verification failed")

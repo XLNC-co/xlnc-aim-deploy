@@ -31,6 +31,7 @@ def _cmd_issue(args: argparse.Namespace) -> int:
         terms_acc = json.loads(Path(args.terms_acceptance).read_text(encoding="utf-8"))
     cert = MULTI.issue_multi_certificate(
         records,
+        issuer_log_path=args.issuer_log,
         labels=args.labels,
         signing_seed=seed,
         key_id=key_id,
@@ -89,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     pi.add_argument("--issued-at-utc", help="Explicit issued_at_utc ISO-8601 timestamp")
     pi.add_argument("--sample", action="store_true", help="Mark as SAMPLE / TEST")
     pi.add_argument("--terms-acceptance", help="Path to terms_acceptance JSON object")
+    pi.add_argument("--issuer-log", help="Private issuance log; required for private or customer-hosted judge endpoints")
     pi.set_defaults(func=_cmd_issue)
 
     pv = sub.add_parser("verify", help="Verify a multi-item certificate JSON offline")

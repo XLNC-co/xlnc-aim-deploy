@@ -109,7 +109,7 @@ class SupplierPagesTests(unittest.TestCase):
     def test_release_notes_have_the_current_release_entry(self):
         text = read(NOTES)
         self.assertIn("## 2.1.2\n", text)
-        self.assertIn('version = "2.2.0"', read("pyproject.toml"))
+        self.assertIn('version = "2.3.0"', read("pyproject.toml"))
         for line in text.splitlines():
             if line.startswith("- "):
                 with self.subTest(line=line[:60]):

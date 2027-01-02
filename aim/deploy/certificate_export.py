@@ -12,12 +12,12 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence, Union
 
 from aim.deploy import certificate as CERT
 from aim.deploy import certificate_multi as MULTI
-from aim.deploy import uncertainty as UNC
 
 FLAT_EXPORT_SCHEMA = "xlnc.aim.certificate_export_flat.v1"
 EVIDENCE_PACK_SCHEMA = "xlnc.aim.certificate_evidence_pack.v1"
@@ -56,16 +56,11 @@ CSV_COLUMNS: tuple[str, ...] = (
     "units",
     "method",
     "se",
-    "se_independence",
     "recorded_range_low",
     "recorded_range_high",
     "u_c",
-    "nu_eff",
     "k",
     "interval_95",
-    "stored_u_drift_interim_logit",
-    "stored_u_drift_interim_nu",
-    "stored_u_drift_interim_label",
     "linking_error_logit",
     "linking_error_statement",
     "decision_rule",
@@ -127,12 +122,19 @@ def flatten_certificate(certificate: Mapping[str, Any]) -> dict[str, Any]:
         ref_secondary = str(run_ref["record_sha256"])
         judges = list(certificate["scope"]["judge_endpoints"])
 
+    public_judges = []
+    for judge in judges:
+        if (CERT._public_judge_identity(judge)
+                or re.fullmatch(r"customer-hosted endpoint \(ref ep_[0-9a-f]{16}\)", judge)):
+            public_judges.append(judge)
+        else:
+            # A legacy certificate is never altered; its public export omits the private identity.
+            public_judges.append("customer-hosted endpoint")
+    judges = public_judges
+
     u_c_val = unc.get("u_c")
-    nu_eff_val = None if u_c_val is None else unc.get("nu_eff")
     k_val = unc.get("k")
     interval_95_val = unc.get("interval_95")
-    stored_comps = UNC.load_u_c_components()
-    stored_drift = stored_comps["u_drift_interim"]
     linking_val = surv.get("linking_error_logit")
     dec_rule = certificate.get("decision_rule")
 
@@ -163,7 +165,7 @@ def flatten_certificate(certificate: Mapping[str, Any]) -> dict[str, Any]:
         "sample": bool(certificate["sample"]),
         "accreditation_status": str(certificate["issuer"]["accreditation_status"]),
         "aim_deploy_version": str(certificate["aim_deploy_version"]),
-        "pack_id": str(pack["pack_id"]),
+        "pack_id": CERT.public_pack_label(pack["pack_id"], pack.get("calibration_created")),
         "pack_manifest_sha256": str(pack["manifest_sha256"]),
         "pack_signature_status": str(pack["signature_status"]),
         "level_named_by_caller": int(meas["level_named_by_caller"]),
@@ -173,16 +175,11 @@ def flatten_certificate(certificate: Mapping[str, Any]) -> dict[str, Any]:
         "units": str(meas["units"]),
         "method": str(meas["method_name"]),
         "se": float(unc["se"]),
-        "se_independence": float(unc["se_independence"]),
         "recorded_range_low": float(unc["recorded_range_low"]),
         "recorded_range_high": float(unc["recorded_range_high"]),
         "u_c": _display_unmeasured(u_c_val),
-        "nu_eff": _display_unmeasured(nu_eff_val),
         "k": "not reported" if k_val is None else k_val,
         "interval_95": _format_interval(interval_95_val),
-        "stored_u_drift_interim_logit": float(stored_drift["value_logit"]),
-        "stored_u_drift_interim_nu": int(stored_drift["nu"]),
-        "stored_u_drift_interim_label": str(stored_drift["label"]),
         "linking_error_logit": _display_unmeasured(linking_val),
         "linking_error_statement": str(surv["statement"]),
         "decision_rule": "not yet measured" if dec_rule is None else json.dumps(dec_rule, sort_keys=True),
@@ -260,14 +257,8 @@ def export_evidence_pack(
         },
         "uncertainty_and_limitations": {
             "u_c": flat["u_c"],
-            "nu_eff": flat["nu_eff"],
             "k": flat["k"],
             "interval_95": flat["interval_95"],
-            "stored_u_drift_interim": {
-                "value_logit": flat["stored_u_drift_interim_logit"],
-                "nu": flat["stored_u_drift_interim_nu"],
-                "label": flat["stored_u_drift_interim_label"],
-            },
             "linking_error_logit": flat["linking_error_logit"],
             "linking_error_statement": flat["linking_error_statement"],
             "decision_rule": flat["decision_rule"],

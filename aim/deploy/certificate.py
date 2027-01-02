@@ -3,12 +3,12 @@
 """AIM certificate v1 (xlnc.aim.certificate.v1): issue, sign, verify, and render.
 
 Wraps one completed aim.deploy.run_record.v1 with:
-- deterministic gzip compression and compressed_record_sha256;
+- SHA-256 link to the canonical run record;
 - explicit scope and non_claims blocks;
 - recorded +/- 2 SE uncertainty (honestly labeled, with null GUM placeholders);
 - null linking_error_logit, last_checked_utc, and decision_rule with required statements;
 - evidence-based validity with no calendar expiry;
-- Ed25519 signature over b"xlnc.aim.certificate.v1\x00" + canonical_json(cert minus signature).
+- Ed25519 signature with internal domain separation.
 
 Verification works on a numpy-only core install (uses cryptography when installed, else the
 pure-Python RFC 8032 Ed25519 verifier in aim.deploy.pack_signature). Signing uses the
@@ -25,7 +25,7 @@ import re
 import secrets
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from aim.deploy import pack_signature as PS
 from aim.deploy import run_record as RR
@@ -80,9 +80,12 @@ LINKING_ERROR_UNMEASURED_STATEMENT = (
     "as zero; the actual error may be larger than the uncertainty shown."
 )
 DECISION_RULE_REDLINE6_STATEMENT = (
-    "Decision rule: not yet measured. This certificate reports a location and uncertainty "
-    "only and makes no pass or fail decision."
+    "Decision rule: none. This certificate reports a location and uncertainty only and makes no pass or fail decision."
 )
+LEGACY_DECISION_RULE_STATEMENT = (
+    "Decision rule: not yet measured. This certificate reports a location and uncertainty only and makes no pass or fail decision."
+)
+SIGNED_PACK_STATUSES = frozenset({"SIGNED", "SIGNED / CURRENT", "SIGNED / UPDATE AVAILABLE"})
 DECISION_RULE_RESEARCH_STATEMENT = (
     "Location and uncertainty only. No pass/fail decision rule applied."
 )
@@ -117,9 +120,8 @@ SCALE_REFERENCE_STATEMENT = (
     "Scale reference: the scale named with this measurement result is XLNC's own calibration scale. "
     "No claim of metrological traceability to the International System of Units (SI) or to a national metrology institute is made."
 )
-INDEPENDENT_EVALUATION_STATEMENT = (
-    "XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose."
-)
+INDEPENDENT_EVALUATION_STATEMENT = "This certificate is not an independent evaluation of the model's fitness for any purpose."
+LEGACY_INDEPENDENT_EVALUATION_STATEMENT = "XLNC issues this certificate itself. This certificate is not an independent evaluation of the model's fitness for any purpose."
 SUPPLIER_QUALIFICATION_STATEMENT = (
     "This certificate does not establish that any supplier or component is qualified for any purpose."
 )
@@ -132,13 +134,7 @@ RECORD_LINKS_DESCRIPTION = (
     "Record linking this certificate to its calibration pack and run record through SHA-256 fingerprints."
 )
 VALIDITY_MODEL = "EVIDENCE_BASED_NO_CALENDAR_EXPIRY"
-VALIDITY_SUMMARY = (
-    "Validity is evidence-based with no calendar expiry. This certificate remains current "
-    "only for the named calibration pack, judge endpoints, and run record. It is invalidated "
-    "by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. "
-    "This certificate applies only to the LLM and version named on it. "
-    "A new named LLM or model version does not by itself withdraw this certificate."
-)
+VALIDITY_SUMMARY = "Validity is evidence-based with no calendar expiry. This certificate remains current only for the named calibration pack, judge endpoints, and run record. It is invalidated by judge endpoint change, detected anchor drift, hash or signature failure, or withdrawal. A new named LLM or model version does not by itself withdraw this certificate."
 VALIDITY_TRIGGERS = [
     "judge_endpoint_change",
     "detected_anchor_drift",
@@ -146,16 +142,14 @@ VALIDITY_TRIGGERS = [
     "certificate_withdrawal",
 ]
 
-APPROVED_SCOPE_STATEMENT = (
-    "This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people."
-)
+APPROVED_SCOPE_STATEMENT = "This certificate records a measurement of AI outputs. AIM calibrations, including Active CAT, were done on AI outputs, not on people, and neither AIM certificates nor Active CAT have been checked for scoring individual people. Active CAT probes candidate LLMs only. These limits do not prohibit employment use; the customer must provide the validity evidence and carries the legal duties."
+LEGACY_APPROVED_SCOPE_STATEMENT = "This certificate records a measurement of AI outputs. AIM calibrations were done on AI outputs, not on people, and AIM certificates have not been checked for scoring individual people. For Active CAT: Active CAT probes candidate LLMs only. It was calibrated on AI outputs, not on people, and has not been checked for scoring individual people. These limits do not prohibit employment use. AIM results are allowed for employment use; the customer must provide the validity evidence and carries the legal duties. This certificate provides no validity evidence about people."
 DEFAULT_SCOPE_STATEMENTS = [
     APPROVED_SCOPE_STATEMENT,
 ]
 
-EMPLOYMENT_USE_STATEMENT = (
-    "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
-)
+EMPLOYMENT_USE_STATEMENT = "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" Neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
+LEGACY_EMPLOYMENT_USE_STATEMENT = "Employment use of AIM results is allowed, as stated on XLNC's pricing page: \"May be used in employment decisions, including hiring, promotion, pay, discipline and termination. You are solely responsible for the legal duties of that use.\" The customer must provide the validity evidence for that use; neither AIM nor this certificate provides validity evidence for measuring or scoring people. Separately, the XLNC Terms of Service say: \"Do not use our results as the sole basis for any decision about a person's employment, pay, promotion, education, credit, housing, insurance, or access to services.\""
 CONFORMITY_ASSESSMENT_STATEMENT = "This certificate is not a conformity assessment under any law, regulation or standard."
 DEFAULT_NON_CLAIMS = [
     ATTESTATION_STATEMENT,
@@ -344,6 +338,235 @@ def _extract_judge_identities(record: Mapping[str, Any]) -> list[str]:
     return sorted(seen)
 
 
+PUBLIC_PACK_LABELS = {
+    "cal_2027_01_b9offset_only_r5": "AIM public pack 2027-01 r5",
+    "cal_2027_01_b9offset_only_r4": "AIM public pack 2027-01 r4",
+    "cal_2027_01_l8l12": "AIM public pack 2027-01",
+    "rc-frozen-20261025-l8l12": "AIM public pack 2026-10",
+}
+
+PUBLIC_JUDGE_HOSTS = frozenset({
+    "api.venice.ai",
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "openrouter.ai",
+    "api.deepseek.com",
+    "api.mistral.ai",
+    "api.together.xyz",
+})
+PUBLIC_JUDGE_MODELS = frozenset({
+    "amazon-ergo-1-0",
+    "claude-fable-5-2",
+    "claude-haiku-5-5",
+    "claude-haiku-5-5@2026-12-15",
+    "clef-api",
+    "deepseek-v4-1-flash-1017",
+    "deepseek-v4-1-flash-1214",
+    "deepseek-v4-pro",
+    "gemini-4-hydrogen",
+    "google-gemma-4-26b-a4b-it",
+    "google-gemma-4-31b-it",
+    "inkling-2-mini",
+    "llama-3.3-70b",
+    "llama-3.3-70b@2026-12-15",
+    "mistral-small-3-2-24b-instruct",
+    "nvidia-nemotron-3-5-lightning-30b-a3b",
+    "nvidia-nemotron-3-5-super-vl-120b-a12b",
+    "nvidia-nemotron-3-ultra-550b-a55b",
+    "qwen-4-35b-a3b",
+    "qwen-4-max",
+    "qwen3-235b-a22b-instruct-2507",
+    "qwen3-235b-a22b-instruct-2507@2026-12-15",
+    "z-ai-glm-5-3-flash",
+    "z-ai-glm-5-3-flash@2026-12-15",
+})
+
+
+def public_pack_label(pack_id: Any, created: Any = None) -> str:
+    value = str(pack_id)
+    if value in PUBLIC_PACK_LABELS:
+        return PUBLIC_PACK_LABELS[value]
+    if value in PUBLIC_PACK_LABELS.values():
+        return value
+    m = re.match(r"^(\d{4})-(\d{2})-", str(created or ""))
+    return f"AIM calibration pack {m.group(1)}-{m.group(2)}" if m else "AIM calibration pack"
+
+
+def _public_judge_identity(ident: str) -> bool:
+    if ident in PUBLIC_JUDGE_MODELS or ident in PUBLIC_JUDGE_HOSTS:
+        return True
+    if not ident.startswith("https://"):
+        return False
+    try:
+        u = urlsplit(ident)
+        return (
+            u.scheme == "https"
+            and u.hostname in PUBLIC_JUDGE_HOSTS
+            and u.netloc == u.hostname
+            and not u.query and not u.fragment
+            and "?" not in ident and "#" not in ident
+            and not any(ch.isspace() or ord(ch) < 32 for ch in ident)
+            and "\\" not in ident
+        )
+    except ValueError:
+        return False
+
+
+def _random_endpoint_id(existing: Mapping[str, str]) -> str:
+    while True:
+        value = f"customer-hosted endpoint (ref ep_{secrets.token_hex(8)})"
+        if value not in existing:
+            return value
+
+
+def _public_judges(record: Mapping[str, Any], private_map: dict[str, str]) -> list[str]:
+    """Return public identities or random IDs; private_map maps random IDs to private identities."""
+    calls = record.get("judges") or []
+    reverse = {identity: ref for ref, identity in private_map.items()}
+    out = []
+    for ident in _extract_judge_identities(record):
+        public = _public_judge_identity(ident)
+        for call in calls if isinstance(calls, list) else []:
+            if isinstance(call, Mapping) and call.get("identity") == ident:
+                host = call.get("host")
+                if host is not None and host not in PUBLIC_JUDGE_HOSTS:
+                    public = False
+        if public:
+            out.append(ident)
+        else:
+            ref = reverse.get(ident)
+            if ref is None:
+                ref = _random_endpoint_id(private_map)
+                private_map[ref] = ident
+                reverse[ident] = ref
+            out.append(ref)
+    return sorted(out)
+
+
+def _strings(obj: Any):
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            yield str(k)
+            yield from _strings(v)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _strings(v)
+    elif isinstance(obj, str):
+        yield obj
+
+
+def require_real_certificate_issuance(
+    cert: Mapping[str, Any],
+    records: Sequence[Mapping[str, Any]],
+) -> None:
+    """Refuse a real certificate for a sample or for a calibration pack that is not signed."""
+    if (
+        cert.get("sample") is not False
+        or cert.get("status_label") == STATUS_SAMPLE
+        or any(rec.get("sample") for rec in records)
+    ):
+        raise CertificateError("Refusing to issue a real certificate when sample is true")
+    cert_pack = cert.get("pack")
+    if cert_pack is None:
+        cert_pack = (cert.get("sha256_record") or {}).get("pack") or {}
+    packs = [rec.get("pack") or {} for rec in records] + [cert_pack]
+    for pack in packs:
+        status = pack.get("signature_status") if isinstance(pack, Mapping) else None
+        if not isinstance(status, str) or status not in SIGNED_PACK_STATUSES:
+            raise CertificateError(
+                "Refusing to issue a real certificate: the calibration pack is not signed"
+            )
+
+
+def _check_issuance_mode(
+    cert: Mapping[str, Any],
+    records: Sequence[Mapping[str, Any]],
+    sample: bool,
+) -> None:
+    if not isinstance(sample, bool):
+        raise CertificateError("sample must be true or false")
+    if sample:
+        if (
+            cert.get("sample") is not True
+            or cert.get("status_label") != STATUS_SAMPLE
+            or cert.get("sample_notice") != SAMPLE_NOTICE
+        ):
+            raise CertificateError("Refusing to issue a real certificate when sample is true")
+        return
+    require_real_certificate_issuance(cert, records)
+
+
+def displayed_decision_rule(certificate: Mapping[str, Any]) -> str:
+    """Render the signed decision-rule statement, preserving previously issued wording."""
+    return str(certificate.get("decision_rule_statement") or DECISION_RULE_UNMEASURED_STATEMENT)
+
+
+def _check_new_certificate_publication(
+    cert: Mapping[str, Any],
+    records: Sequence[Mapping[str, Any]],
+    private_map: Mapping[str, str],
+    private_available: bool,
+    *,
+    sample: bool,
+) -> None:
+    _check_issuance_mode(cert, records, sample)
+    if cert.get("decision_rule") is None and cert.get("decision_rule_statement") != DECISION_RULE_UNMEASURED_STATEMENT:
+        raise CertificateError("Refusing to issue a new certificate without the current decision rule statement")
+    legacy = {
+        LEGACY_APPROVED_SCOPE_STATEMENT,
+        LEGACY_EMPLOYMENT_USE_STATEMENT,
+        LEGACY_INDEPENDENT_EVALUATION_STATEMENT,
+    }
+    scope = cert.get("scope") or {}
+    statements = list(scope.get("statements") or []) + list(cert.get("non_claims") or [])
+    statements.append(scope.get("subject_scope"))
+    summary = str((cert.get("validity") or {}).get("summary") or "")
+    if any(x in legacy for x in statements) or "This certificate applies only to the LLM and version named on it." in summary:
+        raise CertificateError("Refusing to issue a new certificate with 2.2.0 wording")
+    if private_map and not private_available:
+        raise CertificateError(
+            "Private judge endpoints require a private issuance log (--issuer-log) "
+            "or private_endpoint_mapping to store the endpoint references"
+        )
+    hidden = {str(rec["pack"]["pack_id"]) for rec in records} | set(private_map.values())
+    text = list(_strings(cert))
+    for value in hidden:
+        if value and any(value in s if len(value) >= 4 else value == s for s in text):
+            raise CertificateError("Refusing to issue a certificate containing a private identifier")
+
+
+def _check_private_log_path(path: str | Path) -> None:
+    target = Path(path).resolve()
+    package = Path(__file__).resolve().parent
+    repo = package.parents[1]
+    if target.is_relative_to(package) or (
+        (repo / "pyproject.toml").is_file() and (repo / "aim").is_dir() and target.is_relative_to(repo)
+    ):
+        raise CertificateError("Private endpoint mappings must be stored outside the package and repository")
+
+
+def _write_private_endpoint_mapping(path: str | Path, cert_id: str, private_map: Mapping[str, str]) -> None:
+    _check_private_log_path(path)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(target, flags, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        handle.write(canonical_json({
+            "certificate_id": cert_id,
+            "private_endpoint_mapping": dict(private_map),
+        }).decode("ascii") + "\n")
+
+
+def software_fingerprint(engine: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical_json({
+        "engine_py_blob_sha1": str(engine.get("engine_py_blob_sha1") or ""),
+        "artifact_py_blob_sha1": str(engine.get("artifact_py_blob_sha1") or ""),
+    })).hexdigest()
+
+
 def _check_no_expiry_keys(obj: Any, path: str = "") -> None:
     if isinstance(obj, Mapping):
         for k, v in obj.items():
@@ -456,10 +679,6 @@ def _build_uncertainty_block(
     k_val = None
     u95_val = None
     interval_95 = None
-    status = "method signed off by Research; components not yet measured"
-    nu_eff_val = None
-    nu_meas = None
-    nu_seat = None
     if enable_gum_u_c and gum_components is not None:
         res = UNC.compute_u_c(
             se_reported=float(result["se"]),
@@ -475,19 +694,8 @@ def _build_uncertainty_block(
         k_val = res.k
         u95_val = res.expanded_uncertainty_95_logit
         interval_95 = res.interval_95
-        status = res.label
-        nu_eff_val = None if u_c_val is None else res.nu_eff
-        n_eff = gum_components.get("n_eff")
-        if n_eff is not None:
-            nu_meas = max(1, math.floor(float(n_eff) - 1))
-        n_eff_texts = gum_components.get("n_eff_texts")
-        if isinstance(n_eff_texts, (list, tuple)) and n_eff_texts:
-            nu_seat = min(float(x) - 1 for x in n_eff_texts)
-        elif n_eff_texts is not None:
-            nu_seat = float(n_eff_texts) - 1
     return {
         "se": float(result["se"]),
-        "se_independence": float(result["se_independence"]),
         "recorded_range_label": RECORDED_RANGE_LABEL,
         "recorded_range_low": float(result["range_low"]),
         "recorded_range_high": float(result["range_high"]),
@@ -495,14 +703,7 @@ def _build_uncertainty_block(
         "k": k_val,
         "expanded_uncertainty_95_logit": u95_val,
         "interval_95": interval_95,
-        "method_status": status,
-        "nu_meas": nu_meas,
-        "nu_seat": nu_seat,
-        "nu_step_obs": None,
-        "nu_link": None,
-        "nu_drift": 2,
-        "nu_model": None,
-        "nu_eff": None if u_c_val is None else nu_eff_val,
+        "status": "not yet measured" if u_c_val is None else "measured",
     }
 
 
@@ -521,13 +722,11 @@ def _build_surveillance_block(
         return {
             "linking_error_logit": val,
             "last_checked_utc": info["last_checked_utc"],
-            "surveillance_ref": "linking_error_table_v1",
             "statement": stmt,
         }
     return {
         "linking_error_logit": None,
         "last_checked_utc": None,
-        "surveillance_ref": None,
         "statement": LINKING_ERROR_UNMEASURED_STATEMENT,
     }
 
@@ -633,6 +832,7 @@ def issue_certificate(
     measured_model: Optional[str] = None,
     measured_model_version: Optional[str] = None,
     issuer_log_path: Optional[str] = None,
+    private_endpoint_mapping: Optional[dict[str, str]] = None,
 ) -> dict[str, Any]:
     """Build (and optionally Ed25519-sign) an xlnc.aim.certificate.v1 document."""
     validate_run_record_for_certificate(record)
@@ -675,7 +875,6 @@ def issue_certificate(
         if public_key_sha256(pub_bytes) == XLNC_CERT_PUBLIC_KEY_SHA256:
             raise CertificateError("Refusing to sign a SAMPLE with the production certificate key")
 
-    comp_sha = compressed_record_sha256(record)
     cert_id = certificate_id or (
         ("XLNC-SAMPLE-" if sample else "XLNC-CERT-") + secrets.token_hex(16)
     )
@@ -690,7 +889,7 @@ def issue_certificate(
     build = record.get("build") or {}
     engine = record.get("engine") or {}
     inputs = record.get("inputs") or []
-    version = str(build.get("version") or "2.2.0")
+    version = str(build.get("version") or "2.3.0")
 
     if sample:
         status_label = STATUS_SAMPLE
@@ -701,6 +900,9 @@ def issue_certificate(
     else:
         status_label = STATUS_UNSIGNED
         unsigned_warning = UNSIGNED_WARNING
+
+    private_map: dict[str, str] = {}
+    public_judges = _public_judges(record, private_map)
 
     cert: dict[str, Any] = {
         "schema": SCHEMA,
@@ -720,32 +922,31 @@ def issue_certificate(
         "run_record_ref": {
             "run_id": str(record["run_id"]),
             "record_sha256": str(record["record_sha256"]),
-            "compressed_record_sha256": comp_sha,
             "started_utc": str(record["started_utc"]),
             "finished_utc": str(record["finished_utc"]),
             "ratings_source": str(record["ratings_source"]),
         },
         "pack": {
-            "pack_id": str(pack["pack_id"]),
+            "pack_id": public_pack_label(pack["pack_id"], cal.get("created")),
+            "pack_sha256": str(pack["manifest_sha256"]),
             "manifest_sha256": str(pack["manifest_sha256"]),
             "signature_status": str(pack.get("signature_status") or "UNKNOWN"),
             "key_id": pack.get("key_id"),
             "calibration_created": cal.get("created"),
             "table_sha256": str(result["table_sha256"]),
-            "step_values_sha256": str(result["step_values_sha256"]),
+            "calibration_data_sha256": str(result["step_values_sha256"]),
         },
         "record_links": {
             "description": RECORD_LINKS_DESCRIPTION,
             "build_commit": build.get("commit"),
-            "engine_py_blob_sha1": str(engine.get("engine_py_blob_sha1") or ""),
-            "artifact_py_blob_sha1": str(engine.get("artifact_py_blob_sha1") or ""),
+            "software_sha256": software_fingerprint(engine),
             "order_sha256": record.get("order_sha256"),
             "input_sha256s": [
                 str(entry["input_sha256"])
                 for entry in inputs
                 if isinstance(entry, Mapping) and entry.get("input_sha256")
             ],
-            "judge_identities": judge_ids,
+            "judge_identities": public_judges,
         },
         "measurement": {
             "level_named_by_caller": int(result["level_named_by_caller"]),
@@ -778,8 +979,8 @@ def issue_certificate(
         "scope": {
             "calibrated_range": "MHC L8-L12 (level named by caller; this result makes no level claim)",
             "subject_scope": APPROVED_SCOPE_STATEMENT,
-            "pack_id": str(pack["pack_id"]),
-            "judge_endpoints": judge_ids,
+            "pack_id": public_pack_label(pack["pack_id"], cal.get("created")),
+            "judge_endpoints": public_judges,
             "statements": scope_list,
         },
         "non_claims": non_claims_list,
@@ -794,11 +995,18 @@ def issue_certificate(
         "signature": None,
     }
 
+    _check_new_certificate_publication(
+        cert, [record], private_map,
+        issuer_log_path is not None or private_endpoint_mapping is not None,
+        sample=sample,
+    )
+    if private_map and issuer_log_path is not None:
+        _check_private_log_path(issuer_log_path)
+
     if signing_seed is not None:
         pub_bytes, sig_bytes = _sign_ed25519(signing_seed, signing_payload(cert))
         cert["signature"] = {
             "algorithm": "Ed25519",
-            "domain_prefix": DOMAIN_PREFIX_LABEL,
             "key_id": str(key_id),
             "public_key_sha256": public_key_sha256(pub_bytes),
             "signature_hex": sig_bytes.hex(),
@@ -807,6 +1015,11 @@ def issue_certificate(
     _check_no_expiry_keys(cert)
     if issuer_log_path:
         append_issuer_log(issuer_log_path, cert)
+    if private_map:
+        if issuer_log_path is not None:
+            _write_private_endpoint_mapping(issuer_log_path, cert_id, private_map)
+        if private_endpoint_mapping is not None:
+            private_endpoint_mapping.update(private_map)
     return cert
 
 
@@ -887,11 +1100,11 @@ def verify_certificate(
         errors.append("Missing or empty non_claims block")
     if not certificate.get("sample"):
         statements = scope.get("statements") if isinstance(scope, Mapping) else None
-        if not isinstance(statements, list) or APPROVED_SCOPE_STATEMENT not in statements:
+        if not isinstance(statements, list) or not any(x in statements for x in (APPROVED_SCOPE_STATEMENT, LEGACY_APPROVED_SCOPE_STATEMENT)):
             errors.append("Production certificate scope is missing the approved scope statement")
-        if isinstance(scope, Mapping) and scope.get("subject_scope") != APPROVED_SCOPE_STATEMENT:
+        if isinstance(scope, Mapping) and scope.get("subject_scope") not in (APPROVED_SCOPE_STATEMENT, LEGACY_APPROVED_SCOPE_STATEMENT):
             errors.append("Production certificate subject_scope is missing the approved scope statement")
-        if not isinstance(non_claims, list) or EMPLOYMENT_USE_STATEMENT not in non_claims:
+        if not isinstance(non_claims, list) or not any(x in non_claims for x in (EMPLOYMENT_USE_STATEMENT, LEGACY_EMPLOYMENT_USE_STATEMENT)):
             errors.append("Production certificate non_claims is missing the approved employment statement")
         if not isinstance(non_claims, list) or CONFORMITY_ASSESSMENT_STATEMENT not in non_claims:
             errors.append("Production certificate non_claims is missing the conformity assessment statement")
@@ -910,7 +1123,8 @@ def verify_certificate(
             errors.append("Missing required unmeasured linking error statement")
 
     if certificate.get("decision_rule") is None:
-        if DECISION_RULE_REDLINE6_STATEMENT not in str(certificate.get("decision_rule_statement") or ""):
+        statement = str(certificate.get("decision_rule_statement") or "")
+        if DECISION_RULE_REDLINE6_STATEMENT not in statement and statement != LEGACY_DECISION_RULE_STATEMENT:
             errors.append("Missing required unmeasured decision rule statement")
 
     validity = certificate.get("validity")
@@ -922,8 +1136,10 @@ def verify_certificate(
         ref = certificate.get("run_record_ref") or {}
         if ref.get("record_sha256") != run_record.get("record_sha256"):
             errors.append("run_record_ref.record_sha256 does not match supplied run record")
-        if ref.get("compressed_record_sha256") != compressed_record_sha256(run_record):
-            errors.append("run_record_ref.compressed_record_sha256 does not match supplied run record")
+        if "compressed_record_sha256" in ref and ref.get("compressed_record_sha256") != compressed_record_sha256(run_record):
+            errors.append("run_record_ref does not match supplied run record")
+        if "compressed_record_sha256" not in ref and ref.get("record_sha256") != RR.record_digest(run_record):
+            errors.append("run_record_ref.record_sha256 does not match supplied run record")
 
     cert_sha = certificate_sha256(certificate)
     sig = certificate.get("signature")
@@ -962,7 +1178,7 @@ def verify_certificate(
     pk_sha = sig.get("public_key_sha256")
     if sig.get("algorithm") != "Ed25519":
         errors.append(f"Unsupported signature algorithm: {sig.get('algorithm')!r}")
-    if sig.get("domain_prefix") != DOMAIN_PREFIX_LABEL:
+    if "domain_prefix" in sig and sig.get("domain_prefix") != DOMAIN_PREFIX_LABEL:
         errors.append("Unexpected signature domain_prefix")
     if not isinstance(key_id, str) or not key_id:
         errors.append("Missing signature.key_id")
