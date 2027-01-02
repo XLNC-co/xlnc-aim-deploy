@@ -2,13 +2,17 @@
 # Copyright 2027 XLNC LLC
 """GUM combined uncertainty (u_c), Welch-Satterthwaite nu_eff, coverage factor k, and linking-error lookup.
 
-Implements the Research-signed uncertainty method (U_C_METHOD.md, sha256 c3c1e589...):
+Implements the Research-signed uncertainty method:
   u_c = sqrt(se_reported^2 + u_step_obs^2 + u_link_net^2 + u_drift^2 + u_model^2)
 
-Non-double-counting rules:
+Non-double-counting and degrees-of-freedom rules:
 - se_reported already includes correlated seat calibration SE; never add u_seat again.
 - For rc-frozen-20261025-l8l12 L10/L11, deepseek-v4-1-flash-1017 already folds the 0.19 logit
   Deming C2 link allowance into severity_se_total_logit; u_link_net is 0.0 for that seat.
+- Interim u_drift (0.0178 logits pooled for all levels, Type B, nu=2) is stored in
+  schemas/u_c_components_v1.json, but u_c, nu_eff, k, and interval_95 remain null
+  (printing "not yet measured") until every component and its nu are measured.
+- Missing component degrees of freedom (nu) are never defaulted to 30.
 - For location minus cut (theta - c_L), propagates matched-panel frame-to-cut covariance:
   var_frame_minus_cut = u_link^2 + u_cut^2 - 2 * cov_theta_cut (or explicit var_theta_minus_cut).
 """
@@ -21,6 +25,13 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
 _TABLE_PATH = Path(__file__).resolve().parent / "schemas" / "linking_error_table_v1.json"
+_COMPONENTS_PATH = Path(__file__).resolve().parent / "schemas" / "u_c_components_v1.json"
+
+INTERIM_U_DRIFT_LOGIT = 0.0178
+INTERIM_U_DRIFT_NU = 2
+INTERIM_U_DRIFT_LABEL = (
+    "interim: 12-day window (Dec 18 to Dec 30, 2026); long-term drift monitoring in progress"
+)
 
 # Exact two-sided 95% Student-t quantiles t_{0.975, df} rounded up to 2 decimal places (df = 1..29).
 _T_975_CEIL_2DP: dict[int, float] = {
@@ -42,6 +53,7 @@ class UncertaintyResult:
     interval_95: Optional[list[float]]
     label: str
     all_measured: bool
+    component_dofs: Optional[dict[str, Optional[float]]] = None
 
 
 def student_t_975(df: int) -> float:
@@ -53,11 +65,12 @@ def student_t_975(df: int) -> float:
     return _T_975_CEIL_2DP[df]
 
 
-def welch_satterthwaite_nu_eff(components: Sequence[tuple[float, float]]) -> Optional[int]:
+def welch_satterthwaite_nu_eff(components: Sequence[tuple[float, Optional[float]]]) -> Optional[int]:
     """Compute floor(u_c^4 / sum(u_m^4 / nu_m)) for (u_m, nu_m) pairs.
 
     Components with u_m == 0 contribute nothing; components with infinite nu_m contribute 0
-    to the denominator. Returns None if total u_c == 0.
+    to the denominator. If any non-zero component has nu_m is None, returns None (never
+    defaults nu_m to 30). Returns None if total u_c == 0.
     """
     u_sq = sum(u * u for u, _nu in components if u > 0.0)
     if u_sq <= 0.0:
@@ -66,6 +79,8 @@ def welch_satterthwaite_nu_eff(components: Sequence[tuple[float, float]]) -> Opt
     for u, nu in components:
         if u <= 0.0:
             continue
+        if nu is None:
+            return None
         if math.isinf(nu):
             continue
         if nu <= 0.0:
@@ -79,6 +94,11 @@ def welch_satterthwaite_nu_eff(components: Sequence[tuple[float, float]]) -> Opt
 def load_linking_error_table(path: Optional[Path] = None) -> list[dict[str, Any]]:
     data = json.loads((path or _TABLE_PATH).read_text(encoding="utf-8"))
     return list(data.get("rows") or [])
+
+
+def load_u_c_components(path: Optional[Path] = None) -> dict[str, Any]:
+    """Load stored u_c component specifications (including interim u_drift and per-component nu)."""
+    return json.loads((path or _COMPONENTS_PATH).read_text(encoding="utf-8"))
 
 
 def lookup_linking_error(
@@ -168,11 +188,20 @@ def compute_u_c(
     - Never adds u_seat on top of se_reported.
     - Prevents double-counting the 0.19 logit Deming C2 link allowance on
       rc-frozen-20261025-l8l12 when deepseek-v4-1-flash-1017 is in judge_identities.
-    - If any component is None (NOT_YET_MEASURED), returns u_c=None, k=None,
-      expanded_uncertainty_95_logit=None, interval_95=None.
+    - Never defaults missing component degrees of freedom (nu) to 30.
+    - If any component is None OR any non-zero component's nu is None, returns
+      u_c=None, nu_eff=None, k=None, expanded_uncertainty_95_logit=None, interval_95=None.
     """
     if se_reported < 0:
         raise ValueError("se_reported must be non-negative")
+
+    comp_dofs: dict[str, Optional[float]] = {
+        "u_reported": df_reported,
+        "u_step_obs": df_step_obs,
+        "u_link_net": df_link,
+        "u_drift": df_drift,
+        "u_model": df_model,
+    }
 
     # Guard against double-counting the 0.19 link term on rc-frozen linked seat.
     eff_u_link = u_link_net
@@ -194,6 +223,7 @@ def compute_u_c(
             interval_95=None,
             label="PARTIAL_LOWER_BOUND_ONLY (measurement + correlated seat calibration only; not a full GUM 95% interval)",
             all_measured=False,
+            component_dofs=comp_dofs,
         )
 
     assert u_step_obs is not None and eff_u_link is not None and u_drift is not None and u_model is not None
@@ -218,6 +248,27 @@ def compute_u_c(
     else:
         link_cut_var = eff_u_link ** 2
 
+    comps = [
+        (se_reported, df_reported),
+        (u_step_obs, df_step_obs),
+        (math.sqrt(link_cut_var), df_link),
+        (u_drift, df_drift),
+        (u_model, df_model),
+    ]
+    # Research #26: never default missing component nu to 30; if any non-zero
+    # component lacks nu, u_c, nu_eff, k, and interval_95 stay None.
+    if any(u > 0.0 and nu is None for u, nu in comps):
+        return UncertaintyResult(
+            u_c=None,
+            nu_eff=None,
+            k=None,
+            expanded_uncertainty_95_logit=None,
+            interval_95=None,
+            label="PARTIAL_LOWER_BOUND_ONLY (component degrees of freedom not yet measured)",
+            all_measured=False,
+            component_dofs=comp_dofs,
+        )
+
     u_c_sq = (
         se_reported ** 2
         + u_step_obs ** 2
@@ -227,24 +278,17 @@ def compute_u_c(
     )
     u_c = math.sqrt(u_c_sq)
 
-    comps = [
-        (se_reported, df_reported),
-        (u_step_obs, df_step_obs),
-        (math.sqrt(link_cut_var), df_link),
-        (u_drift, df_drift),
-        (u_model, df_model),
-    ]
-    missing_dof = any(nu is None for _u, nu in comps if _u > 0.0)
-    nu_eff = None if missing_dof else welch_satterthwaite_nu_eff(comps)
-    if missing_dof or nu_eff is None:
+    nu_eff = welch_satterthwaite_nu_eff(comps)
+    if nu_eff is None:
         return UncertaintyResult(
-            u_c=u_c,
+            u_c=None,
             nu_eff=None,
             k=None,
             expanded_uncertainty_95_logit=None,
             interval_95=None,
-            label="GUM components measured; degrees of freedom not supplied, so k and U95 are not yet measured",
-            all_measured=True,
+            label="PARTIAL_LOWER_BOUND_ONLY (nu_eff not computable)",
+            all_measured=False,
+            component_dofs=comp_dofs,
         )
     if nu_eff >= 30:
         k = 2.00
@@ -263,4 +307,5 @@ def compute_u_c(
         interval_95=interval,
         label=label,
         all_measured=True,
+        component_dofs=comp_dofs,
     )

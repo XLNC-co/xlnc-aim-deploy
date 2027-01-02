@@ -449,6 +449,11 @@ class CertificateTests(unittest.TestCase):
             u_link_net=0.19,
             u_drift=0.02,
             u_model=0.03,
+            df_reported=60,
+            df_step_obs=60,
+            df_link=60,
+            df_drift=2,
+            df_model=8,
             pack_id="rc-frozen-20261025-l8l12",
             judge_identities=["deepseek-v4-1-flash-1017"],
         )
@@ -456,22 +461,34 @@ class CertificateTests(unittest.TestCase):
 
         # 5. Location-minus-cut covariance propagation reduces variance when cov > 0
         indep = UNC.compute_u_c(
-            se_reported=0.30, u_step_obs=0.0, u_link_net=0.10, u_drift=0.0, u_model=0.0, cut_se=0.10, cov_theta_cut=0.0
+            se_reported=0.30, u_step_obs=0.0, u_link_net=0.10, u_drift=0.0, u_model=0.0,
+            df_reported=60, df_link=60, cut_se=0.10, cov_theta_cut=0.0,
         )
         corr = UNC.compute_u_c(
-            se_reported=0.30, u_step_obs=0.0, u_link_net=0.10, u_drift=0.0, u_model=0.0, cut_se=0.10, cov_theta_cut=0.005
+            se_reported=0.30, u_step_obs=0.0, u_link_net=0.10, u_drift=0.0, u_model=0.0,
+            df_reported=60, df_link=60, cut_se=0.10, cov_theta_cut=0.005,
         )
         self.assertLess(corr.u_c, indep.u_c)
         self.assertAlmostEqual(corr.u_c, math.sqrt(0.30**2 + 0.10**2 + 0.10**2 - 2 * 0.005), places=9)
 
     def test_linking_error_table_rc_frozen_vs_r5(self):
-        linked = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 10, ["deepseek-v4-1-flash-1017"])
-        self.assertFalse(linked["measured"])
-        self.assertIsNone(linked["linking_error_logit"])
+        # Research #27: rc-frozen L10/L11 display_enabled is false (0.19 is a Deming allowance
+        # already inside the deepseek seat SE; frame_link is NOT_MEASURED -> prints "not yet measured").
+        linked_default = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 10, ["deepseek-v4-1-flash-1017"])
+        self.assertFalse(linked_default["measured"])
+        self.assertIsNone(linked_default["linking_error_logit"])
 
-        native = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 11, ["mistral-small-3-2-24b-instruct"])
-        self.assertFalse(native["measured"])
-        self.assertIsNone(native["linking_error_logit"])
+        native_default = UNC.lookup_linking_error("rc-frozen-20261025-l8l12", 11, ["mistral-small-3-2-24b-instruct"])
+        self.assertFalse(native_default["measured"])
+        self.assertIsNone(native_default["linking_error_logit"])
+
+        # Stored rows remain readable with allow_unapproved=True
+        linked = UNC.lookup_linking_error(
+            "rc-frozen-20261025-l8l12", 10, ["deepseek-v4-1-flash-1017"], allow_unapproved=True
+        )
+        self.assertTrue(linked["measured"])
+        self.assertEqual(linked["linking_error_logit"], 0.19)
+        self.assertEqual(linked["u_link_net_logit"], 0.0)
 
         # r5 is data-driven and disabled until owner display approval
         r5 = UNC.lookup_linking_error("cal_2027_01_b9offset_only_r5", 10, ["mistral-small-3-2-24b-instruct"])
