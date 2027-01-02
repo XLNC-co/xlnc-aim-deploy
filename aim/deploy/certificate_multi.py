@@ -318,6 +318,7 @@ def issue_multi_certificate(
     CERT._check_new_certificate_publication(
         cert, records, private_map,
         issuer_log_path is not None or private_endpoint_mapping is not None,
+        sample=sample,
     )
     if private_map and issuer_log_path is not None:
         CERT._check_private_log_path(issuer_log_path)

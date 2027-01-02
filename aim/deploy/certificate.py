@@ -80,9 +80,12 @@ LINKING_ERROR_UNMEASURED_STATEMENT = (
     "as zero; the actual error may be larger than the uncertainty shown."
 )
 DECISION_RULE_REDLINE6_STATEMENT = (
-    "Decision rule: not yet measured. This certificate reports a location and uncertainty "
-    "only and makes no pass or fail decision."
+    "Decision rule: none. This certificate reports a location and uncertainty only and makes no pass or fail decision."
 )
+LEGACY_DECISION_RULE_STATEMENT = (
+    "Decision rule: not yet measured. This certificate reports a location and uncertainty only and makes no pass or fail decision."
+)
+SIGNED_PACK_STATUSES = frozenset({"SIGNED", "SIGNED / CURRENT", "SIGNED / UPDATE AVAILABLE"})
 DECISION_RULE_RESEARCH_STATEMENT = (
     "Location and uncertainty only. No pass/fail decision rule applied."
 )
@@ -453,12 +456,63 @@ def _strings(obj: Any):
         yield obj
 
 
+def require_real_certificate_issuance(
+    cert: Mapping[str, Any],
+    records: Sequence[Mapping[str, Any]],
+) -> None:
+    """Refuse a real certificate for a sample or for a calibration pack that is not signed."""
+    if (
+        cert.get("sample") is not False
+        or cert.get("status_label") == STATUS_SAMPLE
+        or any(rec.get("sample") for rec in records)
+    ):
+        raise CertificateError("Refusing to issue a real certificate when sample is true")
+    cert_pack = cert.get("pack")
+    if cert_pack is None:
+        cert_pack = (cert.get("sha256_record") or {}).get("pack") or {}
+    packs = [rec.get("pack") or {} for rec in records] + [cert_pack]
+    for pack in packs:
+        status = pack.get("signature_status") if isinstance(pack, Mapping) else None
+        if not isinstance(status, str) or status not in SIGNED_PACK_STATUSES:
+            raise CertificateError(
+                "Refusing to issue a real certificate: the calibration pack is not signed"
+            )
+
+
+def _check_issuance_mode(
+    cert: Mapping[str, Any],
+    records: Sequence[Mapping[str, Any]],
+    sample: bool,
+) -> None:
+    if not isinstance(sample, bool):
+        raise CertificateError("sample must be true or false")
+    if sample:
+        if (
+            cert.get("sample") is not True
+            or cert.get("status_label") != STATUS_SAMPLE
+            or cert.get("sample_notice") != SAMPLE_NOTICE
+        ):
+            raise CertificateError("Refusing to issue a real certificate when sample is true")
+        return
+    require_real_certificate_issuance(cert, records)
+
+
+def displayed_decision_rule(certificate: Mapping[str, Any]) -> str:
+    """Render the signed decision-rule statement, preserving previously issued wording."""
+    return str(certificate.get("decision_rule_statement") or DECISION_RULE_UNMEASURED_STATEMENT)
+
+
 def _check_new_certificate_publication(
     cert: Mapping[str, Any],
     records: Sequence[Mapping[str, Any]],
     private_map: Mapping[str, str],
     private_available: bool,
+    *,
+    sample: bool,
 ) -> None:
+    _check_issuance_mode(cert, records, sample)
+    if cert.get("decision_rule") is None and cert.get("decision_rule_statement") != DECISION_RULE_UNMEASURED_STATEMENT:
+        raise CertificateError("Refusing to issue a new certificate without the current decision rule statement")
     legacy = {
         LEGACY_APPROVED_SCOPE_STATEMENT,
         LEGACY_EMPLOYMENT_USE_STATEMENT,
@@ -944,6 +998,7 @@ def issue_certificate(
     _check_new_certificate_publication(
         cert, [record], private_map,
         issuer_log_path is not None or private_endpoint_mapping is not None,
+        sample=sample,
     )
     if private_map and issuer_log_path is not None:
         _check_private_log_path(issuer_log_path)
@@ -1068,7 +1123,8 @@ def verify_certificate(
             errors.append("Missing required unmeasured linking error statement")
 
     if certificate.get("decision_rule") is None:
-        if DECISION_RULE_REDLINE6_STATEMENT not in str(certificate.get("decision_rule_statement") or ""):
+        statement = str(certificate.get("decision_rule_statement") or "")
+        if DECISION_RULE_REDLINE6_STATEMENT not in statement and statement != LEGACY_DECISION_RULE_STATEMENT:
             errors.append("Missing required unmeasured decision rule statement")
 
     validity = certificate.get("validity")

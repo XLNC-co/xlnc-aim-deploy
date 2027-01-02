@@ -9,6 +9,9 @@ These notes list what changed in the software and its pages. Calibration packs h
 
 ## 2.3.0
 
+- New certificates state that no decision rule applies and that the certificate makes no pass or fail decision.
+- Issuers refuse to issue a real certificate when the calibration pack is not signed or when the document is a sample.
+
 - New single-run and multi-item certificates omit internal signing, storage, and uncertainty-calculation details.
 - The reported uncertainty values, their labels, and the partial-range warning remain.
 - Certificates show a public release label and SHA-256 for the calibration pack, and link to the run record with `record_sha256`.

@@ -51,6 +51,14 @@ ACCEPTANCE_RECORD_DEMO = {
 }
 
 
+def _signed_pack_fixture(rec: dict) -> dict:
+    from aim.deploy import run_record as _RR
+    rec["pack"]["signature_status"] = "SIGNED / CURRENT"
+    rec.pop("record_sha256", None)
+    rec["record_sha256"] = _RR.record_digest(rec)
+    return rec
+
+
 def _make_real_record(tmp: Path) -> dict:
     rec_path = tmp / "run_record.json"
     env = {
@@ -61,7 +69,7 @@ def _make_real_record(tmp: Path) -> dict:
     with mock.patch.dict(os.environ, env, clear=False):
         rc = score_order.main(["--order", str(ORDER_L10), "--record", str(rec_path)])
     assert rc == 0, f"score_order failed with {rc}"
-    return json.loads(rec_path.read_text(encoding="utf-8"))
+    return _signed_pack_fixture(json.loads(rec_path.read_text(encoding="utf-8")))
 
 
 class CertificateTests(unittest.TestCase):

@@ -35,7 +35,7 @@ Scale reference: the scale named with this measurement result is XLNC's own cali
 - **Linking error:** Every AIM certificate, in both its PDF and JSON forms, issued when linking error for its calibration has not been measured states:
   > Linking error: not yet measured for this calibration. Do not treat this linking error as zero; the actual error may be larger than the uncertainty shown.
 - **Decision rule:** Every AIM certificate, in both its PDF and JSON forms, issued without a decision rule whose false-pass and false-fail rates have been measured states:
-  > Decision rule: not yet measured. This certificate reports a location and uncertainty only and makes no pass or fail decision.
+  > Decision rule: none. This certificate reports a location and uncertainty only and makes no pass or fail decision.
 
 ## Validity (no age-based expiry)
 

@@ -21,6 +21,14 @@ from aim.deploy.tools import score_order  # noqa: E402
 ORDER_L10 = TREE / "data" / "seat_orders" / "order_l10.json"
 
 
+def _signed_pack_fixture(rec: dict) -> dict:
+    from aim.deploy import run_record as _RR
+    rec["pack"]["signature_status"] = "SIGNED / CURRENT"
+    rec.pop("record_sha256", None)
+    rec["record_sha256"] = _RR.record_digest(rec)
+    return rec
+
+
 def _make_record(tmp: Path) -> dict:
     rec_path = tmp / "rec.json"
     env = {
@@ -31,7 +39,7 @@ def _make_record(tmp: Path) -> dict:
     with mock.patch.dict(os.environ, env, clear=False):
         rc = score_order.main(["--order", str(ORDER_L10), "--record", str(rec_path)])
     assert rc == 0
-    return json.loads(rec_path.read_text(encoding="utf-8"))
+    return _signed_pack_fixture(json.loads(rec_path.read_text(encoding="utf-8")))
 
 
 TERMS_DEMO = {

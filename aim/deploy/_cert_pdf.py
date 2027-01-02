@@ -684,7 +684,7 @@ def render_certificate_pdf(certificate: Mapping[str, Any]) -> bytes:
     y -= 9.9
     y = draw_wrapped(margin, y, str(surv.get("statement") or ""), 104, font="F2", size=7.3, leading=9.1, rgb=(0.18, 0.18, 0.22))
     y -= 2.0
-    y = draw_wrapped(margin, y, str(certificate.get("decision_rule_statement") or ""), 104, font="F2", size=7.3, leading=9.1, rgb=(0.18, 0.18, 0.22))
+    y = draw_wrapped(margin, y, CERT.displayed_decision_rule(certificate), 104, font="F2", size=7.3, leading=9.1, rgb=(0.18, 0.18, 0.22))
 
     # Right column: QR box
     qr_size_pt = 94.0

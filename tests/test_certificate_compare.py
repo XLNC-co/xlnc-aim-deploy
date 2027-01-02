@@ -26,6 +26,14 @@ from aim.deploy.tools import score_order  # noqa: E402
 ORDER_L10 = TREE / "data" / "seat_orders" / "order_l10.json"
 
 
+def _signed_pack_fixture(rec: dict) -> dict:
+    from aim.deploy import run_record as _RR
+    rec["pack"]["signature_status"] = "SIGNED / CURRENT"
+    rec.pop("record_sha256", None)
+    rec["record_sha256"] = _RR.record_digest(rec)
+    return rec
+
+
 def _make_record(tmp: Path, name: str, shift: float = 0.0) -> dict:
     rec_path = tmp / f"{name}.json"
     env = {
@@ -42,7 +50,7 @@ def _make_record(tmp: Path, name: str, shift: float = 0.0) -> dict:
         rec["result"]["location"] = float(rec["result"]["location"]) + shift
         rec.pop("record_sha256", None)
         rec["record_sha256"] = RR.record_digest(rec)
-    return rec
+    return _signed_pack_fixture(rec)
 
 
 def _synthetic_paired_reads(shift: float, seed: int = 42, n_items: int = 40, n_judges: int = 4):
