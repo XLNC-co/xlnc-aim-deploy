@@ -68,7 +68,13 @@ class CommandDocsTests(unittest.TestCase):
         self.assertNotIn('"python3"', text)
         self.assertNotIn('"aim.deploy.mcp"', text)
         configs = [json.loads(block) for block in re.findall(r"(?ms)^```json\n(.*?)^```", text)]
-        self.assertGreaterEqual(len(configs), 4)
+        self.assertGreaterEqual(len(configs), 2)
+        fence = chr(96) * 3
+        pattern = "(?ms)^" + fence + "toml" + chr(10) + "(.*?)^" + fence
+        toml_configs = [__import__("tomllib").loads(block) for block in re.findall(pattern, text)]
+        self.assertEqual(len(toml_configs), 2)
+        for config in toml_configs:
+            self.assertEqual(config["mcp_servers"]["aim-deploy"]["command"], LAUNCHER)
         for config in configs:
             self.assertEqual(config["mcpServers"]["aim-deploy"], {"command": LAUNCHER})
         for line in re.findall(r"(?m)^\w+ mcp add .*$", text):

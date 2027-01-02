@@ -1,0 +1,31 @@
+example output from a live run on January 2, 2027
+Not a calibration. COMMUNITY / UNSIGNED. Not a credential.
+
+Text rated:
+Plants need light, water, and carbon dioxide to grow. If one of these is missing, growth slows or stops. A gardener who notices yellow leaves should therefore check several conditions, such as soil moisture and sunlight, rather than assume that adding fertilizer will solve every problem.
+
+Ratings returned:
+{
+  "schema": "aim.deploy.seat_order.v1",
+  "level": 10,
+  "ratings": [
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 4
+    },
+    {
+      "identity": "mistral-small-3-2-24b-instruct",
+      "category": 6
+    }
+  ]
+}
+
+{
+  "pass": false,
+  "score": -1.0338826158383354,
+  "reason": "Estimate: -1.034 logits. Standard error: 0.806. At or above your threshold: no, based on the estimate alone, not its standard error. COMMUNITY / UNSIGNED: not from a signed XLNC calibration pack. Not a credential.",
+  "namedScores": {
+    "aim_location": -1.0338826158383354,
+    "aim_standard_error": 0.8062137515013842
+  }
+}

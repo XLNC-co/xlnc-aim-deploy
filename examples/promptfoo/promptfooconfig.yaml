@@ -1,0 +1,28 @@
+# promptfoo example for the AIM Deploy assertion (aim_promptfoo/assert_aim.py).
+# Runs offline with the echo provider: no key, no judge call, no network.
+# Turn promptfoo telemetry off before running:
+#   PROMPTFOO_DISABLE_TELEMETRY=1 npx promptfoo@0.128.0 eval -c examples/promptfoo/promptfooconfig.yaml
+# Needs Node.js. promptfoo is not a Python dependency.
+#
+# threshold is required and has no default. It is on the logit scale (the MHC scale location).
+# The assertion's boolean field means only "at or above your threshold". A location is not a pass mark.
+# The value -1.0 below is only an example threshold chosen for this example, not a pass mark.
+# The orders are recorded example ratings, not a calibration.
+# Results are COMMUNITY / UNSIGNED. Not a credential.
+prompts:
+  - '{{seat_order}}'
+providers:
+  - echo
+defaultTest:
+  assert:
+    - type: python
+      value: file://../../aim_promptfoo/assert_aim.py
+      config:
+        threshold: -1.0
+tests:
+  - description: recorded example order at level 10
+    vars:
+      seat_order: file://orders/order_l10.json
+  - description: recorded example order that the scorer refuses (never a number)
+    vars:
+      seat_order: file://orders/order_refused.json
