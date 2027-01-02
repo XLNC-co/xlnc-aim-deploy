@@ -24,7 +24,7 @@ These notes list what changed in the software and its pages. Calibration packs h
 - Previously issued 2.2.0 certificates remain verifiable and are not altered.
 - Samples from 2.2.0 remain marked SAMPLE and are not certificates.
 - The flat CSV and JSON exports and evidence-pack exports no longer include the removed uncertainty details.
-- The certificate PDF shows the result first, directly under the header: the measured LLM and version, the scale, the location, the standard error (SE), the partial range with its label, and the uncertainty status. The same values are repeated in the details below, now printed to 2 decimals. Signed certificate data is unchanged.
+- The certificate PDF shows the result first, directly under the header, with the measured LLM and version, the scale, the location, the standard error (SE), the partial range with its label, and the uncertainty status, and repeats those values in the details below to 2 decimals without changing the signed certificate data.
 - PDFs printed with the 2.2.0 layout still pass the re-render check.
 - Added `docs/VERIFY_IN_CI.md`, which explains how to verify an AIM certificate in CI, with an example script `docs/examples/verify_certificate_ci.py` and a GitHub Actions snippet to copy into your own workflow.
 - Added a DeepEval metric (`aim_deepeval`) and a promptfoo assertion (`aim_promptfoo`), with guides in `docs/DEEPEVAL.md` and `docs/PROMPTFOO.md` and examples under `examples/`.

@@ -15,6 +15,7 @@ sys.path.insert(0, str(TREE))
 
 from aim.deploy import _cert_pdf as CERT_PDF  # noqa: E402
 from aim.deploy import _cert_pdf_layout_v1 as LEGACY  # noqa: E402
+from aim.deploy import certificate as CERT  # noqa: E402
 
 SAMPLE = TREE / "docs" / "examples" / "verify_certificate_ci.py"
 
@@ -51,8 +52,11 @@ class ResultFirstLayoutTests(unittest.TestCase):
 
     def test_required_statements_stay_printed(self):
         printed = " ".join(CERT_PDF.extract_printed_page_text(CERT_PDF.render_certificate_pdf(self.sample())).split())
-        for nc in self.cert["non_claims"]:
+        # Law's dedupe prints the repeated non-accreditation notice once, in the notice box.
+        _, _, printed_non_claims = CERT_PDF._printed_statements(self.cert)
+        for nc in printed_non_claims:
             self.assertIn("".join(nc.split())[:60], "".join(printed.split()))
+        self.assertEqual(printed.count(CERT.NON_ACCREDITATION_NOTICE), 1)
         self.assertIn("This certificate applies only to this LLM and version", printed)
         self.assertIn("u_c = not yet measured", printed)
         self.assertIn("U95 = not yet measured", printed)

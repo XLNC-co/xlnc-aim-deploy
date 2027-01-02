@@ -45,14 +45,16 @@ class CertificateDedupeTests(unittest.TestCase):
         text = self.render(cert)
         self.assertEqual(cert, before)
         self.assertEqual(text.count(CERT.NON_ACCREDITATION_NOTICE), 1)
-        self.assertLess(text.index(CERT.NON_ACCREDITATION_NOTICE), text.index("MEASURED MODEL"))
+        self.assertLess(text.index(CERT.NON_ACCREDITATION_NOTICE), text.index("MEASUREMENT & UNCERTAINTY"))
         self.assertEqual(text.count(CERT.APPROVED_SCOPE_STATEMENT), 1)
         self.assertEqual(text.count(CERT.EMPLOYMENT_USE_STATEMENT), 1)
         self.assertNotIn("XLNC issues this certificate itself.", text)
         self.assertIn("This certificate is not an independent evaluation of the model's fitness for any purpose.", text)
         self.assertNotIn("This certificate applies only to the LLM and version named on it.", text)
         scope = "This certificate applies only to this LLM and version, on the scale and at the time stated here."
-        self.assertIn("Measured LLM: test-llm. Model version: test-version. " + scope, text)
+        self.assertIn("Measured LLM: test-llm", text)
+        self.assertIn("Model version: test-version", text)
+        self.assertIn(scope, text)
         self.assertIn("VALIDITY Validity is evidence-based with no calendar expiry.", text)
         self.assertNotIn("EVIDENCE_BASED_NO_CALENDAR_EXPIRY", text)
         self.assertIn("A new named LLM or model version does not by itself withdraw this certificate.", text)
@@ -72,7 +74,7 @@ class CertificateDedupeTests(unittest.TestCase):
             "not yet measured",
         ):
             self.assertIn(" ".join(str(kept).split()), text)
-        self.assertLess(text.index("Recorded +/- 2 SE range"), text.index(cert["uncertainty"]["recorded_range_label"]))
+        self.assertLess(text.index("Partial range:"), text.index(cert["uncertainty"]["recorded_range_label"]))
 
     def test_new_certificate_and_pdf(self):
         c = self.cert
