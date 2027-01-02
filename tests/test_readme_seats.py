@@ -35,8 +35,8 @@ PICKER_HEADING = "## The Cal-2027.01 judge picker"
 CELLS_HEADING = "## The six release 1 cells"
 KEYS_HEADING = "## Where to start, and keys"
 GET_STARTED_HEADING = "## Get started"
-# sha256 of README.md from "## Get started" through the end, as on main 8c542cd9. The refreshed top sits above it.
-GET_STARTED_ONWARD_SHA256 = "208cd3bea50aec3e34daa8fb78129930e67e36742a79b1c39e11af9faef73f9c"
+# sha256 of README.md from "## Get started" through the end, for the 2.3.0 README. The refreshed top sits above it.
+GET_STARTED_ONWARD_SHA256 = "ed433e0dd195918ad9da36e07fc1553f70b6e3f8942d89e7afb2cfb5eb2e99df"
 LIMITS_LINK = "[docs/CERTAINTY.md](docs/CERTAINTY.md#limits)"
 SCALE_READY = ("AIM Deploy ships with the Model of Hierarchical Complexity (MHC) scale ready to run out of the box.")
 RM_15 = "Clone the repository and score with the current default pack from the top of the clone. To score ratings you already hold, no key is needed."
@@ -218,7 +218,7 @@ HEAD_SHA256 = (
     "e30a1d14458e71f1b3cd9a2416a2322ece6d417e916319ba2975d492fb5a3467",
     "eed632b9141ef9e65442e1058a9a7362426abf9fa3c19a6497d6d905e03fde2b",
 )
-# sha256 of the 12 text lines of the caller section, in order (each line without its newline, UTF-8).
+# sha256 of the 13 text lines of the caller section, in order (each line without its newline, UTF-8).
 CALLER_SHA256 = (
     "46515299b2f418193f169e452d3fea232cd71b22869d08e92f495987b4b9c447",
     "d30f3490453e4cbb1a9cfab4510fbf572bb1fe59fd68d72c1de931610580fe48",
@@ -229,9 +229,10 @@ CALLER_SHA256 = (
     "d30dbb73fb6769716347e67235af95c534b0434ca6c1a20093b5ab87e8579ae1",
     "8d422aa05e67a9547d6c0fe1047ceed7f93c88d6fa1a78784ff6767eb9df64fc",
     "466d0ea590174bab2b018f5821fbdc33ad67b71e93318c1a262a38439ae7ecac",
-    "08f22613759ac06fb0e9a0578e061c57c9fd63133421642f23e410a5d108bee4",
-    "3d90f9c64ed8074b738866ebc6a3f7ebf3771c17158562cd598af67e84819942",
-    "c45808a349ff61a12e1e6fe4cd05a1b8cae33ae8df80013047dc728872d36a76",
+    "be4f6b1a0037b33efb21d377581019957b66aa8e6baa2d56adb2bcac243b430c",
+    "4c22f515a9d9ad5167852ff55ba32c293bbbc2b0c62238c6003377d0aec66266",
+    "28ddd77328b8566f89684a76db863ea695140680499f210a1324d1fda46e4a45",
+    "ca7bbceccfcf770caaf27f27d80e4d4a162c1f08de6bc57f8e833a86e9ebbb9e",
 )
 # sha256 of each line that is not empty, in order, of the sections the seat scorer added to the README (each section
 # from its heading to the line before the next "## " heading), and of the release 1 lines it rewrote. The tests that
@@ -616,7 +617,7 @@ class ReadmeSeatTests(unittest.TestCase):
     def test_caller_section_lines_have_the_stored_digests(self):
         section = _section(CALLER_HEADING)
         text_lines = [line for line in section if line and line != "```"]
-        self.assertEqual(len(text_lines), 12)
+        self.assertEqual(len(text_lines), 13)
         self.assertEqual([_sha(line) for line in text_lines], list(CALLER_SHA256))
         raw = "\n".join(section)
         self.assertNotIn("%", raw)
